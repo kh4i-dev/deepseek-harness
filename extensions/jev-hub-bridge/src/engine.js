@@ -48,10 +48,18 @@ export class BridgeEngine {
 
   /**
    * Nhận goal → route → tạo tasks + route decisions → dispatch từng task.
-   * Trả { goal, tasks }.
+   * IDEMPOTENT THEO goalId (hardening GATE 1.5): caller retry POST /goal cùng
+   * goalId ⇒ trả lại goal ĐÃ CÓ, KHÔNG dispatch lại (spawn/admission không tăng).
+   * Trả { goal, tasks, duplicate: boolean }.
    */
   acceptGoal({ text, parts, goalId }) {
     const id = goalId ?? `axio-goal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const existing = this.store.getGoal(id)
+    if (existing) {
+      const tasks = existing.tasks.map((tid) => this.store.getTask(tid)).filter(Boolean)
+      this.log(`acceptGoal: goalId ${id} đã tồn tại — idempotency admission, KHÔNG dispatch lại`)
+      return { goal: existing, tasks, duplicate: true }
+    }
     const env = {
       hubAvailable: true, // dispatcher probe trước khi gọi — xem dispatchTask
       dshAvailable: Boolean(this.dsh && this.dsh.cliEntry),
@@ -71,10 +79,20 @@ export class BridgeEngine {
     this.store.upsertGoal(goal)
     for (const task of tasks) {
       this.store.upsertTask(task)
+      // Event CHỨA ĐỦ dữ liệu tạo task — nguồn để rebuild state.json khi mất (GATE 1.5 mục 2).
+      this.ev('axio.task.planned', {
+        goalId: id, taskId: task.taskId,
+        payload: {
+          taskId: task.taskId, name: task.name, kind: task.kind, executor: task.executor,
+          idempotencyKey: task.idempotencyKey, title: task.title, spec: task.spec,
+          complexity: task.complexity, status: task.status, statusReason: task.statusReason,
+          maxAttempts: task.maxAttempts, tokenBudget: task.budget.tokenBudget, verifyChecks: task.verify.checks,
+        },
+      })
       this.ev('axio.task.accepted', { goalId: id, taskId: task.taskId, payload: { executor: task.executor, kind: task.kind } })
       void this.dispatchTask(task)
     }
-    return { goal, tasks }
+    return { goal, tasks, duplicate: false }
   }
 
   /**

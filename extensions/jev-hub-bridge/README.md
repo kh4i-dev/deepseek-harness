@@ -74,9 +74,20 @@ UI slot (client bundle `lib/client.js`, factory format thuần)
 1. **`http.createServer().listen()` BỊ NOOP trong process DSH web** — callback không
    chạy, socket không bind, không error event; `net.createServer().listen()` bind
    bình thường (probe trong `bridge-home/plugin.log`). Bridge dùng mini-HTTP/1.1
-   trên `node:net` (`src/net-http.js`). Root cause chính xác trong loader của DSH
-   chưa truy được (unknown) — hạn chế của mini server: 1 request/connection,
-   không chunked request, không keep-alive.
+   trên `node:net` (`src/net-http.js`). **Cập nhật GATE 1.5 (15/11): root cause
+   KHÔNG TÁI HIỆN được** — probe plugin chạy trong chính profile `jev` (cả built CLI
+   lẫn đường source `--import tsx/esm`, Node 24.22.1): `http` là module thật của
+   Node, `listen()` bind thành công + `listening` event bắn (2/2 lần boot). Shim
+   `FakeServer` nghi vấn duy nhất tìm thấy nằm ở
+   `packages/experimental/webworker-runtime` (worker web-preview của BROWSER — nơi
+   cả `node:net` cũng bị mock, mâu thuẫn với việc net bind được ở slice1 ⇒ plugin
+   KHÔNG chạy ở đó). Kết luận: noop 15/11 là bất thường của phiên đó (probe cũ
+   không giữ lại mã nguồn, chỉ còn 5 dòng log) — **unknown, có bằng chứng đã tra**
+   (đọc `apps/cli` boot + `packages/host/webserver` + `packages/boot/hmr` + loader
+   cordis + `webworker-runtime/module-proxies.ts`). Mini-HTTP GIỮ nguyên cho slice
+   này (đã đo: 2 request song song 2 connection OK; 1 request/connection; KHÔNG có
+   server-side timeout; handler throw ⇒ 500 — `test/net-http.test.js`); chuyển sang
+   `node:http` chuẩn là việc của GATE 2 khi transport production.
 2. **`ctx.effect(fn)` gọi `fn` NGAY để LẤY disposer** — viết `ctx.effect(() => {
    cleanup })` làm cleanup chạy ngay lúc apply (server vừa listen đã bị close,
    timer vừa đặt bị clearTimeout). Đúng: `ctx.effect(() => () => { cleanup })`
@@ -149,8 +160,16 @@ node <scratch>\slice1-crash2.mjs http://127.0.0.1:19614 <goalId> <killedPid>
   ghi `tokensUnknown: true`, không bịa số; budget-run Task A đọc số đo từ Hub).
 - **UI panel là PoC styling tối giản** (inline style + StateDot primitives) —
   chưa map đủ hệ token `--dsh-*`; redesign đầy đủ thuộc G5 (ROADMAP).
-- **Mini-HTTP của bridge** chỉ phục vụ GET/POST đơn (giới hạn §3.1) — khi có
-  chứng minh `http` hoạt động hoặc cần production, thay bằng transport chuẩn.
+- **Mini-HTTP của bridge** chỉ phục vụ GET/POST đơn (giới hạn đã đo ở
+  `test/net-http.test.js`: 1 request/connection, không chunked, không server-side
+  timeout) — GATE 1.5 đã chứng minh `node:http` hoạt động trong boot hiện hành
+  (README §3.1); thay transport chuẩn thuộc GATE 2.
+- **Rebuild state.json từ events.jsonl** (GATE 1.5 mục 2): state.json BỊ XÓA ⇒
+  rebuild tự động từ nguồn canonical (`store.load()` → `foldEvents`); đầy đủ cho
+  goal + task tạo TỪ lát hardening trở đi (event `axio.task.planned`); dữ liệu CŨ
+  trước hardening chỉ rebuild được goal/verdict (task thiếu event planned — đã đo
+  trên events.jsonl thật slice1: 3/3 goal, 0/6 task — đối chiếu Hub event store
+  nếu cần). Runtime-only (lease, log paths, instanceId) mất không ảnh hưởng resume.
 - **Session-log write path** chưa chứng minh (mục 1) — projection riêng là quyết
   định của slice; đường ghi `axio/hub-task.*` ignorable cần một nghiệm thu riêng
   trước khi bật.
