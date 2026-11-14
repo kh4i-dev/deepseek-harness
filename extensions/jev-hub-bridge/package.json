@@ -1,0 +1,31 @@
+{
+  "name": "jev-hub-bridge",
+  "version": "0.1.0-gate1",
+  "description": "AXIOREN GATE 1 vertical slice — out-of-tree cordis plugin: bridge AXIOREN goal -> Hub orchestrator (Task A) + DSH agent-loop (Task B) qua MOT task/routing contract, projection rieng, crash recovery co kiem soat",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./client": "./lib/client.js",
+    "./faux-llm": "./src/faux-llm.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "files": [
+    "src",
+    "lib",
+    "patches",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "license": "MIT"
+}

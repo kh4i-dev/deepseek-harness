@@ -1,0 +1,163 @@
+// index.js — jev-hub-bridge host plugin (out-of-tree cordis, KHÔNG sửa core DSH).
+//
+// Nhiệm vụ GATE 1 (JEV-R-003 Q1/Q2/Q3):
+//   1 goal → 2 task độc lập qua CÙNG task/routing contract (src/contract.js):
+//     - Task A → Hub orchestrator thật (service ngoài, POST /v1/orchestrator/run)
+//     - Task B → DSH agent-loop thật (process con `dsh --profile headless`)
+//   Kết quả hợp nhất → verification → MỘT verdict trả caller.
+//   Projection RIÊNG (quyết định Q1 — xem README), crash recovery có kiểm soát.
+//
+// Cấu hình qua ENV (tránh thêm dependency schemastery cho PoC):
+//   AXIO_HUB_URL        — Hub daemon base URL (vd http://127.0.0.1:19612)
+//   AXIO_BRIDGE_PORT    — port HTTP server của bridge (127.0.0.1)
+//   AXIO_HOME           — thư mục projection của bridge (events.jsonl + state.json)
+//   AXIO_WORK_ROOT      — thư mục làm việc gốc (logs Task B)
+//   AXIO_DSH_WORK       — workspace Task B (cwd của headless)
+//   AXIO_HUB_WORK       — projectRoot của Hub daemon (Task A)
+//   AXIO_CLI_ENTRY      — đường tuyệt đối apps/cli/src/bin.ts của repo DSH/Axioren
+//   AXIO_DSH_HOME       — DSH_HOME cho process con headless (CÙNG home cô lập)
+//   AXIO_AGENTS_HOME    — DSH_AGENTS_HOME cho process con
+//   AXIO_PATCH_FILE     — patch overlay cho headless (faux-nim + model) [tùy chọn]
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { BridgeStore } from './store.js'
+import { HubExecutor } from './hub-executor.js'
+import { DshExecutor } from './dsh-executor.js'
+import { BridgeEngine } from './engine.js'
+import { createMiniHttpServer } from './net-http.js'
+
+export const name = 'jev-hub-bridge'
+
+export const inject = []
+
+export function apply(ctx) {
+  const env = process.env
+  const port = Number(env.AXIO_BRIDGE_PORT ?? 0)
+  if (!port || !env.AXIO_HOME || !env.AXIO_HUB_URL) {
+    ctx.logger?.warn?.('jev-hub-bridge: thiếu AXIO_BRIDGE_PORT/AXIO_HOME/AXIO_HUB_URL — bridge KHÔNG khởi động (không lỗi boot)')
+    return
+  }
+  const dirs = {
+    workRoot: env.AXIO_WORK_ROOT ?? path.join(env.AXIO_HOME, 'work'),
+    dshWork: env.AXIO_DSH_WORK ?? path.join(env.AXIO_HOME, 'dsh-work'),
+    hubWork: env.AXIO_HUB_WORK ?? path.join(env.AXIO_HOME, 'hub-work'),
+  }
+  for (const d of Object.values(dirs)) { try { fs.mkdirSync(d, { recursive: true }) } catch { /* tồn tại */ } }
+
+  const store = new BridgeStore(env.AXIO_HOME)
+  store.load()
+  const instanceId = `bridge-${process.pid}-${Date.now().toString(36)}`
+  store.state.instanceId = instanceId
+  store.state.startedAt = new Date().toISOString()
+  store.flush()
+  const debugLogPath = path.join(env.AXIO_HOME, 'plugin.log')
+  const log = (...a) => {
+    const line = `[${new Date().toISOString()}] ${a.join(' ')}`
+    try { fs.appendFileSync(debugLogPath, `${line}\n`) } catch { /* không được làm chết plugin */ }
+    try { ctx.logger?.info?.(`[jev-hub-bridge] ${a.join(' ')}`) } catch { /* im */ }
+  }
+  log('boot', instanceId, 'home=', env.AXIO_HOME)
+
+  const hubExecutor = new HubExecutor({ hubUrl: env.AXIO_HUB_URL, log })
+  const dshExecutor = new DshExecutor({
+    cliEntry: env.AXIO_CLI_ENTRY,
+    dshHome: env.AXIO_DSH_HOME,
+    agentsHome: env.AXIO_AGENTS_HOME,
+    patchFile: env.AXIO_PATCH_FILE,
+    log,
+  })
+  const engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dirs, log })
+
+  // RECONCILE-ON-BOOT (Q3): task đang running/interrupted của instance cũ →
+  // đọc journal + đĩa trước khi bất cứ retry nào được phép.
+  const orphans = store.state.tasks.filter((t) => ['running', 'interrupted', 'recovering'].includes(t.status))
+  log('reconcile-on-boot: ', orphans.length, 'task(s)')
+  for (const task of orphans) {
+    if (task.executor === 'dsh-agent-loop') {
+      if (task.status === 'interrupted' || !dshExecutor.isAlive(task.dsh?.pid)) {
+        if (task.status === 'running') engine.setTask(task, 'interrupted', `boot: instance cũ chết, pid ${task.dsh?.pid ?? '?'} không sống`)
+        void engine.reconcileDsh(task, `reconcile-on-boot (instance ${task.lease?.owner ?? 'không rõ'} đã chết)`)
+      }
+    } else if (task.executor === 'hub-orchestrator') {
+      if (task.status === 'interrupted') void engine.reconcileHub(task, 'reconcile-on-boot')
+      // running: tick() sẽ poll Hub tiếp (run vẫn sống trên daemon ngoài).
+    }
+  }
+  engine.start(2000)
+
+  // Bridge HTTP server (127.0.0.1) — UI slot poll projection ở đây; driver nhập
+  // goal qua POST /goal (trung thực: goal nhập qua REST của bridge, KHÔNG qua
+  // composer — ghi trong README). Dùng mini-HTTP trên node:net — lý do ghi tại
+  // src/net-http.js (http.createServer bị noop trong process DSH, observed).
+  const server = createMiniHttpServer({
+    port,
+    log,
+    handler: async ({ method, pathname, query, body: rawBody }) => {
+      let body = {}
+      try { body = rawBody.length ? JSON.parse(rawBody.toString('utf8')) : {} } catch { /* body rác */ }
+      return handle({ method, pathname, query, body })
+    },
+  })
+
+  async function handle({ method, pathname, query, body }) {
+    const json = (code, obj) => ({ status: code, body: obj })
+    if (method === 'OPTIONS') return json(204, { ok: true })
+    if (method === 'GET' && pathname === '/health') {
+      return json(200, { ok: true, bridge: 'jev-hub-bridge', instanceId, pid: process.pid, startedAt: store.state.startedAt, eventSeq: store.eventSeq })
+    }
+    if (method === 'POST' && pathname === '/goal') {
+      if (typeof body.text !== 'string' || body.text.trim() === '') return json(400, { ok: false, error: 'thiếu text' })
+      if (!Array.isArray(body.parts) || body.parts.length === 0) return json(400, { ok: false, error: 'thiếu parts (nghiệp vụ task — routing contract quyết executor)' })
+      const { goal, tasks } = engine.acceptGoal({ text: body.text, parts: body.parts })
+      return json(202, { ok: true, goalId: goal.goalId, tasks: tasks.map((t) => ({ taskId: t.taskId, executor: t.executor, idempotencyKey: t.idempotencyKey, status: t.status })) })
+    }
+    if (method === 'GET' && pathname === '/projection') {
+      return json(200, {
+        ok: true,
+        instanceId,
+        eventSeq: store.eventSeq,
+        goals: store.state.goals,
+        tasks: store.state.tasks.map((t) => redactTask(t)),
+      })
+    }
+    if (method === 'GET' && pathname === '/events') {
+      const since = Number(query.get('since') ?? 0)
+      return json(200, { ok: true, events: store.eventsSince(since) })
+    }
+    if (method === 'POST' && pathname.startsWith('/tasks/') && pathname.endsWith('/verify')) {
+      // Kích verify thủ công (driver dùng cho kịch bản đặc biệt) — không vượt quyền gì.
+      const taskId = pathname.split('/')[2]
+      const task = store.getTask(taskId)
+      if (!task) return json(404, { ok: false, error: 'không có task' })
+      engine.verifyTask(task)
+      return json(200, { ok: true, status: task.status, verdict: task.verdict })
+    }
+    return json(404, { ok: false, error: 'không có route' })
+  }
+
+  // Mount server NGAY. ctx.effect(fn) gọi fn NGAY để LẤY disposer (hợp đồng
+  // cordis — observed 15/11: disposer chạy ngay nếu viết nhầm () => {cleanup};
+  // đúng cách = factory TRẢ VỀ hàm disposer).
+  server.listen(port, '127.0.0.1', () => {
+    log(`bridge HTTP sẵn sàng http://127.0.0.1:${port} (net mini-http)`)
+  })
+  ctx.effect(() => () => {
+    log('DISPOSER bridge chạy (shutdown)')
+    engine.stop()
+    try { server.close() } catch { /* đã đóng */ }
+  }, 'jev-hub-bridge: shutdown')
+  log('apply kết thúc (đã đăng ký effect)')
+}
+
+function redactTask(task) {
+  // Projection cho UI: nội dung write lớn không cần — chỉ meta.
+  return {
+    ...task,
+    sideEffects: (task.sideEffects ?? []).map((w) => ({
+      writeId: w.writeId, path: w.path, acknowledgedAt: w.acknowledgedAt,
+      reconciledFrom: w.reconciledFrom, expectedSha256: w.expectedSha256?.slice(0, 12),
+    })),
+    spec: { ...task.spec, writes: undefined, prompt: undefined, description: undefined },
+  }
+}

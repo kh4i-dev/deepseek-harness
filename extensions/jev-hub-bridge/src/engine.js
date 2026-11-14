@@ -1,0 +1,491 @@
+// engine.js — Engine hop nhat cua bridge: dispatch + reconcile (Q3) + verify.
+// MOT NGUON cho toàn bộ state machine; index.js chỉ wiring (HTTP + executors).
+//
+// Hợp đồng recovery (RECOVERY_AND_VERIFICATION.md §1 + JEV-R-003 Q3 rework):
+//   1 interrupted → 2 kiểm side-effect (journal + đĩa) → 3 chỉ resume khi an toàn
+//   → 4 retry CÓ GIỚI HẠN (attempts ≤ maxAttempts) → 6 re-verify TOÀN BỘ
+//   → 7 escalate (blocked) với verdict rõ.
+// Ba cấm: không retry vô hạn · không dispatch trùng write (journal + idempotency
+// key) · không tự vượt quyền (bridge không trả lời permission nào).
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { canTransition, goalVerdict, routeGoal, writeIdOf } from './contract.js'
+import { inspectWrite, sha256 } from './store.js'
+
+const TRANSITION = 'transition'
+
+export class BridgeEngine {
+  constructor({ store, hubExecutor, dshExecutor, dirs, log = () => {}, isAlive = null }) {
+    this.store = store
+    this.hub = hubExecutor
+    this.dsh = dshExecutor
+    this.dirs = dirs // { workRoot, dshWork, hubWork }
+    this.log = log
+    this.isAlive = isAlive ?? ((pid) => this.dsh?.isAlive(pid) ?? false)
+    this.timers = []
+    this.hubPollFails = new Map() // taskId → số lần poll Hub thất bại liên tiếp
+  }
+
+  ev(type, { goalId, taskId, payload } = {}) {
+    return this.store.append(type, { goalId: goalId ?? null, taskId: taskId ?? null, payload })
+  }
+
+  /** Chuyển trạng thái hợp lệ — mọi đường đi qua đây (một nguồn). */
+  setTask(task, to, reason) {
+    if (task.status === to) return task
+    if (!canTransition(task.status, to)) {
+      throw new Error(`${TRANSITION} khong hop le: ${task.taskId} ${task.status} -> ${to} (reason=${reason ?? 'null'})`)
+    }
+    const from = task.status
+    task.status = to
+    task.statusReason = reason ?? null
+    task.statusChangedAt = new Date().toISOString()
+    this.ev(`axio.task.${to}`, { goalId: task.goalId, taskId: task.taskId, payload: { from, reason: reason ?? null } })
+    this.store.upsertTask(task)
+    return task
+  }
+
+  /**
+   * Nhận goal → route → tạo tasks + route decisions → dispatch từng task.
+   * Trả { goal, tasks }.
+   */
+  acceptGoal({ text, parts, goalId }) {
+    const id = goalId ?? `axio-goal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const env = {
+      hubAvailable: true, // dispatcher probe trước khi gọi — xem dispatchTask
+      dshAvailable: Boolean(this.dsh && this.dsh.cliEntry),
+    }
+    const { tasks, routeDecisions } = routeGoal({ goalId: id, text, parts }, env)
+    const goal = {
+      goalId: id,
+      text,
+      createdAt: new Date().toISOString(),
+      verdict: null,
+      tasks: tasks.map((t) => t.taskId),
+    }
+    this.ev('axio.goal.accepted', { goalId: id, payload: { text: String(text).slice(0, 2000), parts: (parts ?? []).map((p) => p.name) } })
+    for (const decision of routeDecisions) {
+      this.ev('axio.route.decided', { goalId: id, taskId: decision.taskId, payload: decision })
+    }
+    this.store.upsertGoal(goal)
+    for (const task of tasks) {
+      this.store.upsertTask(task)
+      this.ev('axio.task.accepted', { goalId: id, taskId: task.taskId, payload: { executor: task.executor, kind: task.kind } })
+      void this.dispatchTask(task)
+    }
+    return { goal, tasks }
+  }
+
+  /**
+   * Dispatch 1 task theo executor đã route. KHÔNG đợi xong — trả ngay,
+   * polling/recovery do reconcileAll() giữ nhịp.
+   */
+  async dispatchTask(task) {
+    if (task.executor === null) {
+      // Router đã chặn (availability) — blocked ngay, verdict rõ.
+      this.setTask(task, 'blocked', task.statusReason ?? 'khong executor kha dung')
+      this.refreshGoalVerdict(task.goalId)
+      return
+    }
+    this.setTask(task, 'running', 'dispatch')
+    task.attempts = (task.attempts ?? 0) + 1
+    task.lease = { owner: this.store.state.instanceId, pid: process.pid, acquiredAt: Date.now(), expiresAt: Date.now() + 120000 }
+    this.store.upsertTask(task)
+
+    if (task.executor === 'dsh-agent-loop') {
+      this.dispatchDsh(task)
+    } else if (task.executor === 'hub-orchestrator') {
+      await this.dispatchHub(task)
+    }
+  }
+
+  /** Task B: plan journal (expected writes) + spawn DSH headless. */
+  dispatchDsh(task) {
+    const writes = task.spec?.writes ?? []
+    if (task.sideEffects.length === 0) {
+      task.sideEffects = writes.map((w, i) => ({
+        writeId: writeIdOf(task, i),
+        path: w.path,
+        content: w.content,
+        expectedSha256: sha256(w.content),
+        acknowledgedAt: null,
+        reconciledFrom: null,
+      }))
+      for (const w of task.sideEffects) {
+        this.ev('axio.task.side_effect.planned', { goalId: task.goalId, taskId: task.taskId, payload: { writeId: w.writeId, path: w.path, sha256: w.expectedSha256 } })
+      }
+      this.store.upsertTask(task)
+    }
+    const prompt = task.spec?.prompt ?? buildDshPrompt(task)
+    const run = this.dsh.spawn({
+      prompt,
+      cwd: this.dirs.dshWork,
+      workRoot: this.dirs.workRoot,
+      fauxWrite: task.sideEffects[0] ? { path: task.sideEffects[0].path, content: task.sideEffects[0].content } : null,
+    })
+    task.dsh = { ...(task.dsh ?? {}), pid: run.pid, spawnCount: (task.dsh?.spawnCount ?? 0) + 1, exitCode: null, outPath: run.outPath, errPath: run.errPath }
+    this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: 'dsh-agent-loop', pid: run.pid, attempt: task.attempts } })
+    this.store.upsertTask(task)
+    void run.exitPromise.then((exit) => this.onDshExit(task, exit))
+  }
+
+  /** Task A: verify plan + admission idempotent lên Hub. */
+  async dispatchHub(task) {
+    task.hub = task.hub ?? {}
+    const probe = await this.hub.health().catch((error) => ({ error: String(error) }))
+    if (probe.error) {
+      // Hub không sống lúc dispatch — interrupted; reconcile sẽ resubmit bounded.
+      this.setTask(task, 'interrupted', `hub health loi: ${probe.error}`)
+      return
+    }
+    const hubRoot = probe.project_root ?? this.dirs.hubWork
+    task.hub.projectRoot = hubRoot
+    try {
+      await this.hub.ensurePlanner(hubRoot, task.spec?.plannerModel ?? 'axio-mock/planner')
+    } catch (error) {
+      this.setTask(task, 'interrupted', `hub planner config loi: ${String(error).slice(0, 160)}`)
+      return
+    }
+    const description = task.spec?.description ?? task.title
+    const pool = task.spec?.pool ?? ['axio-mock/planner', 'axio-mock/coder']
+    const verifyPlan = task.spec?.verifyPlan ?? null
+    const adm = await this.hub.admit({
+      projectRoot: hubRoot,
+      idempotencyKey: task.idempotencyKey,
+      title: task.title,
+      description,
+      pool,
+      verifyPlan,
+    }).catch((error) => ({ status: 0, error: String(error) }))
+    if (adm.error || (adm.status !== 202 && adm.status !== 409)) {
+      this.setTask(task, 'interrupted', `hub admission loi: status=${adm.status ?? '?'} ${adm.error ?? ''}`.trim())
+      return
+    }
+    task.hub.hubTaskId = adm.taskId ?? task.hub.hubTaskId ?? null
+    task.hub.runId = adm.runId ?? task.hub.runId ?? null
+    task.hub.admissionKey = task.idempotencyKey
+    this.ev('axio.task.dispatched', {
+      goalId: task.goalId,
+      taskId: task.taskId,
+      payload: { executor: 'hub-orchestrator', hubTaskId: task.hub.hubTaskId, runId: task.hub.runId, admissionStatus: adm.status, attempt: task.attempts },
+    })
+    this.store.upsertTask(task)
+  }
+
+  /** Exit của worker B (được gọi từ exitPromise) — xác định verifying/interrupted. */
+  async onDshExit(task, exit) {
+    if (!['running'].includes(task.status)) return // đã recovery xử lý
+    task.dsh.exitCode = exit.code
+    task.dsh.signal = exit.signal ?? null
+    task.dsh.final = parseHeadless(exit.stdoutTail)
+    if (exit.code === 0 && !exit.killed) {
+      // Xong bình thường — ack journal theo đĩa rồi sang verifying.
+      this.setTask(task, 'verifying', 'worker exit 0')
+      await this.ackWritesFromDisk(task, 'worker-exit')
+      this.store.upsertTask(task)
+      void this.verifyTask(task)
+    } else {
+      this.setTask(task, 'interrupted', `worker exit code=${exit.code} killed=${exit.killed} signal=${exit.signal ?? null}`)
+      this.store.upsertTask(task)
+    }
+  }
+
+  /**
+   * RECONCILE (Q3) — với task B running mà worker chết (crash có kiểm soát):
+   * đọc journal + đĩa, quyết ack/retry/fail-closed, KHÔNG double-write.
+   */
+  async reconcileDsh(task, cause) {
+    // Phát hiện crash luôn ghi interrupted trước (không nhảy cóc — RECOVERY bước 1).
+    if (task.status === 'running') this.setTask(task, 'interrupted', cause)
+    this.setTask(task, 'recovering', cause)
+    let anyAmbiguous = false
+    let anyAbsent = false
+    for (const w of task.sideEffects) {
+      if (w.acknowledgedAt) continue
+      const found = inspectWrite({ path: w.path, expectedSha256: w.expectedSha256 }, this.dirs.dshWork)
+      if (found.state === 'written') {
+        // WRITE ĐÃ XẢY RA NHƯNG CHƯA GHI ACKNOWLEDGMENT — reconcile acknowledgment
+        // từ trạng thái đĩa (hash khớp), KHÔNG ghi lại.
+        w.acknowledgedAt = new Date().toISOString()
+        w.reconciledFrom = cause
+        this.ev('axio.task.reconciled', {
+          goalId: task.goalId, taskId: task.taskId,
+          payload: { writeId: w.writeId, path: w.path, state: 'written', hash: found.hash, reconciledFrom: cause, doubleWrite: false },
+        })
+      } else if (found.state === 'absent') {
+        anyAbsent = true
+        this.ev('axio.task.reconciled', { goalId: task.goalId, taskId: task.taskId, payload: { writeId: w.writeId, path: w.path, state: 'absent' } })
+      } else {
+        anyAmbiguous = true
+        this.ev('axio.task.reconciled', { goalId: task.goalId, taskId: task.taskId, payload: { writeId: w.writeId, path: w.path, state: 'ambiguous', reason: found.reason ?? null } })
+      }
+    }
+    this.store.upsertTask(task)
+
+    // FAIL-CLOSED: không chứng minh được write có xảy ra (hash lệch / file đọc lỗi).
+    if (anyAmbiguous) {
+      this.setTask(task, 'blocked', 'write khong chung minh duoc (ambiguous) — fail-closed, yêu cầu kiểm tra thủ công, KHÔNG tự retry')
+      this.finishTask(task)
+      return
+    }
+    const allAcked = task.sideEffects.every((w) => w.acknowledgedAt)
+    if (allAcked) {
+      // Side-effect đã đủ → KHÔNG chạy lại worker (không double-write) → verify.
+      this.setTask(task, 'verifying', 'reconcile: side-effect da du tren dia — resume bang verify, khong chay lai worker')
+      void this.verifyTask(task)
+      return
+    }
+    // Chưa write → retry CÓ GIỚI HẠN + tôn trọng budget (attempts ≤ maxAttempts).
+    if (task.attempts < task.maxAttempts) {
+      task.attempts += 1
+      this.log(`recovery retry ${task.taskId} attempt ${task.attempts}/${task.maxAttempts}`)
+      this.setTask(task, 'running', `retry ${task.attempts}/${task.maxAttempts} sau: ${cause}`)
+      this.dispatchDsh(task)
+    } else {
+      this.setTask(task, 'blocked', `het biên retry (${task.attempts}/${task.maxAttempts}) — escalate, không retry thêm`)
+      this.finishTask(task)
+    }
+  }
+
+  /**
+   * RECONCILE task A (Hub): reconnect không tạo run trùng — resubmit idempotent
+   * theo admission key, poll tiếp; verify/review đọc verdict của Hub (một nguồn).
+   */
+  async reconcileHub(task, cause) {
+    if (task.status === 'running') this.setTask(task, 'interrupted', cause)
+    this.setTask(task, 'recovering', cause)
+    const hubRoot = task.hub?.projectRoot ?? this.dirs.hubWork
+    const health = await this.hub.health().then(() => true).catch(() => false)
+    if (!health) {
+      const fails = (this.hubPollFails.get(task.taskId) ?? 0) + 1
+      this.hubPollFails.set(task.taskId, fails)
+      if (fails >= 5) {
+        this.setTask(task, 'blocked', 'hub khong the cham sau nhieu lan — escalate (khong re-run mù)')
+        this.finishTask(task)
+        return
+      }
+      this.setTask(task, 'running', `hub chua song, poll lai (${fails}/5)`)
+      return
+    }
+    // Admission idempotent: key cũ ⇒ Hub trả cùng admission; nếu chưa từng POST
+    // tới Hub (bridge chết trước) ⇒ tạo admission mới CÙNG key (không run trùng).
+    try {
+      await this.hub.ensurePlanner(hubRoot, task.spec?.plannerModel ?? 'axio-mock/planner')
+    } catch (error) {
+      this.setTask(task, 'running', `planner config loi tam thoi: ${String(error).slice(0, 120)}`)
+      return
+    }
+    const adm = await this.hub.admit({
+      projectRoot: hubRoot,
+      idempotencyKey: task.idempotencyKey,
+      title: task.title,
+      description: task.spec?.description ?? task.title,
+      pool: task.spec?.pool ?? ['axio-mock/planner', 'axio-mock/coder'],
+      verifyPlan: task.spec?.verifyPlan ?? null,
+    }).catch((error) => ({ status: 0, error: String(error) }))
+    if (adm.error) {
+      this.setTask(task, 'running', `resubmit loi tam thoi: ${adm.error}`)
+      return
+    }
+    task.hub.hubTaskId = adm.taskId ?? task.hub.hubTaskId
+    task.hub.runId = adm.runId ?? task.hub.runId
+    this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: 'hub-orchestrator', resumed: true, admissionStatus: adm.status, hubTaskId: task.hub.hubTaskId, attempt: task.attempts } })
+    this.setTask(task, 'running', `reconnect resubmit idempotent (status=${adm.status})`)
+    this.store.upsertTask(task)
+  }
+
+  /** Poll mỗi nhịp: task A running → hỏi Hub; task B running → liveness. */
+  async tick() {
+    const tasks = [...this.store.state.tasks]
+    for (const task of tasks) {
+      if (task.status === 'running' && task.executor === 'hub-orchestrator') {
+        await this.pollHubTask(task)
+      }
+      if (task.status === 'running' && task.executor === 'dsh-agent-loop') {
+        // Lease/expiry: worker process phải còn sống; lease hết hạn mà pid chết → interrupted.
+        const alive = this.isAlive(task.dsh?.pid)
+        if (!alive && task.dsh?.pid) {
+          // exitPromise có thể chưa resolve (process zombie ngắn) — đợi 1 nhịp
+          // qua interrupted: onDshExit sẽ bỏ qua nếu status đã đổi.
+          this.setTask(task, 'interrupted', `worker pid ${task.dsh.pid} mat (khong co expected exit)`)
+          this.store.upsertTask(task)
+          void this.reconcileDsh(task, `worker pid ${task.dsh.pid} mat`)
+        }
+      }
+    }
+  }
+
+  async pollHubTask(task) {
+    const hubRoot = task.hub?.projectRoot ?? this.dirs.hubWork
+    const adm = await this.hub.admissionState(hubRoot, task.idempotencyKey).catch(() => null)
+    if (adm === null) {
+      const fails = (this.hubPollFails.get(task.taskId) ?? 0) + 1
+      this.hubPollFails.set(task.taskId, fails)
+      if (fails >= 5) {
+        this.setTask(task, 'interrupted', `hub poll mat lien tiep ${fails} nhịp`)
+        void this.reconcileHub(task, `hub poll mat lien tiep ${fails}`)
+      }
+      return
+    }
+    this.hubPollFails.set(task.taskId, 0)
+    if (['finished', 'failed', 'blocked', 'cancelled'].includes(adm.state)) {
+      task.hub.final = { state: adm.state, ok: adm.ok === true }
+      await this.finishHubByVerdict(task)
+    }
+  }
+
+  /** Xác định verifying/done/blocked của task A TRÊN VERDICT CỦA HUB (một nguồn). */
+  async finishHubByVerdict(task) {
+    const final = task.hub.final ?? {}
+    this.setTask(task, 'verifying', `hub state=${final.state} ok=${final.ok}`)
+    const st = task.hub.hubTaskId ? await this.hub.status(task.hub.hubTaskId).catch(() => null) : null
+    task.hub.status = st
+    // Budget (số đo từ Hub): tokens.used tổng nếu status phơi.
+    const used = st?.usage?.total ?? st?.tokens?.used ?? null
+    task.budget.usedTokens = typeof used === 'number' ? used : null
+    task.budget.tokensUnknown = typeof used !== 'number'
+    this.store.upsertTask(task)
+    // Verify Task A = ĐỌC verdict Hub: finished+ok + approved. Bridge KHÔNG chấm lại.
+    const approved = st?.approved === true || final.ok === true
+    task.verify.source = 'hub'
+    task.verify.passed = final.state === 'finished' && final.ok === true && approved
+    task.verify.ranAt = new Date().toISOString()
+    this.ev('axio.task.verify', { goalId: task.goalId, taskId: task.taskId, payload: { source: 'hub', passed: task.verify.passed, hubState: final.state, hubApproved: approved, tokensUsed: task.budget.usedTokens } })
+    if (task.verify.passed) {
+      task.verdict = 'verified'
+      this.setTask(task, 'done', 'hub verdict: finished + ok + approved')
+    } else if (final.state === 'blocked') {
+      task.verdict = 'blocked'
+      this.setTask(task, 'blocked', 'hub verdict: blocked')
+    } else {
+      task.verdict = 'rejected'
+      this.setTask(task, 'failed', `hub verdict: state=${final.state} ok=${final.ok}`)
+    }
+    this.finishTask(task)
+  }
+
+  /**
+   * Verify Task B — node chạy THẬT trên artifact (RECOVERY §2.1.2: không nhận claim).
+   * checks: file-exists · sha256-equals · contains.
+   */
+  verifyTask(task) {
+    this.setTask(task, 'verifying', 'chay verify plan (bridge, code)')
+    const results = []
+    let passed = true
+    for (const check of task.verify?.checks ?? []) {
+      const full = path.isAbsolute(check.path) ? check.path : path.join(this.dirs.dshWork, check.path)
+      let ok = false
+      let detail = null
+      if (check.type === 'file-exists') {
+        ok = fs.existsSync(full)
+        detail = ok ? null : `thiếu ${check.path}`
+      } else if (check.type === 'sha256-equals') {
+        try {
+          const hash = sha256(fs.readFileSync(full, 'utf8'))
+          ok = hash === check.sha256
+          detail = ok ? null : `sha256 lệch (disk ${hash.slice(0, 12)})`
+        } catch (error) { detail = String(error) }
+      } else if (check.type === 'contains') {
+        try {
+          const text = fs.readFileSync(full, 'utf8')
+          ok = text.includes(check.text)
+          detail = ok ? null : 'không chứa chuỗi yêu cầu'
+        } catch (error) { detail = String(error) }
+      } else {
+        ok = false
+        detail = `check khong ho tro: ${check.type}`
+      }
+      results.push({ type: check.type, path: check.path, ok, detail })
+      if (!ok) passed = false
+    }
+    task.verify.passed = passed
+    task.verify.results = results
+    task.verify.ranAt = new Date().toISOString()
+    task.verify.source = 'bridge-node'
+    this.ev('axio.task.verify', { goalId: task.goalId, taskId: task.taskId, payload: { source: 'bridge-node', passed, results } })
+    if (passed) {
+      task.verdict = 'verified'
+      this.setTask(task, 'done', 'verify plan PASS (node)')
+    } else {
+      task.verdict = 'rejected'
+      this.setTask(task, 'failed', 'verify plan FAIL (node) — không nhận claim worker')
+    }
+    this.finishTask(task)
+  }
+
+  /** ack journal từ đĩa sau khi worker exit 0 (bình thường). */
+  async ackWritesFromDisk(task, cause) {
+    for (const w of task.sideEffects) {
+      if (w.acknowledgedAt) continue
+      const found = inspectWrite({ path: w.path, expectedSha256: w.expectedSha256 }, this.dirs.dshWork)
+      if (found.state === 'written') {
+        w.acknowledgedAt = new Date().toISOString()
+        w.reconciledFrom = cause
+        this.ev('axio.task.side_effect.acked', { goalId: task.goalId, taskId: task.taskId, payload: { writeId: w.writeId, path: w.path, hash: found.hash, cause } })
+      } else if (found.state === 'absent') {
+        // exit 0 nhưng artifact không có ⇒ verify sẽ fail (không im lặng).
+        this.ev('axio.task.reconciled', { goalId: task.goalId, taskId: task.taskId, payload: { writeId: w.writeId, path: w.path, state: 'absent', cause } })
+      } else {
+        this.ev('axio.task.reconciled', { goalId: task.goalId, taskId: task.taskId, payload: { writeId: w.writeId, path: w.path, state: 'ambiguous', reason: found.reason ?? null, cause } })
+      }
+    }
+    this.store.upsertTask(task)
+  }
+
+  /** Task terminal → ghi verdict hợp nhất goal (một nguồn: goalVerdict). */
+  finishTask(task) {
+    const goal = this.store.getGoal(task.goalId)
+    if (!goal) return
+    const tasks = goal.tasks.map((id) => this.store.getTask(id)).filter(Boolean)
+    const verdict = goalVerdict(tasks)
+    if (verdict && verdict !== goal.verdict) {
+      goal.verdict = verdict
+      goal.verdictAt = new Date().toISOString()
+      this.store.upsertGoal(goal)
+      this.ev('axio.verdict.issued', { goalId: goal.goalId, payload: { verdict, tasks: tasks.map((t) => ({ taskId: t.taskId, status: t.status, executor: t.executor, verdict: t.verdict })) } })
+    }
+  }
+
+  refreshGoalVerdict(goalId) {
+    const goal = this.store.getGoal(goalId)
+    if (goal) this.finishTask(this.store.getTask(goal.tasks[0]) ?? { goalId, taskId: 'none' })
+  }
+
+  start(intervalMs = 2000) {
+    this.timers.push(setInterval(() => {
+      this.log?.('tick chay')
+      void this.tick()
+    }, intervalMs))
+  }
+
+  stop() {
+    for (const t of this.timers) clearInterval(t)
+    this.timers = []
+  }
+}
+
+/** Prompt Task B: yêu cầu ghi file với nội dung CHÍNH XÁC (faux-nim sẽ tool-call write). */
+export function buildDshPrompt(task) {
+  const writes = task.spec?.writes ?? []
+  if (writes.length === 1) {
+    return `Tạo file ${writes[0].path} tại thư mục hiện tại với nội dung CHÍNH XÁC sau (giữa hai dòng ===, không thêm bớt ký tự):\n===\n${writes[0].content}\n===\nSau khi ghi xong trả lời một câu ngắn xác nhận tên file.`
+  }
+  return task.title
+}
+
+function parseHeadless(stdoutTail) {
+  const out = { sessionId: null, finalText: null, reason: null, toolCalls: 0, lines: 0 }
+  for (const line of String(stdoutTail ?? '').split('\n')) {
+    const t = line.trim()
+    if (!t.startsWith('{')) continue
+    try {
+      const e = JSON.parse(t)
+      out.lines += 1
+      if (e.type === 'session' && e.sessionId) out.sessionId = e.sessionId
+      if (e.type === 'final') { out.finalText = e.text ?? null; out.reason = e.reason ?? null }
+      if (e.type === 'tool_call') out.toolCalls += 1
+    } catch { /* dong rac */ }
+  }
+  return out
+}
