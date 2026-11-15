@@ -19,6 +19,10 @@ export const meta = {
 
 const sha256 = text => createHash('sha256').update(text, 'utf8').digest('hex')
 
+/** requestId gieo ở lần chạy đầu, để lần chạy sau chứng minh receipt bền vững. */
+const DUP_REQUEST_ID = 'case06-restart-dedupe-0001'
+const DUP_COMMAND = { command: 'dispatch.pause', payload: { requestId: DUP_REQUEST_ID, reason: 'restart dedupe probe' } }
+
 export async function run(t) {
   const scratch = t.scratch
   await scratch.writeJournal(goalAdmittedEvent())
@@ -27,6 +31,12 @@ export async function run(t) {
   const first = await startHost({ scratch })
   let firstObservation
   try {
+    // Gieo một command THẬT trước khi quan sát, để receipt nằm trong journal rồi
+    // được kiểm lại sau restart. Command này không tạo task nên số task vẫn là 3.
+    const seeded = await request({ port: first.port, path: '/api/command', method: 'POST', headers: { ...bearer(first.token), 'content-type': 'application/json' }, body: JSON.stringify(DUP_COMMAND) })
+    t.ok('lần chạy đầu nhận command thật (không còn 405)', seeded.status !== 405, { status: seeded.status, code: seeded.json?.code })
+    t.record('seededCommand', { status: seeded.status, code: seeded.json?.code ?? null })
+
     const response = await request({ port: first.port, path: '/api/observe', headers: bearer(first.token) })
     t.eqStrict('lần chạy đầu quan sát được', response.status, 200)
     firstObservation = response.json
@@ -66,7 +76,17 @@ export async function run(t) {
     t.eqStrict('sau restart vẫn không có đường dispatch', commandAttempt.status, 405)
     t.record('postAfterRestart', { status: commandAttempt.status, error: commandAttempt.json?.error })
 
-    t.blocked('RequestId trùng không dispatch hai lần', 'Backend Mission Control chưa có command plane (POST chỉ trả 405 "Command adapter unavailable; no action dispatched") — không thể kiểm chứng dedupe theo requestId ở runtime; xem case 02.')
+    // Dedupe XUYÊN RESTART: receipt bền vững trong journal canonical, nên lần chạy
+    // sau phải nhận ra requestId cũ và KHÔNG ghi thêm gì. Đây là bằng chứng runtime,
+    // không phải mock: hai process host khác nhau trên cùng một scratch.
+    const journalBeforeReplay = await scratch.readJournal()
+    const replay = await request({ port: second.port, path: '/api/command', method: 'POST', headers: { ...bearer(second.token), 'content-type': 'application/json' }, body: JSON.stringify(DUP_COMMAND) })
+    const journalAfterReplay = await scratch.readJournal()
+    t.record('replayAfterRestart', { status: replay.status, code: replay.json?.code ?? null, duplicate: replay.json?.duplicate ?? null })
+    t.eqStrict('cùng requestId sau restart => DUPLICATE', replay.json?.code, 'DUPLICATE')
+    t.eqStrict('bản lặp tự khai là bản lặp', replay.json?.duplicate, true)
+    t.eqStrict('bản lặp KHÔNG ghi thêm event nào vào journal', sha256(journalAfterReplay), sha256(journalBeforeReplay))
+    t.ok('requestId không dispatch lần hai sau restart', replay.json?.duplicate === true && replay.json?.ok !== null)
   } finally {
     await second.dispose()
   }

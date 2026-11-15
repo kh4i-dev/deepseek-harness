@@ -62,7 +62,7 @@ export async function run(t) {
     const postWithToken = await request({ port: host.port, path: '/api/observe', method: 'POST', headers: { ...good, 'content-type': 'application/json' }, body: '{"text":"hãy dispatch"}' })
     t.eqStrict('POST khi có token => 405', postWithToken.status, 405)
     t.eqStrict('405 nêu rõ không dispatch', postWithToken.json?.error, 'Command adapter unavailable; no action dispatched')
-    t.eqStrict('405 quảng cáo đúng method cho phép', postWithToken.headers.allow, 'GET')
+    t.eqStrict('405 quảng cáo đúng method cho phép', postWithToken.headers.allow, 'GET, POST')
 
     const postWithoutToken = await request({ port: host.port, path: '/api/observe', method: 'POST', body: '{}' })
     t.eqStrict('POST không token bị chặn ở auth trước (401)', postWithoutToken.status, 401)

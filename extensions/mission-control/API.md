@@ -124,20 +124,51 @@ Collected into top-level `errors: ErrorEnvelope[]`.
 
 ---
 
-## 3. Unsupported Operations (Explicit)
+## 3. Command Operations
 
-| Operation | HTTP Response | Error Code | Reason |
-|-----------|---------------|------------|--------|
-| `POST /api/goal` | 405 | `COMMAND_ADAPTER_UNAVAILABLE` | No lease-fenced command adapter approved |
-| `POST /api/task/<id>/assign` | 405 | `COMMAND_ADAPTER_UNAVAILABLE` | Requires worker ownership proof + lease |
-| `POST /api/task/<id>/pause` | 405 | `COMMAND_ADAPTER_UNAVAILABLE` | Requires verified worker identity |
-| `POST /api/task/<id>/stop` | 405 | `COMMAND_ADAPTER_UNAVAILABLE` | Requires verified worker identity |
-| `POST /api/worker/<id>/signal` | 405 | `COMMAND_ADAPTER_UNAVAILABLE` | No process signaling without ownership |
-| `POST /api/integration/merge` | 405 | `COMMAND_ADAPTER_UNAVAILABLE` | No auto-merge; review required |
-| `POST /api/desktop/release` | 405 | `COMMAND_ADAPTER_UNAVAILABLE` | No desktop ownership |
-| `POST /api/emergency/stop` | 405 | `COMMAND_ADAPTER_UNAVAILABLE` | No emergency control without lease fencing |
+Implemented by the mounted command plane (`src/command-plane/**`). Each command is
+validated against a strict field allowlist, authorized, checked against the
+authoritative registry, claimed by a durable `requestId` receipt, and only then
+handed to a handler. A refused command never reports success, and a command that
+needs a port this host does not own fails closed with `UNSUPPORTED` instead of
+pretending the action happened.
 
-**Standard error body:**
+| Operation | Command | Notes |
+|-----------|---------|-------|
+| `POST /api/command` | from `command` in the body | Body is `{ command, payload }`, or flat with `command` alongside the fields |
+| `POST /api/task/<id>/assign` | `task.assign` | `taskId` comes from the path |
+| `POST /api/task/<id>/stop` | `worker.stop` | `taskId` comes from the path; stop names a runtime-issued handle, never a pid |
+| `POST /api/desktop/release` | `desktop.release` | Handle id must be runtime-issued |
+| `POST /api/emergency/stop` | `runtime.emergencyStop` | Requires `confirm: true` and a reason of at least 8 characters |
+| `GET /api/command/surface` | — | Lists the implemented commands and known executors |
+
+Implemented commands: `task.assign`, `task.reassign`, `task.resume`, `dispatch.pause`,
+`dispatch.resume`, `worker.stop`, `desktop.release`, `runtime.emergencyStop`.
+
+Result code → HTTP: `OK`/`DUPLICATE` 200 · `INVALID_COMMAND` 422 · `UNAUTHENTICATED` 401 ·
+`FORBIDDEN` 403 · `NOT_FOUND` 404 · `LEASE_HELD`/`LEASE_EXPIRED`/`STALE_FENCE`/
+`HANDOFF_UNSAFE`/`CONFLICT`/`BLOCKED` 409 · `UNSUPPORTED` 501 · `REGISTRY_UNAVAILABLE` 503 ·
+`INTERNAL` 500.
+
+**Result envelope:**
+```json
+{ "ok": false, "code": "UNSUPPORTED", "reason": "…", "command": "task.assign", "requestId": "…", "at": "…" }
+```
+
+A repeated `requestId` with the same payload returns the recorded result with
+`code: "DUPLICATE"` and `duplicate: true`, and writes nothing further to the journal.
+The same `requestId` with a different payload is a `CONFLICT`.
+
+### 3.1 Operations still unsupported
+
+| Operation | HTTP Response | Reason |
+|-----------|---------------|--------|
+| `POST /api/goal` | 405 | goal admission stays on the bridge `POST /goal` route |
+| `POST /api/task/<id>/pause` | 405 | the engine has no per-task pause |
+| `POST /api/worker/<id>/signal` | 405 | only runtime-owned handles may be stopped; there is no arbitrary signal endpoint |
+| `POST /api/integration/merge` | 405 | no auto-merge; review stays manual |
+
+**Standard refusal body for those paths:**
 ```json
 { "error": "Command adapter unavailable; no action dispatched" }
 ```
@@ -151,7 +182,7 @@ Collected into top-level `errors: ErrorEnvelope[]`.
 | Fleet PIDs | `observeFleet()` | Worker cards | ✅ |
 | Fleet status/model/quota | `UNKNOWN` | Shown as `UNKNOWN` | ⚠️ Explicit |
 | Task board | Bridge journal → `buildOrchestrationProjection` | Kanban columns | ✅ |
-| Task assignment UI | **None** | Disabled buttons | ❌ Blocked |
+| Task assignment UI | Command plane `task.assign` | Buttons issue a real command | ✅ Backend ready; panel wiring pending |
 | Git integration | `observeGit()` | Commits / changes / conflicts | ✅ |
 | Evidence receipts | `readEvidence()` | Timestamped list | ✅ |
 | Command dispatch | **None** | Disabled | ❌ Blocked |
@@ -212,12 +243,14 @@ Collected into top-level `errors: ErrorEnvelope[]`.
 
 | Boundary | Owner | Rule |
 |----------|-------|------|
-| Bridge journal (`events.jsonl`, `state.json`) | `jev-hub-bridge` | Mission Control reads only; never writes |
+| Bridge journal (`events.jsonl`, `state.json`) | Whichever host holds the writer lock | Exactly ONE writer at a time. The mounted command plane takes `acquireWriter()` on that home and releases it on dispose; a second host fails closed with `REGISTRY_UNAVAILABLE` instead of racing. The panel never writes the journal directly |
+| Command path | Mission Control host | Every mutation goes through the command plane: validate → authorize → registry → durable `requestId` receipt → handler. There is no direct journal write from the UI |
 | Git worktrees / index | Integration checkout | Mission Control reads only; never `git add/commit/push` |
-| Worker processes | Worker owners (DSH, Codex, etc.) | Mission Control observes PIDs only; no signals |
+| Worker processes | Worker owners | Stop names a runtime-issued handle id; a bare pid is rejected by the contract |
 | Evidence receipts | Probes / acceptance runs | Mission Control reads only; never generates |
-| Command adapter | **Future** — requires lease fencing + verified ownership | Currently **UNSUPPORTED** |
+| Command adapter | Mission Control host | Implemented for the commands in §3. Commands whose ports this host does not own fail closed with `UNSUPPORTED`, never as a fake success |
+| Lease / fencing | Command plane over the bridge journal | Fences are durable: `axio.task.lease.claimed/renewed/released` and `axio.command.accepted/completed` are appended to the same canonical log |
 
 ---
 
-*Generated from baseline commit `98d1b8fe` — `extensions/mission-control/` source of truth.*
+*Baseline `98d1b8fe`; §3 and §9 updated when the command plane was mounted in the host. `extensions/mission-control/` is the source of truth.*
