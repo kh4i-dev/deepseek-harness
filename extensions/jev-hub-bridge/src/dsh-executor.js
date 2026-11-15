@@ -22,6 +22,15 @@ import { IsolationError, ISOLATION_CODES } from './isolation.js'
 export class DshExecutor {
   constructor({ cliEntry, dshHome, agentsHome, patchFile, tsxEsm, isolation = null, log = () => {} }) {
     this.children = new Map()
+    // Ngân sách token: hợp đồng executor khai báo khả năng enforce THẬT. DSH
+    // headless không phơi usage trong lúc chạy và không có cơ chế dừng theo
+    // token, nên adapter này chỉ chặn được ở admission. Khai báo tường minh để
+    // engine không tuyên bố enforce khi mới chỉ truyền ngân sách xuống.
+    this.budgetCapability = {
+      hardCap: false,
+      usageSignal: false,
+      reason: 'headless CLI exposes no run-time token usage and no token-based stop',
+    }
     this.cliEntry = cliEntry
     this.dshHome = dshHome
     this.agentsHome = agentsHome

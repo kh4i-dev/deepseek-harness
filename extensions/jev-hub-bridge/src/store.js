@@ -206,6 +206,32 @@ function applyEventToState(state, e) {
       }
       break
     }
+    case 'axio.task.budget.blocked': {
+      // P2-08: ngân sách token chặn trước mọi lời gọi model — fold để rebuild
+      // state.json sau crash vẫn giữ bằng chứng đã chặn và số token đã dùng.
+      if (task) {
+        task.budget = {
+          tokenBudget: p.tokenBudget ?? null,
+          usedTokens: typeof p.usedTokens === 'number' ? p.usedTokens : null,
+          tokensUnknown: p.tokensUnknown !== false,
+          enforced: p.enforced ?? null,
+        }
+      }
+      break
+    }
+    case 'axio.task.budget.declared': {
+      // P2-08 Q2: ngân sách token + khả năng enforce THẬT của executor đi vào
+      // journal — rebuild không được nâng "đã truyền" thành "đã enforce".
+      if (task) {
+        task.budget = {
+          ...(task.budget ?? {}),
+          tokenBudget: p.tokenBudget ?? null,
+          runtimeEnforcement: p.runtimeEnforcement ?? 'BUDGET_ENFORCEMENT_UNSUPPORTED',
+          enforcementSource: p.source ?? null,
+        }
+      }
+      break
+    }
     case 'axio.task.review': {
       // GATE 2.1 P1: review độc lập — fold lịch sử (REJECT → repair → APPROVED).
       if (task) {

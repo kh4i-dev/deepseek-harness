@@ -151,6 +151,39 @@ export class BridgeEngine {
    * Dispatch 1 task theo executor đã route. KHÔNG đợi xong — trả ngay,
    * polling/recovery do reconcileAll() giữ nhịp.
    */
+  /**
+   * Token budget admission (P2-08). `null` means no budget was declared and is
+   * read as unknown, never as zero. A declared budget admits no call once it is
+   * zero, or once recorded usage has already reached it.
+   */
+  budgetExhausted(task) {
+    const budget = task.budget?.tokenBudget
+    if (typeof budget !== 'number' || budget < 0) return false
+    if (budget === 0) return true
+    const used = task.budget?.usedTokens
+    return typeof used === 'number' && used >= budget
+  }
+
+  /**
+   * Hợp đồng ngân sách token của executor đang phụ trách task (P2-08, Q2). Truyền
+   * ngân sách xuống KHÔNG đồng nghĩa đã enforce được: chỉ executor khai
+   * `hardCap` mới dừng được giữa lượt chạy. Executor không khai gì bị coi là
+   * không hỗ trợ, và điều đó được ghi lại chứ không suy diễn thành đã enforce.
+   */
+  budgetCapability(task) {
+    const executor = task.executor === 'dsh-agent-loop' ? this.dsh : task.executor === 'hub-orchestrator' ? this.hub : null
+    const declared = executor?.budgetCapability
+    if (!declared) {
+      return { hardCap: false, usageSignal: false, source: task.executor, reason: 'executor declares no token budget capability' }
+    }
+    return {
+      hardCap: declared.hardCap === true,
+      usageSignal: declared.usageSignal === true,
+      source: task.executor,
+      reason: declared.reason ?? null,
+    }
+  }
+
   async dispatchTask(task) {
     if (this.stopped || task.status !== 'accepted') return
     if (task.executor === null) {
@@ -158,6 +191,35 @@ export class BridgeEngine {
       this.setTask(task, 'blocked', task.statusReason ?? 'khong executor kha dung')
       this.refreshGoalVerdict(task.goalId)
       return
+    }
+    // BUDGET GATE (P2-08): chặn TRƯỚC khi task nhận attempt/lease hay chạm executor,
+    // nên không đường nào phía sau có thể tiêu token cho task hết ngân sách.
+    if (this.budgetExhausted(task)) {
+      const tokenBudget = task.budget.tokenBudget
+      task.budget = { tokenBudget, usedTokens: 0, tokensUnknown: false, enforced: 'budget-exhausted' }
+      this.ev('axio.task.budget.blocked', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: { tokenBudget, usedTokens: 0, tokensUnknown: false, enforced: 'budget-exhausted' },
+      })
+      this.store.upsertTask(task)
+      this.setTask(task, 'blocked', `token budget ${tokenBudget}: no model call admitted`)
+      this.finishTask(task)
+      return
+    }
+    // BUDGET CONTRACT (P2-08 Q2): ghi lại ngân sách đã khai CÙNG khả năng enforce
+    // thật của executor, để journal không bao giờ ngụ ý hard cap đã được áp dụng.
+    if (typeof task.budget?.tokenBudget === 'number') {
+      const capability = this.budgetCapability(task)
+      const runtimeEnforcement = capability.hardCap ? 'SUPPORTED' : 'BUDGET_ENFORCEMENT_UNSUPPORTED'
+      task.budget = { ...task.budget, runtimeEnforcement, enforcementSource: capability.source }
+      this.ev('axio.task.budget.declared', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: {
+          tokenBudget: task.budget.tokenBudget, hardCap: capability.hardCap, usageSignal: capability.usageSignal,
+          runtimeEnforcement, source: capability.source, reason: capability.reason,
+        },
+      })
+      this.store.upsertTask(task)
     }
     this.setTask(task, 'running', 'dispatch')
     task.attempts = (task.attempts ?? 0) + 1
