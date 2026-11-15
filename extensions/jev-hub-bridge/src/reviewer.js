@@ -43,6 +43,10 @@ export function reviewTaskBDiff({ task, spec, verify, artifact }) {
     verifyEvidenceValid: false,
   }
 
+  const workspace = artifact?.workspace
+  if (workspace?.complete !== true) blockers.push({ code: 'inventory-incomplete', detail: workspace?.reason ?? 'before/after workspace inventory unavailable; external effects UNKNOWN' })
+  else for (const change of workspace.outOfScope ?? []) blockers.push({ code: BLOCKERS.DIFF_OUT_OF_SCOPE, detail: `${change.kind}: ${change.path}` })
+
   // (c) verification evidence hợp lệ — verify node chạy thật + mọi check ok.
   const verifyOk = verify?.passed === true
     && verify?.source === 'bridge-node'

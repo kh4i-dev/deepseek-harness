@@ -2,6 +2,7 @@
 // fail-closed khi write không chứng minh được, retry có biên, reconnect Hub idempotent.
 // Mọi kịch bản chạy trên BridgeEngine THẬT + store tmp (SQLite không dùng — JSON store).
 
+import { inventoryWorkspace } from '../src/workspace-inventory.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,8 +12,12 @@ import { BridgeStore, sha256 } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
 import { resolveDshIsolation, isolationEvidence } from '../src/isolation.js'
 
+const beforeSnapshots = new Map()
 function tmpHome() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'axio-bridge-test-'))
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-bridge-test-'))
+  fs.mkdirSync(path.join(home, 'dsh-work'), { recursive: true })
+  beforeSnapshots.set(home, inventoryWorkspace(path.join(home, 'dsh-work')))
+  return home
 }
 
 /** Isolation OK cho engine test (GATE 2.1 P0: engine dựng như production — fail-closed). */
@@ -71,6 +76,7 @@ function makeEngine({ home, dsh, hub, files = () => ({}) }) {
 /** Tạo task B running với 1 planned write (như dispatchDsh đã chạy, worker chết). */
 function runningTaskB(store, { content = 'noi dung that B', acked = false } = {}) {
   const task = {
+    workspaceBefore: beforeSnapshots.get(store.homeDir),
     taskId: 'axio-goal-r1:note',
     goalId: 'axio-goal-r1',
     name: 'note',

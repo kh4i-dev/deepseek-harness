@@ -189,23 +189,12 @@ test('D6: read NGOÀI ranh giới ⇒ deny (không kênh ask cho đọc); read T
 
 // ---------------------------------------------------------------- CLI adapter
 
-test('D7: cli adapter — spawn THẬT với allowlist + capture stdout; binary lạ bị chặn TRƯỚC spawn; timeout hoạt động', async () => {
-  const root = tmpDir('axio-cli-adapter')
-  const policy = resolvePolicyConfig({ env: {}, dirs: { dshWork: root }, scratchRoot: path.dirname(root) })
-  const cli = createCliAdapter({ allowlist: ['node.exe'], policy, workspaceDir: root, timeoutMs: 15000 })
-  const ok = await cli.execute({ name: 'cli_run' }, { command: [process.execPath, '-e', 'console.log("CLI_RAN_OK")'], cwd: root })
-  assert.equal(ok.ok, true)
-  assert.equal(ok.result.spawned, true)
-  assert.equal(ok.result.exitCode, 0)
-  assert.ok(ok.result.stdout.includes('CLI_RAN_OK'))
-
-  const blocked = await cli.execute({ name: 'cli_run' }, { command: ['powershell.exe', '-c', 'echo hi'], cwd: root })
-  assert.equal(blocked.ok, false)
-  assert.equal(blocked.code, 'binary-not-allowed')
-
-  const slow = createCliAdapter({ allowlist: ['node.exe'], policy, workspaceDir: root, timeoutMs: 700 })
-  const timed = await slow.execute({ name: 'cli_run' }, { command: [process.execPath, '-e', 'setTimeout(()=>{},5000)'], cwd: root })
-  assert.equal(timed.result.timedOut, true)
+test('D7: default restricted CLI blocks execution without claiming sandboxing', async () => {
+  const root = tmpDir('axio-cli-restricted')
+  const cli = createCliAdapter({ allowlist: ['node.exe'], workspaceDir: root })
+  const result = await cli.execute({ name: 'cli_run' }, { command: [process.execPath, '-e', 'console.log("SHOULD_NOT_RUN")'], cwd: root })
+  assert.equal(result.ok, false)
+  assert.equal(result.code, 'UNSUPPORTED_CONTAINMENT')
 })
 
 // ---------------------------------------------------------------- runLoop (faux model)

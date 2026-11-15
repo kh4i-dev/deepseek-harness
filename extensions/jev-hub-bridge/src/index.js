@@ -54,10 +54,11 @@ export const inject = []
 export function apply(ctx) {
   const env = process.env
   const port = Number(env.AXIO_BRIDGE_PORT ?? 0)
-  if (!port || !env.AXIO_HOME || !env.AXIO_HUB_URL) {
+  if (!Object.hasOwn(env, 'AXIO_BRIDGE_PORT') || !Number.isInteger(port) || port < 0 || port > 65535 || !env.AXIO_HOME || !env.AXIO_HUB_URL) {
     ctx.logger?.warn?.('jev-hub-bridge: thiếu AXIO_BRIDGE_PORT/AXIO_HOME/AXIO_HUB_URL — bridge KHÔNG khởi động (không lỗi boot)')
     return
   }
+  const auth = resolveBridgeToken({ authHome: env.AXIO_HOME, envToken: env.AXIO_BRIDGE_TOKEN })
   const dirs = {
     workRoot: env.AXIO_WORK_ROOT ?? path.join(env.AXIO_HOME, 'work'),
     dshWork: env.AXIO_DSH_WORK ?? path.join(env.AXIO_HOME, 'dsh-work'),
@@ -66,7 +67,15 @@ export function apply(ctx) {
   for (const d of Object.values(dirs)) { try { fs.mkdirSync(d, { recursive: true }) } catch { /* tồn tại */ } }
 
   const store = new BridgeStore(env.AXIO_HOME)
-  store.load()
+  let engine, server
+  store.acquireWriter()
+  ctx.effect(() => async () => {
+    const closed = server ? new Promise(resolve => server.close(resolve)) : Promise.resolve()
+    await engine?.stop()
+    await closed
+    store.close()
+  }, 'jev-hub-bridge: owned runtime')
+  try { store.load() } catch (error) { store.close(); throw error }
   const instanceId = `bridge-${process.pid}-${Date.now().toString(36)}`
   store.state.instanceId = instanceId
   store.state.startedAt = new Date().toISOString()
@@ -103,24 +112,9 @@ export function apply(ctx) {
     isolation: isolationEvidence(isolation),
     log,
   })
-  const engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dirs, log, isolation: isolationEvidence(isolation), scratchRoot })
+  engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dirs, log, isolation: isolationEvidence(isolation), scratchRoot, maxWorkers: Number(env.AXIO_MAX_WORKERS ?? 2) })
 
-  // RECONCILE-ON-BOOT (Q3): task đang running/interrupted của instance cũ →
-  // đọc journal + đĩa trước khi bất cứ retry nào được phép.
-  const orphans = store.state.tasks.filter((t) => ['running', 'interrupted', 'recovering'].includes(t.status))
-  log('reconcile-on-boot: ', orphans.length, 'task(s)')
-  for (const task of orphans) {
-    if (task.executor === 'dsh-agent-loop') {
-      if (task.status === 'interrupted' || !dshExecutor.isAlive(task.dsh?.pid)) {
-        if (task.status === 'running') engine.setTask(task, 'interrupted', `boot: instance cũ chết, pid ${task.dsh?.pid ?? '?'} không sống`)
-        void engine.reconcileDsh(task, `reconcile-on-boot (instance ${task.lease?.owner ?? 'không rõ'} đã chết)`)
-      }
-    } else if (task.executor === 'hub-orchestrator') {
-      if (task.status === 'interrupted') void engine.reconcileHub(task, 'reconcile-on-boot')
-      // running: tick() sẽ poll Hub tiếp (run vẫn sống trên daemon ngoài).
-    }
-  }
-  engine.start(2000)
+  void engine.track(engine.recoverOnBoot()).then(() => { if (!engine.stopped) engine.start(2000) }).catch(error => { log(`recovery blocked: ${String(error)}`); engine.stop() })
 
   // Bridge HTTP server (127.0.0.1) — CHỈ cho driver/automation (command path).
   // GATE 3.5: (a) auth BẮT BUỘC — Bearer token sinh theo profile (AXIO_HOME,
@@ -129,15 +123,8 @@ export function apply(ctx) {
   // same-origin `/axio-bridge/*` trên webServer của host (đăng ký bên dưới qua
   // host/plugin contract chính thức, auth 'required' = Peer cookie do host quản).
   // Token không bao giờ vào log (chỉ fingerprint 8 ký tự SHA-256 đầu).
-  let auth
-  try {
-    auth = resolveBridgeToken({ authHome: env.AXIO_HOME, envToken: env.AXIO_BRIDGE_TOKEN })
-  } catch (error) {
-    log(`bridge auth fail-closed: ${String(error?.message ?? error)} — bridge HTTP KHÔNG khởi động`)
-    return
-  }
   log(`bridge auth OK (token nguồn=${auth.source}, fingerprint=${auth.fingerprint}, file=${auth.path ?? 'env'})`)
-  const server = createBridgeHttpServer({
+  server = createBridgeHttpServer({
     port,
     log,
     auth: { token: auth.token, getWebOrigin: () => webOriginOf(ctx) },
@@ -215,7 +202,12 @@ export function apply(ctx) {
         // IDEMPOTENCY ADMISSION: cùng goalId đã nhận ⇒ KHÔNG dispatch lại (GATE 1.5 mục 1).
         return json(409, { ok: false, error: 'goalId đã tồn tại — idempotency admission, không dispatch lại', goalId: String(body.goalId) })
       }
-      const { goal, tasks, duplicate } = engine.acceptGoal({ text: body.text, parts: body.parts, goalId: body.goalId !== undefined ? String(body.goalId) : undefined })
+      let admitted
+      try { admitted = engine.acceptGoal({ text: body.text, parts: body.parts, goalId: body.goalId !== undefined ? String(body.goalId) : undefined }) } catch (error) {
+        if (error?.code === 'invalid-goal') return json(422, { ok: false, code: error.code, error: error.message })
+        throw error
+      }
+      const { goal, tasks, duplicate } = admitted
       return json(202, { ok: true, goalId: goal.goalId, duplicate: duplicate === true, tasks: tasks.map((t) => ({ taskId: t.taskId, executor: t.executor, idempotencyKey: t.idempotencyKey, status: t.status })) })
     }
     if (method === 'GET' && pathname === '/projection') {
@@ -264,7 +256,10 @@ export function apply(ctx) {
       const taskId = pathname.split('/')[2]
       const task = store.getTask(taskId)
       if (!task) return json(404, { ok: false, error: 'không có task' })
-      await engine.verifyTask(task)
+      try { await engine.track(engine.verifyTask(task)) } catch (error) {
+        if (error?.status === 409) return json(409, { ok: false, code: error.code, error: error.message })
+        throw error
+      }
       return json(200, { ok: true, status: task.status, verdict: task.verdict })
     }
     return json(404, { ok: false, error: 'không có route' })
@@ -274,13 +269,8 @@ export function apply(ctx) {
   // cordis — observed 15/11: disposer chạy ngay nếu viết nhầm () => {cleanup};
   // đúng cách = factory TRẢ VỀ hàm disposer).
   server.listen(port, '127.0.0.1', () => {
-    log(`bridge HTTP sẵn sàng http://127.0.0.1:${port} (node:http chuẩn)`)
+    log(`bridge HTTP sẵn sàng http://127.0.0.1:${server.address().port} (node:http chuẩn)`)
   })
-  ctx.effect(() => () => {
-    log('DISPOSER bridge chạy (shutdown)')
-    engine.stop()
-    try { server.close() } catch { /* đã đóng */ }
-  }, 'jev-hub-bridge: shutdown')
   log('apply kết thúc (đã đăng ký effect)')
 }
 

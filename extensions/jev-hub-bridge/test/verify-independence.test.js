@@ -7,6 +7,7 @@
 //   (3) route.decided mang khối verification (nguồn verify đã khai từ lúc route).
 // node --test — 0 dependency ngoài node core.
 
+import { inventoryWorkspace } from '../src/workspace-inventory.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -17,8 +18,12 @@ import { BridgeStore } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
 import { resolveDshIsolation, isolationEvidence } from '../src/isolation.js'
 
+const beforeSnapshots = new Map()
 function tmpHome() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'axio-verif-'))
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-verif-'))
+  fs.mkdirSync(path.join(home, 'dsh-work'), { recursive: true })
+  beforeSnapshots.set(home, inventoryWorkspace(path.join(home, 'dsh-work')))
+  return home
 }
 
 /** Isolation OK cho engine test (GATE 2.1 P0: engine dựng như production). */
@@ -68,6 +73,7 @@ function makeEngine(home, hubOverride = {}) {
 
 function taskBWithClaim(store, { fileText = null, claim = 'PASS — tôi đã ghi file xong rồi' } = {}) {
   const task = {
+    workspaceBefore: beforeSnapshots.get(store.homeDir),
     taskId: 'axio-goal-vi:note', goalId: 'axio-goal-vi', name: 'note', kind: 'single-file-write',
     executor: 'dsh-agent-loop', idempotencyKey: 'axio:axio-goal-vi:note', title: 'note',
     // maxReviewerRepairs: 0 — các test này đo VERIFY INDEPENDENCE (verify FAIL phải

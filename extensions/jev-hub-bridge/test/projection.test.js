@@ -84,6 +84,9 @@ async function runScenario(home) {
       },
     ],
   })
+  const taskA = store.getTask(goal.tasks.find((t) => t.name === 'brief').taskId)
+  await waitUntil(() => taskA.hub?.hubTaskId != null)
+  await engine.pollHubTask(taskA)
   const taskB = store.getTask(goal.tasks.find((t) => t.name === 'note').taskId)
   // Lượt 1 sai → REJECT → repair; lượt 2 đúng → PASS (đủ review + recovery cho shape).
   await waitUntil(() => exits.length >= 1)
@@ -94,9 +97,6 @@ async function runScenario(home) {
   fs.writeFileSync(path.join(home, 'dsh-work', 'axio-note.md'), 'noi dung projection', 'utf8')
   exits[1]({ code: 0, killed: false, stdoutTail: '', stderrTail: '' })
   await waitUntil(() => taskB.status === 'done')
-  // Task A (Hub): không có tick loop trong test — poll thủ công để Hub verdict chốt.
-  const taskA = store.getTask(goal.tasks.find((t) => t.name === 'brief').taskId)
-  await engine.pollHubTask(taskA)
   await new Promise((r) => setTimeout(r, 30))
   await waitUntil(() => store.getGoal(goal.goal.goalId)?.verdict === 'verified')
   return { store, engine, goal, taskB, taskA }

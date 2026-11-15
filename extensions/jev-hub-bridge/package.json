@@ -25,7 +25,7 @@
     "README.md"
   ],
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test --test-concurrency=1"
   },
   "license": "MIT"
 }

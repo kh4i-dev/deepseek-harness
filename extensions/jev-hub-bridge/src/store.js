@@ -14,6 +14,7 @@
 // startedAt) LA RUNTIME-ONLY — mat di khong anh huong resume (documented trong
 // test/projection-recovery.test.js).
 
+import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
@@ -32,26 +33,37 @@ const STATUS_TYPES = ['running', 'interrupted', 'recovering', 'verifying', 'done
  * - sắp xếp theo seq tăng trước khi fold (out-of-order an toàn).
  */
 export function foldEvents(rawEvents) {
-  const seen = new Set()
+  const seen = new Map()
   const ordered = (Array.isArray(rawEvents) ? rawEvents : [])
     .filter((e) => e && typeof e === 'object' && Number.isFinite(e.seq))
-    .filter((e) => { if (seen.has(e.seq)) return false; seen.add(e.seq); return true })
+    .filter((e) => { const value = JSON.stringify(e); if (seen.has(e.seq)) { if (seen.get(e.seq) !== value) throw journalError(`conflicting event sequence ${e.seq}`); return false }; seen.set(e.seq, value); return true })
     .sort((a, b) => a.seq - b.seq)
   const state = { version: 1, instanceId: null, startedAt: null, goals: [], tasks: [], eventSeq: 0 }
   for (const e of ordered) applyEventToState(state, e)
   return state
 }
 
-/** Đọc events.jsonl (bỏ dòng hỏng) → mảng event. */
+/** Read canonical events; malformed records, gaps or conflicting sequences block recovery. */
 export function readEventsFile(eventsPath) {
   if (!fs.existsSync(eventsPath)) return []
-  const out = []
+  const out = [], seen = new Map()
   for (const line of fs.readFileSync(eventsPath, 'utf8').split('\n')) {
-    const t = line.trim()
-    if (!t.startsWith('{')) continue
-    try { out.push(JSON.parse(t)) } catch { /* dòng hỏng giữa crash — bỏ */ }
+    if (!line.trim()) continue
+    let event
+    try { event = JSON.parse(line) } catch (cause) { throw journalError('invalid JSON in canonical event log', cause) }
+    if (!Number.isSafeInteger(event?.seq) || event.seq < 1 || typeof event.type !== 'string') throw journalError('invalid event fields')
+    if (seen.has(event.seq)) {
+      if (seen.get(event.seq) !== line) throw journalError(`conflicting event sequence ${event.seq}`)
+      continue
+    }
+    if (event.seq !== out.length + 1) throw journalError(`noncontiguous event sequence ${event.seq}`)
+    seen.set(event.seq, line); out.push(event)
   }
   return out
+}
+
+function journalError(message, cause) {
+  const error = new Error(message, { cause }); error.code = 'event-log-invalid'; return error
 }
 
 function applyEventToState(state, e) {
@@ -59,6 +71,14 @@ function applyEventToState(state, e) {
   const task = e.taskId ? state.tasks.find((t) => t.taskId === e.taskId) : null
   const goal = e.goalId ? state.goals.find((g) => g.goalId === e.goalId) : null
   switch (e.type) {
+    case 'axio.goal.admitted': {
+      if (!p.goal || !Array.isArray(p.tasks)) throw journalError('incomplete goal admission')
+      if (!state.goals.some(g => g.goalId === e.goalId)) {
+        state.goals.push(structuredClone(p.goal))
+        state.tasks.push(...structuredClone(p.tasks))
+      }
+      break
+    }
     case 'axio.goal.accepted': {
       if (!e.goalId || state.goals.some((g) => g.goalId === e.goalId)) break
       state.goals.push({ goalId: e.goalId, text: p.text ?? '', createdAt: e.at, verdict: null, verdictAt: null, tasks: [] })
@@ -89,6 +109,23 @@ function applyEventToState(state, e) {
       if (task && p.executor) { task.executor = p.executor; task.kind = p.kind ?? task.kind }
       break
     }
+    case 'axio.workspace.quarantined': { state.workspaceQuarantined = true; break }
+    case 'axio.task.workspace.before': {
+      if (task) task.workspaceBefore = p
+      break
+    }
+    case 'axio.task.workspace.review': {
+      if (task) { task.artifact ??= { files: [] }; task.artifact.workspace = p }
+      break
+    }
+    case 'axio.task.spawn.intent': {
+      if (task) { task.spawnIntent = p; task.attempts = Math.max(task.attempts, p.attempt ?? 0) }
+      break
+    }
+    case 'axio.task.worker.exit': {
+      if (task) { task.dsh ??= {}; task.dsh.exitCode = p.code; task.workerExited = true }
+      break
+    }
     case 'axio.task.side_effect.planned': {
       if (!task || !p.writeId) break
       if (task.sideEffects.some((w) => w.writeId === p.writeId)) break
@@ -105,7 +142,7 @@ function applyEventToState(state, e) {
       if (!task) break
       task.attempts = Math.max(task.attempts, typeof p.attempt === 'number' ? p.attempt : 0)
       if (p.executor === 'dsh-agent-loop') {
-        task.dsh = { ...(task.dsh ?? {}), pid: p.pid ?? task.dsh?.pid ?? null, spawnCount: (task.dsh?.spawnCount ?? 0) + 1, exitCode: task.dsh?.exitCode ?? null }
+        task.dsh = { ...(task.dsh ?? {}), pid: p.pid ?? task.dsh?.pid ?? null, attempt: p.attempt ?? null, spawnCount: (task.dsh?.spawnCount ?? 0) + 1, exitCode: task.dsh?.exitCode ?? null }
       } else if (p.executor === 'hub-orchestrator') {
         task.hub = { ...(task.hub ?? {}), hubTaskId: p.hubTaskId ?? task.hub?.hubTaskId ?? null, runId: p.runId ?? task.hub?.runId ?? null, admissionKey: task.idempotencyKey }
       }
@@ -204,7 +241,7 @@ function applyEventToState(state, e) {
         task.artifact = task.artifact ?? { source: null, files: [] }
         const files = Array.isArray(task.artifact.files) ? task.artifact.files : []
         const i = files.findIndex((f) => f.path === p.path)
-        const entry = { path: p.path, sizeBytes: p.sizeBytes ?? null, diff: { source: p.diffSource ?? null, text: null, truncated: p.truncated === true } }
+        const entry = { path: p.path, sizeBytes: p.sizeBytes ?? null, diff: { source: p.diffSource ?? null, text: p.diffText ?? null, truncated: p.truncated === true } }
         if (i >= 0) files[i] = { ...files[i], ...entry }
         else files.push(entry)
         task.artifact.files = files
@@ -242,22 +279,37 @@ export class BridgeStore {
     this.listeners = new Set()
   }
 
+  /** The log determines durable state; snapshots are replaceable checkpoints. */
   load() {
     fs.mkdirSync(this.homeDir, { recursive: true })
-    if (fs.existsSync(this.statePath)) {
-      try {
-        this.state = JSON.parse(fs.readFileSync(this.statePath, 'utf8'))
-      } catch (error) {
-        // state hong (JSON dứt giữa chừng) = fail-closed: không im lặng tạo trạng
-        // thái mới làm mất bằng chứng. (state.json BỊ XÓA hẳn thì rebuild được — nhánh dưới.)
-        throw new Error(`bridge state.json doc khong duoc (${String(error)}) — FAIL-CLOSED, yêu cầu kiểm tra thủ công`)
-      }
-    } else if (fs.existsSync(this.eventsPath)) {
-      // state.json THIẾU/XÓA → rebuild từ nguồn canonical events.jsonl rồi ghi lại snapshot.
-      this.state = foldEvents(readEventsFile(this.eventsPath))
+    const events = readEventsFile(this.eventsPath)
+    if (events.length) {
+      this.state = foldEvents(events)
       this.flush()
+    } else if (fs.existsSync(this.statePath)) {
+      let snapshot
+      try { snapshot = JSON.parse(fs.readFileSync(this.statePath, 'utf8')) } catch (cause) { throw journalError('snapshot cannot be recovered without canonical events', cause) }
+      if (snapshot.eventSeq || snapshot.tasks?.length || snapshot.goals?.length) throw journalError('snapshot has state without canonical events')
     }
     return this.state
+  }
+
+  /** Hold an OS-released SQLite write lock for this home until close or process death. */
+  acquireWriter() {
+    if (this.writerDb) return
+    fs.mkdirSync(this.homeDir, { recursive: true })
+    const db = new DatabaseSync(path.join(this.homeDir, 'writer.sqlite'))
+    try { db.exec('PRAGMA busy_timeout=0; BEGIN IMMEDIATE') } catch (cause) {
+      db.close()
+      const error = new Error('bridge home already has an active writer', { cause }); error.code = 'writer-busy'; throw error
+    }
+    this.writerDb = db
+  }
+
+  /** Release only this store's writer ownership. */
+  close() {
+    if (!this.writerDb) return
+    this.writerDb.close(); this.writerDb = null
   }
 
   get eventSeq() {
@@ -271,27 +323,30 @@ export class BridgeStore {
 
   /** Ghi 1 event + cap nhat state + flush state.json (atomic). */
   append(type, { goalId = null, taskId = null, payload = {} } = {}) {
-    this.state.eventSeq = (this.state.eventSeq ?? 0) + 1
-    const event = {
-      seq: this.state.eventSeq,
-      at: new Date().toISOString(),
-      type,
-      goalId,
-      taskId,
-      payload,
-    }
-    fs.appendFileSync(this.eventsPath, `${JSON.stringify(event)}\n`, 'utf8')
-    for (const fn of this.listeners) {
-      try { fn(event) } catch { /* listener loi khong duoc lam chet store */ }
-    }
-    this.flush()
-    return event
+    if (this.failed) throw journalError('writer failed; restart and reconcile before further effects')
+    const temporaryOwner = !this.writerDb
+    this.acquireWriter()
+    try {
+      const canonical = readEventsFile(this.eventsPath)
+      const head = canonical.at(-1)?.seq ?? 0
+      if (head !== this.eventSeq) throw journalError('writer state is stale; reload canonical events')
+      const event = { seq: head + 1, at: new Date().toISOString(), type, goalId, taskId, payload }
+      const prefix = fs.existsSync(this.eventsPath) && fs.statSync(this.eventsPath).size && !fs.readFileSync(this.eventsPath, 'utf8').endsWith('\n') ? '\n' : ''
+      const fd = fs.openSync(this.eventsPath, 'a')
+      try { fs.writeFileSync(fd, `${prefix}${JSON.stringify(event)}\n`, 'utf8'); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+      this.state.eventSeq = event.seq
+      this.flush()
+      for (const fn of this.listeners) fn(event)
+      return event
+    } catch (error) { this.failed = true; throw error }
+    finally { if (temporaryOwner) this.close() }
   }
 
   /** Ghi state.json ATOMIC (ghi tmp rồi rename) — tránh file lưỡa khi crash giữa ghi. */
   flush() {
     const tmp = `${this.statePath}.tmp`
-    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2), 'utf8')
+    const fd = fs.openSync(tmp, 'w')
+    try { fs.writeFileSync(fd, JSON.stringify(this.state, null, 2), 'utf8'); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
     fs.renameSync(tmp, this.statePath)
   }
 
@@ -320,15 +375,7 @@ export class BridgeStore {
   /** Events từ seq+1 (reconnect). */
   eventsSince(sinceSeq, limit = 500) {
     if (!fs.existsSync(this.eventsPath)) return []
-    const out = []
-    const lines = fs.readFileSync(this.eventsPath, 'utf8').split('\n').filter(Boolean)
-    for (const line of lines) {
-      try {
-        const e = JSON.parse(line)
-        if (e.seq > sinceSeq) out.push(e)
-        if (out.length >= limit) break
-      } catch { /* dong rac bo qua */ }
-    }
+    const out = readEventsFile(this.eventsPath).filter(e => e.seq > sinceSeq).slice(0, limit)
     return out
   }
 }
