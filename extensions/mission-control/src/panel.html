@@ -436,7 +436,7 @@ dialog.modal::backdrop {
     </header>
 
     <div id="app-banner" class="notice" role="status">
-      Chế độ quan sát. Chưa có command adapter với lease fencing được nghiệm thu; dispatch, chuyển owner và dừng worker đang bị chặn (read-only).
+      Chế độ quan sát. Chưa có command adapter với lease fencing được nghiệm thu; dispatch, chuyển owner và dừng worker đang bị chặn (read-only). Các nút can thiệp bị vô hiệu hóa cho tới khi backend xác nhận adapter.
     </div>
 
     <div id="command-feedback" class="notice" style="display:none;" role="status"></div>
@@ -467,7 +467,7 @@ dialog.modal::backdrop {
           <textarea id="prompt" placeholder="Chưa kết nối command adapter an toàn; lệnh sẽ được gửi thăm dò tới backend" disabled></textarea>
           <p class="muted">Không tạo goal thứ hai hoặc tự dispatch từ trang quan sát.</p>
           <div class="console-actions">
-            <button id="assign-btn" class="primary" type="button">Assign</button>
+            <button id="assign-btn" class="primary" type="button" disabled title="Bị vô hiệu hóa cho tới khi có command adapter với lease fencing">Assign</button>
             <button id="probe-btn" type="button">Thử kết nối Command API</button>
           </div>
         </div>
@@ -475,11 +475,11 @@ dialog.modal::backdrop {
         <div class="box">
           <h2>Emergency Control</h2>
           <div class="emergency-actions">
-            <button data-action="pause" class="danger" type="button">Pause dispatch</button>
-            <button data-action="resume" type="button">Resume dispatch</button>
-            <button data-action="stop-worker" class="danger" type="button">Stop worker</button>
-            <button data-action="release-desktop" type="button">Release desktop</button>
-            <button data-action="emergency-stop" class="danger" type="button">Emergency stop</button>
+            <button data-action="pause" class="danger" type="button" disabled>Pause dispatch</button>
+            <button data-action="resume" type="button" disabled>Resume dispatch</button>
+            <button data-action="stop-worker" class="danger" type="button" disabled>Stop worker</button>
+            <button data-action="release-desktop" type="button" disabled>Release desktop</button>
+            <button data-action="emergency-stop" class="danger" type="button" disabled>Emergency stop</button>
           </div>
           <p class="muted">Không có worker nào do trang này sở hữu. Mọi lệnh can thiệp process đều cần fenced lease adapter.</p>
         </div>
@@ -488,7 +488,8 @@ dialog.modal::backdrop {
       <!-- 4. Integration Queue -->
       <section class="box">
         <h2>Integration Queue (Git Worktrees)</h2>
-        <p class="muted">Danh sách worktree và commit đọc trực tiếp từ Git (chưa qua nghiệm thu tự động).</p>
+        <p class="muted">Checkout, commit và worktree đọc trực tiếp từ Git (chưa qua nghiệm thu tự động).</p>
+        <div id="git-summary" class="muted"></div>
         <div id="git-worktrees"></div>
         <details>
           <summary>Xem porcelain raw</summary>
@@ -825,14 +826,16 @@ function renderBoard(registry, container, callbacks = {}) {
             el('button', {
               type: 'button',
               text: 'Reassign',
-              title: 'Thử gửi lệnh reassign tới command API',
+              title: callbacks.commandEnabled ? 'Thử gửi lệnh reassign tới command API' : 'Bị vô hiệu hóa cho tới khi có command adapter',
+              disabled: callbacks.commandEnabled ? null : true,
               onClick: () => callbacks.onCommand?.('reassign', { taskId: t.taskId })
             }),
             el('button', {
               type: 'button',
               class: 'danger',
               text: 'Hủy',
-              title: 'Thử gửi lệnh hủy tới command API',
+              title: callbacks.commandEnabled ? 'Thử gửi lệnh hủy tới command API' : 'Bị vô hiệu hóa cho tới khi có command adapter',
+              disabled: callbacks.commandEnabled ? null : true,
               onClick: () => callbacks.onCommand?.('cancel', { taskId: t.taskId })
             })
           ])
@@ -944,14 +947,29 @@ class MissionControlApp {
     this.latestData = null;
     this.isStale = false;
     this.theme = 'light';
+    this.commandsEnabled = false;
   }
 
   init() {
     this.initApi();
     this.initTheme(this.api?._initialTheme);
     this.bindEvents();
+    this.applyCommandAvailability();
     void this.api.fetchObservation();
     this.api.startPolling();
+  }
+
+  /**
+   * Coordinating controls stay disabled until the backend confirms a command
+   * adapter. Probing is the only affordance that stays enabled, because it is
+   * what reveals whether that adapter exists.
+   */
+  applyCommandAvailability() {
+    const assign = document.getElementById('assign-btn');
+    if (assign) assign.disabled = !this.commandsEnabled;
+    for (const button of document.querySelectorAll('.emergency-actions button[data-action]')) {
+      button.disabled = !this.commandsEnabled;
+    }
   }
 
   initTheme(preferredTheme) {
@@ -1014,6 +1032,7 @@ class MissionControlApp {
     const boardContainer = document.getElementById('board');
     if (boardContainer) {
       renderBoard(data.registry, boardContainer, {
+        commandEnabled: this.commandsEnabled,
         onInspectTask: (t) => this.showModal('Task ' + t.taskId + ': ' + (t.name || t.taskId), JSON.stringify(t, null, 2)),
         onCommand: (action, payload) => this.handleCommandAction(action, payload)
       });
@@ -1026,6 +1045,17 @@ class MissionControlApp {
       } else {
         regStatus.textContent = 'Registry chưa kết nối. Không tạo task giả hoặc nguồn dữ liệu thay thế.';
       }
+    }
+
+    const gitSummary = document.getElementById('git-summary');
+    if (gitSummary) {
+      const integration = data.integration;
+      gitSummary.textContent = integration
+        ? 'Checkout: ' + integration.checkout
+          + (integration.commits ? '\nCommit gần nhất:\n' + integration.commits : '')
+          + (integration.changedFiles ? '\nThay đổi chưa xác minh:\n' + integration.changedFiles : '')
+          + (integration.readiness ? '\n' + integration.readiness : '')
+        : 'Git observation unavailable';
     }
 
     const gitContainer = document.getElementById('git-worktrees');
@@ -1059,8 +1089,44 @@ class MissionControlApp {
 
   handleAuthError(status, rule) {
     this.isStale = true;
+    this.latestData = null;
+    this.clearObservation('Không có quan sát runtime mới.');
     this.updateConnectivityStatus('disconnected', 'Xác thực bị từ chối (' + status + ' - ' + rule + '). Polling đã dừng.');
-    this.showStaleWarning('Mất quyền xác thực (HTTP ' + status + ' — rule: ' + rule + '). Phiên yêu cầu URL mang token hợp lệ (#token=...). Dữ liệu bên dưới KHÔNG còn live.');
+    this.showStaleWarning('Mất quyền xác thực (HTTP ' + status + ' — rule: ' + rule + '). Phiên yêu cầu URL mang token hợp lệ (#token=...). Không có quan sát nào được giữ lại như dữ liệu live.');
+  }
+
+  /**
+   * Drop every observation pane so a revoked session never leaves earlier
+   * readings on screen where they could be read as current.
+   * @param {string} fleetMessage Message that replaces the fleet cards.
+   */
+  clearObservation(fleetMessage) {
+    const fleet = document.getElementById('fleet');
+    if (fleet) fleet.replaceChildren(el('div', { class: 'muted', text: fleetMessage }));
+
+    const board = document.getElementById('board');
+    if (board) board.replaceChildren();
+
+    const registryStatus = document.getElementById('registry-status');
+    if (registryStatus) registryStatus.textContent = 'Registry chưa kết nối. Không tạo task giả hoặc nguồn dữ liệu thay thế.';
+
+    const gitSummary = document.getElementById('git-summary');
+    if (gitSummary) gitSummary.textContent = 'Git observation unavailable';
+
+    const gitWorktrees = document.getElementById('git-worktrees');
+    if (gitWorktrees) gitWorktrees.textContent = 'Git observation unavailable';
+
+    const rawGit = document.getElementById('git-raw');
+    if (rawGit) rawGit.textContent = '';
+
+    const evidence = document.getElementById('evidence');
+    if (evidence) evidence.replaceChildren();
+
+    const rawRegistry = document.getElementById('raw-registry');
+    if (rawRegistry) rawRegistry.textContent = '';
+
+    const errors = document.getElementById('errors');
+    if (errors) errors.replaceChildren();
   }
 
   handleConnectionError(err) {
@@ -1127,6 +1193,8 @@ class MissionControlApp {
     }
 
     const res = await this.api.sendCommand(action, payload);
+    this.commandsEnabled = res.ok === true;
+    this.applyCommandAvailability();
     if (!res.ok) {
       if (feedback) {
         feedback.className = 'notice';

@@ -52,7 +52,7 @@ Môi trường của mỗi case là scratch riêng trong `os.tmpdir()`: repo Git
 | Restart/reconnect không tạo task hoặc dispatch trùng | `06-restart-no-duplicate` | runtime | **PARTIAL** — không tạo task: PASS; dispatch trùng: BLOCKED |
 | Một receipt JSON hỏng không làm mất các receipt hợp lệ | `07-corrupt-receipt` | runtime | **PASS** (10 check) |
 | Unload khi đang observe: chờ child process và listener đóng, không process mồ côi | `08-unload-observe` | runtime | **PASS** (12 check) |
-| GUI hiển thị đúng dữ liệu API; mất auth không giữ dữ liệu cũ như live; Light/Dark; disabled controls | `10-gui-panel` | runtime-gui | **PASS** (39 check) |
+| GUI hiển thị đúng dữ liệu API; mất auth không giữ dữ liệu cũ như live; Light/Dark; disabled controls | `10-gui-panel` | runtime-gui | **PASS** (46 check) |
 | (bổ sung) Journal thiếu dòng cuối / lệch seq / JSON hỏng ⇒ registry fail-closed | `09-journal-ambiguous` | runtime | **PASS** (27 check) |
 
 ## 4. Từng case kiểm gì
@@ -67,7 +67,7 @@ Môi trường của mỗi case là scratch riêng trong `os.tmpdir()`: repo Git
 
 **`09-journal-ambiguous`** — journal thiếu `\n` cuối, lệch `seq`, trùng `seq`, hoặc JSON hỏng ⇒ `registry: null` + lỗi `registry` tường minh, **không** trả task đoán mò; nguồn độc lập (fleet) vẫn hiển thị.
 
-**`10-gui-panel`** — Chrome headless thật: số/tên worker, danh sách task và trạng thái, receipt, commit, nguồn canonical đều khớp JSON API; token bị xoá khỏi URL và không có trong DOM/localStorage; 5 control điều phối + textarea `disabled`, nút Cập nhật/Light-Dark vẫn dùng được; tương phản chữ ≥ 4.5:1 ở cả Light và Dark (ảnh chụp lưu làm artifact); sau khi server đổi token (trang còn token cũ) ⇒ `HTTP 401`, fleet chuyển thành "Không có quan sát runtime mới.", board và receipt bị xoá, registry báo "Registry chưa kết nối" — **không** giữ dữ liệu cũ như dữ liệu live.
+**`10-gui-panel`** — Chrome headless thật: số/tên worker kèm huy hiệu availability, danh sách task và trạng thái, receipt, checkout + commit và bảng worktree, nguồn canonical đều khớp JSON API; token bị xoá khỏi URL và không có trong DOM/localStorage; 6 nút điều phối (Assign, Pause/Resume dispatch, Stop worker, Release desktop, Emergency stop) cùng nút Reassign/Hủy trên task card và textarea `disabled`, nút Cập nhật/đổi giao diện vẫn dùng được; tương phản chữ ≥ 4.5:1 ở cả Light và Dark (ảnh chụp lưu làm artifact); sau khi server đổi token (trang còn token cũ) ⇒ `HTTP 401`, fleet chuyển thành "Không có quan sát runtime mới.", board và receipt bị xoá, Integration Queue + bảng worktree thành "Git observation unavailable", registry báo "Registry chưa kết nối", control vẫn `disabled` — **không** giữ dữ liệu cũ như dữ liệu live.
 
 ## 5. Chưa đạt / BLOCKED
 

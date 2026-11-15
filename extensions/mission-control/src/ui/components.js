@@ -166,14 +166,16 @@ export function renderBoard(registry, container, callbacks = {}) {
             el('button', {
               type: 'button',
               text: 'Reassign',
-              title: 'Thử gửi lệnh reassign tới command API',
+              title: callbacks.commandEnabled ? 'Thử gửi lệnh reassign tới command API' : 'Bị vô hiệu hóa cho tới khi có command adapter',
+              disabled: callbacks.commandEnabled ? null : true,
               onClick: () => callbacks.onCommand?.('reassign', { taskId: t.taskId })
             }),
             el('button', {
               type: 'button',
               class: 'danger',
               text: 'Hủy',
-              title: 'Thử gửi lệnh hủy tới command API',
+              title: callbacks.commandEnabled ? 'Thử gửi lệnh hủy tới command API' : 'Bị vô hiệu hóa cho tới khi có command adapter',
+              disabled: callbacks.commandEnabled ? null : true,
               onClick: () => callbacks.onCommand?.('cancel', { taskId: t.taskId })
             })
           ])

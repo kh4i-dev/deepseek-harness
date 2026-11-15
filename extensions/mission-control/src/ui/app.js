@@ -16,14 +16,29 @@ export class MissionControlApp {
     this.latestData = null;
     this.isStale = false;
     this.theme = 'light';
+    this.commandsEnabled = false;
   }
 
   init() {
     this.initApi();
     this.initTheme(this.api?._initialTheme);
     this.bindEvents();
+    this.applyCommandAvailability();
     void this.api.fetchObservation();
     this.api.startPolling();
+  }
+
+  /**
+   * Coordinating controls stay disabled until the backend confirms a command
+   * adapter. Probing is the only affordance that stays enabled, because it is
+   * what reveals whether that adapter exists.
+   */
+  applyCommandAvailability() {
+    const assign = document.getElementById('assign-btn');
+    if (assign) assign.disabled = !this.commandsEnabled;
+    for (const button of document.querySelectorAll('.emergency-actions button[data-action]')) {
+      button.disabled = !this.commandsEnabled;
+    }
   }
 
   initTheme(preferredTheme) {
@@ -87,6 +102,7 @@ export class MissionControlApp {
     const boardContainer = document.getElementById('board');
     if (boardContainer) {
       renderBoard(data.registry, boardContainer, {
+        commandEnabled: this.commandsEnabled,
         onInspectTask: (t) => this.showModal('Task ' + t.taskId + ': ' + (t.name || t.title || t.taskId), JSON.stringify(t, null, 2)),
         onCommand: (action, payload) => this.handleCommandAction(action, payload)
       });
@@ -99,6 +115,17 @@ export class MissionControlApp {
       } else {
         regStatus.textContent = 'Registry chưa kết nối. Không tạo task giả hoặc nguồn dữ liệu thay thế.';
       }
+    }
+
+    const gitSummary = document.getElementById('git-summary');
+    if (gitSummary) {
+      const integration = data.integration;
+      gitSummary.textContent = integration
+        ? 'Checkout: ' + integration.checkout
+          + (integration.commits ? '\nCommit gần nhất:\n' + integration.commits : '')
+          + (integration.changedFiles ? '\nThay đổi chưa xác minh:\n' + integration.changedFiles : '')
+          + (integration.readiness ? '\n' + integration.readiness : '')
+        : 'Git observation unavailable';
     }
 
     const gitContainer = document.getElementById('git-worktrees');
@@ -132,8 +159,44 @@ export class MissionControlApp {
 
   handleAuthError(status, rule) {
     this.isStale = true;
+    this.latestData = null;
+    this.clearObservation('Không có quan sát runtime mới.');
     this.updateConnectivityStatus('disconnected', 'Xác thực bị từ chối (' + status + ' - ' + rule + '). Polling đã dừng.');
-    this.showStaleWarning('Mất quyền xác thực (HTTP ' + status + ' — rule: ' + rule + '). Phiên yêu cầu URL mang token hợp lệ (#token=...). Dữ liệu bên dưới KHÔNG còn live.');
+    this.showStaleWarning('Mất quyền xác thực (HTTP ' + status + ' — rule: ' + rule + '). Phiên yêu cầu URL mang token hợp lệ (#token=...). Không có quan sát nào được giữ lại như dữ liệu live.');
+  }
+
+  /**
+   * Drop every observation pane so a revoked session never leaves earlier
+   * readings on screen where they could be read as current.
+   * @param {string} fleetMessage Message that replaces the fleet cards.
+   */
+  clearObservation(fleetMessage) {
+    const fleet = document.getElementById('fleet');
+    if (fleet) fleet.replaceChildren(el('div', { class: 'muted', text: fleetMessage }));
+
+    const board = document.getElementById('board');
+    if (board) board.replaceChildren();
+
+    const registryStatus = document.getElementById('registry-status');
+    if (registryStatus) registryStatus.textContent = 'Registry chưa kết nối. Không tạo task giả hoặc nguồn dữ liệu thay thế.';
+
+    const gitSummary = document.getElementById('git-summary');
+    if (gitSummary) gitSummary.textContent = 'Git observation unavailable';
+
+    const gitWorktrees = document.getElementById('git-worktrees');
+    if (gitWorktrees) gitWorktrees.textContent = 'Git observation unavailable';
+
+    const rawGit = document.getElementById('git-raw');
+    if (rawGit) rawGit.textContent = '';
+
+    const evidence = document.getElementById('evidence');
+    if (evidence) evidence.replaceChildren();
+
+    const rawRegistry = document.getElementById('raw-registry');
+    if (rawRegistry) rawRegistry.textContent = '';
+
+    const errors = document.getElementById('errors');
+    if (errors) errors.replaceChildren();
   }
 
   handleConnectionError(err) {
@@ -200,6 +263,8 @@ export class MissionControlApp {
     }
 
     const res = await this.api.sendCommand(action, payload);
+    this.commandsEnabled = res.ok === true;
+    this.applyCommandAvailability();
     if (!res.ok) {
       if (feedback) {
         feedback.className = 'notice';

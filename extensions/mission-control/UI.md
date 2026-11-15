@@ -22,9 +22,11 @@ Mission Control là bảng điều khiển và quan sát thời gian thực (rea
    - Token chỉ lưu trong biến private instance của JavaScript trong bộ nhớ trang; tuyệt đối không ghi vào `localStorage`, `sessionStorage`, `document.cookie`, DOM attribute hay `console.log`.
 4. **Xử lý ngắt kết nối & mất thẩm quyền (Fail-Closed & Anti-Stale Presentation)**:
    - Khi API trả về HTTP 401 (Unauthorized) hoặc 403 (Forbidden/Origin/Host/CSRF fence), hệ thống **ngay lập tức hủy timer polling** (`clearInterval`), không gửi request vô tận lên server.
-   - Giao diện lập tức chuyển sang chế độ **Stale** (`.is-stale` + banner cảnh báo màu hổ phách/đỏ), làm mờ dữ liệu cũ và thông báo rõ dữ liệu không còn là trạng thái live.
+   - Giao diện **xoá toàn bộ dữ liệu quan sát của phiên cũ** (`clearObservation`): fleet thay bằng "Không có quan sát runtime mới.", board và receipt rỗng, Integration Queue cùng bảng worktree trở về "Git observation unavailable", registry báo "Registry chưa kết nối".
+   - Banner cảnh báo và lớp `.is-stale` vẫn được giữ để nêu rõ phiên không còn hợp lệ, nhưng không bản ghi nào của phiên cũ tiếp tục được trình bày như dữ liệu live.
 5. **Nối Command API thật & Xử lý 405 Method Not Allowed**:
-   - Các nút tác vụ (`Assign`, `Pause`, `Resume`, `Stop worker`, `Release desktop`, `Emergency stop`, `Reassign`, `Cancel`) đều được nối tới endpoint `/api/command`.
+   - Mọi lệnh can thiệp (`Assign`, `Pause`, `Resume`, `Stop worker`, `Release desktop`, `Emergency stop`, `Reassign`, `Cancel`) đi qua endpoint `/api/command` khi adapter tồn tại.
+   - Các nút can thiệp và textarea Goal/prompt **bị `disabled` cho tới khi backend xác nhận adapter**; chỉ nút `Thử kết nối Command API` (probe) luôn bật vì đó là cách phát hiện adapter. Chỉ phản hồi thành công (khác 405) mới bật lại các nút.
    - Khi backend ở chế độ read-only và chưa có fenced command adapter, server trả về `HTTP 405 { error: "Command adapter unavailable; no action dispatched" }`. Giao diện hiển thị giải thích chi tiết, không văng lỗi unhandled.
 
 ---
@@ -97,19 +99,20 @@ extensions/mission-control/
   - Huy hiệu trạng thái và ID task.
   - Thông tin executor (`hub-orchestrator`, `dsh-agent-loop`).
   - Nút **Chi tiết**: Mở dialog modal hiển thị toàn bộ JSON projection của task.
-  - Nút **Reassign** & **Hủy**: Gửi lệnh thăm dò tới `/api/command`.
+  - Nút **Reassign** & **Hủy**: Gửi lệnh thăm dò tới `/api/command`; bị `disabled` cùng lúc với các nút can thiệp khác khi chưa có command adapter.
 
 ### 3.4. Supervisor Console & Emergency Control
 - **Supervisor Console**:
   - Hộp nhập liệu Goal / Prompt kèm nút `Assign`.
   - Nút `Thử kết nối Command API`: Cho phép kiểm tra trạng thái adapter của backend bất kỳ lúc nào.
 - **Emergency Control**:
-  - 5 nút can thiệp khẩn cấp: `Pause dispatch`, `Resume dispatch`, `Stop worker`, `Release desktop`, `Emergency stop`.
-  - Khi người dùng bấm nút: Gửi `POST /api/command` kèm Bearer token.
+  - 5 nút can thiệp khẩn cấp: `Pause dispatch`, `Resume dispatch`, `Stop worker`, `Release desktop`, `Emergency stop` — tất cả `disabled` khi chưa có command adapter.
+  - Khi người dùng bấm nút (sau khi adapter được xác nhận): Gửi `POST /api/command` kèm Bearer token.
   - Phản hồi HTTP 405 được hiển thị thành thông báo rõ ràng trong hộp notice:
     *"Backend phản hồi (HTTP 405): Command adapter unavailable; no action dispatched. Command adapter với lease fencing chưa sẵn sàng hoặc đang ở chế độ read-only."*
 
 ### 3.5. Integration Queue (Git Worktrees)
+- Khối `#git-summary` hiển thị checkout đang quan sát, các commit gần nhất, thay đổi chưa xác minh và mức sẵn sàng từ `/api/observe` (`integration`).
 - Đọc danh sách worktree từ Git porcelain output.
 - Hiển thị bảng gồm: Đường dẫn thư mục worktree, Nhánh Git, Mã commit HEAD.
 - Nút **Diff** & **Log**: Thăm dò endpoint `/api/diff` và `/api/logs`; hiển thị giải thích khi backend trả về 404.
