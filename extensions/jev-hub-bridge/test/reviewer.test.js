@@ -11,6 +11,7 @@ import { reviewTaskBDiff, parseReviewerVerdict, REVIEWER_ID, BLOCKERS } from '..
 const SPEC = { writes: [{ path: 'axio-task-b.md', content: 'noi dung dung' }] }
 const VERIFY_OK = { source: 'bridge-node', passed: true, results: [{ type: 'file-exists', path: 'axio-task-b.md', ok: true }, { type: 'contains', path: 'axio-task-b.md', ok: true }] }
 const DIFF_OK = {
+  workspace: { complete: true, changes: [], outOfScope: [], outsideEffects: 'UNKNOWN' },
   source: 'git diff --no-index',
   files: [{ path: 'axio-task-b.md', diff: { source: 'git diff --no-index', text: '+noi dung dung', truncated: false } }],
 }

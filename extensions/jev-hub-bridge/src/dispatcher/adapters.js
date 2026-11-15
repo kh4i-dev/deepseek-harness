@@ -22,7 +22,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
+import { createGrantedCli } from './cli-capability.js'
 import { checkWritePath } from '../policy.js'
 
 /** Kết quả lỗi chuẩn của adapter — model đọc được, evidence ghi được. */
@@ -120,61 +120,8 @@ function listDir(dir) {
  * @param {string} opts.workspaceDir
  * @param {number} opts.timeoutMs — mặc định 30_000; process quá hạn bị kill.
  */
-export function createCliAdapter({ allowlist, policy, workspaceDir, timeoutMs = 30000 }) {
-  const allowed = new Set(allowlist.map((a) => a.toLowerCase()))
-  return {
-    id: 'cli',
-    async execute(tool, args) {
-      if (tool.name !== 'cli_run') return adapterError('unknown-cli-tool', `cli adapter chỉ hỗ trợ cli_run, nhận ${tool.name}`)
-      const argv = Array.isArray(args.command) ? args.command.map(String) : null
-      if (!argv || argv.length === 0) return adapterError('missing-command', 'thiếu command (mảng argv, không shell)')
-      const binary = path.basename(argv[0]).toLowerCase()
-      if (!allowed.has(binary)) {
-        return adapterError('binary-not-allowed', `binary '${argv[0]}' không trong allowlist (${[...allowed].join(', ')}) — chặn trước spawn`, { binary })
-      }
-      const cwd = path.resolve(String(args.cwd ?? workspaceDir))
-      const g = checkWritePath(cwd, policy)
-      if (g.decision !== 'allow') {
-        return adapterError('policy-denied-adapter', `cwd ngoài ranh giới bị chặn tại adapter (${g.rule})`, { rule: g.rule })
-      }
-      // Spawn THẬT không shell; timeout + capture stdout/stderr (T14 evidence).
-      return await new Promise((resolvePromise) => {
-        let stdout = ''
-        let stderr = ''
-        let timedOut = false
-        let child
-        try {
-          child = spawn(argv[0], argv.slice(1), { cwd, shell: false, windowsHide: true })
-        } catch (error) {
-          resolvePromise(adapterError('spawn-failed', String(error).slice(0, 200)))
-          return
-        }
-        const timer = setTimeout(() => {
-          timedOut = true
-          try { child.kill('kill') } catch { /* đã chết */ }
-        }, timeoutMs)
-        child.stdout?.on('data', (d) => { stdout += String(d) })
-        child.stderr?.on('data', (d) => { stderr += String(d) })
-        child.on('error', (error) => {
-          clearTimeout(timer)
-          resolvePromise(adapterError('spawn-error', String(error).slice(0, 200)))
-        })
-        child.on('close', (code) => {
-          clearTimeout(timer)
-          resolvePromise({
-            ok: true,
-            result: {
-              exitCode: code,
-              timedOut,
-              stdout: stdout.slice(0, 8000),
-              stderr: stderr.slice(0, 4000),
-              spawned: true,
-            },
-          })
-        })
-      })
-    },
-  }
+export function createCliAdapter(options) {
+  return createGrantedCli(options)
 }
 
 // ---------------------------------------------------------------------------

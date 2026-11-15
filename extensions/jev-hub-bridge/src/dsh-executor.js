@@ -21,6 +21,7 @@ import { IsolationError, ISOLATION_CODES } from './isolation.js'
 
 export class DshExecutor {
   constructor({ cliEntry, dshHome, agentsHome, patchFile, tsxEsm, isolation = null, log = () => {} }) {
+    this.children = new Map()
     this.cliEntry = cliEntry
     this.dshHome = dshHome
     this.agentsHome = agentsHome
@@ -105,6 +106,9 @@ export class DshExecutor {
 
     this.log(`spawn dsh headless cwd=${cwd} dshHome=${this.isolation.dshHome} patch=${this.patchFile ?? 'none'}`)
     const child = spawn(process.execPath, args, { cwd, env, stdio: ['ignore', out, err] })
+    this.children.set(child.pid, child)
+    child.once('exit', () => this.children.delete(child.pid))
+    child.once('error', () => this.children.delete(child.pid))
     fs.closeSync(out)
     fs.closeSync(err)
 
@@ -132,12 +136,15 @@ export class DshExecutor {
 
   /** Kill có kiểm soát theo PID (dùng cho crash-test + dọn dẹp). */
   kill(pid) {
-    try {
-      process.kill(pid)
-      return true
-    } catch {
-      return false
-    }
+    const child = this.children.get(pid)
+    return child ? child.kill('SIGKILL') : false
+  }
+
+  /** Kill only current child handles owned by this executor. */
+  async dispose() {
+    await Promise.all([...this.children.values()].map(child => new Promise(resolve => {
+      child.once('exit', resolve); child.once('error', resolve); child.kill('SIGKILL')
+    })))
   }
 
   /** Worker còn sống không (liveness — recovery dùng). */

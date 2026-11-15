@@ -8,10 +8,11 @@
 // Ba cấm: không retry vô hạn · không dispatch trùng write (journal + idempotency
 // key) · không tự vượt quyền (bridge không trả lời permission nào).
 
+import { validateGoal, AdmissionError } from './admission.js'
+import { inventoryWorkspace, reviewWorkspace } from './workspace-inventory.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { canTransition, goalVerdict, routeGoal, writeIdOf } from './contract.js'
-import { AdmissionError, dependencyGate, validateGoalAdmission } from './admission.js'
 import { inspectWrite, sha256 } from './store.js'
 import { resolvePolicyConfig, checkTaskWrites } from './policy.js'
 import { gitDiffForFile, diffEvidence } from './artifact-diff.js'
@@ -21,14 +22,18 @@ import { reviewTaskBDiff, parseReviewerVerdict } from './reviewer.js'
 const TRANSITION = 'transition'
 
 export class BridgeEngine {
-  constructor({ store, hubExecutor, dshExecutor, dirs, log = () => {}, isAlive = null, isolation = null, scratchRoot = null }) {
+  constructor({ store, hubExecutor, dshExecutor, dirs, log = () => {}, isAlive = null, isolation = null, scratchRoot = null, maxWorkers = 2 }) {
+    if (!Number.isInteger(maxWorkers) || maxWorkers < 1) throw new AdmissionError('maxWorkers must be a positive integer')
+    this.maxWorkers = maxWorkers
+    this.operations = new Set()
+    this.verifyingTasks = new Set()
+    this.scheduling = false
+    this.stopped = false
     this.store = store
     this.hub = hubExecutor
     this.dsh = dshExecutor
     this.dirs = dirs // { workRoot, dshWork, hubWork }
     this.log = log
-    // Wire store log for reconciliation messages.
-    if (store && typeof store.log === 'function') store.log = log
     this.isAlive = isAlive ?? ((pid) => this.dsh?.isAlive(pid) ?? false)
     this.timers = []
     this.hubPollFails = new Map() // taskId → số lần poll Hub thất bại liên tiếp
@@ -68,6 +73,7 @@ export class BridgeEngine {
    * Trả { goal, tasks, duplicate: boolean }.
    */
   acceptGoal({ text, parts, goalId }) {
+    validateGoal({ text, parts, goalId })
     const id = goalId ?? `axio-goal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
     const existing = this.store.getGoal(id)
     if (existing) {
@@ -75,16 +81,11 @@ export class BridgeEngine {
       this.log(`acceptGoal: goalId ${id} đã tồn tại — idempotency admission, KHÔNG dispatch lại`)
       return { goal: existing, tasks, duplicate: true }
     }
-
-    // P1-01/P1-05: VALIDATE ADMISSION TRƯỚC KHI GHI BẤT KỲ EVENT NÀO.
-    // Fail-closed: invalid admission ⇒ throw AdmissionError, KHÔNG partial state.
-    const { parts: validatedParts } = validateGoalAdmission({ goalId: id, text, parts })
-
     const env = {
       hubAvailable: true, // dispatcher probe trước khi gọi — xem dispatchTask
       dshAvailable: Boolean(this.dsh && this.dsh.cliEntry),
     }
-    const { tasks, routeDecisions } = routeGoal({ goalId: id, text, parts: validatedParts }, env)
+    const { tasks, routeDecisions } = routeGoal({ goalId: id, text, parts }, env)
     const goal = {
       goalId: id,
       text,
@@ -92,7 +93,9 @@ export class BridgeEngine {
       verdict: null,
       tasks: tasks.map((t) => t.taskId),
     }
-    this.ev('axio.goal.accepted', { goalId: id, payload: { text: String(text).slice(0, 2000), parts: (parts ?? []).map((p) => p.name) } })
+    if (tasks.some(t => this.store.getTask(t.taskId))) throw new AdmissionError('task identity already exists')
+    this.ev('axio.goal.admitted', { goalId: id, payload: { goal, tasks } })
+    this.ev('axio.goal.accepted', { goalId: id, payload: { text: String(text), parts: (parts ?? []).map((p) => p.name) } })
     for (const decision of routeDecisions) {
       this.ev('axio.route.decided', { goalId: id, taskId: decision.taskId, payload: decision })
     }
@@ -111,9 +114,37 @@ export class BridgeEngine {
         },
       })
       this.ev('axio.task.accepted', { goalId: id, taskId: task.taskId, payload: { executor: task.executor, kind: task.kind } })
-      void this.dispatchTask(task)
     }
+    this.scheduleReady()
+    this.refreshGoalVerdict(id)
     return { goal, tasks, duplicate: false }
+  }
+
+  /** Dispatch ready tasks once; shared DSH workspaces have one active writer. */
+  scheduleReady() {
+    if (this.scheduling || this.stopped) return
+    this.scheduling = true
+    try {
+      for (const task of this.store.state.tasks) {
+        if (task.status !== 'accepted') continue
+        const siblings = this.store.state.tasks.filter(t => t.goalId === task.goalId)
+        const deps = (task.dependencies ?? []).map(name => siblings.find(t => t.name === name))
+        if (deps.some(t => !t || ['failed', 'blocked', 'cancelled'].includes(t.status) || (t.status === 'done' && t.verdict !== 'verified'))) {
+          this.setTask(task, 'blocked', 'prerequisite did not verify')
+          this.finishTask(task)
+          continue
+        }
+        if (deps.some(t => t.status !== 'done' || t.verdict !== 'verified')) continue
+        const active = this.store.state.tasks.filter(t => ['running', 'verifying', 'recovering', 'interrupted'].includes(t.status))
+        if (active.length >= this.maxWorkers) continue
+        if (task.executor === 'dsh-agent-loop' && (this.store.state.workspaceQuarantined || active.some(t => t.executor === 'dsh-agent-loop'))) continue
+        void this.track(this.dispatchTask(task)).catch(error => {
+          this.log(`dispatch failed: ${String(error)}`)
+          if (['accepted', 'running', 'verifying', 'recovering'].includes(task.status)) this.setTask(task, 'blocked', 'dispatch failed; inspect evidence before retry')
+          this.finishTask(task)
+        })
+      }
+    } finally { this.scheduling = false }
   }
 
   /**
@@ -121,35 +152,13 @@ export class BridgeEngine {
    * polling/recovery do reconcileAll() giữ nhịp.
    */
   async dispatchTask(task) {
+    if (this.stopped || task.status !== 'accepted') return
     if (task.executor === null) {
       // Router đã chặn (availability) — blocked ngay, verdict rõ.
       this.setTask(task, 'blocked', task.statusReason ?? 'khong executor kha dung')
       this.refreshGoalVerdict(task.goalId)
       return
     }
-
-    // P1-01: DEPENDENCY GATE — chỉ dispatch khi TẤT CẢ dependency đã DONE.
-    // Dependency failed/blocked/cancelled ⇒ blocked fail-closed (không chạy mù).
-    const lookupByName = (name) => {
-      const goal = this.store.getGoal(task.goalId)
-      if (!goal) return null
-      for (const tid of goal.tasks) {
-        const t = this.store.getTask(tid)
-        if (t && t.name === name) return t
-      }
-      return null
-    }
-    const depGate = dependencyGate(task, lookupByName)
-    if (!depGate.ready) {
-      this.setTask(task, 'blocked', depGate.reason ?? 'dependency not ready')
-      this.ev('axio.task.dependency.blocked', {
-        goalId: task.goalId, taskId: task.taskId,
-        payload: { pending: depGate.pending, failed: depGate.failed, reason: depGate.reason }
-      })
-      this.refreshGoalVerdict(task.goalId)
-      return
-    }
-
     this.setTask(task, 'running', 'dispatch')
     task.attempts = (task.attempts ?? 0) + 1
     task.lease = { owner: this.store.state.instanceId, pid: process.pid, acquiredAt: Date.now(), expiresAt: Date.now() + 120000 }
@@ -216,9 +225,23 @@ export class BridgeEngine {
       }
       this.store.upsertTask(task)
     }
+    if (!task.workspaceBefore) {
+      fs.mkdirSync(this.dirs.dshWork, { recursive: true })
+      task.workspaceBefore = inventoryWorkspace(this.dirs.dshWork)
+      this.ev('axio.task.workspace.before', { goalId: task.goalId, taskId: task.taskId, payload: task.workspaceBefore })
+      this.store.upsertTask(task)
+    }
+    if (!task.workspaceBefore.complete) {
+      this.setTask(task, 'blocked', 'workspace inventory incomplete; no worker launched')
+      this.finishTask(task)
+      return
+    }
     const prompt = task.spec?.prompt ?? buildDshPrompt(task)
     let run
     try {
+      task.spawnIntent = { attempt: task.attempts }
+      task.workerExited = false
+      this.ev('axio.task.spawn.intent', { goalId: task.goalId, taskId: task.taskId, payload: { attempt: task.attempts } })
       run = this.dsh.spawn({
         prompt,
         cwd: this.dirs.dshWork,
@@ -248,10 +271,11 @@ export class BridgeEngine {
       this.finishTask(task)
       return
     }
-    task.dsh = { ...(task.dsh ?? {}), pid: run.pid, spawnCount: (task.dsh?.spawnCount ?? 0) + 1, exitCode: null, outPath: run.outPath, errPath: run.errPath }
+    task.dsh = { ...(task.dsh ?? {}), attempt: task.attempts, pid: run.pid, spawnCount: (task.dsh?.spawnCount ?? 0) + 1, exitCode: null, outPath: run.outPath, errPath: run.errPath }
     this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: 'dsh-agent-loop', pid: run.pid, attempt: task.attempts } })
     this.store.upsertTask(task)
-    void run.exitPromise.then((exit) => this.onDshExit(task, exit))
+    const launchedAttempt = task.attempts
+    void this.track(run.exitPromise.then((exit) => this.stopped || task.dsh?.attempt !== launchedAttempt ? undefined : this.onDshExit(task, exit))).catch(error => { this.log(`worker settlement blocked: ${String(error)}`); this.stopped = true })
   }
 
   /** Task A: verify plan + admission idempotent lên Hub. */
@@ -263,6 +287,7 @@ export class BridgeEngine {
       this.setTask(task, 'interrupted', `hub health loi: ${probe.error}`)
       return
     }
+    if (this.stopped) return
     const hubRoot = probe.project_root ?? this.dirs.hubWork
     task.hub.projectRoot = hubRoot
     try {
@@ -271,6 +296,7 @@ export class BridgeEngine {
       this.setTask(task, 'interrupted', `hub planner config loi: ${String(error).slice(0, 160)}`)
       return
     }
+    if (this.stopped) return
     const description = task.spec?.description ?? task.title
     const pool = task.spec?.pool ?? ['axio-mock/planner', 'axio-mock/coder']
     const verifyPlan = task.spec?.verifyPlan ?? null
@@ -286,6 +312,7 @@ export class BridgeEngine {
       this.setTask(task, 'interrupted', `hub admission loi: status=${adm.status ?? '?'} ${adm.error ?? ''}`.trim())
       return
     }
+    if (this.stopped) return
     task.hub.hubTaskId = adm.taskId ?? task.hub.hubTaskId ?? null
     task.hub.runId = adm.runId ?? task.hub.runId ?? null
     task.hub.admissionKey = task.idempotencyKey
@@ -300,6 +327,8 @@ export class BridgeEngine {
   /** Exit của worker B (được gọi từ exitPromise) — xác định verifying/interrupted. */
   async onDshExit(task, exit) {
     if (!['running'].includes(task.status)) return // đã recovery xử lý
+    task.workerExited = true
+    this.ev('axio.task.worker.exit', { goalId: task.goalId, taskId: task.taskId, payload: { attempt: task.attempts, code: exit.code, signal: exit.signal ?? null } })
     task.dsh.exitCode = exit.code
     task.dsh.signal = exit.signal ?? null
     task.dsh.final = parseHeadless(exit.stdoutTail)
@@ -328,6 +357,12 @@ export class BridgeEngine {
     // Phát hiện crash luôn ghi interrupted trước (không nhảy cóc — RECOVERY bước 1).
     if (task.status === 'running') this.setTask(task, 'interrupted', cause)
     this.setTask(task, 'recovering', cause)
+    const observation = reviewWorkspace(task.workspaceBefore, inventoryWorkspace(this.dirs.dshWork), task.spec?.writes ?? [])
+    if (!observation.complete || observation.outOfScope.length) {
+      this.setTask(task, 'blocked', 'original workspace inventory missing or undeclared changes detected; no automatic retry')
+      this.finishTask(task)
+      return
+    }
     let anyAmbiguous = false
     let anyAbsent = false
     for (const w of task.sideEffects) {
@@ -385,8 +420,10 @@ export class BridgeEngine {
   async reconcileHub(task, cause) {
     if (task.status === 'running') this.setTask(task, 'interrupted', cause)
     this.setTask(task, 'recovering', cause)
+    if (this.stopped) return
     const hubRoot = task.hub?.projectRoot ?? this.dirs.hubWork
     const health = await this.hub.health().then(() => true).catch(() => false)
+    if (this.stopped) return
     if (!health) {
       const fails = (this.hubPollFails.get(task.taskId) ?? 0) + 1
       this.hubPollFails.set(task.taskId, fails)
@@ -406,6 +443,7 @@ export class BridgeEngine {
       this.setTask(task, 'running', `planner config loi tam thoi: ${String(error).slice(0, 120)}`)
       return
     }
+    if (this.stopped) return
     const adm = await this.hub.admit({
       projectRoot: hubRoot,
       idempotencyKey: task.idempotencyKey,
@@ -414,6 +452,7 @@ export class BridgeEngine {
       pool: task.spec?.pool ?? ['axio-mock/planner', 'axio-mock/coder'],
       verifyPlan: task.spec?.verifyPlan ?? null,
     }).catch((error) => ({ status: 0, error: String(error) }))
+    if (this.stopped) return
     if (adm.error) {
       this.setTask(task, 'running', `resubmit loi tam thoi: ${adm.error}`)
       return
@@ -425,8 +464,49 @@ export class BridgeEngine {
     this.store.upsertTask(task)
   }
 
+  /** Keep all queued workspace consumers stopped until the uncertain writer is resolved. */
+  quarantine(task) {
+    this.store.state.workspaceQuarantined = true
+    this.ev('axio.workspace.quarantined', { goalId: task.goalId, taskId: task.taskId, payload: { reason: 'unsettled worker attempt', attempt: task.spawnIntent?.attempt ?? null } })
+    this.setTask(task, 'blocked', 'worker outcome or ownership unknown; workspace quarantined')
+    this.finishTask(task)
+  }
+
+  workerUnsettled(task) {
+    return Boolean((task.dsh?.pid && this.dsh?.isAlive?.(task.dsh.pid)) || (task.spawnIntent && (!task.dsh?.pid || task.spawnIntent.attempt !== task.dsh.attempt)))
+  }
+
+  /** Drain every owned asynchronous operation before releasing writer ownership. */
+  track(operation) {
+    const tracked = Promise.resolve(operation)
+    this.operations.add(tracked)
+    void tracked.then(() => this.operations.delete(tracked), () => this.operations.delete(tracked))
+    return tracked
+  }
+
+  /** Resume verification without repeating writes; unknown live worker ownership blocks redispatch. */
+  async recoverOnBoot() {
+    for (const task of [...this.store.state.tasks]) {
+      if (task.status === 'verifying') {
+        if (this.workerUnsettled(task)) { this.quarantine(task); continue }
+        if (task.executor === 'dsh-agent-loop') await this.verifyTask(task)
+        else { this.setTask(task, 'blocked', 'Hub verification interrupted; detailed verdict must be re-established'); this.finishTask(task) }
+      } else if (['running', 'recovering', 'interrupted'].includes(task.status) && task.executor === 'dsh-agent-loop') {
+        const live = task.dsh?.pid && this.dsh.isAlive(task.dsh.pid)
+        if (live || (task.spawnIntent && (!task.dsh?.pid || task.dsh.attempt !== task.spawnIntent.attempt))) {
+          this.quarantine(task)
+        } else await this.reconcileDsh(task, 'boot: worker no longer alive; inspect recorded inventory and effects')
+      } else if (['interrupted','recovering'].includes(task.status) && task.executor === 'hub-orchestrator') await this.reconcileHub(task, 'boot: reconnect idempotent admission')
+    }
+    this.scheduleReady()
+  }
+
   /** Poll mỗi nhịp: task A running → hỏi Hub; task B running → liveness. */
   async tick() {
+    if (this.stopped || this.ticking) return
+    this.ticking = true
+    try {
+    this.scheduleReady()
     const tasks = [...this.store.state.tasks]
     for (const task of tasks) {
       if (task.status === 'running' && task.executor === 'hub-orchestrator') {
@@ -440,15 +520,17 @@ export class BridgeEngine {
           // qua interrupted: onDshExit sẽ bỏ qua nếu status đã đổi.
           this.setTask(task, 'interrupted', `worker pid ${task.dsh.pid} mat (khong co expected exit)`)
           this.store.upsertTask(task)
-          void this.reconcileDsh(task, `worker pid ${task.dsh.pid} mat`)
+          await this.reconcileDsh(task, `worker pid ${task.dsh.pid} mat`)
         }
       }
     }
+    } finally { this.ticking = false }
   }
 
   async pollHubTask(task) {
     const hubRoot = task.hub?.projectRoot ?? this.dirs.hubWork
     const adm = await this.hub.admissionState(hubRoot, task.idempotencyKey).catch(() => null)
+    if (this.stopped) return
     if (adm === null) {
       const fails = (this.hubPollFails.get(task.taskId) ?? 0) + 1
       this.hubPollFails.set(task.taskId, fails)
@@ -470,6 +552,7 @@ export class BridgeEngine {
     const final = task.hub.final ?? {}
     this.setTask(task, 'verifying', `hub state=${final.state} ok=${final.ok}`)
     const st = task.hub.hubTaskId ? await this.hub.status(task.hub.hubTaskId).catch(() => null) : null
+    if (this.stopped) return
     task.hub.status = st
     // GATE 3.5 mục 9 (census — JEV-R-007): quan hệ bridge-task ↔ Hub-subtask phải
     // nằm trong PROJECTION (events), không nằm chỉ trong state runtime. Hub status
@@ -575,6 +658,11 @@ export class BridgeEngine {
    * (spec.maxReviewerRepairs, mặc định 1) — hết ngân sách ⇒ failed (fail-closed).
    */
   async verifyTask(task) {
+    if (this.stopped || this.verifyingTasks.has(task.taskId) || this.workerUnsettled(task)) {
+      const error = new Error('worker is live, unsettled or verification already active'); error.code = 'worker-not-settled'; error.status = 409; throw error
+    }
+    this.verifyingTasks.add(task.taskId)
+    try {
     this.setTask(task, 'verifying', 'chay verify plan (bridge, code)')
     const results = []
     let passed = true
@@ -612,6 +700,7 @@ export class BridgeEngine {
     // DIFF THẬT (GATE 2 điều kiện 2) capture TRƯỚC review — reviewer chấm trên
     // diff thật, không chấm trên thiếu hụt (fail-closed khi không có diff).
     await this.captureArtifactDiff(task)
+    if (this.stopped) return
 
     // INDEPENDENT REVIEWER (G2.1 P1) — deterministic cho test cơ chế; verdict qua
     // parser fail-closed (verdict lạ/garbage ⇒ rejected). KHÔNG đọc claim worker.
@@ -640,7 +729,7 @@ export class BridgeEngine {
       return
     }
     // REJECT chặn goal DONE + mở repair CÓ GIỚI HẠN — không repair vô hạn.
-    const canRepair = task.review.repairs < maxRepairs && task.attempts < task.maxAttempts
+    const canRepair = task.artifact?.workspace?.complete === true && task.artifact.workspace.outOfScope.length === 0 && task.review.repairs < maxRepairs && task.attempts < task.maxAttempts
     if (canRepair) {
       task.review.repairs += 1
       const nextAttempt = task.attempts + 1
@@ -659,6 +748,7 @@ export class BridgeEngine {
     task.verdict = 'rejected'
     this.setTask(task, 'failed', `reviewer REJECT (${review.blockers.map((b) => b.code).join(',') || 'không rõ'}) — hết ngân sách repair (${task.review.repairs}/${maxRepairs}), fail-closed`)
     this.finishTask(task)
+    } finally { this.verifyingTasks.delete(task.taskId) }
   }
 
   /**
@@ -667,7 +757,9 @@ export class BridgeEngine {
    */
   async captureArtifactDiff(task) {
     const writes = task.sideEffects ?? []
-    if (writes.length === 0) return
+    const after = inventoryWorkspace(this.dirs.dshWork)
+    const workspace = reviewWorkspace(task.workspaceBefore, after, task.spec?.writes ?? [])
+    this.ev('axio.task.workspace.review', { goalId: task.goalId, taskId: task.taskId, payload: workspace })
     const files = []
     for (const w of writes) {
       const full = path.isAbsolute(w.path) ? w.path : path.join(this.dirs.dshWork, w.path)
@@ -683,7 +775,7 @@ export class BridgeEngine {
         payload: { path: w.path, sizeBytes, diffSource: diff.source, diffChars: diff.text?.length ?? 0, truncated: diff.truncated === true, diffText: typeof diff.text === 'string' ? diff.text.slice(0, 4000) : null },
       })
     }
-    task.artifact = { source: 'git diff --no-index', capturedAt: new Date().toISOString(), files }
+    task.artifact = { source: 'git diff --no-index', capturedAt: new Date().toISOString(), files, workspace }
     this.store.upsertTask(task)
   }
 
@@ -708,6 +800,7 @@ export class BridgeEngine {
 
   /** Task terminal → ghi verdict hợp nhất goal (một nguồn: goalVerdict). */
   finishTask(task) {
+    this.scheduleReady()
     const goal = this.store.getGoal(task.goalId)
     if (!goal) return
     const tasks = goal.tasks.map((id) => this.store.getTask(id)).filter(Boolean)
@@ -748,13 +841,16 @@ export class BridgeEngine {
   start(intervalMs = 2000) {
     this.timers.push(setInterval(() => {
       this.log?.('tick chay')
-      void this.tick()
+      void this.track(this.tick()).catch(error => { this.log(`monitor stopped: ${String(error)}`); this.stop() })
     }, intervalMs))
   }
 
-  stop() {
+  async stop() {
+    this.stopped = true
     for (const t of this.timers) clearInterval(t)
     this.timers = []
+    await this.dsh?.dispose?.()
+    while (this.operations.size) await Promise.allSettled([...this.operations])
   }
 }
 

@@ -71,10 +71,10 @@ test('foldEvents: duplicate seq (cùng seq 2 lần) → áp đúng MỘT lần',
     { seq: 1, at: 't1', type: 'axio.goal.accepted', goalId: 'g1', taskId: null, payload: { text: 'x' } },
     { seq: 2, at: 't2', type: 'axio.task.planned', goalId: 'g1', taskId: 'axio-g1:note', payload: { taskId: 'axio-g1:note', name: 'note', executor: 'dsh-agent-loop', idempotencyKey: 'axio:g1:note', spec: { writes: [{ path: 'b.md', content: 'c' }] }, verifyChecks: [] } },
     // trùng seq 2 — dòng lặp lại (vd append bị replay): KHÔNG được nhân đôi task/side effect.
-    { seq: 2, at: 't2b', type: 'axio.task.planned', goalId: 'g1', taskId: 'axio-g1:note', payload: { taskId: 'axio-g1:note', name: 'note', executor: 'dsh-agent-loop', idempotencyKey: 'axio:g1:note', spec: { writes: [{ path: 'b.md', content: 'c' }] }, verifyChecks: [] } },
+    { seq: 2, at: 't2', type: 'axio.task.planned', goalId: 'g1', taskId: 'axio-g1:note', payload: { taskId: 'axio-g1:note', name: 'note', executor: 'dsh-agent-loop', idempotencyKey: 'axio:g1:note', spec: { writes: [{ path: 'b.md', content: 'c' }] }, verifyChecks: [] } },
     { seq: 3, at: 't3', type: 'axio.task.dispatched', goalId: 'g1', taskId: 'axio-g1:note', payload: { executor: 'dsh-agent-loop', pid: 1, attempt: 1 } },
     // trùng seq 3 — dispatched lặp: KHÔNG được cộng thêm spawnCount.
-    { seq: 3, at: 't3b', type: 'axio.task.dispatched', goalId: 'g1', taskId: 'axio-g1:note', payload: { executor: 'dsh-agent-loop', pid: 1, attempt: 1 } },
+    { seq: 3, at: 't3', type: 'axio.task.dispatched', goalId: 'g1', taskId: 'axio-g1:note', payload: { executor: 'dsh-agent-loop', pid: 1, attempt: 1 } },
   ]
   const state = foldEvents(events)
   assert.equal(state.tasks.length, 1, 'task planned 2 lần (cùng seq) → 1 task')
