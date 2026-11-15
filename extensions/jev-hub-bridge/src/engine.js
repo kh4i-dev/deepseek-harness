@@ -14,11 +14,13 @@ import { canTransition, goalVerdict, routeGoal, writeIdOf } from './contract.js'
 import { inspectWrite, sha256 } from './store.js'
 import { resolvePolicyConfig, checkTaskWrites } from './policy.js'
 import { gitDiffForFile, diffEvidence } from './artifact-diff.js'
+import { isolationEvidence } from './isolation.js'
+import { reviewTaskBDiff, parseReviewerVerdict } from './reviewer.js'
 
 const TRANSITION = 'transition'
 
 export class BridgeEngine {
-  constructor({ store, hubExecutor, dshExecutor, dirs, log = () => {}, isAlive = null }) {
+  constructor({ store, hubExecutor, dshExecutor, dirs, log = () => {}, isAlive = null, isolation = null, scratchRoot = null }) {
     this.store = store
     this.hub = hubExecutor
     this.dsh = dshExecutor
@@ -27,9 +29,14 @@ export class BridgeEngine {
     this.isAlive = isAlive ?? ((pid) => this.dsh?.isAlive(pid) ?? false)
     this.timers = []
     this.hubPollFails = new Map() // taskId → số lần poll Hub thất bại liên tiếp
-    // RANH GIỚI GHI (GATE 2 mục 7) — resolve MỘT lần lúc dựng engine (roots chuẩn
-    // theo dirs của instance); mode từ AXIO_POLICY_MODE (deny | ask, mặc định deny).
-    this.policy = resolvePolicyConfig({ dirs })
+    // ISOLATION (GATE 2.1 P0 — JEV-R-005 điều kiện 1): kết quả resolve MỘT lần ở
+    // index.js (canonical trong scratch root được cấp); fail ⇒ Task B blocked có
+    // cấu trúc, KHÔNG spawn, KHÔNG fallback (dsh-executor tự gate lại khi spawn).
+    this.isolation = isolation
+    // RANH GIỚI GHI (GATE 2 mục 7 + 2.1 P0.2) — resolve MỘT lần lúc dựng engine
+    // (roots chuẩn theo dirs + scratch root của run — một nguồn với isolation);
+    // mode từ AXIO_POLICY_MODE (deny | ask, mặc định deny).
+    this.policy = resolvePolicyConfig({ dirs, scratchRoot: scratchRoot ?? (isolation?.ok === true ? isolation.scratchRoot : null) })
   }
 
   ev(type, { goalId, taskId, payload } = {}) {
@@ -91,6 +98,7 @@ export class BridgeEngine {
           taskId: task.taskId, name: task.name, kind: task.kind, executor: task.executor,
           idempotencyKey: task.idempotencyKey, title: task.title, spec: task.spec,
           complexity: task.complexity, status: task.status, statusReason: task.statusReason,
+          dependencies: task.dependencies,
           maxAttempts: task.maxAttempts, tokenBudget: task.budget.tokenBudget, verifyChecks: task.verify.checks,
         },
       })
@@ -125,6 +133,21 @@ export class BridgeEngine {
 
   /** Task B: plan journal (expected writes) + spawn DSH headless. */
   dispatchDsh(task) {
+    // ISOLATION GATE (GATE 2.1 P0 — JEV-R-005 điều kiện 1): đứng TRƯỚC mọi gate
+    // khác. Isolation chưa resolve/fail ⇒ KHÔNG spawn, KHÔNG plan side-effect —
+    // blocked có cấu trúc (code + detail) + event riêng; KHÔNG fallback về home thật.
+    if (this.isolation?.ok !== true) {
+      const evidence = isolationEvidence(this.isolation)
+      task.isolation = { ...evidence, enforcedAt: new Date().toISOString(), spawnBlocked: true }
+      this.ev('axio.task.isolation.blocked', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: { code: evidence.code, message: evidence.message, detail: evidence.detail, spawnBlocked: true, doNotDeleteRealHome: true },
+      })
+      this.store.upsertTask(task)
+      this.setTask(task, 'blocked', `isolation ${evidence.code}: ${evidence.message}`)
+      this.finishTask(task)
+      return
+    }
     const writes = task.spec?.writes ?? []
     // RANH GIỚI GHI (GATE 2 mục 7) — gate TRƯỚC khi plan side-effect/spawn:
     // path ngoài workspace + platform-TEMP ⇒ deny/ask ⇒ task blocked, side effect
@@ -163,12 +186,37 @@ export class BridgeEngine {
       this.store.upsertTask(task)
     }
     const prompt = task.spec?.prompt ?? buildDshPrompt(task)
-    const run = this.dsh.spawn({
-      prompt,
-      cwd: this.dirs.dshWork,
-      workRoot: this.dirs.workRoot,
-      fauxWrite: task.sideEffects[0] ? { path: task.sideEffects[0].path, content: task.sideEffects[0].content } : null,
-    })
+    let run
+    try {
+      run = this.dsh.spawn({
+        prompt,
+        cwd: this.dirs.dshWork,
+        workRoot: this.dirs.workRoot,
+        fauxWrite: task.sideEffects[0]
+          ? { path: task.sideEffects[0].path, content: task.sideEffects[0].content, attempt: task.attempts }
+          : null,
+      })
+    } catch (error) {
+      // PHÒNG THỦ SÂU (P0): executor tự gate isolation khi spawn — engine chuyển
+      // thành blocked có cấu trúc, không để lỗi chết dispatch loop.
+      const isIso = error?.name === 'IsolationError'
+      const evidence = {
+        ok: false,
+        code: isIso ? error.code : 'spawn-error',
+        message: String(error?.message ?? error).slice(0, 400),
+        detail: isIso ? error.detail : { raw: String(error).slice(0, 400) },
+        doNotDeleteRealHome: true,
+      }
+      task.isolation = { ...evidence, enforcedAt: new Date().toISOString(), spawnBlocked: true }
+      this.ev('axio.task.isolation.blocked', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: { code: evidence.code, message: evidence.message, detail: evidence.detail, spawnBlocked: true, doNotDeleteRealHome: true },
+      })
+      this.store.upsertTask(task)
+      this.setTask(task, 'blocked', `isolation ${evidence.code}: ${evidence.message}`)
+      this.finishTask(task)
+      return
+    }
     task.dsh = { ...(task.dsh ?? {}), pid: run.pid, spawnCount: (task.dsh?.spawnCount ?? 0) + 1, exitCode: null, outPath: run.outPath, errPath: run.errPath }
     this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: 'dsh-agent-loop', pid: run.pid, attempt: task.attempts } })
     this.store.upsertTask(task)
@@ -229,14 +277,15 @@ export class BridgeEngine {
       this.setTask(task, 'verifying', 'worker exit 0')
       await this.ackWritesFromDisk(task, 'worker-exit')
       this.store.upsertTask(task)
-      void this.verifyTask(task)
+      await this.verifyTask(task)
     } else {
       this.setTask(task, 'interrupted', `worker exit code=${exit.code} killed=${exit.killed} signal=${exit.signal ?? null}`)
       this.store.upsertTask(task)
       // GATE 2 (RECOVERY §1 đầy đủ): crash CÓ KIỂM SOÁT khi bridge còn sống ⇒
       // chạy 7 bước recovery NGAY (bước 2 kiểm đĩa → resume an toàn) — không để
       // task treo ở interrupted chờ restart (gap lộ ở runtime R3, đã vá ở ranh giới).
-      void this.reconcileDsh(task, `worker exit code=${exit.code} killed=${exit.killed} (bridge còn sống)`)
+      // GATE 2.1: await để caller (exitPromise handler/test) thấy trạng thái terminal.
+      await this.reconcileDsh(task, `worker exit code=${exit.code} killed=${exit.killed} (bridge còn sống)`)
     }
   }
 
@@ -281,8 +330,9 @@ export class BridgeEngine {
     const allAcked = task.sideEffects.every((w) => w.acknowledgedAt)
     if (allAcked) {
       // Side-effect đã đủ → KHÔNG chạy lại worker (không double-write) → verify.
+      // (GATE 2.1: verifyTask ASYNC — await để caller thấy verdict chốt, không treo verifying.)
       this.setTask(task, 'verifying', 'reconcile: side-effect da du tren dia — resume bang verify, khong chay lai worker')
-      void this.verifyTask(task)
+      await this.verifyTask(task)
       return
     }
     // Chưa write → retry CÓ GIỚI HẠN + tôn trọng budget (attempts ≤ maxAttempts).
@@ -472,8 +522,12 @@ export class BridgeEngine {
   /**
    * Verify Task B — node chạy THẬT trên artifact (RECOVERY §2.1.2: không nhận claim).
    * checks: file-exists · sha256-equals · contains.
+   * GATE 2.1 (P1 — JEV-R-005 điều kiện 3): sau verify chạy INDEPENDENT REVIEWER
+   * diff-aware (chỉ đọc bằng chứng đĩa — diff thật + verify evidence; KHÔNG đọc
+   * claim worker). APPROVED ⇒ done; REJECT ⇒ chặn goal DONE + repair CÓ GIỚI HẠN
+   * (spec.maxReviewerRepairs, mặc định 1) — hết ngân sách ⇒ failed (fail-closed).
    */
-  verifyTask(task) {
+  async verifyTask(task) {
     this.setTask(task, 'verifying', 'chay verify plan (bridge, code)')
     const results = []
     let passed = true
@@ -508,17 +562,56 @@ export class BridgeEngine {
     task.verify.ranAt = new Date().toISOString()
     task.verify.source = 'bridge-node'
     this.ev('axio.task.verify', { goalId: task.goalId, taskId: task.taskId, payload: { source: 'bridge-node', passed, results } })
-    if (passed) {
-      task.verdict = 'verified'
-      this.setTask(task, 'done', 'verify plan PASS (node)')
-    } else {
-      task.verdict = 'rejected'
-      this.setTask(task, 'failed', 'verify plan FAIL (node) — không nhận claim worker')
+    // DIFF THẬT (GATE 2 điều kiện 2) capture TRƯỚC review — reviewer chấm trên
+    // diff thật, không chấm trên thiếu hụt (fail-closed khi không có diff).
+    await this.captureArtifactDiff(task)
+
+    // INDEPENDENT REVIEWER (G2.1 P1) — deterministic cho test cơ chế; verdict qua
+    // parser fail-closed (verdict lạ/garbage ⇒ rejected). KHÔNG đọc claim worker.
+    const rawReview = reviewTaskBDiff({ task, spec: task.spec, verify: task.verify, artifact: task.artifact })
+    const review = parseReviewerVerdict(rawReview)
+    const maxRepairs = Number.isFinite(task.spec?.maxReviewerRepairs) ? task.spec.maxReviewerRepairs : 1
+    task.review = {
+      reviewer: review.reviewer,
+      verdict: review.verdict,
+      blockers: review.blockers,
+      checks: review.checks,
+      reviewedAt: review.reviewedAt,
+      repairs: task.review?.repairs ?? 0,
+      maxRepairs,
+      history: [...(task.review?.history ?? []), { at: review.reviewedAt, verdict: review.verdict, blockers: review.blockers }],
     }
+    this.ev('axio.task.review', {
+      goalId: task.goalId, taskId: task.taskId,
+      payload: { reviewer: review.reviewer, verdict: review.verdict, blockers: review.blockers, checks: review.checks, repairs: task.review.repairs, maxRepairs },
+    })
+
+    if (passed && review.verdict === 'approved') {
+      task.verdict = 'verified'
+      this.setTask(task, 'done', 'verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)')
+      this.finishTask(task)
+      return
+    }
+    // REJECT chặn goal DONE + mở repair CÓ GIỚI HẠN — không repair vô hạn.
+    const canRepair = task.review.repairs < maxRepairs && task.attempts < task.maxAttempts
+    if (canRepair) {
+      task.review.repairs += 1
+      const nextAttempt = task.attempts + 1
+      this.ev('axio.task.repair', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: { cause: review.blockers, repairs: task.review.repairs, maxRepairs, nextAttempt, bounded: true },
+      })
+      this.store.upsertTask(task)
+      this.setTask(task, 'recovering', `reviewer REJECT — repair có giới hạn (${task.review.repairs}/${maxRepairs})`)
+      task.attempts = nextAttempt
+      this.store.upsertTask(task)
+      this.setTask(task, 'running', `repair ${task.review.repairs}/${maxRepairs} sau reviewer REJECT`)
+      this.dispatchDsh(task)
+      return
+    }
+    task.verdict = 'rejected'
+    this.setTask(task, 'failed', `reviewer REJECT (${review.blockers.map((b) => b.code).join(',') || 'không rõ'}) — hết ngân sách repair (${task.review.repairs}/${maxRepairs}), fail-closed`)
     this.finishTask(task)
-    // DIFF THẬT (GATE 2 điều kiện 2) — capture sau khi verdict đã chốt (diff là
-    // bằng chứng hiển thị, KHÔNG phải gate). Async: projection có artifact sau.
-    void this.captureArtifactDiff(task)
   }
 
   /**
@@ -584,6 +677,11 @@ export class BridgeEngine {
             taskId: t.taskId, status: t.status, executor: t.executor, verdict: t.verdict,
             verify: { source: t.verify?.source ?? null, passed: t.verify?.passed ?? null },
             reviewer: t.hub?.verifyEvidence?.review ?? null,
+            // GATE 2.1 (P1): bằng chứng review độc lập Task B (deterministic) —
+            // verdict/blockers/số lần repair đi cùng verdict goal.
+            review: t.review
+              ? { reviewer: t.review.reviewer, verdict: t.review.verdict, blockers: t.review.blockers, repairs: t.review.repairs, maxRepairs: t.review.maxRepairs }
+              : null,
             hubVerification: t.hub?.verifyEvidence?.verification ?? null,
             permission: t.permission ? { mode: t.permission.mode, decision: t.permission.decision, sideEffectBlocked: t.permission.sideEffectBlocked === true } : null,
           })),

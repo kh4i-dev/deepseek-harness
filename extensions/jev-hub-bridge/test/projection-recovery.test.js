@@ -17,9 +17,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { BridgeStore, foldEvents, readEventsFile, sha256 } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
+import { resolveDshIsolation, isolationEvidence } from '../src/isolation.js'
 
 function tmpHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'axio-rec-'))
+}
+
+/** Isolation OK cho engine test (GATE 2.1 P0: engine dựng như production). */
+function okIsolation(home) {
+  return isolationEvidence(resolveDshIsolation({ env: { AXIO_DSH_HOME: path.join(home, 'dsh-home'), AXIO_AGENTS_HOME: path.join(home, 'agents-home') }, scratchRoot: home, ensureDir: true }))
 }
 
 function dshMock() {
@@ -54,6 +60,8 @@ function makeEngine(home) {
     store, hubExecutor: hub, dshExecutor: dsh,
     dirs: { workRoot: home, dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') },
     isAlive: () => false,
+    isolation: okIsolation(home),
+    scratchRoot: home,
   })
   return { store, engine, dsh, hub }
 }
@@ -127,7 +135,8 @@ test('XÓA state.json → load() rebuild từ events.jsonl + engine resume KHÔN
   const { store, engine, dsh } = makeEngine(home)
   const goal = engine.acceptGoal({
     text: 'mat state.json',
-    parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: { writes: [{ path: 'b.md', content }] } }],
+    // GATE 2.1 (P1): verify check khai rõ — reviewer yêu cầu verify evidence hợp lệ.
+    parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: { writes: [{ path: 'b.md', content }], verifyChecks: [{ type: 'file-exists', path: 'b.md' }] } }],
   })
   const oldTask = store.getTask(goal.tasks[0].taskId)
   const oldEventSeq = store.eventSeq
@@ -158,6 +167,8 @@ test('XÓA state.json → load() rebuild từ events.jsonl + engine resume KHÔN
     store: store2, hubExecutor: hub2, dshExecutor: dsh2,
     dirs: { workRoot: home, dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') },
     isAlive: () => false,
+    isolation: okIsolation(home),
+    scratchRoot: home,
   })
   await engine2.reconcileDsh(task2, 'reconcile-on-boot (state.json da mat, rebuild tu events)')
   await new Promise((r) => setTimeout(r, 20))

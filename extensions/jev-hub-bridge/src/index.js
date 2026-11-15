@@ -16,7 +16,13 @@
 //   AXIO_HUB_WORK       — projectRoot của Hub daemon (Task A)
 //   AXIO_CLI_ENTRY      — đường tuyệt đối apps/cli/src/bin.ts của repo DSH/Axioren
 //   AXIO_DSH_HOME       — DSH_HOME cho process con headless (CÙNG home cô lập)
-//   AXIO_AGENTS_HOME    — DSH_AGENTS_HOME cho process con
+//                         GATE 2.1 P0: BẮT BUỘC hợp lệ (tuyệt đối, trong scratch
+//                         root được cấp) — thiếu/sai ⇒ Task B blocked fail-closed,
+//                         KHÔNG spawn, KHÔNG fallback về ~/.dsh thật (isolation.js).
+//   AXIO_AGENTS_HOME    — DSH_AGENTS_HOME cho process con (mặc định <DSH_HOME>/agents)
+//   AXIO_SCRATCH_ROOT   — scratch root ĐƯỢC CẤP cho run (GATE 2.1 P0+P0.2, một nguồn
+//                         cho isolation + policy run-scratch). Mặc định suy từ
+//                         dirname(AXIO_WORK_ROOT) → dirname(AXIO_HOME).
 //   AXIO_PATCH_FILE     — patch overlay cho headless (faux-nim + model) [tùy chọn]
 //   AXIO_POLICY_MODE    — ranh giới ghi: 'deny' (mặc định) | 'ask' (GATE 2 mục 7)
 //   AXIO_POLICY_EXTRA_ROOTS — JSON array gốc ghi thêm được phép [tùy chọn]
@@ -29,6 +35,8 @@ import { HubExecutor } from './hub-executor.js'
 import { DshExecutor } from './dsh-executor.js'
 import { BridgeEngine } from './engine.js'
 import { createBridgeHttpServer } from './http-server.js'
+import { resolveScratchRoot, resolveDshIsolation, isolationEvidence } from './isolation.js'
+import { buildOrchestrationProjection } from './projection.js'
 
 export const name = 'jev-hub-bridge'
 
@@ -62,15 +70,31 @@ export function apply(ctx) {
   }
   log('boot', instanceId, 'home=', env.AXIO_HOME)
 
+  // ISOLATION (GATE 2.1 P0 — fail-closed): scratch root + DSH home resolve MỘT lần
+  // ở boot. Fail KHÔNG làm chết bridge (Task A vẫn chạy được) nhưng Task B sẽ bị
+  // blocked có cấu trúc ở dispatch — KHÔNG spawn, KHÔNG fallback, không tự xoá gì
+  // ở home thật (báo qua event axio.task.isolation.blocked + plugin.log).
+  const scratchResolved = resolveScratchRoot({ env })
+  const scratchRoot = scratchResolved.ok ? scratchResolved.scratchRoot : null
+  const isolation = resolveDshIsolation({ env, scratchRoot, ensureDir: true })
+  if (isolation.ok) {
+    log('isolation OK dshHome=', isolation.dshHome, 'agentsHome=', isolation.agentsHome, 'scratchRoot=', isolation.scratchRoot, `(nguồn scratch: ${scratchResolved.source})`)
+  } else {
+    // Báo rõ + giữ evidence — KHÔNG tự xoá dữ liệu ở DSH_HOME thật (P0).
+    log('ISOLATION FAIL-CLOSED code=', isolationEvidence(isolation).code, '— Task B sẽ bị chặn:', isolation.message)
+    ctx.logger?.warn?.(`[jev-hub-bridge] isolation fail-closed (${isolationEvidence(isolation).code}) — Task B blocked, không spawn`)
+  }
+
   const hubExecutor = new HubExecutor({ hubUrl: env.AXIO_HUB_URL, log })
   const dshExecutor = new DshExecutor({
     cliEntry: env.AXIO_CLI_ENTRY,
     dshHome: env.AXIO_DSH_HOME,
     agentsHome: env.AXIO_AGENTS_HOME,
     patchFile: env.AXIO_PATCH_FILE,
+    isolation: isolationEvidence(isolation),
     log,
   })
-  const engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dirs, log })
+  const engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dirs, log, isolation: isolationEvidence(isolation), scratchRoot })
 
   // RECONCILE-ON-BOOT (Q3): task đang running/interrupted của instance cũ →
   // đọc journal + đĩa trước khi bất cứ retry nào được phép.
@@ -133,12 +157,19 @@ export function apply(ctx) {
       const since = Number(query.get('since') ?? 0)
       return json(200, { ok: true, events: store.eventsSince(since) })
     }
+    if (method === 'GET' && pathname === '/orchestration') {
+      // GATE 2.1 (P2): orchestration projection chuẩn hoá — dựng lại từ events.jsonl
+      // (một nguồn canonical), shape v1: goal + dependencies + executor identity +
+      // attempts + review + recovery + usage.
+      const events = store.eventsSince(0, 200000)
+      return json(200, { ok: true, projection: buildOrchestrationProjection(events, { generatedAt: new Date().toISOString() }) })
+    }
     if (method === 'POST' && pathname.startsWith('/tasks/') && pathname.endsWith('/verify')) {
       // Kích verify thủ công (driver dùng cho kịch bản đặc biệt) — không vượt quyền gì.
       const taskId = pathname.split('/')[2]
       const task = store.getTask(taskId)
       if (!task) return json(404, { ok: false, error: 'không có task' })
-      engine.verifyTask(task)
+      await engine.verifyTask(task)
       return json(200, { ok: true, status: task.status, verdict: task.verdict })
     }
     return json(404, { ok: false, error: 'không có route' })

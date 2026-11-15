@@ -1,0 +1,124 @@
+// reviewer.js — INDEPENDENT REVIEWER cho Task B (GATE 2.1 P1 — JEV-R-005 Q2,
+// "GO — ưu tiên 1"; điều kiện 3).
+//
+// Đề bài: reviewer nhận DIFF THẬT + task contract + acceptance criteria; PASS chỉ
+// khi: (a) diff đúng phạm vi; (b) không thay đổi ngoài task; (c) verification
+// evidence hợp lệ; (d) verdict được parse + enforce fail-closed. Verdict REJECT
+// chặn goal DONE + mở repair CÓ GIỚI HẠN (engine). Reviewer KHÔNG được lặp lại
+// claim của coder — deterministic reviewer này chỉ đọc bằng chứng đĩa (artifact
+// diff + verify results), KHÔNG đọc task.dsh.final (finalText của worker).
+//
+// TRUNG THỰC (mức tin cậy): đây là REVIEWER DETERMINISTIC cho test cơ chế —
+// KHÔNG tuyên bố "LLM-independent review" khi chưa dùng model thật (Q1
+// NEEDS_OWNER_APPROVAL — 0 lượt NIM). Khuôn verdict/blocked/parse giữ nguyên
+// cho reviewer LLM sau này (chỉ thay implementation của reviewTaskBDiff).
+
+export const REVIEWER_ID = 'deterministic-diff-v1'
+
+/** Blocker codes — cố định để test/evidence khớp từng ca. */
+export const BLOCKERS = {
+  DIFF_MISSING: 'diff-missing', // artifact/diff không có
+  DIFF_UNAVAILABLE: 'diff-unavailable', // có entry nhưng nguồn git/hub không trả diff
+  DIFF_OUT_OF_SCOPE: 'diff-out-of-scope', // file nằm ngoài spec.writes của task
+  VERIFY_EVIDENCE_INVALID: 'verify-evidence-invalid', // verify không pass / sai nguồn
+  VERDICT_UNPARSEABLE: 'verdict-unparseable', // verdict không parse được — fail-closed
+}
+
+/**
+ * Chấm 1 task B từ bằng chứng đĩa. Input chỉ gồm dữ liệu ĐỘC LẬP:
+ *   spec     — task contract (spec.writes = acceptance criteria phạm vi file)
+ *   verify   — kết quả verify node đã chạy THẬT (source, passed, results)
+ *   artifact — diff thật đã capture (captureArtifactDiff: git diff --no-index)
+ * KHÔNG nhận: claim của worker (dsh.final), hash tự khai, mô tả đầu vào.
+ *
+ * Trả verdict object THÔ (chưa qua parse) — engine phải đi qua parseReviewerVerdict.
+ */
+export function reviewTaskBDiff({ task, spec, verify, artifact }) {
+  const blockers = []
+  const checks = {
+    diffPresent: false,
+    diffSource: null,
+    filesReviewed: 0,
+    inScope: false,
+    verifyEvidenceValid: false,
+  }
+
+  // (c) verification evidence hợp lệ — verify node chạy thật + mọi check ok.
+  const verifyOk = verify?.passed === true
+    && verify?.source === 'bridge-node'
+    && Array.isArray(verify?.results)
+    && verify.results.length > 0
+    && verify.results.every((r) => r.ok === true)
+  checks.verifyEvidenceValid = verifyOk
+  if (!verifyOk) {
+    blockers.push({
+      code: BLOCKERS.VERIFY_EVIDENCE_INVALID,
+      detail: `verify source=${verify?.source ?? 'null'} passed=${verify?.passed ?? 'null'} results=${verify?.results?.length ?? 0}`,
+    })
+  }
+
+  // (a)+(b) diff thật + đúng phạm vi.
+  const files = Array.isArray(artifact?.files) ? artifact.files : []
+  const allowed = new Set((spec?.writes ?? []).map((w) => String(w.path)))
+  if (!artifact || files.length === 0) {
+    blockers.push({ code: BLOCKERS.DIFF_MISSING, detail: 'artifact không có file nào — không có diff để chấm' })
+  } else {
+    checks.diffPresent = true
+    let inScope = true
+    for (const f of files) {
+      checks.filesReviewed += 1
+      const diff = f.diff ?? null
+      const hasText = typeof diff?.text === 'string' && diff.text.trim() !== ''
+      if (!hasText) {
+        inScope = false
+        blockers.push({ code: BLOCKERS.DIFF_UNAVAILABLE, detail: `${f.path}: diff source=${diff?.source ?? 'null'}${diff?.reason ? ` (${diff.reason})` : ''}` })
+        continue
+      }
+      checks.diffSource = checks.diffSource ?? diff.source
+      if (!allowed.has(String(f.path))) {
+        inScope = false
+        blockers.push({ code: BLOCKERS.DIFF_OUT_OF_SCOPE, detail: `${f.path} không nằm trong spec.writes của task` })
+      }
+    }
+    checks.inScope = inScope
+    if (!inScope && !blockers.some((b) => b.code === BLOCKERS.DIFF_UNAVAILABLE || b.code === BLOCKERS.DIFF_OUT_OF_SCOPE)) {
+      blockers.push({ code: BLOCKERS.DIFF_OUT_OF_SCOPE, detail: 'phạm vi diff không xác định được' })
+    }
+  }
+
+  // Fail-closed mặc định: chỉ approved khi KHÔNG có blocker nào.
+  const verdict = blockers.length === 0 ? 'approved' : 'rejected'
+  return {
+    reviewer: REVIEWER_ID,
+    verdict,
+    blockers,
+    checks,
+    reviewedAt: new Date().toISOString(),
+    inputs: { source: 'disk-evidence-only', workerClaimsRead: false },
+  }
+}
+
+/**
+ * PARSE + ENFORCE FAIL-CLOSED (điều kiện d): verdict phải parse được; object lạ/
+ * thiếu/garbage ⇒ REJECTED với blocker 'verdict-unparseable'. Đây là ranh giới
+ * mà reviewer LLM sau này cũng phải đi qua — parse KHÔNG tin văn bản trần.
+ */
+export function parseReviewerVerdict(raw) {
+  const ok =
+    raw && typeof raw === 'object'
+    && (raw.verdict === 'approved' || raw.verdict === 'rejected')
+    && typeof raw.reviewer === 'string' && raw.reviewer.trim() !== ''
+    && Array.isArray(raw.blockers)
+    && raw.reviewedAt != null
+  if (!ok) {
+    return {
+      reviewer: REVIEWER_ID,
+      verdict: 'rejected',
+      blockers: [{ code: BLOCKERS.VERDICT_UNPARSEABLE, detail: `verdict không parse được (${raw == null ? 'null' : typeof raw}) — fail-closed` }],
+      checks: { parsed: false },
+      reviewedAt: new Date().toISOString(),
+      inputs: { source: 'verdict-parser', workerClaimsRead: false },
+    }
+  }
+  return { ...raw, checks: { ...raw.checks, parsed: true } }
+}

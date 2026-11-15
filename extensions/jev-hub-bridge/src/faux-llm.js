@@ -50,8 +50,18 @@ export function apply(ctx) {
 
       if (!hasToolResult) {
         const filePath = process.env.AXIO_FAUX_WRITE_PATH ?? 'axio-task-b.md'
-        const content = process.env.AXIO_FAUX_WRITE_CONTENT ?? 'noi dung faux'
+        let content = process.env.AXIO_FAUX_WRITE_CONTENT ?? 'noi dung faux'
+        // KNOB CƠ CHẾ TEST (GATE 2.1 P3 — JEV-R-005 nghiệm thu "REJECT 1 lần →
+        // repair → PASS"): AXIO_FAUX_CORRUPT_FIRST=1 + AXIO_FAUX_ATTEMPT=1 ⇒
+        // "coder" ghi SAI nội dung ở lượt ĐẦU (giả lập lỗi thật của worker);
+        // repair (lượt ≥2) ghi đúng. KHÔNG dùng cho production; knob phải được
+        // bật tường minh qua env của driver test và LUÔN lộ trong log bên dưới.
+        const attempt = Number(process.env.AXIO_FAUX_ATTEMPT ?? '1')
+        const corruptFirst = process.env.AXIO_FAUX_CORRUPT_FIRST === '1'
+        const corrupted = corruptFirst && attempt === 1
+        if (corrupted) content = `${content} — SAI (lan 1: coder loi, doi repair)`
         const callId = `call_faux_${Date.now()}`
+        logLine({ at: new Date().toISOString(), kind: 'write-spec', path: filePath, attempt, corruptFirst, corrupted, chars: content.length })
         // block-start tool-call → delta đủ args → block-end → usage → finish tool-calls
         yield { type: 'block-start', index: 0, blockType: 'tool-call' }
         yield {

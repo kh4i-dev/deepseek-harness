@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { BridgeStore, sha256, readEventsFile } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
+import { resolveDshIsolation, isolationEvidence } from '../src/isolation.js'
 
 function tmpHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'axio-once-'))
@@ -71,6 +72,12 @@ function makeEngine(home) {
     store, hubExecutor: hub, dshExecutor: dsh,
     dirs: { workRoot: home, dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') },
     isAlive: () => false,
+    // GATE 2.1 P0: engine dựng như production — isolation resolve trước khi dispatch.
+    isolation: isolationEvidence(resolveDshIsolation({
+      env: { AXIO_DSH_HOME: path.join(home, 'dsh-home'), AXIO_AGENTS_HOME: path.join(home, 'agents-home') },
+      scratchRoot: home, ensureDir: true,
+    })),
+    scratchRoot: home,
   })
   return { store, engine, dsh, hub }
 }
@@ -175,7 +182,9 @@ test('(e) independent write audit: 3 nguồn độc lập cùng khẳng định 
   // Goal MỘT part (chỉ Task B) — verdict của goal không phụ thuộc task khác.
   const goal = engine.acceptGoal({
     text: 'audit 3 nguon',
-    parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: { writes: [{ path: 'axio-note.md', content }] } }],
+    // GATE 2.1 (P1): verify check khai rõ — reviewer yêu cầu verify evidence hợp lệ
+    // (results không rỗng); thiếu verify check ⇒ REJECT + repair (không thuộc cảnh này).
+    parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: { writes: [{ path: 'axio-note.md', content }], verifyChecks: [{ type: 'file-exists', path: 'axio-note.md' }] } }],
   })
   const task = store.getTask(goal.tasks[0].taskId)
   assert.equal(task.executor, 'dsh-agent-loop')

@@ -35,13 +35,16 @@ export const STATUSES = [
   'accepted', 'running', 'interrupted', 'recovering', 'verifying', 'done', 'blocked', 'failed', 'cancelled',
 ]
 
-/** Chuyển trạng thái hợp lệ — một nguồn; mọi transition phải qua canTransition(). */
+/** Chuyển trạng thái hợp lệ — một nguồn; mọi transition phải qua canTransition().
+ * GATE 2.1 (P1 — JEV-R-005 điều kiện 3): `verifying → recovering` là đường REPAIR
+ * CÓ GIỚI HẠN khi reviewer REJECT (chặn goal DONE; repair không vượt ngân sách
+ * `spec.maxReviewerRepairs` — hết ngân sách ⇒ failed, không loop). */
 const TRANSITIONS = {
   accepted: ['running', 'blocked', 'cancelled'],
   running: ['verifying', 'interrupted', 'blocked', 'failed', 'cancelled', 'done'],
   interrupted: ['recovering', 'blocked', 'cancelled'],
   recovering: ['running', 'verifying', 'blocked'],
-  verifying: ['done', 'blocked', 'failed'],
+  verifying: ['done', 'blocked', 'failed', 'recovering'],
   done: [],
   blocked: [],
   failed: [],
@@ -142,6 +145,12 @@ export function routeGoal(goal, env = {}) {
       contextCapacity: chosen ? EXECUTORS[chosen]?.contextCapacity : 'unknown',
       availability: chosen === 'hub-orchestrator' ? (hubAvail ? 'hub-ok' : 'hub-unavailable') : (dshAvail ? 'dsh-ok' : 'dsh-unavailable'),
     })
+    // Verify checks: MỘT quy tắc đọc — part.verifyChecks (cấp part) hoặc
+    // part.spec.verifyChecks (khuôn driver GATE 2 dùng) — khớp verificationBlock().
+    // BUG GATE 2.1 đã vá: trước đây routeGoal chỉ đọc part.verifyChecks trong khi
+    // driver khai trong spec ⇒ task.verify.checks rỗng ⇒ verify "pass" khuyết
+    // (results=0) — reviewer P1 bắt được ca này (verify-evidence-invalid).
+    const verifyChecks = part.verifyChecks ?? part.spec?.verifyChecks ?? []
     const taskId = `axio-${goal.goalId}-${part.name}`
     const task = {
       taskId,
@@ -153,13 +162,16 @@ export function routeGoal(goal, env = {}) {
       title: part.title ?? part.name,
       spec: part.spec ?? {},
       complexity: part.complexity ?? 'unknown',
+      // GATE 2.1 (P2 — projection chuẩn hoá): phụ thuộc nghiệp vụ khai ở part,
+      // đi vào planned event để projection dựng lại được từ events.jsonl.
+      dependencies: Array.isArray(part.dependsOn) ? part.dependsOn.map(String) : [],
       status: chosen === null ? 'blocked' : 'accepted',
       statusReason: chosen === null ? reason : null,
       attempts: 0,
       maxAttempts: part.maxAttempts ?? 2,
       sideEffects: [],
       budget: { tokenBudget: part.tokenBudget ?? null, usedTokens: null, tokensUnknown: true },
-      verify: { checks: part.verifyChecks ?? [], passed: null, ranAt: null, source: null },
+      verify: { checks: verifyChecks, passed: null, ranAt: null, source: null },
       hub: null,
       dsh: null,
       lease: null,

@@ -70,6 +70,8 @@ function applyEventToState(state, e) {
         taskId: p.taskId, goalId: e.goalId ?? null, name: p.name ?? p.taskId, kind: p.kind ?? null,
         executor: p.executor ?? null, idempotencyKey: p.idempotencyKey ?? `axio:${e.goalId}:${p.name}`,
         title: p.title ?? p.name ?? p.taskId, spec: p.spec ?? {}, complexity: p.complexity ?? 'unknown',
+        // GATE 2.1 (P2): dependencies đi vào planned event — rebuild từ events đầy đủ.
+        dependencies: Array.isArray(p.dependencies) ? p.dependencies.map(String) : [],
         status: p.status ?? 'accepted', statusReason: p.statusReason ?? null, statusChangedAt: e.at,
         attempts: 0, maxAttempts: p.maxAttempts ?? 2, sideEffects: [],
         budget: { tokenBudget: p.tokenBudget ?? null, usedTokens: null, tokensUnknown: true },
@@ -137,6 +139,45 @@ function applyEventToState(state, e) {
         task.permission = {
           mode: p.mode ?? null, decision: p.decision ?? null, checked: p.checked ?? null,
           violations: p.violations ?? [], enforcedAt: e.at, sideEffectBlocked: p.sideEffectBlocked === true,
+        }
+      }
+      break
+    }
+    case 'axio.task.isolation.blocked': {
+      // GATE 2.1 P0: isolation fail-closed chặn spawn — fold để rebuild giữ bằng chứng.
+      if (task) {
+        task.isolation = {
+          ok: false, code: p.code ?? null, message: p.message ?? null, detail: p.detail ?? {},
+          enforcedAt: e.at, spawnBlocked: p.spawnBlocked === true, doNotDeleteRealHome: p.doNotDeleteRealHome === true,
+        }
+      }
+      break
+    }
+    case 'axio.task.review': {
+      // GATE 2.1 P1: review độc lập — fold lịch sử (REJECT → repair → APPROVED).
+      if (task) {
+        const history = [...(task.review?.history ?? []), { at: e.at, verdict: p.verdict ?? null, blockers: p.blockers ?? [] }]
+        task.review = {
+          reviewer: p.reviewer ?? task.review?.reviewer ?? null,
+          verdict: p.verdict ?? task.review?.verdict ?? null,
+          blockers: p.blockers ?? [],
+          checks: p.checks ?? task.review?.checks ?? null,
+          reviewedAt: e.at,
+          repairs: typeof p.repairs === 'number' ? p.repairs : task.review?.repairs ?? 0,
+          maxRepairs: typeof p.maxRepairs === 'number' ? p.maxRepairs : task.review?.maxRepairs ?? 1,
+          history,
+        }
+      }
+      break
+    }
+    case 'axio.task.repair': {
+      // GATE 2.1 P1: repair có giới hạn sau REJECT — fold để rebuild giữ dấu vết.
+      if (task) {
+        task.repair = {
+          lastCause: p.cause ?? null, repairs: typeof p.repairs === 'number' ? p.repairs : task.repair?.repairs ?? 0,
+          maxRepairs: typeof p.maxRepairs === 'number' ? p.maxRepairs : task.repair?.maxRepairs ?? 1,
+          nextAttempt: typeof p.nextAttempt === 'number' ? p.nextAttempt : task.repair?.nextAttempt ?? null,
+          bounded: p.bounded === true, at: e.at,
         }
       }
       break

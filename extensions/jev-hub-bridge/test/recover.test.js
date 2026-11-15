@@ -9,9 +9,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { BridgeStore, sha256 } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
+import { resolveDshIsolation, isolationEvidence } from '../src/isolation.js'
 
 function tmpHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'axio-bridge-test-'))
+}
+
+/** Isolation OK cho engine test (GATE 2.1 P0: engine dựng như production — fail-closed). */
+function okIsolation(home) {
+  return isolationEvidence(resolveDshIsolation({ env: { AXIO_DSH_HOME: path.join(home, 'dsh-home'), AXIO_AGENTS_HOME: path.join(home, 'agents-home') }, scratchRoot: home, ensureDir: true }))
 }
 
 /** Executor DSH giả — đếm số spawn (double-write check = spawn không tăng thêm). */
@@ -56,6 +62,8 @@ function makeEngine({ home, dsh, hub, files = () => ({}) }) {
     dshExecutor: dsh,
     dirs: { workRoot: home, dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') },
     isAlive: () => false,
+    isolation: okIsolation(home),
+    scratchRoot: home,
   })
   return { store, engine }
 }

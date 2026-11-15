@@ -2,6 +2,12 @@
 // headless (agent-loop THAT cua DSH) — model = faux-nim (plugin adapter, KHONG
 // model that; NIM-chay-that = unknown).
 //
+// GATE 2.1 P0 (JEV-R-005 điều kiện 1): spawn FAIL-CLOSED theo isolation — thiếu
+// AXIO_DSH_HOME/DSH_HOME hợp lệ / path tương đối / ngoài scratch root được cấp /
+// trỏ vào ~/.dsh thật ⇒ IsolationError CÓ CẤU TRÚC, KHÔNG spawn, KHÔNG fallback.
+// config isolation resolve MỘT lần ở index.js (isolation.js — một nguồn) rồi
+// truyền vào đây; spawn kiểm TRƯỚC KHI spawn (phòng thủ sâu — engine cũng gate).
+//
 // Ranh giới: tool-call trong phiên do DSH duyet (permission workspace-write +
 // approval policy cua CLI); bridge khong tra loi permission nao (§5.2).
 // Idempotency khong native o process spawn ⇒ nam o JOURNAL cua bridge
@@ -11,13 +17,16 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { IsolationError, ISOLATION_CODES } from './isolation.js'
 
 export class DshExecutor {
-  constructor({ cliEntry, dshHome, agentsHome, patchFile, tsxEsm, log = () => {} }) {
+  constructor({ cliEntry, dshHome, agentsHome, patchFile, tsxEsm, isolation = null, log = () => {} }) {
     this.cliEntry = cliEntry
     this.dshHome = dshHome
     this.agentsHome = agentsHome
     this.patchFile = patchFile
+    // Isolation config (GATE 2.1 P0): bắt buộc cho spawn thật. Null ⇒ fail-closed.
+    this.isolation = isolation
     // tsx/esm phải resolve theo ĐƯỜNG TUYỆT ĐỐI: cwd của process con là workspace
     // task (không có node_modules) — `--import tsx/esm` bare sẽ ERR_MODULE_NOT_FOUND
     // (observed 15/11, log dsh-b-*.stderr.log). cliEntry = <repo>/apps/cli/src/bin.ts
@@ -28,11 +37,31 @@ export class DshExecutor {
   }
 
   /**
+   * Cổng isolation TRƯỚC spawn (P0 — fail-closed). Ném IsolationError CÓ CẤU TRÚC
+   * khi không spawn được an toàn; KHÔNG bao giờ fallback về ~/.dsh thật.
+   */
+  assertSpawnIsolation() {
+    const iso = this.isolation
+    if (!iso || iso.ok !== true) {
+      throw new IsolationError({
+        code: iso?.code ?? ISOLATION_CODES.NOT_CONFIGURED,
+        message: iso?.message ?? 'isolation chưa resolve — KHÔNG spawn worker (fail-closed, không fallback)',
+        detail: iso?.detail ?? {},
+      })
+    }
+    // Home dùng cho process con CHỈ LẤY từ canonical đã xác thực — không đọc lại env
+    // (env có thể bị thay giữa chừng; canonical đã realpath + kiểm trong scratch).
+    this.dshHome = iso.dshHome
+    this.agentsHome = iso.agentsHome
+  }
+
+  /**
    * Spawn 1 headless run. Trả handle { pid, exitPromise } — exitPromise resolve
    * { code, stdoutTail, stderrTail, killed }.
    * stdout/stderr ghi file (outPath/errPath) để evidence giữ nguyên sau crash.
    */
   spawn({ prompt, cwd, workRoot, fauxWrite = null }) {
+    this.assertSpawnIsolation()
     fs.mkdirSync(cwd, { recursive: true })
     const stamp = Date.now()
     const outPath = path.join(workRoot, `dsh-b-${stamp}.stdout.log`)
@@ -58,18 +87,23 @@ export class DshExecutor {
     args.push(prompt)
 
     // Env BẮT BUỘC override: env agent có sẵn DSH_HOME trỏ home thật (bẫy đã ghi).
+    // GATE 2.1 P0: giá trị đến từ isolation canonical (đã xác thực trong scratch),
+    // KHÔNG từ env thô.
     const env = { ...process.env }
-    env.DSH_HOME = this.dshHome
-    env.DSH_AGENTS_HOME = this.agentsHome
+    env.DSH_HOME = this.isolation.dshHome
+    env.DSH_AGENTS_HOME = this.isolation.agentsHome
     env.DSH_TELEMETRY_DISABLED = '1'
     delete env.ELECTRON_RUN_AS_NODE
     // Faux-nim (Task B) đọc write spec từ env của process con — mỗi run một bộ.
     if (fauxWrite) {
       env.AXIO_FAUX_WRITE_PATH = fauxWrite.path
       env.AXIO_FAUX_WRITE_CONTENT = fauxWrite.content
+      // Số attempt hiện tại — faux adapter dùng cho knob corrupt-first (test cơ
+      // chế P3: coder sai ở lượt 1, reviewer REJECT, repair lượt 2 viết đúng).
+      env.AXIO_FAUX_ATTEMPT = String(fauxWrite.attempt ?? 1)
     }
 
-    this.log(`spawn dsh headless cwd=${cwd} patch=${this.patchFile ?? 'none'}`)
+    this.log(`spawn dsh headless cwd=${cwd} dshHome=${this.isolation.dshHome} patch=${this.patchFile ?? 'none'}`)
     const child = spawn(process.execPath, args, { cwd, env, stdio: ['ignore', out, err] })
     fs.closeSync(out)
     fs.closeSync(err)

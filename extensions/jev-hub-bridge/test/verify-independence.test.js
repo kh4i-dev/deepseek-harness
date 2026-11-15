@@ -15,9 +15,15 @@ import path from 'node:path'
 import { routeGoal } from '../src/contract.js'
 import { BridgeStore } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
+import { resolveDshIsolation, isolationEvidence } from '../src/isolation.js'
 
 function tmpHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'axio-verif-'))
+}
+
+/** Isolation OK cho engine test (GATE 2.1 P0: engine dựng như production). */
+function okIsolation(home) {
+  return isolationEvidence(resolveDshIsolation({ env: { AXIO_DSH_HOME: path.join(home, 'dsh-home'), AXIO_AGENTS_HOME: path.join(home, 'agents-home') }, scratchRoot: home, ensureDir: true }))
 }
 
 function dshMock() {
@@ -54,6 +60,8 @@ function makeEngine(home, hubOverride = {}) {
     store, hubExecutor: hub, dshExecutor: dsh,
     dirs: { workRoot: home, dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') },
     isAlive: () => false,
+    isolation: okIsolation(home),
+    scratchRoot: home,
   })
   return { store, engine, dsh, hub }
 }
@@ -62,7 +70,9 @@ function taskBWithClaim(store, { fileText = null, claim = 'PASS — tôi đã gh
   const task = {
     taskId: 'axio-goal-vi:note', goalId: 'axio-goal-vi', name: 'note', kind: 'single-file-write',
     executor: 'dsh-agent-loop', idempotencyKey: 'axio:axio-goal-vi:note', title: 'note',
-    spec: { writes: [{ path: 'axio-task-b.md', content: 'noi dung dung' }] },
+    // maxReviewerRepairs: 0 — các test này đo VERIFY INDEPENDENCE (verify FAIL phải
+    // terminal rejected), KHÔNG đo repair; repair-bounded có test riêng (review-repair.test.js).
+    spec: { writes: [{ path: 'axio-task-b.md', content: 'noi dung dung' }], maxReviewerRepairs: 0 },
     status: 'running', statusReason: 'dispatch', attempts: 1, maxAttempts: 2,
     sideEffects: [{
       writeId: 'axio:axio-goal-vi:note:w1', path: 'axio-task-b.md', content: 'noi dung dung',
@@ -84,12 +94,15 @@ test('FAKE PASS — worker tự báo PASS nhưng artifact KHÔNG có trên đĩa
   store.upsertTask(task)
   store.upsertGoal({ goalId: 'axio-goal-vi', text: 'g', createdAt: new Date().toISOString(), verdict: null, tasks: [task.taskId] })
 
-  engine.verifyTask(task) // claim PASS của worker (dsh.final.finalText) KHÔNG được xét — chỉ node check
+  await engine.verifyTask(task) // claim PASS của worker (dsh.final.finalText) KHÔNG được xét — node check + reviewer
 
   assert.equal(task.status, 'failed', `artifact thiếu ⇒ failed (nhận ${task.status})`)
   assert.equal(task.verdict, 'rejected', 'KHÔNG approved khi verify node FAIL')
   assert.equal(task.verify.passed, false)
   assert.equal(task.verify.source, 'bridge-node', 'verdict đến từ node chạy check, không từ claim worker')
+  // GATE 2.1 (P1): reviewer ĐỘC LẬP cũng REJECT (verify evidence không hợp lệ) — hai lớp gate.
+  assert.equal(task.review?.verdict, 'rejected', 'reviewer phải REJECT khi verify evidence không hợp lệ')
+  assert.ok((task.review?.blockers ?? []).some((b) => b.code === 'verify-evidence-invalid'))
   assert.notEqual(task.status, 'done')
   const goal = store.getGoal('axio-goal-vi')
   assert.equal(goal.verdict, 'rejected', 'goal verdict không approved')
@@ -109,7 +122,7 @@ test('FAKE PASS — artifact có nhưng SAI nội dung (contains fail) ⇒ rejec
   fs.mkdirSync(path.join(home, 'dsh-work'), { recursive: true })
   fs.writeFileSync(path.join(home, 'dsh-work', 'axio-task-b.md'), 'noi dung SAI — khac yeu cau', 'utf8')
 
-  engine.verifyTask(task)
+  await engine.verifyTask(task)
 
   assert.equal(task.status, 'failed')
   assert.equal(task.verdict, 'rejected')
@@ -126,12 +139,15 @@ test('CONTROL — artifact ĐÚNG (verify node PASS) ⇒ approved (verified) dù
   fs.mkdirSync(path.join(home, 'dsh-work'), { recursive: true })
   fs.writeFileSync(path.join(home, 'dsh-work', 'axio-task-b.md'), 'noi dung dung', 'utf8')
 
-  engine.verifyTask(task)
+  await engine.verifyTask(task)
   await new Promise((r) => setTimeout(r, 250)) // captureArtifactDiff async
 
   assert.equal(task.status, 'done')
   assert.equal(task.verdict, 'verified')
   assert.equal(task.verify.passed, true)
+  // GATE 2.1 (P1): reviewer độc lập APPROVED trên diff thật — verdict không chỉ dựa verify node.
+  assert.equal(task.review?.verdict, 'approved', `reviewer phải approved (nhận ${JSON.stringify(task.review?.blockers ?? [])})`)
+  assert.equal(task.review?.reviewer, 'deterministic-diff-v1')
   // Diff evidence (GATE 2 điều kiện 2) đã capture vào task.artifact.
   assert.ok(task.artifact, 'task.artifact được capture sau verify')
   assert.equal(task.artifact.files.length, 1)
