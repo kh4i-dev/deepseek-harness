@@ -6,6 +6,11 @@
 
 ---
 
+## Trạng thái nghiệm thu hiện hành
+
+JEV-R-008 (`C:/Users/My PC/.codex/outputs/axioren-r008-20261115-170013/REPORT.md`) là đối chiếu current implementation với audit P1. Bridge admission/DAG, canonical journal, complete workspace inventory và CLI authority được triển khai trong `extensions/jev-hub-bridge`; [README của bridge](extensions/jev-hub-bridge/README.md) sở hữu semantics, cấu hình và giới hạn. Các bảng baseline bên dưới mô tả phạm vi migration; không dùng dòng trạng thái cũ làm bằng chứng rằng dispatcher/NIM reviewer đã nối vào host, hoặc GUI/remote đã hoạt động. Modeled execution, real executor effects, MODEL-LIVE và DESKTOP-LIVE là các mức khác nhau.
+
+
 ## 1. Từ vựng trạng thái và quy ước bằng chứng
 
 ### 1.1 Status (áp dụng cho toàn bộ 7 docs)
