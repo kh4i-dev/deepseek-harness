@@ -11,6 +11,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { canTransition, goalVerdict, routeGoal, writeIdOf } from './contract.js'
+import { AdmissionError, dependencyGate, validateGoalAdmission } from './admission.js'
 import { inspectWrite, sha256 } from './store.js'
 import { resolvePolicyConfig, checkTaskWrites } from './policy.js'
 import { gitDiffForFile, diffEvidence } from './artifact-diff.js'
@@ -26,6 +27,8 @@ export class BridgeEngine {
     this.dsh = dshExecutor
     this.dirs = dirs // { workRoot, dshWork, hubWork }
     this.log = log
+    // Wire store log for reconciliation messages.
+    if (store && typeof store.log === 'function') store.log = log
     this.isAlive = isAlive ?? ((pid) => this.dsh?.isAlive(pid) ?? false)
     this.timers = []
     this.hubPollFails = new Map() // taskId → số lần poll Hub thất bại liên tiếp
@@ -72,11 +75,16 @@ export class BridgeEngine {
       this.log(`acceptGoal: goalId ${id} đã tồn tại — idempotency admission, KHÔNG dispatch lại`)
       return { goal: existing, tasks, duplicate: true }
     }
+
+    // P1-01/P1-05: VALIDATE ADMISSION TRƯỚC KHI GHI BẤT KỲ EVENT NÀO.
+    // Fail-closed: invalid admission ⇒ throw AdmissionError, KHÔNG partial state.
+    const { parts: validatedParts } = validateGoalAdmission({ goalId: id, text, parts })
+
     const env = {
       hubAvailable: true, // dispatcher probe trước khi gọi — xem dispatchTask
       dshAvailable: Boolean(this.dsh && this.dsh.cliEntry),
     }
-    const { tasks, routeDecisions } = routeGoal({ goalId: id, text, parts }, env)
+    const { tasks, routeDecisions } = routeGoal({ goalId: id, text, parts: validatedParts }, env)
     const goal = {
       goalId: id,
       text,
@@ -119,6 +127,29 @@ export class BridgeEngine {
       this.refreshGoalVerdict(task.goalId)
       return
     }
+
+    // P1-01: DEPENDENCY GATE — chỉ dispatch khi TẤT CẢ dependency đã DONE.
+    // Dependency failed/blocked/cancelled ⇒ blocked fail-closed (không chạy mù).
+    const lookupByName = (name) => {
+      const goal = this.store.getGoal(task.goalId)
+      if (!goal) return null
+      for (const tid of goal.tasks) {
+        const t = this.store.getTask(tid)
+        if (t && t.name === name) return t
+      }
+      return null
+    }
+    const depGate = dependencyGate(task, lookupByName)
+    if (!depGate.ready) {
+      this.setTask(task, 'blocked', depGate.reason ?? 'dependency not ready')
+      this.ev('axio.task.dependency.blocked', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: { pending: depGate.pending, failed: depGate.failed, reason: depGate.reason }
+      })
+      this.refreshGoalVerdict(task.goalId)
+      return
+    }
+
     this.setTask(task, 'running', 'dispatch')
     task.attempts = (task.attempts ?? 0) + 1
     task.lease = { owner: this.store.state.instanceId, pid: process.pid, acquiredAt: Date.now(), expiresAt: Date.now() + 120000 }
@@ -440,6 +471,21 @@ export class BridgeEngine {
     this.setTask(task, 'verifying', `hub state=${final.state} ok=${final.ok}`)
     const st = task.hub.hubTaskId ? await this.hub.status(task.hub.hubTaskId).catch(() => null) : null
     task.hub.status = st
+    // GATE 3.5 mục 9 (census — JEV-R-007): quan hệ bridge-task ↔ Hub-subtask phải
+    // nằm trong PROJECTION (events), không nằm chỉ trong state runtime. Hub status
+    // phơi `graph.nodes` = các subtask nội bộ của run Hub (kèm status). Event
+    // additive; không phát khi status không đọc được (UNKNOWN theo luật §2).
+    const hubNodes = Array.isArray(st?.graph?.nodes) ? st.graph.nodes : null
+    if (st && hubNodes !== null) {
+      this.ev('axio.task.hub.subtasks', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: {
+          count: hubNodes.length,
+          nodes: hubNodes.slice(0, 20).map((n) => ({ id: n.id ?? null, title: n.title ?? null, status: n.status ?? null })),
+          source: 'hub /v1/orchestrator/status graph.nodes',
+        },
+      })
+    }
     // Budget (số đo từ Hub): tokens.used tổng nếu status phơi.
     const used = st?.usage?.total ?? st?.tokens?.used ?? null
     task.budget.usedTokens = typeof used === 'number' ? used : null

@@ -27,6 +27,13 @@
 //   AXIO_POLICY_MODE    — ranh giới ghi: 'deny' (mặc định) | 'ask' (GATE 2 mục 7)
 //   AXIO_POLICY_EXTRA_ROOTS — JSON array gốc ghi thêm được phép [tùy chọn]
 //   AXIO_HTTP_*_TIMEOUT_MS — timeout server-side của bridge HTTP (GATE 2 mục 6)
+//   AXIO_BRIDGE_TOKEN   — token command endpoint GHI ĐÈ file (GATE 3.5; session-
+//                         scoped). Mặc định: token sinh 1 lần theo AXIO_HOME
+//                         (file bridge-auth.json) — restart/đổi port giữ nguyên.
+//                         KHÔNG log giá trị token (chỉ fingerprint SHA-256 8 ký tự).
+//   GATE 3.5 UI path    — panel ĐỌC qua route same-origin `/axio-bridge/*` trên
+//                         webServer host (auth 'required' — Peer cookie). Command
+//                         path (POST /goal, verify) CHỈ qua loopback + token.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -35,6 +42,7 @@ import { HubExecutor } from './hub-executor.js'
 import { DshExecutor } from './dsh-executor.js'
 import { BridgeEngine } from './engine.js'
 import { createBridgeHttpServer } from './http-server.js'
+import { resolveBridgeToken } from './bridge-auth.js'
 import { resolveScratchRoot, resolveDshIsolation, isolationEvidence } from './isolation.js'
 import { buildOrchestrationProjection } from './projection.js'
 import { buildOrchestrationViews, eventsUpto, UNKNOWN } from './orchestration-views.js'
@@ -114,20 +122,85 @@ export function apply(ctx) {
   }
   engine.start(2000)
 
-  // Bridge HTTP server (127.0.0.1) — UI slot poll projection ở đây; driver nhập
-  // goal qua POST /goal (trung thực: goal nhập qua REST của bridge, KHÔNG qua
-  // composer — ghi trong README). GATE 2: node:http CHUẨN (mini-HTTP đã dừng —
-  // GATE 1.5 chứng minh node:http hoạt động trong process plugin; timeouts +
-  // concurrency + error handling có test). Rollback: README §"Rollback transport".
+  // Bridge HTTP server (127.0.0.1) — CHỈ cho driver/automation (command path).
+  // GATE 3.5: (a) auth BẮT BUỘC — Bearer token sinh theo profile (AXIO_HOME,
+  // file bridge-auth.json; env AXIO_BRIDGE_TOKEN ghi đè theo session); (b) KHÔNG
+  // CORS wildcard; (c) UI panel KHÔNG đi server này nữa — panel dùng route
+  // same-origin `/axio-bridge/*` trên webServer của host (đăng ký bên dưới qua
+  // host/plugin contract chính thức, auth 'required' = Peer cookie do host quản).
+  // Token không bao giờ vào log (chỉ fingerprint 8 ký tự SHA-256 đầu).
+  let auth
+  try {
+    auth = resolveBridgeToken({ authHome: env.AXIO_HOME, envToken: env.AXIO_BRIDGE_TOKEN })
+  } catch (error) {
+    log(`bridge auth fail-closed: ${String(error?.message ?? error)} — bridge HTTP KHÔNG khởi động`)
+    return
+  }
+  log(`bridge auth OK (token nguồn=${auth.source}, fingerprint=${auth.fingerprint}, file=${auth.path ?? 'env'})`)
   const server = createBridgeHttpServer({
     port,
     log,
+    auth: { token: auth.token, getWebOrigin: () => webOriginOf(ctx) },
     handler: async ({ method, pathname, query, body: rawBody }) => {
       let body = {}
       try { body = rawBody.length ? JSON.parse(rawBody.toString('utf8')) : {} } catch { /* body rác */ }
       return handle({ method, pathname, query, body })
     },
   })
+
+  // GATE 3.5 — host/plugin contract chính thức (cách inspector/web-app làm):
+  // đăng ký route same-origin `/axio-bridge/*` trên webServer của host,
+  // auth: 'required' ⇒ host tự làm Host-fence + sec-fetch-site + Origin-fence
+  // + Peer authentication (cookie phiên DSH của profile này). Endpoint do đó
+  // xác định theo profile/session — client KHÔNG cần biết port nào cả (bỏ
+  // localStorage + window.__AXIO_BRIDGE_PORT__ + ?axio-bridge — trap 20 cũ).
+  // inject(['webServer']): headless (không webServer) không đăng ký — đúng, UI
+  // chỉ tồn tại ở web; bridge loopback cho driver vẫn chạy như trước.
+  ctx.inject(['webServer'], (webCtx) => {
+    try {
+      const dispose = webCtx.webServer.register({
+        kind: 'prefix',
+        path: '/axio-bridge',
+        auth: 'required',
+        handler: (req, res) => {
+          void sameOriginHandler(req, res).catch((error) => {
+            log(`same-origin handler lỗi: ${String(error)}`)
+            if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' })
+            if (!res.writableEnded) res.end(JSON.stringify({ ok: false, error: String(error) }))
+          })
+        },
+      })
+      webCtx.effect(() => dispose, 'jev-hub-bridge: /axio-bridge route')
+      log('same-origin route /axio-bridge/* ĐÃ đăng ký qua webServer (host contract, auth=required)')
+    } catch (error) {
+      log(`đăng ký /axio-bridge thất bại: ${String(error)} — panel same-origin sẽ 404 (loopback driver vẫn chạy)`)
+    }
+  })
+
+  /** Gốc web DSH của profile này (để Origin fence của command endpoint); null nếu chưa bind. */
+  function webOriginOf(context) {
+    try { return context.get('webServer')?.getOrigin?.() ?? null } catch { return null }
+  }
+
+  /**
+   * Handler same-origin: CHỈ đọc (GET/HEAD) — lệnh ghi (POST /goal, verify) KHÔNG
+   * phơi qua webServer; command path giữ ở loopback + token (tách rõ: UI = đọc,
+   * driver = ghi). Handler dùng CÙNG `handle()` với loopback — một nguồn route.
+   */
+  async function sameOriginHandler(req, res) {
+    const method = req.method ?? 'GET'
+    if (method !== 'GET' && method !== 'HEAD') {
+      res.writeHead(405, { allow: 'GET, HEAD', 'cache-control': 'no-store' })
+      res.end()
+      return
+    }
+    const url = new URL(req.url ?? '/', 'http://same-origin.invalid')
+    const sub = url.pathname.startsWith('/axio-bridge/') ? url.pathname.slice('/axio-bridge'.length) : url.pathname
+    const result = await handle({ method, pathname: sub, query: url.searchParams, body: {}, sameOrigin: true })
+    const payload = Buffer.from(JSON.stringify(result?.body ?? {}), 'utf8')
+    res.writeHead(result?.status ?? 200, { 'content-type': 'application/json', 'content-length': payload.length, 'cache-control': 'no-store' })
+    res.end(method === 'HEAD' ? undefined : payload)
+  }
 
   async function handle({ method, pathname, query, body }) {
     const json = (code, obj) => ({ status: code, body: obj })

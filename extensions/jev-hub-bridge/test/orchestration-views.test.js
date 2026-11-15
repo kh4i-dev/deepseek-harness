@@ -249,3 +249,53 @@ test('V8 — Deterministic: dựng 2 lần ⇒ deep-equal; eventsUpto an toàn v
   assert.deepEqual(eventsUpto(events, null).length, events.length)
   assert.deepEqual(eventsUpto(events, 'không-phải-số').length, events.length, 'seq NaN ⇒ nguyên danh sách (caller tự chặn trước)')
 })
+
+/* ==================== GATE 3.5 mục 9 — CENSUS (JEV-R-007) ==================== */
+
+test('V9 (census) — card=goal, task trong card, member=nhóm executor: mọi đếm KHỚP nhau', () => {
+  const events = syntheticEvents()
+  const { live } = buildOrchestrationViewsWithReplay(events)
+  const census = live.census
+  assert.ok(census, 'views.census tồn tại (một nguồn — buildOrchestrationViews)')
+  assert.equal(census.goals, 1)
+  assert.equal(census.tasks, 2)
+  assert.equal(census.boardCards, 1, 'board card = GOAL (không phải task)')
+  assert.equal(census.members, 2, 'member = NHÓM EXECUTOR (hub + dsh)')
+  assert.equal(census.tasksPerGoal[0].taskCount, 2)
+  assert.equal(census.tasksPerGoal[0].taskIds.length, 2)
+  const ownershipSum = census.memberOwnership.reduce((s, m) => s + m.taskCount, 0)
+  assert.equal(ownershipSum, census.tasks, 'Σ ownership member == số task (không task biến mất)')
+  assert.equal(census.tasksPerGoal.reduce((s, g) => s + g.taskCount, 0), census.tasks, 'Σ task mỗi goal == số task')
+  assert.equal(census.reconcile.consistent, true)
+  assert.ok(census.relationNote.includes('board card = goal'), 'relationNote ghi rõ quan hệ')
+  assert.ok(census.relationNote.includes('Hub subtask'))
+})
+
+test('V9b (census) — Hub subtask: event GATE 3.5 mang count/nodes; task cũ ⇒ UNKNOWN (luật §2)', () => {
+  const events = syntheticEvents()
+  // Thêm event hub.subtasks (payload mô phỏng đúng engine phát từ status Hub)
+  const withSub = [...events, {
+    seq: events.length + 1, at: '2026-11-15T00:01:00Z', type: 'axio.task.hub.subtasks',
+    goalId: events[0].goalId, taskId: events[3].taskId,
+    payload: { count: 2, nodes: [{ id: 'p1', title: 'Bước 1', status: 'ok' }, { id: 'p2', title: 'Bước 2', status: 'ok' }], source: 'hub /v1/orchestrator/status graph.nodes' },
+  }]
+  const { live } = buildOrchestrationViewsWithReplay(withSub)
+  const hubTask = live.board.goals[0].tasks.find((t) => t.executor?.id === 'hub-orchestrator')
+  assert.equal(hubTask.hubSubtasks.count, 2)
+  assert.equal(hubTask.hubSubtasks.nodes[0].title, 'Bước 1')
+  assert.equal(live.census.hubSubtasks[0].count, 2)
+  // Task cũ (không có event) ⇒ count null (UNKNOWN), không suy từ số khác
+  const { live: old } = buildOrchestrationViewsWithReplay(events)
+  const oldHub = old.board.goals[0].tasks.find((t) => t.executor?.id === 'hub-orchestrator')
+  assert.equal(oldHub.hubSubtasks.count, null, 'UNKNOWN — không suy diễn')
+  assert.equal(old.census.hubSubtasks[0].count, null)
+})
+
+test('V9c (census) — replay tại seq: census nhất quán với projection tại seq', () => {
+  const events = syntheticEvents()
+  const before = buildOrchestrationViewsWithReplay(events, { uptoSeq: BEFORE_CRASH_SEQ })
+  const c = before.live.census
+  // tasks đã planned từ đầu (planned events sớm) — census tại seq trước crash vẫn khớp
+  assert.equal(c.reconcile.consistent, true)
+  assert.equal(c.tasks, before.live.board.summary.tasks)
+})

@@ -123,6 +123,16 @@ export function buildOrchestrationProjection(rawEvents, { generatedAt = new Date
         passed: t.verify?.passed ?? null,
         ranAt: t.verify?.ranAt ?? null,
       },
+      // GATE 3.5 mục 9 (census): subtask nội bộ của run Hub (từ event
+      // `axio.task.hub.subtasks` — status Hub). Thiếu event (task cũ) ⇒ null
+      // (UNKNOWN — luật §2), KHÔNG suy từ số khác.
+      hubSubtasks: t.executor === 'hub-orchestrator'
+        ? {
+            count: typeof t.hub?.subtasks?.count === 'number' ? t.hub.subtasks.count : null,
+            nodes: Array.isArray(t.hub?.subtasks?.nodes) ? t.hub.subtasks.nodes : null,
+            source: t.hub?.subtasks?.source ?? null,
+          }
+        : null,
       gates: {
         isolation: isolation
           ? { blocked: true, code: isolation.payload?.code ?? null, at: isolation.at }

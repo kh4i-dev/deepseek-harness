@@ -132,6 +132,22 @@ function applyEventToState(state, e) {
       }
       break
     }
+    case 'axio.task.hub.subtasks': {
+      // GATE 3.5 mục 9 (census): subtask nội bộ của run Hub (từ status Hub) —
+      // fold để projection/replay giữ quan hệ bridge-task ↔ Hub-subtask.
+      if (task) {
+        task.hub = {
+          ...(task.hub ?? {}),
+          subtasks: {
+            count: typeof p.count === 'number' ? p.count : null,
+            nodes: Array.isArray(p.nodes) ? p.nodes : null,
+            source: p.source ?? null,
+            at: e.at,
+          },
+        }
+      }
+      break
+    }
     case 'axio.task.permission.blocked': {
       // GATE 2 mục 7: ranh giới ghi chặn side effect TRƯỚC dispatch — fold đủ để
       // rebuild state.json sau crash không mất bằng chứng permission.
@@ -224,23 +240,82 @@ export class BridgeStore {
     this.statePath = path.join(homeDir, 'state.json')
     this.state = { version: 1, instanceId: null, startedAt: null, goals: [], tasks: [], eventSeq: 0 }
     this.listeners = new Set()
+    this._writerId = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   }
 
+  /**
+   * Load state: canonical source là events.jsonl. state.json chỉ là snapshot cache.
+   * Nếu CẢ HAI đều tồn tại → RECONCILE: so sánh seq, phát hiện conflict, rebuild từ events.
+   * Fail-closed khi: state.json corrupt, hoặc seq conflict không tự giải quyết được.
+   */
   load() {
     fs.mkdirSync(this.homeDir, { recursive: true })
-    if (fs.existsSync(this.statePath)) {
-      try {
-        this.state = JSON.parse(fs.readFileSync(this.statePath, 'utf8'))
-      } catch (error) {
-        // state hong (JSON dứt giữa chừng) = fail-closed: không im lặng tạo trạng
-        // thái mới làm mất bằng chứng. (state.json BỊ XÓA hẳn thì rebuild được — nhánh dưới.)
-        throw new Error(`bridge state.json doc khong duoc (${String(error)}) — FAIL-CLOSED, yêu cầu kiểm tra thủ công`)
-      }
-    } else if (fs.existsSync(this.eventsPath)) {
-      // state.json THIẾU/XÓA → rebuild từ nguồn canonical events.jsonl rồi ghi lại snapshot.
-      this.state = foldEvents(readEventsFile(this.eventsPath))
+
+    const hasState = fs.existsSync(this.statePath)
+    const hasEvents = fs.existsSync(this.eventsPath)
+
+    if (!hasState && !hasEvents) {
+      this.state = { version: 1, instanceId: this._writerId, startedAt: new Date().toISOString(), goals: [], tasks: [], eventSeq: 0 }
       this.flush()
+      return this.state
     }
+
+    // Đọc events.jsonl (nguồn canonical) — luôn làm đầu tiên.
+    const rawEvents = hasEvents ? readEventsFile(this.eventsPath) : []
+    const foldedFromEvents = foldEvents(rawEvents)
+    const eventsMaxSeq = foldedFromEvents.eventSeq ?? 0
+
+    if (!hasState) {
+      // Chỉ có events → rebuild và ghi snapshot mới.
+      this.state = { ...foldedFromEvents, instanceId: this._writerId }
+      this.flush()
+      return this.state
+    }
+
+    // CẢ HAI CÓ → RECONCILE.
+    let stateFromFile
+    try {
+      stateFromFile = JSON.parse(fs.readFileSync(this.statePath, 'utf8'))
+    } catch (error) {
+      // state.json corrupt → FAIL-CLOSED, KHÔNG tự rebuild (có thể gây mất data nếu events cũng hỏng).
+      throw new Error(`bridge state.json corrupt (${String(error)}) — FAIL-CLOSED, cần kiểm tra thủ công events.jsonl`)
+    }
+
+    const stateMaxSeq = stateFromFile.eventSeq ?? 0
+    const stateInstanceId = stateFromFile.instanceId ?? null
+
+    // Conflict detection:
+    if (stateMaxSeq > eventsMaxSeq) {
+      // state.json có seq CAO HƠN events.jsonl → state có event chưa flush vào log (crash giữa append/flush).
+      // Đây là WINDOW crash: event đã ghi state nhưng CHƯA kịp ghi events.jsonl.
+      // Không thể tự phục hồi an toàn → FAIL-CLOSED, báo owner.
+      throw new Error(
+        `RECONCILE CONFLICT: state.json seq=${stateMaxSeq} > events.jsonl seq=${eventsMaxSeq}. ` +
+        `Event có thể đã ghi state nhưng CHƯA append log. Cần audit thủ công — KHÔNG tự reconcile.`
+      )
+    }
+
+    if (stateMaxSeq < eventsMaxSeq) {
+      // events.jsonl có seq CAO HƠN state.json → state.json stale (chưa flush sau append cuối).
+      // An toàn: rebuild từ events (nguồn canonical) và ghi đè state.json mới.
+      this.log?.(`RECONCILE: events seq=${eventsMaxSeq} > state seq=${stateMaxSeq} — rebuild từ events.jsonl`)
+      this.state = { ...foldedFromEvents, instanceId: this._writerId }
+      this.flush()
+      return this.state
+    }
+
+    // stateMaxSeq === eventsMaxSeq: kiểm tra instanceId ownership.
+    if (stateInstanceId && stateInstanceId !== this._writerId) {
+      // Writer khác đã ghi state.json. Có thể là process trước crash, hoặc writer song song.
+      // Fail-closed: không cho ghi đè lẫn nhau.
+      throw new Error(
+        `RECONCILE CONFLICT: state.json instanceId=${stateInstanceId} ≠ current=${this._writerId}. ` +
+        `Writer song song hoặc process cũ chưa cleanup. KHÔNG tự resolve.`
+      )
+    }
+
+    // Seq khớp, instanceId khớp (hoặc state không có instanceId — legacy) → OK, dùng state.
+    this.state = { ...stateFromFile, instanceId: this._writerId }
     return this.state
   }
 
@@ -253,7 +328,7 @@ export class BridgeStore {
     return () => this.listeners.delete(fn)
   }
 
-  /** Ghi 1 event + cap nhat state + flush state.json (atomic). */
+  /** Ghi 1 event + cap nhat state + flush state.json (atomic best-effort). */
   append(type, { goalId = null, taskId = null, payload = {} } = {}) {
     this.state.eventSeq = (this.state.eventSeq ?? 0) + 1
     const event = {
@@ -264,12 +339,21 @@ export class BridgeStore {
       taskId,
       payload,
     }
+    // Ghi event vào events.jsonl TRƯỚC — đây là canonical log.
     fs.appendFileSync(this.eventsPath, `${JSON.stringify(event)}\n`, 'utf8')
+    // Cập nhật state trong bộ nhớ.
     for (const fn of this.listeners) {
       try { fn(event) } catch { /* listener loi khong duoc lam chet store */ }
     }
+    // Flush state.json (atomic tmp→rename). Crash giữa append và flush ⇒ load() sẽ detect conflict
+    // (stateMaxSeq < eventsMaxSeq) và rebuild từ events.jsonl — an toàn vì events là nguồn chuẩn.
     this.flush()
     return event
+  }
+
+  /** Optional logger for reconciliation messages. */
+  set log(fn) {
+    this._log = fn
   }
 
   /** Ghi state.json ATOMIC (ghi tmp rồi rename) — tránh file lưỡa khi crash giữa ghi. */

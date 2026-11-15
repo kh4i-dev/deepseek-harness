@@ -58,20 +58,36 @@
         return i < 0 ? 99 : i
       }
 
-      /* ---------------- store + polling (MỘT endpoint) ---------------- */
+      /* ---------------- store + polling (MỘT endpoint — SAME-ORIGIN) ---------------- */
 
-      function createOrchestrationStore(port) {
-        const store = createSnapshotStore({ ok: false, data: null, error: null })
+      // GATE 3.5 (JEV-R-007): HẾT port discovery. Cũ: query ?axio-bridge →
+      // window.__AXIO_BRIDGE_PORT__ → localStorage 'axio-bridge-port' → mặc định
+      // 19614, fetch tuyệt đối http://127.0.0.1:<port> (trap 20 — app strip query
+      // sau boot, localStorage là "kênh bền" tự chế). Mới: fetch TƯƠNG ĐỐI
+      // `/axio-bridge/orchestration` — route do plugin đăng ký trên webServer của
+      // host (auth: 'required' — Peer cookie phiên DSH do host quản). Endpoint
+      // xác định theo profile/session (route sống trong process profile đó);
+      // KHÔNG đọc port từ giá trị trang web nào, KHÔNG port-scanning, KHÔNG
+      // localStorage. 401 = phiên DSH chưa xác thực — hiển thị trạng thái, không đoán.
+      function createOrchestrationStore() {
+        const store = createSnapshotStore({ ok: false, data: null, error: null, peerAuthRequired: false })
         let timer = null
         const poll = async () => {
           try {
-            const res = await fetch(`http://127.0.0.1:${port}/orchestration`, { cache: 'no-store' })
+            const res = await fetch('/axio-bridge/orchestration', { cache: 'no-store', credentials: 'same-origin' })
+            if (res.status === 401 || res.status === 403) {
+              store.update((draft) => {
+                draft.ok = false
+                draft.data = null
+                draft.error = `same-origin bridge ${res.status} — cần phiên DSH đã xác thực (Peer)`
+                draft.peerAuthRequired = true
+              })
+              return
+            }
             const body = await res.json()
-            // Self-heal: lần fetch thành công đầu ⇒ nhớ port (app strip query sau boot).
-            try { if (global.localStorage?.getItem('axio-bridge-port') !== String(port)) global.localStorage?.setItem('axio-bridge-port', String(port)) } catch { /* không ghi được */ }
-            store.update((draft) => { draft.ok = body.ok === true; draft.data = body; draft.error = null })
+            store.update((draft) => { draft.ok = body.ok === true; draft.data = body; draft.error = null; draft.peerAuthRequired = false })
           } catch (error) {
-            store.update((draft) => { draft.error = String(error) })
+            store.update((draft) => { draft.error = String(error); draft.peerAuthRequired = false })
           }
         }
         return {
@@ -82,22 +98,7 @@
         }
       }
 
-      function detectBridgePort() {
-        // Thứ tự: query ?axio-bridge → window.__AXIO_BRIDGE_PORT__ (driver/boot có thể
-        // đặt trước app script) → localStorage (panel tự lưu sau lần fetch thành công
-        // đầu — app DSH STRIP query sau boot nên đây là kênh bền) → mặc định 19614.
-        try {
-          const q = new URLSearchParams(global.location?.search ?? '').get('axio-bridge')
-          if (q) return Number(q)
-          if (Number(global.__AXIO_BRIDGE_PORT__) > 0) return Number(global.__AXIO_BRIDGE_PORT__)
-          const saved = global.localStorage?.getItem('axio-bridge-port')
-          if (saved) return Number(saved)
-        } catch { /* không đọc được */ }
-        return 19614
-      }
-
-      const port = detectBridgePort()
-      const orchestration = createOrchestrationStore(port)
+      const orchestration = createOrchestrationStore()
 
       /* ---------------- primitives ---------------- */
 
@@ -186,6 +187,15 @@
             ? h('div', { style: { fontSize: 11, marginTop: 2, color: '#9a6700' } },
                 `recovery: interrupted ×${task.recovery.interruptedCount ?? 0} · reconcile ×${task.recovery.reconcileCount ?? 0}`)
             : null,
+          // GATE 3.5 mục 9 (census): task Hub hiển thị quan hệ với run Hub —
+          // subtask nội bộ của Hub (chủ sở hữu: Hub daemon), không phải bridge task.
+          task.hubSubtasks
+            ? h('div', { 'data-axio-hub-subtasks': typeof task.hubSubtasks.count === 'number' ? String(task.hubSubtasks.count) : UNKNOWN, style: { fontSize: 11, marginTop: 2, color: MUTED } },
+                'Hub subtasks (run nội bộ): ',
+                typeof task.hubSubtasks.count === 'number'
+                  ? `${task.hubSubtasks.count}${Array.isArray(task.hubSubtasks.nodes) && task.hubSubtasks.nodes.length ? ` — ${task.hubSubtasks.nodes.map((n) => `${n.title ?? n.id ?? '?'}:${n.status ?? '?'}`).join(', ')}` : ''}`
+                  : h(Unknown, { what: 'axio.task.hub.subtasks (event cũ trước GATE 3.5)' }))
+            : null,
           usage
             ? h('div', { style: { fontSize: 11, marginTop: 2 } },
                 'usage: ',
@@ -258,17 +268,31 @@
 
       function BoardView({ data, onOpen, detailTask, replaySeq }) {
         const board = data?.views?.board
+        const census = data?.views?.census
         const goals = board?.goals ?? []
         return h('div', { 'data-axio-view': 'board' },
           h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
             `goals ${board?.summary?.goals ?? 0} · tasks ${board?.summary?.tasks ?? 0} · đang chạy ${board?.summary?.active ?? 0} · done ${board?.summary?.done ?? 0} · blocked ${board?.summary?.blocked ?? 0} · failed ${board?.summary?.failed ?? 0} — nguồn: ${board?.source ?? UNKNOWN}`),
+          // GATE 3.5 mục 9 (census): quan hệ số lượng giữa card/task/member tự giải thích —
+          // dựng sẵn server-side (buildCensusView); UI chỉ hiển thị.
+          h('div', { 'data-axio-census': 'true', style: { fontSize: 10, color: MUTED, marginBottom: 6, padding: '4px 6px', border: `1px dashed ${BORDER}`, borderRadius: 6 } },
+            h('div', null,
+              `census: ${census?.boardCards ?? UNKNOWN} board cards (= goals) · ${census?.tasks ?? UNKNOWN} tasks (trong card) · ${census?.members ?? UNKNOWN} members (= nhóm executor)`,
+              census?.reconcile
+                ? (census.reconcile.consistent
+                  ? ' ✓ mọi task nằm trong đúng 1 card và đúng 1 member'
+                  : ' ⚠ MẤT KHỚP đếm — kiểm tra projection')
+                : ''),
+            h('div', { style: { marginTop: 2 } }, census?.relationNote ?? h(Unknown, { what: 'census relationNote' }))),
           goals.length === 0 ? h('div', { style: { color: MUTED, fontSize: 12 } }, 'chưa có goal nào') : null,
           goals.map((goal) => h('div', { key: goal.goalId, 'data-axio-goal': goal.goalId, style: { marginBottom: 10 } },
             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 } },
               h('span', { style: { fontWeight: 600, fontSize: 12 } }, String(goal.text ?? goal.goalId).slice(0, 52)),
-              goal.verdict
-                ? h('span', { 'data-axio-verdict': goal.verdict, style: { fontSize: 10, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? '#1a7f37' : '#cf222e' } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
-                : null),
+              h('span', { style: { display: 'flex', gap: 6, alignItems: 'baseline' } },
+                h('span', { 'data-axio-goal-tasks': String(goal.tasks?.length ?? 0), style: { fontSize: 10, color: MUTED } }, `${goal.tasks?.length ?? 0} task`),
+                goal.verdict
+                  ? h('span', { 'data-axio-verdict': goal.verdict, style: { fontSize: 10, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? '#1a7f37' : '#cf222e' } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
+                  : null)),
             h('div', { style: { fontSize: 10, color: MUTED } }, goal.goalId),
             goal.tasks.map((t) => h(TaskCard, { key: t.taskId, task: t, onOpen, selected: t.taskId === detailTask })))))
       }
@@ -524,7 +548,7 @@
           if (replaySeq == null) { setReplayData(null); return undefined }
           let cancelled = false
           setReplayLoading(true)
-          fetch(`http://127.0.0.1:${port}/orchestration?seq=${replaySeq}`, { cache: 'no-store' })
+          fetch(`/axio-bridge/orchestration?seq=${replaySeq}`, { cache: 'no-store', credentials: 'same-origin' })
             .then((r) => r.json())
             .then((body) => { if (!cancelled) setReplayData(body) })
             .catch(() => { if (!cancelled) setReplayData(null) })
