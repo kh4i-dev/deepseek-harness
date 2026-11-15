@@ -49,3 +49,11 @@ test('worker cap queues independent tasks and preserves stable task identities',
   result.tasks[0].status = 'done'; result.tasks[0].verdict = 'verified'; engine.finishTask(result.tasks[0])
   assert.equal(calls.length, 2)
 })
+
+test('malformed model, dependency and verification fields cannot partially admit', () => {
+  for (const invalid of [{ complexity: {} }, { needsIndependentVerify: 'yes' }, { spec: { pool: 'model' } }, { spec: { verifyChecks: [{type:'sha256-equals',path:'a'}] } }]) {
+    const { engine, store, calls } = fixture()
+    assert.throws(() => engine.acceptGoal({ text: 'invalid fields', parts: [{ ...part('a'), ...invalid }] }), e => e.code === 'invalid-goal')
+    assert.equal(store.eventSeq, 0); assert.equal(calls.length, 0)
+  }
+})

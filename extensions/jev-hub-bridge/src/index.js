@@ -198,12 +198,13 @@ export function apply(ctx) {
     if (method === 'POST' && pathname === '/goal') {
       if (typeof body.text !== 'string' || body.text.trim() === '') return json(400, { ok: false, error: 'thiếu text' })
       if (!Array.isArray(body.parts) || body.parts.length === 0) return json(400, { ok: false, error: 'thiếu parts (nghiệp vụ task — routing contract quyết executor)' })
-      if (body.goalId !== undefined && store.getGoal(String(body.goalId))) {
+      if (body.goalId !== undefined && (typeof body.goalId !== 'string' || !body.goalId.trim())) return json(422, { ok: false, code: 'invalid-goal', error: 'goalId must be a nonempty string' })
+      if (body.goalId !== undefined && store.getGoal(body.goalId)) {
         // IDEMPOTENCY ADMISSION: cùng goalId đã nhận ⇒ KHÔNG dispatch lại (GATE 1.5 mục 1).
         return json(409, { ok: false, error: 'goalId đã tồn tại — idempotency admission, không dispatch lại', goalId: String(body.goalId) })
       }
       let admitted
-      try { admitted = engine.acceptGoal({ text: body.text, parts: body.parts, goalId: body.goalId !== undefined ? String(body.goalId) : undefined }) } catch (error) {
+      try { admitted = engine.acceptGoal({ text: body.text, parts: body.parts, goalId: body.goalId }) } catch (error) {
         if (error?.code === 'invalid-goal') return json(422, { ok: false, code: error.code, error: error.message })
         throw error
       }

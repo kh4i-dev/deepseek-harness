@@ -15,16 +15,22 @@ export function validateGoal(input) {
     if (!object(p) || typeof p.name !== 'string' || !p.name.trim() || p.name !== p.name.trim()) fail('each part requires a nonempty, trimmed name')
     if (names.has(p.name)) fail(`duplicate task name: ${p.name}`)
     names.set(p.name, p)
+    for (const field of ['kind', 'title', 'complexity']) if (p[field] !== undefined && typeof p[field] !== 'string') fail(`invalid ${field}: ${p.name}`)
+    if (p.needsIndependentVerify !== undefined && typeof p.needsIndependentVerify !== 'boolean') fail('needsIndependentVerify must be boolean')
+    if (p.toolNeeds !== undefined && (!Array.isArray(p.toolNeeds) || p.toolNeeds.some(n => typeof n !== 'string'))) fail('toolNeeds must contain strings')
     if (p.dependsOn !== undefined && (!Array.isArray(p.dependsOn) || p.dependsOn.some(n => typeof n !== 'string' || !n))) fail(`invalid dependsOn: ${p.name}`)
     if (p.depends_on !== undefined) fail('use dependsOn for task dependencies')
     if (p.maxAttempts !== undefined && (!Number.isInteger(p.maxAttempts) || p.maxAttempts < 1)) fail('maxAttempts must be a positive integer')
     if (p.tokenBudget !== undefined && p.tokenBudget !== null && (!Number.isInteger(p.tokenBudget) || p.tokenBudget < 0)) fail('tokenBudget must be a nonnegative integer')
     if (p.spec !== undefined && !object(p.spec)) fail(`invalid spec: ${p.name}`)
     const spec = p.spec ?? {}
+    for (const field of ['description', 'plannerModel']) if (spec[field] !== undefined && typeof spec[field] !== 'string') fail(`invalid spec.${field}`)
+    if (spec.pool !== undefined && (!Array.isArray(spec.pool) || spec.pool.some(n => typeof n !== 'string' || !n))) fail('pool must contain model identifiers')
+    if (spec.verifyPlan !== undefined && !object(spec.verifyPlan)) fail('verifyPlan must be an object')
     if (spec.writes !== undefined && (!Array.isArray(spec.writes) || spec.writes.some(w => !object(w) || typeof w.path !== 'string' || !w.path || typeof w.content !== 'string'))) fail(`invalid writes: ${p.name}`)
     if (spec.prompt !== undefined && typeof spec.prompt !== 'string') fail('prompt must be a string')
     for (const checks of [p.verifyChecks, spec.verifyChecks, spec.verifyPlan?.checks]) {
-      if (checks !== undefined && (!Array.isArray(checks) || checks.some(c => !object(c) || typeof c.type !== 'string' || typeof c.path !== 'string' || !c.path))) fail(`invalid verification checks: ${p.name}`)
+      if (checks !== undefined && (!Array.isArray(checks) || checks.some(c => !object(c) || typeof c.type !== 'string' || typeof c.path !== 'string' || !c.path || (c.type === 'contains' && typeof c.text !== 'string') || (c.type === 'sha256-equals' && (typeof c.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(c.sha256)))))) fail(`invalid verification checks: ${p.name}`)
     }
     if (spec.maxReviewerRepairs !== undefined && (!Number.isInteger(spec.maxReviewerRepairs) || spec.maxReviewerRepairs < 0)) fail('maxReviewerRepairs must be a nonnegative integer')
   }
