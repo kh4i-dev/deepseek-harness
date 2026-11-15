@@ -9,7 +9,7 @@
 ## 0. Cách đọc roadmap
 
 - **Gate** = điểm nghiệm thu: PASS chỉ khi đủ tiêu chí + bằng chứng; thất bại ⇒ ghi blocker, làm lane khác an toàn, không dừng toàn bộ goal (Directive §9).
-- Status của gate: `PLANNED` (chưa bắt đầu) · `IN PROGRESS` (đang làm, có việc đã xong) · `PASS` (đã nghiệm thu có bằng chứng) · `BLOCKED` (bị chặn, có lý do ghi rõ).
+- Status của gate: `PLANNED` (chưa bắt đầu) · `IN PROGRESS` (đang làm, có việc đã xong) · `PASS` (đã nghiệm thu có bằng chứng) · `BLOCKED` (bị chặn, có lý do ghi rõ) · `PARTIAL` (đã kiểm một phần) · `VERIFIED` (đã có evidence đúng phạm vi).
 - **Không tuyên bố VERIFIED khi chưa có bằng chứng runtime**; update trạng thái gate chỉ làm tại tài liệu này.
 
 ### Ánh xạ nhãn cũ (để đọc tài liệu audit Lealia-HUB không nhầm)
@@ -30,30 +30,48 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 
 | Gate | Tên (Directive §9) | Status hiện tại (2026-11-15 ~02:20 +07) |
 | --- | --- | --- |
-| G0 | New repository + DSH baseline | **IN PROGRESS** — install DONE; baseline-run verify đang chạy |
-| G1 | AXIOREN architectural contracts | **IN PROGRESS** — 7 docs canonical tạo + commit trong phiên này; chờ lead review |
-| G2 | Adaptive execution prototype | PLANNED |
-| G3 | Crash recovery + verification | PLANNED |
+| G0 | New repository + DSH baseline | **PARTIAL** — build và focused tests đã nghiệm thu; direct model-live UI chưa nghiệm thu |
+| G1 | AXIOREN architectural contracts | **PARTIAL** — canonical contracts có; trạng thái thực và phần chưa tích hợp xem R-008 |
+| G2 | Adaptive execution prototype | **PARTIAL** — scheduling/dependency có runtime proof; budget và role routing chưa tích hợp |
+| G3 | Crash recovery + verification | **PARTIAL** — recovery/inventory có nghiệm thu; kết quả chưa rõ bị BLOCKED |
 | G4 | Hub capability migration | PLANNED |
 | G5 | UI redesign (trên nền UI DSH) | PLANNED |
 | G6 | Full acceptance | PLANNED |
 
 ---
 
+### Trạng thái độc lập và nhãn triển khai
+
+Báo cáo hiện hành: JEV-R-008 (`C:/Users/My PC/.codex/outputs/axioren-r008-20261115-170013/REPORT.md`). Báo cáo và evidence cũ được giữ nguyên; trạng thái dưới đây không chuyển faux thành model-live hoặc desktop-live.
+
+| Nhãn triển khai | Ánh xạ canonical | Trạng thái |
+|---|---|---|
+| Legacy Gate 0 | G0 baseline | PARTIAL: focused baseline/build/runtime, chưa direct NIM UI mới |
+| Legacy Gate 1/1.5 | Một phần G2/G3 | VERIFIED cho slice faux; exactly-once chỉ trong các điều kiện đã kiểm |
+| Legacy Gate 2/2.1 | Một phần G3/G4 | VERIFIED cho declared-write, inventory/review và bounded recovery đã kiểm; migration còn PARTIAL |
+| Legacy Gate 3 | Observation UI của G5 | VERIFIED prototype event-fed views/replay; full UI redesign chưa làm |
+| Gate 3.5R | Remediation các điều kiện nền của G2/G3 | VERIFIED cho năm P1 / CONDITIONAL GO: 148 tests và 19 runtime checks; xem giới hạn R-008 |
+| Gate 3.6 | Một phần G4 migration | PLANNED: worktree/merge ownership, adapter registration |
+| Product Gate 4 | Phần product flows thuộc G2/G5/G6 | PLANNED: Direct/Orchestrate, goal composer, desktop lifecycle và benchmark |
+| Product Gate 5 | G5 UI/UX | PLANNED: layout rộng, theme tokens, extension/settings polish |
+
+GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. NIM dispatcher/reviewer helper có tests và saved MODEL-LIVE evidence nhưng chưa được host engine sử dụng như product flow; không gọi đây là integration hoàn thành. Gate tiếp theo chỉ mở khi Gate 3.5R có verdict theo đúng phạm vi nghiệm thu.
+
+
 ## 2. G0 — New repository + DSH baseline
 
 **Mục tiêu**: repo AXIOREN độc lập từ DSH hợp lệ, chạy được baseline (build/test/phiên thật) trong môi trường cô lập.
 
 **Đã xong (bằng chứng)**:
-- Repo tạo từ clone `--no-hardlinks` của reference `E:\Tools\reference\deepseek-harness` @ `39163dd3...`; remote origin = GitHub upstream + reference local; PROVENANCE ghi nguồn gốc — `PROVENANCE.md` (observed: git HEAD = `39163dd3...`, remotes khớp, kiểm 2026-11-15).
+- Repo tạo từ clone `--no-hardlinks` của reference `E:\Tools\reference\deepseek-harness` @ `39163dd3...`; remote origin = GitHub upstream + reference local; Metadata ghi nguồn gốc — `PROVENANCE.md` (observed: git HEAD = `39163dd3...`, remotes khớp, kiểm 2026-11-15).
 - `pnpm install` DONE 02:03 (+07) — bằng chứng: báo cáo của lead cho phiên này + thư mục `node_modules` tồn tại trong repo (observed 2026-11-15).
 
-**Đang chạy**: baseline-run verify (chạy thật theo runbook research §3) — **kết quả chưa có (chưa đo)**.
+**Kết quả current**: build và focused baseline tests được kiểm trong R-008; direct model-live UI chưa được nghiệm thu mới. Các checklist chưa đủ dưới đây không tự trở thành PASS.
 
 **Tiêu chí PASS** (tổng hợp từ runbook research §3.b-3.d):
-1. `pnpm run build` xanh — chưa đo.
-2. `pnpm run typecheck` xanh — chưa đo.
-3. Test baseline tầng chọn (unit gate `check:ci:unit` hoặc theo tầng) xanh, đo thời gian — chưa đo.
+1. `pnpm run build` xanh — VERIFIED trong R-008, 10 gates PASS.
+2. `pnpm run typecheck` riêng chưa chạy; các compiler/aggregate checks trong build đã PASS, không gán kết quả cho command chưa chạy.
+3. Focused baseline tests đã VERIFIED: 32 tests home-paths/startup; package bridge 148 tests. Không thay bằng claim full-suite PASS.
 4. Một session thật chạy được: 1 turn model NVIDIA NIM qua `pnpm dsh web` scratch (`DSH_HOME` riêng) — chưa đo (chưa gọi model thật qua DSH).
 5. Queue/permission/reload giữ nguyên trạng thái (2 message khi bận + permission ask + F5) — chưa đo.
 6. Đo baseline CPU/RAM/số process tree (so cấu trúc với Hub daemon baseline 14/11 — chỉ đối chiếu cấu trúc) — chưa đo.
@@ -61,7 +79,7 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 
 **Bằng chứng cần để PASS**: log build/typecheck/test; screenshot phiên + turn NIM; số đo CPU/RAM; kết quả so sánh `~/.dsh`; ghi vào results doc do lead chỉ định (kế thừa mẫu `JEV_NEXT_GATE_RESULTS.md`).
 
-**Blocker hiện tại**: không có — đang chờ kết quả verify đang chạy.
+**Blocker hiện tại**: direct model-live UI và các tiêu chí G0 còn thiếu vẫn chưa nghiệm thu; xem R-008.
 
 ---
 
@@ -97,7 +115,7 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 
 **Bằng chứng cần**: acceptance run thật (log + event + screenshot + artifact); parity ghi chú hai đường (nếu có).
 
-**Status**: PLANNED.
+**Status**: xem bảng current và R-008; các tiêu chí chưa có evidence vẫn PLANNED/PARTIAL.
 
 ---
 
@@ -111,7 +129,7 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 
 **Bằng chứng cần**: acceptance crash thật (log trước/sau, diff side-effect, event resume, verify result).
 
-**Status**: PLANNED.
+**Status**: xem bảng current và R-008; các tiêu chí chưa có evidence vẫn PLANNED/PARTIAL.
 
 ---
 
@@ -129,7 +147,7 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 
 **Bằng chứng cần**: log S2 + parity test result + văn bản owner schedule.
 
-**Status**: PLANNED.
+**Status**: xem bảng current và R-008; các tiêu chí chưa có evidence vẫn PLANNED/PARTIAL.
 
 ---
 
@@ -147,7 +165,7 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 
 **Bằng chứng cần**: ảnh + đo console + lint log.
 
-**Status**: PLANNED.
+**Status**: xem bảng current và R-008; các tiêu chí chưa có evidence vẫn PLANNED/PARTIAL.
 
 ---
 
@@ -165,13 +183,13 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 
 **Không thuộc phạm vi tự quyết**: phát hành installer chính thức (Directive §8 — cấm tự), xóa Lealia-HUB (cấm vĩnh viễn theo `MIGRATION_FROM_LEALIA_HUB.md` §1.1).
 
-**Status**: PLANNED.
+**Status**: xem bảng current và R-008; các tiêu chí chưa có evidence vẫn PLANNED/PARTIAL.
 
 ---
 
 ## 9. Unknowns đang mở (chưa đo — trung thực)
 
-- Thời gian `pnpm install`/`build`/test full; CPU/RAM/process của DSH baseline; NIM chạy thật qua DSH — tất cả chờ G0 kết quả đang chạy.
+- R-008 đã đo build và focused tests; full-suite, CPU/RAM baseline và direct NIM UI mới vẫn chưa đo.
 - Effort thật S1/S2 (đều là inferred từ đọc mã).
 - MCP support trong baseline `39163dd3` (chưa kiểm).
 - Catalog capability model (phụ thuộc dữ liệu G2).

@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write extensions/jev-hub-bridge/README.md
+/jev-hub-bridge-experimental-axioren-orchestration:
+  en: 9e4144fa804affde
+  zh: 16ce2c71928c9b22
+/jev-hub-bridge-experimental-axioren-orchestration/admission-and-scheduling:
+  en: 2bf74b21e71d841e
+  zh: 4f606e6773eaedb1
+/jev-hub-bridge-experimental-axioren-orchestration/event-log-and-recovery:
+  en: 1770830bdb01e646
+  zh: 783ad3591b7be29e
+/jev-hub-bridge-experimental-axioren-orchestration/workspace-review:
+  en: ac0df64df2e159e1
+  zh: 3a0ad8fa2c1e76cd
+/jev-hub-bridge-experimental-axioren-orchestration/cli-execution-authority:
+  en: 3659a4ea333356fd
+  zh: 1692fb06d7ae9d16
+/jev-hub-bridge-experimental-axioren-orchestration/configuration-and-transport:
+  en: dff7a531070a8b41
+  zh: c79031cd2b2c43b2
+/jev-hub-bridge-experimental-axioren-orchestration/tests-and-evidence-scope:
+  en: 14213771f625dabf
+  zh: 8b49da863dcacc3b

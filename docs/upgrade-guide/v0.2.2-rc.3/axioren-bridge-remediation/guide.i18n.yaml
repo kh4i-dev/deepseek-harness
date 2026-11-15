@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.3/axioren-bridge-remediation/guide.md
+/:
+  en: 291e7b5fca4c3440
+  zh: ac914e44da7cc21d
+/axioren-bridge-execution-and-recovery:
+  en: 3e7b445b75b55e3e
+  zh: 6fa0dda05808feba
+/axioren-bridge-execution-and-recovery/change:
+  en: 350ec95cd9242e10
+  zh: fa95cc79975d7785
+/axioren-bridge-execution-and-recovery/migration:
+  en: 6fb2c55a3041a502
+  zh: 1325f8964cf3163b
