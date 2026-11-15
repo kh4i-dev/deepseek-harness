@@ -176,9 +176,9 @@ async function handleAssign(ctx, payload) {
   if (admissionState?.open !== true) return fail(CommandCode.BLOCKED, 'dispatch admission is closed; resume dispatch before assigning', { admission: admissionState ?? null })
   const executor = payload.executor ?? task.executor ?? null
   if (!executor) return fail(CommandCode.UNSUPPORTED, `task ${task.taskId} has no routed executor and none was provided`)
-  if (!hasFunction(ctx.adapters, 'capability')) return fail(CommandCode.ADAPTER_UNAVAILABLE, 'no adapter capability source is configured')
+  if (!hasFunction(ctx.adapters, 'capability')) return fail(CommandCode.UNSUPPORTED, 'no adapter capability source is configured')
   const capability = await ctx.adapters.capability(executor)
-  if (capability?.available !== true) return fail(CommandCode.ADAPTER_UNAVAILABLE, `no verified adapter is available for executor ${executor}; nothing was dispatched`, { capability: capability ?? null })
+  if (capability?.available !== true) return fail(CommandCode.UNSUPPORTED, `no verified adapter is available for executor ${executor}; nothing was dispatched`, { capability: capability ?? null })
   const blocked = requireEngine(ctx, 'assign', 'task.assign')
   if (blocked) return blocked
   const existing = await ctx.leases.get(payload.taskId)

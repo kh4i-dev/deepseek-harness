@@ -26,6 +26,30 @@ const SPECS = Object.freeze({
 /** Commands implemented by this plane. Everything else is UNSUPPORTED. */
 export const COMMAND_NAMES = Object.freeze(Object.keys(SPECS))
 
+/** API.md §3 operations that map to an implemented command (API.md v1.0 has no command section). */
+export const API_OPERATION_MAP = Object.freeze({
+  'POST /api/task/:id/assign': 'task.assign',
+  'POST /api/task/:id/stop': 'worker.stop',
+  'POST /api/desktop/release': 'desktop.release',
+  'POST /api/emergency/stop': 'runtime.emergencyStop',
+})
+
+/** API.md §3 operations this plane deliberately refuses, with the reason shown to callers. */
+export const API_UNSUPPORTED_OPERATIONS = Object.freeze({
+  'POST /api/goal': 'goal admission is owned by the existing bridge POST /goal route',
+  'POST /api/task/:id/pause': 'the existing engine has no per-task pause',
+  'POST /api/worker/:id/signal': 'only runtime-owned handles may be stopped; there is no arbitrary signal endpoint',
+  'POST /api/integration/merge': 'no auto-merge; integration review stays manual',
+})
+
+/** Translate an API.md operation path to a command name.
+ * @param {string} operation API.md path with `:id` placeholders.
+ * @returns {string|null} Command name, or null when the operation is unsupported.
+ */
+export function commandForOperation(operation) {
+  return API_OPERATION_MAP[operation] ?? null
+}
+
 /** Report the implemented command surface to the panel or an operator.
  * @returns {{commands: string[], executors: string[]}} Supported command names.
  */

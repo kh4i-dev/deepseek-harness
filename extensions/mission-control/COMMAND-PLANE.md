@@ -30,6 +30,8 @@ Bảng ánh xạ tới API.md §3:
 
 UI (`UI.md`) còn có `Reassign`, `Resume`, `Cancel` → v0 có `task.reassign`, `task.resume`; `Cancel` chưa có.
 
+Đã kiểm tra tip mới nhất `e0f66bfb` (kế thừa `b67338c6`): API.md **vẫn chưa có command section**. Đối chiếu máy đọc được: `API_OPERATION_MAP` + `API_UNSUPPORTED_OPERATIONS` trong `contract.js` phủ đủ **8** operation của API.md §3 (4 command hiện thực + 4 từ chối kèm lý do), test `every API.md §3 operation is mapped or explicitly unsupported` giữ coverage. Khi Integrator thêm command section, cập nhật map + test này trước khi nối route.
+
 ---
 
 ## 2. Command surface
@@ -48,7 +50,7 @@ Mọi command bắt buộc `requestId` (8–128 ký tự `[A-Za-z0-9:_-]`). Fiel
 | `runtime.emergencyStop` | `confirm:true`, `reason` (≥8 ký tự) | `timeoutMs` | đủ 4 port + drain xong + release không lỗi |
 
 Kết quả: `{ ok, code, command, requestId, at, reason?, data?, duplicate? }`.
-Mã: `OK`, `DUPLICATE`, `INVALID_COMMAND`, `UNSUPPORTED`, `UNAUTHENTICATED`, `FORBIDDEN`, `REGISTRY_UNAVAILABLE`, `ADAPTER_UNAVAILABLE`, `LEASE_HELD`, `LEASE_EXPIRED`, `STALE_FENCE`, `HANDOFF_UNSAFE`, `NOT_FOUND`, `CONFLICT`, `BLOCKED`, `INTERNAL`.
+Mã: `OK`, `DUPLICATE`, `INVALID_COMMAND`, `UNSUPPORTED`, `UNAUTHENTICATED`, `FORBIDDEN`, `REGISTRY_UNAVAILABLE`, `LEASE_HELD`, `LEASE_EXPIRED`, `STALE_FENCE`, `HANDOFF_UNSAFE`, `NOT_FOUND`, `CONFLICT`, `BLOCKED`, `INTERNAL`.
 
 ---
 
@@ -94,7 +96,9 @@ Port thiếu hoặc trả `unknown` ⇒ chặn. Đây là điều kiện "chưa 
 
 ## 6. Adapter và dispatch
 
-- `task.assign`/`task.reassign` chỉ dispatch khi `adapters.capability(executor).available === true`; nếu không ⇒ `ADAPTER_UNAVAILABLE`, chưa claim lease, chưa gọi engine.
+- `task.assign`/`task.reassign` chỉ dispatch khi `adapters.capability(executor).available === true`; nếu không ⇒ **`UNSUPPORTED`** (không còn mã riêng `ADAPTER_UNAVAILABLE`), chưa claim lease, chưa gọi engine.
+- `createBridgeEnginePorts({ engine, store, hubExecutor })` (`bridge-engine.js`) là adapter thật: capability probe `HubExecutor.health()`; `assign` gọi `BridgeEngine.dispatchTask` và chỉ trả `accepted:true` khi canonical journal có `axio.task.dispatched` **mới hơn** mốc trước dispatch, kèm `eventSeq`, `runId`, `hubTaskId`, `engineLease`.
+- `dsh-agent-loop` trả `available:false` — worker này không spawn CLI cần model. `reassign`/`resume`/`stop` chưa có method trên engine ⇒ `UNSUPPORTED` trước khi claim lease.
 - Sau khi engine nhận dispatch, plane yêu cầu `{ accepted:true, evidence }`; thiếu ⇒ release lease và `BLOCKED`.
 - Stub adapter (chưa hiện thực) phải trả `available:false`; plane không bao giờ tự bịa ACK/result.
 
@@ -117,8 +121,8 @@ Port thiếu hoặc trả `unknown` ⇒ chặn. Đây là điều kiện "chưa 
 | `registry` | `{ authoritative: boolean, getTask(taskId) }` | `BridgeStore.getTask` (journal projection) |
 | `leases` | `get/put/renew/clear` | journal events (bản tham chiếu) |
 | `receipts` | `{ durable:true, claim(record), complete(id, result) }` | journal events (bản tham chiếu) |
-| `adapters` | `capability(executor) → {available, id}` | adapter registry thật của bridge/runtime |
-| `engine` | `assign/reassign/resume/stop` trả `{accepted, evidence}` | `BridgeEngine` + adapter mỏng của Integrator |
+| `adapters` | `capability(executor) → {available, id, evidence?}` | `bridge-engine.js` probe `HubExecutor.health()` |
+| `engine` | `assign/reassign/resume/stop` trả `{accepted, evidence}` | `bridge-engine.js` → `BridgeEngine.dispatchTask` (dispatch thật) |
 | `admission` | `state() → {open}`, `pause()`, `resume()` | admission/engine hiện hữu |
 | `runtime` | `handles/inspectWorker/stop/desktopHandles/releaseDesktop/drain/releaseOwned` | process/desktop supervisor thật |
 | `sessions`, `checkpoints` | `inspect`, `latest` | session/checkpoint store hiện hữu |
@@ -145,12 +149,13 @@ Plane phải chạy **trong process đang giữ writer lock của bridge** (mộ
 Patch đề xuất cho `extensions/mission-control/src/index.js` (Integrator sở hữu entrypoint):
 
 ```js
-// 1) Trong bridge host: tái dùng store hiện hữu
+// 1) Trong bridge host: tái dùng store + engine + executor hiện hữu
 const ports = createBridgeStorePorts(bridgeStore)
+const { adapters, engine } = createBridgeEnginePorts({ engine: bridgeEngine, store: bridgeStore, hubExecutor })
 const plane = createCommandPlane({
   ...ports,
-  adapters: bridgeAdapters,          // capability thật
-  engine: bridgeEngineAdapter,       // assign/reassign/resume/stop có evidence
+  adapters,                          // capability probe thật (hub health)
+  engine,                            // dispatch qua BridgeEngine.dispatchTask
   admission: bridgeAdmission,        // pause/resume + state
   runtime: runtimeHandles,           // handle do runtime cấp
   sessions: sessionPort,
@@ -170,7 +175,7 @@ const result = await plane.execute({
 })
 const status = result.ok || result.code === 'DUPLICATE' ? 200
   : result.code === 'INVALID_COMMAND' ? 422
-  : result.code === 'UNSUPPORTED' || result.code === 'ADAPTER_UNAVAILABLE' ? 405
+  : result.code === 'UNSUPPORTED' ? 405
   : result.code === 'UNAUTHENTICATED' ? 401
   : result.code === 'FORBIDDEN' ? 403
   : result.code === 'INTERNAL' ? 500 : 409
@@ -188,10 +193,11 @@ UI: `POST /api/command` với `{ command, requestId, taskId, expectedFence }`; `
 | Check | Kết quả |
 |---|---|
 | Baseline cũ `node --test extensions/mission-control/test/*.test.js` | **3/3 pass** (không đổi) |
-| `node --test extensions/mission-control/src/command-plane/test/*.test.js` | **23/23 pass** |
+| `node --test extensions/mission-control/src/command-plane/test/*.test.js` | **25/25 pass** |
 | `node --check` toàn bộ file `command-plane/**/*.js` | OK |
 | E2E thật trên `BridgeStore` (temp home, seed goal+task) | assign → 1 `command.accepted`, 1 `command.completed`, 1 `lease.claimed`, fence 1; duplicate requestId không dispatch lại; **restart store** → replay vẫn `DUPLICATE`, fence 1; release rồi assign lại → fence 2 |
 | Lỗi engine sau claim | release lease, trả `BLOCKED` (test riêng) |
+| **Dispatch thật** (`bridge-dispatch.e2e.test.js`) | `task.assign` → `BridgeEngine.dispatchTask` → `HubExecutor` → `POST /v1/orchestrator/run` thật trên loopback (fixture hub): OK, task `running`, `axio.task.dispatched` đúng `eventSeq`, `hubTaskId=hub-task-1`, `runId=run-1`; duplicate requestId → không POST lần hai; hub tắt → `UNSUPPORTED`, không claim lease cho task đó |
 
 Test nằm trong `src/command-plane/test/` vì phạm vi được phép chỉ có `src/command-plane/**`; worker test sở hữu thư mục `test/` có thể chuyển khi tích hợp.
 
@@ -202,7 +208,8 @@ Lint: `.oxlintrc.json` ignore `**/*.js` ⇒ extension JS **nằm ngoài** oxlint
 ## 11. Capability chưa hỗ trợ (không hứa)
 
 - Chưa có `goal.admit`, `task.pause`, `cancel`, `integration.merge`, `worker.signal`.
-- Chưa có adapter thật cho `dsh-agent-loop`/`hub-orchestrator` trong plane; E2E dùng fake engine/adapters.
+- `hub-orchestrator` dispatch đã có adapter thật (BridgeEngine + HubExecutor). `dsh-agent-loop` **chưa** — sẽ spawn CLI cần model nên worker này từ chối capability.
+- `reassign`/`resume`/`stop` của engine chưa có method tương ứng ⇒ handler trả `UNSUPPORTED` trước khi claim.
 - Chưa có nguồn `runtime.handles`, `sessions`, `checkpoints` thật — Integrator phải cấp; thiếu ⇒ fail-closed.
 - Chưa sửa `index.js`, chưa thêm route HTTP, chưa nối UI, chưa đụng API.md.
 - Không dùng model/không benchmark/không paid fallback.
@@ -217,7 +224,8 @@ Lint: `.oxlintrc.json` ignore `**/*.js` ⇒ extension JS **nằm ngoài** oxlint
 4. **Fold O(n):** `createBridgeStorePorts` quét toàn journal mỗi lần đọc lease/receipt; cần cache theo `eventSeq` khi journal lớn.
 5. **Một process:** serialize trong process + SQLite writer lock; process thứ hai mở cùng home sẽ `writer-busy` (đúng một writer, nhưng phải báo lỗi rõ cho operator).
 6. **API.md chưa chốt:** tên command/mã lỗi có thể lệch khi API worker cập nhật; mapping ở §1 là điểm cần review.
-7. **E2E dùng fake engine/adapter:** chứng minh plane + journal + lease, **không** chứng minh dispatch worker thật.
+7. **Hub trong E2E là fixture loopback:** engine + HubExecutor + store là code thật, nhưng hub là server test tại chỗ (không gọi dịch vụ ngoài/model). Dispatch ra hub thật vẫn chưa được chứng minh.
+8. **Hai bản lease:** plane giữ lease trong journal (`axio.task.lease.*`), còn `BridgeEngine.dispatchTask` ghi `task.lease` runtime (owner/pid). Hiện chúng cùng một writer nhưng là hai bản ghi; Integrator cần quyết định có chuẩn hoá về một bản (hoặc coi plane lease là authority, engine lease là runtime-only).
 
 ---
 

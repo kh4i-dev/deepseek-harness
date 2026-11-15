@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { createCommandPlane } from '../plane.js'
 import { createRolePolicy } from '../authorize.js'
 import { createLeaseManager } from '../ownership.js'
+import { API_OPERATION_MAP, API_UNSUPPORTED_OPERATIONS, COMMAND_NAMES, commandForOperation } from '../contract.js'
 import { createFakes } from './fakes.js'
 
 const SUPERVISOR = Object.freeze({ authenticated: true, role: 'supervisor', id: 'sup-1' })
@@ -85,9 +86,18 @@ test('a missing authoritative registry fails closed before claiming', async () =
 test('a missing adapter capability is UNSUPPORTED and never dispatched', async () => {
   const { fakes, plane } = build()
   const out = await run(plane, 'task.assign', { requestId: 'req-00000007', taskId: 't2', executor: 'hub-orchestrator' })
-  assert.equal(out.code, 'ADAPTER_UNAVAILABLE')
+  assert.equal(out.code, 'UNSUPPORTED')
   assert.equal(fakes.calls.engine.length, 0)
   assert.equal(fakes.leaseRecords.size, 0)
+})
+
+test('every API.md §3 operation is mapped or explicitly unsupported', () => {
+  const mapped = Object.keys(API_OPERATION_MAP)
+  const refused = Object.keys(API_UNSUPPORTED_OPERATIONS)
+  assert.equal(mapped.length + refused.length, 8)
+  for (const command of Object.values(API_OPERATION_MAP)) assert.ok(COMMAND_NAMES.includes(command), `${command} must exist`)
+  assert.equal(commandForOperation('POST /api/task/:id/assign'), 'task.assign')
+  assert.equal(commandForOperation('POST /api/task/:id/pause'), null)
 })
 
 test('assign claims fence 1 and reports dispatch evidence', async () => {
