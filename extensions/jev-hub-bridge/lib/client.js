@@ -1,11 +1,19 @@
 /**
  * jev-hub-bridge client bundle — UI slot `sidebar.footer.action` (DSH web).
  *
- * Viết tay ở lazy-CJS factory format (window.__ModuleLoader__.load) theo
- * hợp đồng packages/client/modules — PoC GATE 1 không cần pipeline build.
- * Panel poll projection của bridge (HTTP riêng của plugin, CORS allow) và
- * hiển thị trạng thái THẬT của goal → 2 task: Interrupted → Recovering →
- * Verifying → Done/Blocked (không tự suy/số liệu nào — luật §5.1).
+ * GATE 3 (JEV-R-006) — AXIOREN Orchestration Workspace: tabs
+ * Board · Members · Graph · Replay · Agents.
+ *
+ * MỘT NGUỐN (AGENTS §5.1): panel poll MỘT endpoint `/orchestration` của bridge;
+ * toàn bộ view (board/members/graph/agents) dựng sẵn server-side trong
+ * src/orchestration-views.js — UI CHỈ hiển thị, KHÔNG tự đếm/tự suy lại.
+ * Graph Replay = `/orchestration?seq=N` — dựng lại trạng thái TẠI seq bằng
+ * foldEvents (đọc-thuần), KHÔNG thực thi lại side effect.
+ * Dữ liệu thiếu ⇒ hiển thị UNKNOWN (luật §2) — không suy diễn, không rỗng im lặng.
+ *
+ * Viết tay ở lazy-CJS factory format (window.__ModuleLoader__.load) theo hợp
+ * đồng packages/client/modules — React 18 qua require, KHÔNG dependency mới,
+ * KHÔNG framework thứ hai. Styling qua token --dsh-* có fallback (light/dark).
  */
 ;(function (global) {
   'use strict'
@@ -17,48 +25,51 @@
     id: 'jev-hub-bridge',
     factory: function (require) {
       const React = require('react')
-      const { createElement: h, useEffect, useMemo, useState } = React
+      const { createElement: h, useCallback, useEffect, useMemo, useState } = React
       const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
 
+      const UNKNOWN = 'UNKNOWN'
       const STATUS_ORDER = ['accepted', 'running', 'interrupted', 'recovering', 'verifying', 'done', 'blocked', 'failed', 'cancelled']
       const STATUS_LABEL = {
-        accepted: 'Accepted',
-        running: 'Đang chạy',
-        interrupted: 'Interrupted',
-        recovering: 'Recovering',
-        verifying: 'Verifying',
-        done: 'Done',
-        blocked: 'Blocked',
-        failed: 'Rejected',
-        cancelled: 'Cancelled',
+        accepted: 'Accepted', running: 'Đang chạy', interrupted: 'Interrupted', recovering: 'Recovering',
+        verifying: 'Verifying', done: 'Done', blocked: 'Blocked', failed: 'Rejected', cancelled: 'Cancelled',
       }
       const DOT = {
         accepted: 'idle', running: 'ongoing', interrupted: 'error', recovering: 'warning',
         verifying: 'ongoing', done: 'done', blocked: 'error', failed: 'error', cancelled: 'idle',
       }
+      const STATUS_COLOR = {
+        done: '#1a7f37', running: '#0969da', verifying: '#0969da', interrupted: '#9a3412',
+        recovering: '#9a6700', blocked: '#cf222e', failed: '#cf222e', accepted: '#57606a', cancelled: '#57606a',
+      }
       const VERDICT_LABEL = { verified: 'VERIFIED', rejected: 'REJECTED', blocked: 'BLOCKED' }
-      const EXECUTOR_LABEL = { 'hub-orchestrator': 'Hub orchestrator', 'dsh-agent-loop': 'DSH agent-loop' }
+      const EDGE_STYLE = {
+        delegation: { stroke: '#0969da', dash: null },
+        dependency: { stroke: '#8250df', dash: '5,4' },
+        review: { stroke: '#9a6700', dash: '2,3' },
+        recovery: { stroke: '#cf222e', dash: null },
+        artifact: { stroke: '#57606a', dash: '1,3' },
+      }
+      const MUTED = 'var(--dsh-text-muted, #57606a)'
+      const BORDER = 'var(--dsh-border, #d0d7de)'
 
       function statusRank(status) {
         const i = STATUS_ORDER.indexOf(status)
         return i < 0 ? 99 : i
       }
 
-      /** Store + poll projection của bridge. */
-      function createProjectionStore(port) {
-        const store = createSnapshotStore({ ok: false, goals: [], tasks: [], eventSeq: 0, error: null })
+      /* ---------------- store + polling (MỘT endpoint) ---------------- */
+
+      function createOrchestrationStore(port) {
+        const store = createSnapshotStore({ ok: false, data: null, error: null })
         let timer = null
         const poll = async () => {
           try {
-            const res = await fetch(`http://127.0.0.1:${port}/projection`, { cache: 'no-store' })
+            const res = await fetch(`http://127.0.0.1:${port}/orchestration`, { cache: 'no-store' })
             const body = await res.json()
-            store.update((draft) => {
-              draft.ok = body.ok === true
-              draft.goals = body.goals ?? []
-              draft.tasks = body.tasks ?? []
-              draft.eventSeq = body.eventSeq ?? 0
-              draft.error = null
-            })
+            // Self-heal: lần fetch thành công đầu ⇒ nhớ port (app strip query sau boot).
+            try { if (global.localStorage?.getItem('axio-bridge-port') !== String(port)) global.localStorage?.setItem('axio-bridge-port', String(port)) } catch { /* không ghi được */ }
+            store.update((draft) => { draft.ok = body.ok === true; draft.data = body; draft.error = null })
           } catch (error) {
             store.update((draft) => { draft.error = String(error) })
           }
@@ -72,11 +83,13 @@
       }
 
       function detectBridgePort() {
-        // Port bridge được server chèn vào trang qua meta? — PoC: đọc từ
-        // query ?axio-bridge=<port> hoặc localStorage, mặc định 19614.
+        // Thứ tự: query ?axio-bridge → window.__AXIO_BRIDGE_PORT__ (driver/boot có thể
+        // đặt trước app script) → localStorage (panel tự lưu sau lần fetch thành công
+        // đầu — app DSH STRIP query sau boot nên đây là kênh bền) → mặc định 19614.
         try {
           const q = new URLSearchParams(global.location?.search ?? '').get('axio-bridge')
           if (q) return Number(q)
+          if (Number(global.__AXIO_BRIDGE_PORT__) > 0) return Number(global.__AXIO_BRIDGE_PORT__)
           const saved = global.localStorage?.getItem('axio-bridge-port')
           if (saved) return Number(saved)
         } catch { /* không đọc được */ }
@@ -84,144 +97,499 @@
       }
 
       const port = detectBridgePort()
-      const projection = createProjectionStore(port)
+      const orchestration = createOrchestrationStore(port)
+
+      /* ---------------- primitives ---------------- */
+
+      function Unknown({ what }) {
+        return h('span', {
+          'data-axio-unknown': 'true',
+          title: what ? `thiếu dữ liệu: ${what} — không suy diễn (luật §2)` : 'thiếu dữ liệu — không suy diễn',
+          style: {
+            display: 'inline-block', fontSize: 9, fontWeight: 700, letterSpacing: 0.4,
+            padding: '0 5px', borderRadius: 4, color: '#9a6700',
+            border: '1px dashed #9a6700', verticalAlign: 'middle',
+          },
+        }, UNKNOWN)
+      }
+
+      function Field({ label, value, what }) {
+        return h('div', { style: { fontSize: 11, marginTop: 2, color: MUTED } },
+          `${label}: `,
+          value == null || value === '' ? h(Unknown, { what: what ?? label }) : String(value))
+      }
 
       function StatusChip({ status }) {
         const p = require('@deepseek-ai/dsh-client-ui-primitives')
-        return h('span', { style: chipStyle(status) },
+        const color = STATUS_COLOR[status] ?? '#57606a'
+        return h('span', {
+          'data-axio-status-chip': status ?? UNKNOWN,
+          style: {
+            display: 'inline-flex', alignItems: 'center', padding: '1px 8px', borderRadius: 10,
+            fontSize: 11, color, background: `color-mix(in srgb, ${color} 12%, transparent)`,
+          },
+        },
           h(p.StateDot, { state: DOT[status] ?? 'idle', size: 8 }),
-          h('span', { style: { marginLeft: 5 } }, STATUS_LABEL[status] ?? status))
+          h('span', { style: { marginLeft: 5 } }, status == null ? h(Unknown, { what: 'status' }) : (STATUS_LABEL[status] ?? status)))
       }
 
-      function chipStyle(status) {
-        const colors = {
-          done: '#1a7f37', running: '#0969da', verifying: '#0969da',
-          interrupted: '#9a3412', recovering: '#9a6700', blocked: '#cf222e',
-          failed: '#cf222e', accepted: '#57606a', cancelled: '#57606a',
-        }
-        return {
-          display: 'inline-flex', alignItems: 'center', padding: '1px 8px', borderRadius: 10,
-          fontSize: 11, color: colors[status] ?? '#57606a',
-          background: `color-mix(in srgb, ${colors[status] ?? '#57606a'} 12%, transparent)`,
-        }
-      }
+      /* ---------------- BOARD ---------------- */
 
-      function TaskRow({ task }) {
-        const effects = task.sideEffects ?? []
-        const artifactFiles = task.artifact?.files ?? []
-        const review = task.hub?.verifyEvidence?.review ?? null
-        const hubVerification = task.hub?.verifyEvidence?.verification ?? null
-        const perm = task.permission ?? null
+      function TaskCard({ task, onOpen, selected }) {
+        const deps = task.dependencies ?? []
+        const identity = task.executor?.identity
+        const identityText = !identity
+          ? null
+          : identity.kind === 'hub'
+            ? `hub ${identity.hubTaskId ?? UNKNOWN}${identity.runId ? ` · run ${identity.runId}` : ''}`
+            : identity.kind === 'dsh'
+              ? `pid ${identity.pid ?? UNKNOWN} · spawn ×${identity.spawnCount ?? 0}`
+              : null
+        const usage = task.usage
         return h('div', {
           'data-axio-task': task.taskId,
           'data-axio-status': task.status,
-          'data-axio-executor': task.executor ?? 'none',
-          style: { border: '1px solid var(--dsh-border, #d0d7de)', borderRadius: 8, padding: '6px 8px', marginBottom: 6 },
+          'data-axio-executor': task.executor?.id ?? 'none',
+          onClick: () => onOpen(task.taskId),
+          style: {
+            border: `1px solid ${selected ? '#0969da' : BORDER}`, borderRadius: 8, padding: '6px 8px',
+            marginBottom: 6, cursor: 'pointer', background: selected ? 'color-mix(in srgb, #0969da 6%, transparent)' : 'transparent',
+          },
         },
           h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' } },
-            h('span', { style: { fontWeight: 600, fontSize: 12 } }, `${task.name ?? task.taskId}`),
+            h('span', { style: { fontWeight: 600, fontSize: 12 } }, task.name ?? task.taskId),
             h(StatusChip, { status: task.status })),
-          h('div', { style: { fontSize: 11, color: 'var(--dsh-text-muted, #57606a)', marginTop: 2 } },
-            `${EXECUTOR_LABEL[task.executor] ?? task.executor ?? '—'} · attempt ${task.attempts ?? 0}/${task.maxAttempts ?? '?'}`),
+          h('div', { style: { fontSize: 11, color: MUTED, marginTop: 2 } },
+            (task.executor?.id == null ? h('span', null, 'executor: ', h(Unknown, { what: 'executor' })) : (task.executor.id === 'hub-orchestrator' ? 'Hub orchestrator' : task.executor.id === 'dsh-agent-loop' ? 'DSH agent-loop' : task.executor.id)),
+            identityText ? ` · ${identityText}` : '',
+            ` · attempt ${task.attempts?.count ?? 0}/${task.attempts?.max ?? '?'} · dispatch ×${task.attempts?.dispatchCount ?? 0} · spawn ×${task.attempts?.spawnCount ?? 0}`),
+          deps.length > 0
+            ? h('div', { style: { fontSize: 11, marginTop: 2, color: '#8250df' } }, `phụ thuộc: ${deps.join(', ')}`)
+            : null,
           task.statusReason
-            ? h('div', { style: { fontSize: 11, marginTop: 2, color: 'var(--dsh-text-muted, #57606a)' } }, String(task.statusReason).slice(0, 160))
+            ? h('div', { style: { fontSize: 11, marginTop: 2, color: MUTED } }, String(task.statusReason).slice(0, 150))
             : null,
-          // VERIFY EVIDENCE (GATE 2 mục 8): nguồn verify + reviewer + blockers.
-          task.verify?.source
+          h('div', { style: { fontSize: 11, marginTop: 2 } },
+            'verify: ',
+            task.verify?.source == null
+              ? h(Unknown, { what: 'verify source' })
+              : h('span', { 'data-axio-verify': String(task.verify.passed) }, `${task.verify.source} → ${task.verify.passed === true ? 'PASS' : task.verify.passed === false ? 'FAIL' : h(Unknown, { what: 'verify passed' })}`)),
+          task.review?.verdict
             ? h('div', {
-                'data-axio-verify-source': task.verify.source,
-                style: { fontSize: 11, marginTop: 2 },
+                'data-axio-review': task.review.verdict,
+                style: { fontSize: 11, marginTop: 2, color: task.review.verdict === 'approved' ? MUTED : '#cf222e' },
               },
-              `verify: ${task.verify.source} → ${task.verify.passed === true ? 'PASS' : task.verify.passed === false ? 'FAIL' : '?'}`,
-              hubVerification ? ` · verify.js: ${hubVerification.passed === true ? 'đạt' : 'chưa đạt'}` : '',
-              review ? ` · reviewer: ${review.approved === true ? 'duyệt' : 'yêu cầu chỉnh sửa'}${Array.isArray(review.findings) && review.findings.length ? ` (${review.findings.length} blocker)` : ''}${review.by ? ` [${review.by}]` : ''}` : '')
+              `review: ${task.review.verdict} · repair ${task.review.repairsUsed ?? 0}/${task.review.maxRepairs ?? '?'}`
+              + ((task.review.blockers ?? []).length ? ` · blockers: ${task.review.blockers.map((b) => b.code ?? b).join(', ')}` : ''))
             : null,
-          // REVIEW ĐỘC LẬP Task B (GATE 2.1 P1): reviewer deterministic diff-aware —
-          // verdict + số repair đã dùng trong ngân sách (REJECT → repair → PASS).
-          task.review
-            ? h('div', {
-                'data-axio-review': task.review.verdict ?? 'unknown',
-                style: { fontSize: 11, marginTop: 2, color: task.review.verdict === 'approved' ? 'var(--dsh-text-muted, #57606a)' : '#cf222e' },
-              },
-              `review: ${task.review.verdict} [${task.review.reviewer ?? 'n/a'}]`
-                + ` · repair ${task.review.repairs ?? 0}/${task.review.maxRepairs ?? '?'}`
-                + ((task.review.blockers ?? []).length ? ` · blockers: ${(task.review.blockers ?? []).map((b) => b.code).join(', ')}` : ''))
+          task.recovery?.recovered
+            ? h('div', { style: { fontSize: 11, marginTop: 2, color: '#9a6700' } },
+                `recovery: interrupted ×${task.recovery.interruptedCount ?? 0} · reconcile ×${task.recovery.reconcileCount ?? 0}`)
             : null,
-          // PERMISSION EVIDENCE (GATE 2 mục 7): ranh giới ghi chặn side effect.
-          perm
-            ? h('div', {
-                'data-axio-permission': perm.decision,
-                style: { fontSize: 11, marginTop: 2, color: perm.decision === 'allow' ? 'var(--dsh-text-muted, #57606a)' : '#cf222e' },
-              },
-              `permission: ${perm.decision} (mode=${perm.mode}) — side effect bị chặn: ${(perm.violations ?? []).map((v) => v.path).join(', ') || 'n/a'}`)
+          usage
+            ? h('div', { style: { fontSize: 11, marginTop: 2 } },
+                'usage: ',
+                usage.tokensUnknown === true
+                  ? h('span', null, 'tokens ', h(Unknown, { what: 'usage (tokensUnknown)' }))
+                  : h('span', null, `${usage.usedTokens ?? 0} tokens`))
             : null,
-          task.verdict ? h('div', { style: { fontSize: 11, marginTop: 2 } }, `verdict: ${task.verdict}`) : null,
-          task.budget?.tokensUnknown
-            ? h('div', { style: { fontSize: 11, marginTop: 2 } }, 'budget: tokens unknown (không bịa số)')
-            : (task.budget?.usedTokens != null ? h('div', { style: { fontSize: 11, marginTop: 2 } }, `tokens used: ${task.budget.usedTokens}`) : null),
-          effects.length > 0 ? h('div', { style: { fontSize: 11, marginTop: 2 } },
-            effects.map((w) => `${w.path}${w.acknowledgedAt ? ' ✓ack' : ' ⧗chưa-ack'}${w.reconciledFrom ? ` (reconciled: ${w.reconciledFrom})` : ''}`).join(' · ')) : null,
-          // DIFF EVIDENCE (GATE 2 điều kiện 2): diff thật, không chỉ hash.
-          artifactFiles.length > 0
-            ? h('div', { style: { fontSize: 11, marginTop: 3 } },
-                artifactFiles.map((f) => h('details', { key: f.path, 'data-axio-diff': f.path, style: { marginTop: 2 } },
-                  h('summary', { style: { cursor: 'pointer', color: 'var(--dsh-text-muted, #57606a)' } },
-                    `diff ${f.path}${f.sizeBytes != null ? ` · ${f.sizeBytes}B` : ''} · ${f.diff?.source ?? 'không có diff'}`),
-                  f.diff?.text
-                    ? h('pre', { style: { fontSize: 10, background: 'color-mix(in srgb, var(--dsh-text-muted, #57606a) 8%, transparent)', padding: '4px 6px', borderRadius: 6, overflow: 'auto', maxHeight: 140, whiteSpace: 'pre-wrap', margin: '3px 0 0' } },
-                        String(f.diff.text).slice(0, 800) + (f.diff.truncated ? '\n… (đã cắt — xem evidence JSON)' : ''))
-                    : h('div', { style: { color: 'var(--dsh-text-muted, #57606a)', marginTop: 2 } }, f.diff?.reason ?? 'không có nội dung diff'))))
+          task.verdict ? h('div', { style: { fontSize: 11, marginTop: 2, fontWeight: 600 } }, `verdict: ${VERDICT_LABEL[task.verdict] ?? task.verdict}`) : null,
+        )
+      }
+
+      function TaskDetail({ task, replaySeq, onClose }) {
+        if (!task) return null
+        const d = task.detail ?? {}
+        const verify = d.verify ?? {}
+        const files = d.artifact?.files ?? []
+        return h('div', { 'data-axio-detail': 'true', 'data-axio-detail-task': task.taskId, style: { border: `1px solid #0969da`, borderRadius: 8, padding: '8px 10px', marginBottom: 8, background: 'color-mix(in srgb, #0969da 4%, transparent)' } },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } },
+            h('span', { style: { fontWeight: 700, fontSize: 12 } }, `chi tiết: ${task.name ?? task.taskId}`),
+            h('button', { type: 'button', 'data-axio-detail-close': 'true', onClick: onClose, style: { border: `1px solid ${BORDER}`, background: 'transparent', borderRadius: 6, cursor: 'pointer', fontSize: 11, padding: '2px 8px' } }, 'đóng')),
+          h('div', { style: { fontSize: 10, color: MUTED, marginTop: 2 } },
+            replaySeq != null ? `bằng chứng TẠI eventSeq ${replaySeq} (replay — chỉ event đã ghi)` : 'bằng chứng từ events (một nguồn)'),
+          // VERIFY EVIDENCE
+          h('div', { 'data-axio-detail-verify': verify.passed == null ? UNKNOWN : String(verify.passed), style: { fontSize: 11, marginTop: 4 } },
+            'verification: ',
+            verify.source == null && verify.passed == null
+              ? h(Unknown, { what: 'verify event' })
+              : h('span', null, `${verify.source ?? UNKNOWN} → ${verify.passed == null ? UNKNOWN : verify.passed === true ? 'PASS' : 'FAIL'}`)),
+          Array.isArray(verify.results) && verify.results.length > 0
+            ? h('div', { style: { fontSize: 10, marginTop: 2, color: MUTED } },
+                verify.results.map((r, i) => h('div', { key: i, style: { color: r.ok ? '#1a7f37' : '#cf222e' } }, `${r.ok ? '✓' : '✗'} ${r.type} ${r.path ?? ''}${r.detail ? ` — ${String(r.detail).slice(0, 90)}` : ''}`)))
+            : (verify.results != null ? h('div', { style: { fontSize: 10, color: MUTED } }, 'results rỗng (0 check)') : null),
+          // REVIEW HISTORY
+          (d.reviews ?? []).length > 0
+            ? h('div', { 'data-axio-detail-review': 'true', style: { fontSize: 10, marginTop: 4 } },
+                d.reviews.map((r, i) => h('div', { key: i, style: { color: r.verdict === 'approved' ? '#1a7f37' : '#cf222e' } },
+                  `seq ${r.seq} · review ${r.verdict ?? UNKNOWN} [${r.reviewer ?? UNKNOWN}]${(r.blockers ?? []).length ? ` · ${(r.blockers ?? []).map((b) => b.code ?? b).join(', ')}` : ''}`)))
+            : null,
+          (d.repairs ?? []).length > 0
+            ? h('div', { style: { fontSize: 10, marginTop: 2, color: '#9a6700' } },
+                d.repairs.map((r, i) => h('div', { key: i }, `seq ${r.seq} · repair ${r.repairs ?? UNKNOWN}/${r.maxRepairs ?? UNKNOWN} → attempt ${r.nextAttempt ?? UNKNOWN}${r.bounded ? ' (bounded)' : ''}`)))
+            : null,
+          // ARTIFACT + DIFF (acceptance 5)
+          files.length > 0
+            ? h('div', { style: { marginTop: 4 } },
+                files.map((f) => h('details', { key: f.path, 'data-axio-diff': f.path, style: { marginTop: 2 } },
+                  h('summary', { style: { cursor: 'pointer', color: MUTED, fontSize: 11 } },
+                    `diff ${f.path}${f.sizeBytes != null ? ` · ${f.sizeBytes}B` : ''} · ${f.diffSource ?? UNKNOWN}`),
+                  typeof f.diffText === 'string'
+                    ? h('pre', {
+                        'data-axio-diff-text': 'true',
+                        style: { fontSize: 10, background: `color-mix(in srgb, ${MUTED} 8%, transparent)`, padding: '4px 6px', borderRadius: 6, overflow: 'auto', maxHeight: 140, whiteSpace: 'pre-wrap', margin: '3px 0 0' },
+                      }, f.diffText + (f.truncated ? '\n… (đã cắt 4000 ký tự)' : ''))
+                    : h('div', { style: { fontSize: 10, marginTop: 2 } }, 'nội dung diff: ', h(Unknown, { what: 'diffText trong event' })))))
+            : h('div', { style: { fontSize: 11, marginTop: 4 } }, 'artifact: ', h(Unknown, { what: 'artifact.diff event' })),
+          // SIDE EFFECTS
+          (d.sideEffects ?? []).length > 0
+            ? h('div', { style: { fontSize: 10, marginTop: 4, color: MUTED } },
+                d.sideEffects.map((w, i) => h('div', { key: i }, `${w.writeId} · ${w.path} · ${w.state ?? UNKNOWN}${w.reconciledFrom ? ' (reconciled)' : w.acknowledgedAt ? ' ✓ack' : ' ⧗chưa-ack'}`)))
+            : null,
+          // TRANSITIONS
+          (d.transitions ?? []).length > 0
+            ? h('details', { style: { marginTop: 4 }, 'data-axio-detail-transitions': 'true' },
+                h('summary', { style: { cursor: 'pointer', color: MUTED, fontSize: 10 } }, `transitions (${d.transitions.length})`),
+                d.transitions.map((t, i) => h('div', { key: i, style: { fontSize: 10, color: MUTED } },
+                  `seq ${t.seq} · ${t.from ?? '·'} → ${t.to}${t.reason ? ` — ${String(t.reason).slice(0, 90)}` : ''}`)))
             : null,
         )
       }
 
-      function AxioPanel({ wide, useProjection }) {
-        const snapshot = useProjection((s) => s)
-        const [open, setOpen] = useState(false)
-        const goals = snapshot.goals ?? []
-        const tasks = snapshot.tasks ?? []
-        const active = goals.filter((g) => g.verdict == null)
-        const settled = goals.filter((g) => g.verdict != null)
-        const count = tasks.filter((t) => !['done', 'blocked', 'failed', 'cancelled'].includes(t.status)).length
-        const byGoal = useMemo(() => {
-          const map = new Map()
-          for (const t of tasks) {
-            if (!map.has(t.goalId)) map.set(t.goalId, [])
-            map.get(t.goalId).push(t)
-          }
-          for (const list of map.values()) list.sort((a, b) => statusRank(a.status) - statusRank(b.status))
-          return map
-        }, [tasks])
+      function BoardView({ data, onOpen, detailTask, replaySeq }) {
+        const board = data?.views?.board
+        const goals = board?.goals ?? []
+        return h('div', { 'data-axio-view': 'board' },
+          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
+            `goals ${board?.summary?.goals ?? 0} · tasks ${board?.summary?.tasks ?? 0} · đang chạy ${board?.summary?.active ?? 0} · done ${board?.summary?.done ?? 0} · blocked ${board?.summary?.blocked ?? 0} · failed ${board?.summary?.failed ?? 0} — nguồn: ${board?.source ?? UNKNOWN}`),
+          goals.length === 0 ? h('div', { style: { color: MUTED, fontSize: 12 } }, 'chưa có goal nào') : null,
+          goals.map((goal) => h('div', { key: goal.goalId, 'data-axio-goal': goal.goalId, style: { marginBottom: 10 } },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 } },
+              h('span', { style: { fontWeight: 600, fontSize: 12 } }, String(goal.text ?? goal.goalId).slice(0, 52)),
+              goal.verdict
+                ? h('span', { 'data-axio-verdict': goal.verdict, style: { fontSize: 10, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? '#1a7f37' : '#cf222e' } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
+                : null),
+            h('div', { style: { fontSize: 10, color: MUTED } }, goal.goalId),
+            goal.tasks.map((t) => h(TaskCard, { key: t.taskId, task: t, onOpen, selected: t.taskId === detailTask })))))
+      }
 
-        useEffect(() => { projection.start(); return () => projection.stop() }, [])
+      /* ---------------- MEMBERS ---------------- */
+
+      function MembersView({ data }) {
+        const members = data?.views?.members?.members ?? []
+        return h('div', { 'data-axio-view': 'members' },
+          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } }, `members ${members.length} — nguồn: ${data?.views?.members?.source ?? UNKNOWN}`),
+          members.length === 0 ? h('div', { style: { color: MUTED, fontSize: 12 } }, 'chưa có member nào') : null,
+          members.map((m) => h('div', { key: m.id, 'data-axio-member': m.id, 'data-axio-health': m.health?.state ?? UNKNOWN, style: { border: `1px solid ${BORDER}`, borderRadius: 8, padding: '6px 8px', marginBottom: 6 } },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } },
+              h('span', { style: { fontWeight: 600, fontSize: 12 } }, m.id),
+              h('span', { 'data-axio-member-health': m.health?.state ?? UNKNOWN, style: { fontSize: 10, fontWeight: 700, color: m.health?.state === 'ok' ? '#1a7f37' : m.health?.state === 'degraded' ? '#cf222e' : m.health?.state === UNKNOWN ? undefined : '#9a6700' } },
+                `health: ${m.health?.state ?? ''}`)),
+            m.title ? h('div', { style: { fontSize: 11, color: MUTED, marginTop: 2 } }, m.title) : null,
+            h('div', { style: { fontSize: 11, marginTop: 2 } }, 'app: ', m.app == null ? h(Unknown, { what: 'app' }) : m.app),
+            h('div', { style: { fontSize: 11, marginTop: 2 } }, 'model: ', h(Unknown, { what: 'model (không nằm trong event)' })),
+            h('div', { style: { fontSize: 11, marginTop: 2, color: MUTED } },
+              'capabilities: ', Array.isArray(m.capabilities) && m.capabilities.length ? m.capabilities.join(' · ') : h(Unknown, { what: 'capabilities catalog' })),
+            h('div', { style: { fontSize: 11, marginTop: 2 } },
+              'identity: ',
+              (m.identity?.pids?.length ? `pid ${m.identity.pids.join(', ')}` : null)
+              ?? (m.identity?.hubTaskIds?.length ? `hubTask ${m.identity.hubTaskIds.join(', ')}` : null)
+              ?? h(Unknown, { what: 'executor identity' }),
+              m.identity?.spawnCount ? ` · spawn ×${m.identity.spawnCount}` : ''),
+            h('div', { style: { fontSize: 11, marginTop: 2 } },
+              `sở hữu ${m.ownershipCount} task · attempts: dispatch ×${m.attempts?.dispatchCount ?? 0} · spawn ×${m.attempts?.spawnCount ?? 0}`),
+            h('div', { style: { fontSize: 11, marginTop: 2 } },
+              'usage: ',
+              m.usage?.tokensUnknown === true
+                ? h('span', null, 'tokens ', h(Unknown, { what: 'usage member' }))
+                : h('span', null, `${m.usage?.usedTokens ?? 0} tokens (known)`)),
+            h('div', { style: { fontSize: 11, marginTop: 2, color: MUTED } },
+              'health basis: ', m.health?.basis ?? h(Unknown, { what: 'health basis' })),
+            (m.tasks ?? []).length > 0
+              ? h('div', { style: { fontSize: 10, marginTop: 3 } },
+                  m.tasks.map((t) => h('div', { key: t.taskId },
+                    h('span', { style: { color: STATUS_COLOR[t.status] ?? MUTED, fontWeight: 600 } }, STATUS_LABEL[t.status] ?? t.status),
+                    ` — ${t.name} (${t.taskId})`)))
+              : null,
+          )))
+      }
+
+      /* ---------------- GRAPH ---------------- */
+
+      function GraphView({ data, onOpenNode, detailTask, replaySeq }) {
+        const graph = data?.views?.graph
+        const nodes = graph?.nodes ?? []
+        const edges = graph?.edges ?? []
+        const L = graph?.layout ?? { rowHeight: 74, nodeWidth: 118, nodeHeight: 44, colWidth: 132, padding: 18 }
+        const maxRow = nodes.reduce((m, n) => Math.max(m, n.row ?? 0), 0)
+        const maxCol = nodes.reduce((m, n) => Math.max(m, n.col ?? 0), 0)
+        const width = L.padding * 2 + (maxCol + 1) * L.colWidth
+        const height = L.padding * 2 + (maxRow + 1) * L.rowHeight
+        const pos = (n) => ({
+          x: L.padding + (n.col ?? 0) * L.colWidth,
+          y: L.padding + (n.row ?? 0) * L.rowHeight,
+        })
+        const nodeFill = (n) => {
+          if (n.type === 'worker') return `color-mix(in srgb, ${STATUS_COLOR[n.status] ?? '#57606a'} 10%, transparent)`
+          if (n.type === 'goal') return 'color-mix(in srgb, #0969da 10%, transparent)'
+          if (n.type === 'planner') return 'color-mix(in srgb, #8250df 10%, transparent)'
+          if (n.type === 'reviewer') return 'color-mix(in srgb, #9a6700 10%, transparent)'
+          if (n.type === 'artifact') return `color-mix(in srgb, ${MUTED} 8%, transparent)`
+          return 'color-mix(in srgb, #cf222e 8%, transparent)'
+        }
+        // SVG không hiểu color-mix trong mọi trường hợp — dùng fill đậm nhạt qua opacity.
+        const fillFor = (n) => {
+          if (n.type === 'worker') return STATUS_COLOR[n.status] ?? '#57606a'
+          if (n.type === 'goal') return '#0969da'
+          if (n.type === 'planner') return '#8250df'
+          if (n.type === 'reviewer') return '#9a6700'
+          if (n.type === 'artifact') return '#57606a'
+          return '#cf222e'
+        }
+        const byId = new Map(nodes.map((n) => [n.id, n]))
+        return h('div', { 'data-axio-view': 'graph' },
+          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 4 } },
+            `graph ${graph?.counts?.nodes ?? 0} node · ${graph?.counts?.edges ?? 0} edge — kinds: ${Object.entries(graph?.counts?.byKind ?? {}).map(([k, v]) => `${k}×${v}`).join(' · ') || UNKNOWN}`),
+          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
+            'edge: ', Object.entries(EDGE_STYLE).map(([k, s]) => h('span', { key: k, style: { marginRight: 8 } },
+              h('span', { style: { display: 'inline-block', width: 16, height: 0, borderTop: `2px ${s.dash ? 'dashed' : 'solid'} ${s.stroke}`, verticalAlign: 'middle', marginRight: 3 } }), k))),
+          nodes.length === 0 ? h('div', { style: { color: MUTED, fontSize: 12 } }, 'chưa có node nào') : null,
+          h('div', { 'data-axio-graph-scroll': 'true', style: { overflow: 'auto', maxHeight: 300, border: `1px solid ${BORDER}`, borderRadius: 8 } },
+            h('svg', { 'data-axio-graph': 'true', width, height, style: { display: 'block' } },
+              h('defs', null,
+                Object.entries(EDGE_STYLE).map(([k, s]) => h('marker', { key: k, id: `axio-arrow-${k}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' },
+                  h('path', { d: 'M 0 0 L 10 5 L 0 10 z', fill: s.stroke })))),
+              edges.map((e) => {
+                const a = byId.get(e.from); const b = byId.get(e.to)
+                if (!a || !b) return null
+                const pa = pos(a); const pb = pos(b)
+                const x1 = pa.x + L.nodeWidth / 2; const y1 = pa.y + L.nodeHeight
+                const x2 = pb.x + L.nodeWidth / 2; const y2 = pb.y
+                const s = EDGE_STYLE[e.kind] ?? EDGE_STYLE.artifact
+                return h('line', {
+                  key: e.id, 'data-axio-edge': e.kind, x1, y1, x2, y2,
+                  stroke: s.stroke, strokeWidth: e.kind === 'recovery' ? 2 : 1.2,
+                  strokeDasharray: s.dash ?? undefined, markerEnd: `url(#axio-arrow-${e.kind})`,
+                })
+              }),
+              nodes.map((n) => {
+                const p = pos(n)
+                const isWorker = n.type === 'worker'
+                const clickable = isWorker && typeof onOpenNode === 'function'
+                const label = h('text', { x: L.nodeWidth / 2, y: isWorker ? 17 : 22, textAnchor: 'middle', fontSize: 10, fontWeight: 600, fill: 'currentColor' },
+                  String(n.label ?? n.id).slice(0, 20))
+                const sub = isWorker
+                  ? h('text', { x: L.nodeWidth / 2, y: 32, textAnchor: 'middle', fontSize: 9, fill: STATUS_COLOR[n.status] ?? MUTED },
+                      `${STATUS_LABEL[n.status] ?? n.status ?? UNKNOWN}${n.executor ? ` · ${n.executor === 'hub-orchestrator' ? 'hub' : 'dsh'}` : ''}`)
+                  : (n.type === 'planner' && Array.isArray(n.rules) && n.rules.length
+                      ? h('text', { x: L.nodeWidth / 2, y: 32, textAnchor: 'middle', fontSize: 8, fill: MUTED }, n.rules.join(', ').slice(0, 26))
+                      : null)
+                return h('g', {
+                  key: n.id,
+                  'data-axio-node': n.id,
+                  'data-axio-node-type': n.type,
+                  transform: `translate(${p.x}, ${p.y})`,
+                  onClick: clickable ? () => onOpenNode(n.taskId) : undefined,
+                  style: { cursor: clickable ? 'pointer' : 'default' },
+                },
+                  h('rect', {
+                    width: L.nodeWidth, height: L.nodeHeight, rx: 8,
+                    fill: fillFor(n), fillOpacity: n.type === 'unknown' ? 0.08 : 0.12,
+                    stroke: n.type === 'worker' && n.taskId === detailTask ? '#0969da' : fillFor(n),
+                    strokeOpacity: 0.8, strokeWidth: n.type === 'worker' && n.taskId === detailTask ? 2 : 1,
+                    strokeDasharray: n.type === 'unknown' ? '4,3' : undefined,
+                  }),
+                  label,
+                  sub)
+              }))))
+      }
+
+      /* ---------------- REPLAY ---------------- */
+
+      function ReplayView({ data, replaySeq, setReplaySeq, replayData, replayLoading }) {
+        const timeline = data?.timeline ?? []
+        const headSeq = data?.headSeq ?? 0
+        // marker crash: seq của event interrupted ĐẦU TIÊN (trước đó 1 nhịp = TRƯỚC crash)
+        const crashSeq = timeline.find((e) => e.type === 'axio.task.interrupted')?.seq ?? null
+        const shown = replayData ?? data
+        const board = shown?.views?.board
+        // tasks nằm trong goals[].tasks (board view shape) — flatten để snapshot hiển thị.
+        const snapTasks = (board?.goals ?? []).flatMap((g) => g.tasks ?? [])
+        return h('div', { 'data-axio-view': 'replay' },
+          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
+            `Graph Replay — dựng lại trạng thái TẠI eventSeq bằng foldEvents (đọc-thuần, KHÔNG thực thi lại side effect). head = ${headSeq}`),
+          h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 } },
+            h('button', { type: 'button', 'data-axio-replay-live': 'true', onClick: () => setReplaySeq(null), style: stepperBtn(replaySeq == null) }, '● LIVE'),
+            h('button', { type: 'button', 'data-axio-replay-first': 'true', onClick: () => setReplaySeq(0), style: stepperBtn(false) }, '|◀'),
+            h('button', { type: 'button', 'data-axio-replay-prev': 'true', onClick: () => setReplaySeq((s) => Math.max(0, (s ?? headSeq) - 1)), style: stepperBtn(false) }, '◀'),
+            h('span', { 'data-axio-replay-seq': 'current', style: { fontSize: 11, fontWeight: 700, padding: '2px 8px', border: `1px solid ${BORDER}`, borderRadius: 6, minWidth: 84, textAlign: 'center' } },
+              replaySeq == null ? `live @ ${headSeq}` : `seq ${replaySeq}/${headSeq}`),
+            h('button', { type: 'button', 'data-axio-replay-next': 'true', onClick: () => setReplaySeq((s) => Math.min(headSeq, (s ?? 0) + 1)), style: stepperBtn(false) }, '▶'),
+            h('button', { type: 'button', 'data-axio-replay-head': 'true', onClick: () => setReplaySeq(headSeq), style: stepperBtn(false) }, '▶|'),
+            crashSeq != null
+              ? [
+                  h('button', { type: 'button', key: 'bc', 'data-axio-replay-marker': 'before-crash', onClick: () => setReplaySeq(Math.max(0, crashSeq - 1)), style: stepperBtn(false) }, 'TRƯỚC crash'),
+                  h('button', { type: 'button', key: 'ar', 'data-axio-replay-marker': 'after-recovery', onClick: () => setReplaySeq(headSeq), style: stepperBtn(false) }, 'SAU recovery'),
+                ]
+              : h('span', { style: { fontSize: 10, color: MUTED } }, '(không có event crash trong lịch sử — marker tắt)')),
+          h('div', { 'data-axio-replay-snapshot': 'true', style: { border: `1px solid ${BORDER}`, borderRadius: 8, padding: '6px 8px', marginBottom: 6 } },
+            h('div', { style: { fontSize: 10, color: MUTED } },
+              replayLoading ? 'đang dựng lại…' : replaySeq == null ? 'đang xem TRỰC TIẾP (live)' : `snapshot @ seq ${replaySeq}${shown?.replay?.known === false ? ' — seq NGOÀI head: dữ liệu hiển thị UNKNOWN' : ''}`),
+            h('div', { style: { fontSize: 11, marginTop: 4 } },
+              'trạng thái: ',
+              snapTasks.length === 0
+                ? h('span', { style: { color: MUTED } }, 'chưa có task (events rỗng tại seq này)')
+                : snapTasks.map((t) => h('span', { key: t.taskId, 'data-axio-replay-task-status': `${t.name}:${t.status}`, style: { marginRight: 8 } },
+                    h('span', { style: { color: STATUS_COLOR[t.status] ?? MUTED, fontWeight: 600 } }, STATUS_LABEL[t.status] ?? t.status),
+                    ` ${t.name}`))),
+            h('div', { style: { fontSize: 11, marginTop: 4 } },
+              'goal verdict: ',
+              (board?.goals ?? []).map((g) => g.verdict).filter(Boolean).length
+                ? (board?.goals ?? []).map((g) => h('span', { key: g.goalId, 'data-axio-replay-goal-verdict': g.verdict ?? UNKNOWN, style: { marginRight: 8, fontWeight: 700, color: g.verdict === 'verified' ? '#1a7f37' : g.verdict ? '#cf222e' : MUTED } }, g.verdict ?? UNKNOWN))
+                : h('span', { style: { color: MUTED } }, 'chưa có verdict')),
+            h('div', { style: { fontSize: 10, color: MUTED, marginTop: 4 } },
+              `graph: ${shown?.views?.graph?.counts?.nodes ?? 0} node · ${shown?.views?.graph?.counts?.edges ?? 0} edge · agents exchange: ${shown?.views?.agents?.exchanges?.length ?? 0}`)),
+          h('div', { 'data-axio-replay-timeline': 'true', style: { maxHeight: 170, overflow: 'auto', border: `1px solid ${BORDER}`, borderRadius: 8 } },
+            timeline.length === 0 ? h('div', { style: { padding: 6, fontSize: 11, color: MUTED } }, 'chưa có event') : null,
+            [...timeline].reverse().map((e) => h('div', {
+              key: e.seq,
+              'data-axio-timeline-row': e.seq,
+              onClick: () => setReplaySeq(e.seq),
+              style: {
+                display: 'flex', gap: 6, fontSize: 10, padding: '2px 6px', cursor: 'pointer',
+                background: replaySeq === e.seq ? 'color-mix(in srgb, #0969da 10%, transparent)' : 'transparent',
+                borderBottom: `1px solid color-mix(in srgb, ${MUTED} 10%, transparent)`,
+              },
+            },
+              h('span', { style: { fontWeight: 700, minWidth: 30 } }, e.seq),
+              h('span', { style: { minWidth: 150, fontFamily: 'monospace' } }, e.type),
+              h('span', { style: { color: MUTED } }, e.taskId ? String(e.taskId).split('-').slice(-1)[0] : (e.goalId ? 'goal' : ''))))))
+      }
+
+      function stepperBtn(active) {
+        return {
+          border: `1px solid ${active ? '#0969da' : BORDER}`, background: active ? 'color-mix(in srgb, #0969da 10%, transparent)' : 'transparent',
+          borderRadius: 6, cursor: 'pointer', fontSize: 10, padding: '2px 7px',
+          // kế thừa màu chữ host — fallback #1f2328 gần-đen sẽ vô hình trên dark (observed)
+          color: 'inherit',
+        }
+      }
+
+      /* ---------------- SHARED AGENT BOARD ---------------- */
+
+      function AgentsView({ data }) {
+        const agents = data?.views?.agents
+        const rows = agents?.exchanges ?? []
+        const kindColor = { review: '#9a6700', repair: '#cf222e', recovery: '#9a3412', reconcile: '#0969da', verdict: '#1a7f37' }
+        return h('div', { 'data-axio-view': 'agents' },
+          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
+            `${rows.length} exchange — nguồn: ${agents?.source ?? UNKNOWN}. ${agents?.note ?? ''}`),
+          rows.length === 0 ? h('div', { style: { color: MUTED, fontSize: 12 } }, 'chưa có trao đổi nào trong events') : null,
+          rows.map((x) => h('div', { key: x.seq, 'data-axio-agent-row': x.kind, 'data-axio-agent-seq': x.seq, style: { border: `1px solid ${BORDER}`, borderLeft: `3px solid ${kindColor[x.kind] ?? MUTED}`, borderRadius: 6, padding: '4px 8px', marginBottom: 4 } },
+            h('div', { style: { fontSize: 10, color: MUTED, display: 'flex', gap: 6 } },
+              h('span', { style: { fontWeight: 700 } }, `#${x.seq}`),
+              h('span', { style: { fontWeight: 700, color: kindColor[x.kind] ?? MUTED } }, x.kind),
+              h('span', null, new Date(x.at).toLocaleTimeString())),
+            h('div', { style: { fontSize: 11, marginTop: 1 } },
+              h('span', { style: { fontWeight: 600 } }, x.from), ' → ', h('span', { style: { fontWeight: 600 } }, x.to ?? UNKNOWN)),
+            h('div', { style: { fontSize: 11, color: MUTED, marginTop: 1 } }, x.summary))))
+      }
+
+      /* ---------------- PANEL ---------------- */
+
+      const TABS = [
+        ['board', 'Board'], ['members', 'Members'], ['graph', 'Graph'], ['replay', 'Replay'], ['agents', 'Agents'],
+      ]
+
+      function AxioPanel({ wide, useOrchestration }) {
+        // useOrchestration = selector hook do ui-renderer tổng hợp từ inject
+        // `hooks: { orchestration }` (cùng cơ chế useProjection của host kit).
+        const snapshot = useOrchestration((s) => s)
+        const [open, setOpen] = useState(false)
+        const [tab, setTab] = useState('board')
+        const [detailTask, setDetailTask] = useState(null)
+        const [replaySeq, setReplaySeqState] = useState(null)
+        const [replayData, setReplayData] = useState(null)
+        const [replayLoading, setReplayLoading] = useState(false)
+
+        const setReplaySeq = useCallback((next) => {
+          setReplaySeqState((prev) => {
+            const value = typeof next === 'function' ? next(prev) : next
+            return value
+          })
+        }, [])
+
+        // fetch snapshot replay khi replaySeq đổi (một nguồn: cùng endpoint ?seq=)
+        useEffect(() => {
+          if (replaySeq == null) { setReplayData(null); return undefined }
+          let cancelled = false
+          setReplayLoading(true)
+          fetch(`http://127.0.0.1:${port}/orchestration?seq=${replaySeq}`, { cache: 'no-store' })
+            .then((r) => r.json())
+            .then((body) => { if (!cancelled) setReplayData(body) })
+            .catch(() => { if (!cancelled) setReplayData(null) })
+            .finally(() => { if (!cancelled) setReplayLoading(false) })
+          return () => { cancelled = true }
+        }, [replaySeq])
+
+        useEffect(() => { orchestration.start(); return () => orchestration.stop() }, [])
+
+        const data = replaySeq == null ? snapshot.data : (replayData ?? snapshot.data)
+        const goals = data?.views?.board?.goals ?? []
+        const tasks = data?.views?.board?.tasks ?? []
+        const activeCount = data?.views?.board?.summary?.active ?? 0
+        const detailTaskObj = useMemo(() => {
+          for (const g of goals) for (const t of g.tasks ?? []) if (t.taskId === detailTask) return t
+          return null
+        }, [goals, detailTask])
+
+        const openNode = useCallback((taskId) => { setDetailTask(taskId) }, [])
+        const openTask = useCallback((taskId) => { setDetailTask((prev) => (prev === taskId ? null : taskId)) }, [])
 
         if (!wide) {
           return h('div', { 'data-axio-panel': 'rail' },
-            h('button', { type: 'button', 'data-axio-badge': count, onClick: () => setOpen((v) => !v), style: { width: '100%', padding: '6px 0' } }, `A${count}`))
+            h('button', { type: 'button', 'data-axio-badge': activeCount, onClick: () => setOpen((v) => !v), style: { width: '100%', padding: '6px 0' } }, `A${activeCount}`))
         }
         return h('div', { 'data-axio-panel': 'wide', style: { padding: '4px 12px 8px' } },
           h('button', {
             type: 'button',
-            'data-axio-badge': count,
+            'data-axio-badge': activeCount,
             'aria-expanded': open,
             onClick: () => setOpen((v) => !v),
             style: {
               width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
               fontSize: 12, padding: '5px 8px', borderRadius: 6,
-              border: '1px solid var(--dsh-border, #d0d7de)', background: 'transparent', cursor: 'pointer',
+              border: `1px solid ${BORDER}`, background: 'transparent', cursor: 'pointer',
             },
           },
-            h('span', null, `AXIOREN goals (${goals.length})`),
-            h('span', null, count > 0 ? `${count} đang chạy` : 'rảnh')),
-          open && h('div', { 'data-axio-panel-body': true, style: { marginTop: 6, maxHeight: 320, overflow: 'auto', fontSize: 12 } },
+            h('span', null, `AXIOREN workspace (${data?.views?.board?.summary?.tasks ?? 0} task)`),
+            h('span', null, activeCount > 0 ? `${activeCount} đang chạy` : snapshot.error ? 'mất nối' : 'rảnh')),
+          open && h('div', { 'data-axio-panel-body': true, style: { marginTop: 6, maxHeight: 460, overflow: 'auto', fontSize: 12 } },
             snapshot.error ? h('div', { role: 'alert', style: { color: '#cf222e' } }, `bridge không đọc được: ${snapshot.error}`) : null,
-            goals.length === 0 && !snapshot.error ? h('div', { style: { color: 'var(--dsh-text-muted, #57606a)' } }, 'chưa có goal nào') : null,
-            [...active, ...settled].map((goal) => h('div', { key: goal.goalId, 'data-axio-goal': goal.goalId, style: { marginBottom: 10 } },
-              h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 } },
-                h('span', { style: { fontWeight: 600 } }, String(goal.text ?? goal.goalId).slice(0, 46)),
-                goal.verdict ? h('span', { 'data-axio-verdict': goal.verdict, style: { fontSize: 10, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? '#1a7f37' : '#cf222e' } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict) : null),
-              h('div', { style: { fontSize: 10, color: 'var(--dsh-text-muted, #57606a)' } }, `${goal.goalId} · eventSeq ${snapshot.eventSeq}`),
-              h('div', { style: { marginTop: 4 } }, (byGoal.get(goal.goalId) ?? []).map((t) => h(TaskRow, { key: t.taskId, task: t }))))))
+            replaySeq != null
+              ? h('div', { 'data-axio-replay-banner': 'true', style: { background: 'color-mix(in srgb, #8250df 10%, transparent)', border: `1px solid #8250df`, borderRadius: 6, padding: '3px 8px', marginBottom: 6, fontSize: 11 } },
+                  `REPLAY @ seq ${replaySeq}/${data?.headSeq ?? '?'} — trạng thái dựng lại từ events, KHÔNG thực thi lại side effect`,
+                  h('button', { type: 'button', 'data-axio-replay-exit': 'true', onClick: () => setReplaySeq(null), style: { ...stepperBtn(false), marginLeft: 6 } }, 'về LIVE'))
+              : null,
+            h('div', { 'data-axio-tabs': 'true', style: { display: 'flex', gap: 4, marginBottom: 8, flexWrap: 'wrap' } },
+              TABS.map(([id, label]) => h('button', {
+                type: 'button', key: id,
+                'data-axio-tab': id,
+                'aria-pressed': tab === id,
+                onClick: () => setTab(id),
+                style: stepperBtn(tab === id),
+              }, label))),
+            detailTaskObj
+              ? h(TaskDetail, { task: detailTaskObj, replaySeq, onClose: () => setDetailTask(null) })
+              : null,
+            tab === 'board' ? h(BoardView, { data, onOpen: openTask, detailTask, replaySeq }) : null,
+            tab === 'members' ? h(MembersView, { data }) : null,
+            tab === 'graph' ? h(GraphView, { data, onOpenNode: openNode, detailTask, replaySeq }) : null,
+            tab === 'replay' ? h(ReplayView, { data, replaySeq, setReplaySeq, replayData, replayLoading }) : null,
+            tab === 'agents' ? h(AgentsView, { data }) : null,
+            tasks.length === 0 && !snapshot.error && replaySeq == null
+              ? h('div', { style: { color: MUTED } }, 'chưa có goal nào — nhập qua POST /goal của bridge')
+              : null),
         )
       }
 
@@ -230,7 +598,7 @@
           name: 'sidebar.footer.action',
           id: 'axio-goal-panel',
           order: 50,
-          inject: () => ({ hooks: { projection } }),
+          inject: () => ({ hooks: { orchestration } }),
         }, AxioPanel))
       }
 

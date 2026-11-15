@@ -37,6 +37,7 @@ import { BridgeEngine } from './engine.js'
 import { createBridgeHttpServer } from './http-server.js'
 import { resolveScratchRoot, resolveDshIsolation, isolationEvidence } from './isolation.js'
 import { buildOrchestrationProjection } from './projection.js'
+import { buildOrchestrationViews, eventsUpto, UNKNOWN } from './orchestration-views.js'
 
 export const name = 'jev-hub-bridge'
 
@@ -161,8 +162,29 @@ export function apply(ctx) {
       // GATE 2.1 (P2): orchestration projection chuẩn hoá — dựng lại từ events.jsonl
       // (một nguồn canonical), shape v1: goal + dependencies + executor identity +
       // attempts + review + recovery + usage.
+      // GATE 3 (JEV-R-006): cùng endpoint trả THÊM views (Board · Members · Graph ·
+      // Agents — dựng ở orchestration-views.js, MỘT nguồn) + Graph Replay qua
+      // `?seq=N` (projection + views dựng lại TẠI seq — fold đọc-thuần, KHÔNG thực
+      // thi lại side effect). `timeline` = danh sách event rút gọn cho picker replay.
+      const seqRaw = query.get('seq')
+      const replaySeq = seqRaw != null && seqRaw !== '' ? Number(seqRaw) : null
+      const replayValid = replaySeq != null && Number.isFinite(replaySeq) && replaySeq >= 0
       const events = store.eventsSince(0, 200000)
-      return json(200, { ok: true, projection: buildOrchestrationProjection(events, { generatedAt: new Date().toISOString() }) })
+      const headSeq = store.eventSeq
+      const usedEvents = replayValid ? eventsUpto(events, replaySeq) : events
+      const projection = buildOrchestrationProjection(usedEvents, { generatedAt: new Date().toISOString() })
+      const views = buildOrchestrationViews(projection, usedEvents, { uptoSeq: replayValid ? replaySeq : null })
+      return json(200, {
+        ok: true,
+        live: !replayValid,
+        replay: replayValid ? { seq: replaySeq, headSeq, known: replaySeq <= headSeq } : null,
+        headSeq,
+        // seq lạ (ngoài head) ⇒ báo rõ — UI hiển thị UNKNOWN, không tự kẹp về head.
+        outOfRange: replayValid ? !Number.isFinite(Number(replaySeq)) ? UNKNOWN : replaySeq > headSeq : false,
+        timeline: events.map((e) => ({ seq: e.seq, at: e.at, type: e.type, goalId: e.goalId ?? null, taskId: e.taskId ?? null })),
+        projection,
+        views,
+      })
     }
     if (method === 'POST' && pathname.startsWith('/tasks/') && pathname.endsWith('/verify')) {
       // Kích verify thủ công (driver dùng cho kịch bản đặc biệt) — không vượt quyền gì.

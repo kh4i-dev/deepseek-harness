@@ -1,0 +1,479 @@
+// orchestration-views.js — GATE 3 (JEV-R-006): Board · Members · Graph · Replay ·
+// Shared Agent Board — dựng từ events THẬT trên Shared Event Projection hiện có.
+//
+// LUẬT MỘT NGUỐN (AGENTS §5.1 — áp dụng cho repo AXIOREN): MỌI view (board /
+// members / graph / agents) dựng TẠI ĐÂY từ đúng cặp (projection v1, events) —
+// UI (lib/client.js) CHỈ hiển thị, KHÔNG tự đếm/tự suy lại thứ nào. Con số nào
+// trên màn hình cũng trả lời được: "lấy từ projection/events, dựng ở module này".
+//
+// REPLAY (Graph Replay): dựng lại trạng thái TẠI MỘT eventSeq đã chọn =
+// buildOrchestrationProjection(events seq ≤ uptoSeq) — tái dùng foldEvents của
+// GATE 2.1 (dedupe seq + sort + fold). KHÔNG gọi lại executor, KHÔNG thực thi
+// side effect — chỉ fold đọc-thuần.
+//
+// Mức tin cậy (AGENTS §2): deterministic fold của event đã ghi. Trường thiếu
+// ⇒ UNKNOWN (không tự suy diễn, không rỗng im lặng, không bịa).
+
+import { EXECUTORS } from './contract.js'
+import { buildOrchestrationProjection } from './projection.js'
+
+export const VIEWS_VERSION = 1
+
+/** Giá trị hiển thị cho dữ liệu thiếu — luật §2: unknown không được coi là false/rỗng. */
+export const UNKNOWN = 'UNKNOWN'
+
+/** Lọc events giữ seq ≤ uptoSeq (replay). uptoSeq null/NaN ⇒ nguyên danh sách. */
+export function eventsUpto(events, uptoSeq) {
+  if (uptoSeq == null) return Array.isArray(events) ? events : []
+  const limit = Number(uptoSeq)
+  if (!Number.isFinite(limit)) return Array.isArray(events) ? events : []
+  return (Array.isArray(events) ? events : []).filter((e) => e && Number.isFinite(e.seq) && e.seq <= limit)
+}
+
+/** Replay: projection của sự kiện tại uptoSeq — cùng builder với live (một nguồn). */
+export function replayProjection(events, uptoSeq, opts = {}) {
+  return buildOrchestrationProjection(eventsUpto(events, uptoSeq), opts)
+}
+
+const TERMINAL = ['done', 'blocked', 'failed', 'cancelled']
+
+/* ============================== BOARD ============================== */
+
+/**
+ * Board: goal/task + executor identity + dependencies + trạng thái.
+ * Trạng thái LẤY NGUYÊN từ projection (không tính lại) — Board/Members/Graph
+ * đọc cùng projection ⇒ cùng trạng thái theo cấu tạo (acceptance 2).
+ */
+export function buildBoardView(projection, events, { uptoSeq = null } = {}) {
+  const tasksById = new Map((projection.tasks ?? []).map((t) => [t.taskId, t]))
+  const goals = (projection.goals ?? []).map((g) => ({
+    goalId: g.goalId,
+    text: g.text ?? '',
+    verdict: g.verdict ?? null,
+    verdictAt: g.verdictAt ?? null,
+    createdAt: g.createdAt ?? null,
+    tasks: (g.tasks ?? []).map((id) => tasksById.get(id)).filter(Boolean).map((t) => boardTaskView(t, events, uptoSeq)),
+  }))
+  const all = (projection.tasks ?? [])
+  const byStatus = {}
+  for (const t of all) byStatus[t.status] = (byStatus[t.status] ?? 0) + 1
+  return {
+    version: VIEWS_VERSION,
+    source: 'projection-v1+events (một nguồn — UI không tự tính)',
+    uptoSeq,
+    goals,
+    summary: {
+      goals: (projection.goals ?? []).length,
+      tasks: all.length,
+      active: all.filter((t) => !TERMINAL.includes(t.status)).length,
+      done: all.filter((t) => t.status === 'done').length,
+      blocked: all.filter((t) => t.status === 'blocked').length,
+      failed: all.filter((t) => t.status === 'failed').length,
+      byStatus,
+    },
+  }
+}
+
+function boardTaskView(t, events, uptoSeq) {
+  return {
+    taskId: t.taskId,
+    name: t.name,
+    status: t.status,
+    statusReason: t.statusReason ?? null,
+    verdict: t.verdict ?? null,
+    dependencies: Array.isArray(t.dependencies) ? t.dependencies : [],
+    executor: {
+      id: t.executor?.id ?? null,
+      identity: t.executor?.identity ?? null,
+    },
+    attempts: t.attempts ?? null,
+    review: {
+      verdict: t.review?.verdict ?? null,
+      blockers: t.review?.blockers ?? [],
+      repairCount: t.review?.repairCount ?? 0,
+      repairsUsed: t.review?.repairsUsed ?? 0,
+      maxRepairs: t.review?.maxRepairs ?? null,
+    },
+    verify: { source: t.verify?.source ?? null, passed: t.verify?.passed ?? null },
+    recovery: {
+      interruptedCount: t.recovery?.interruptedCount ?? 0,
+      recoveringCount: t.recovery?.recoveringCount ?? 0,
+      reconcileCount: t.recovery?.reconcileCount ?? 0,
+      recovered: t.recovery?.recovered === true,
+    },
+    usage: t.usage ?? null,
+    gates: t.gates ?? null,
+    // Bằng chứng click-node (acceptance 5): dựng từ events TẠI seq — cùng nguồn.
+    detail: buildTaskDetailFromEvents(events, t.taskId, uptoSeq),
+  }
+}
+
+/**
+ * Task detail từ events (tùy chọn uptoSeq): verify results · review history ·
+ * artifact (metadata + diffText NẾU event mang) · side effects · transitions ·
+ * gates · dispatched. Event không mang dữ liệu ⇒ UNKNOWN (không suy diễn).
+ */
+export function buildTaskDetailFromEvents(rawEvents, taskId, uptoSeq = null) {
+  const evs = eventsUpto(rawEvents, uptoSeq).filter((e) => e && e.taskId === taskId)
+  const verifyEvs = evs.filter((e) => e.type === 'axio.task.verify')
+  const lastVerify = verifyEvs[verifyEvs.length - 1] ?? null
+  const reviews = evs.filter((e) => e.type === 'axio.task.review')
+    .map((e) => ({ at: e.at, seq: e.seq, reviewer: e.payload?.reviewer ?? null, verdict: e.payload?.verdict ?? null, blockers: e.payload?.blockers ?? [] }))
+  const repairs = evs.filter((e) => e.type === 'axio.task.repair')
+    .map((e) => ({ at: e.at, seq: e.seq, cause: e.payload?.cause ?? null, repairs: e.payload?.repairs ?? null, maxRepairs: e.payload?.maxRepairs ?? null, nextAttempt: e.payload?.nextAttempt ?? null, bounded: e.payload?.bounded === true }))
+  const artifacts = new Map()
+  for (const e of evs.filter((e) => e.type === 'axio.task.artifact.diff')) {
+    const p = e.payload ?? {}
+    artifacts.set(p.path, {
+      path: p.path ?? UNKNOWN,
+      sizeBytes: p.sizeBytes ?? null,
+      diffSource: p.diffSource ?? null,
+      diffChars: p.diffChars ?? null,
+      truncated: p.truncated === true,
+      // diffText CHỈ có khi event mang (GATE 3 trở đi); event cũ/metadata-thuần ⇒ UNKNOWN.
+      diffText: typeof p.diffText === 'string' ? p.diffText : null,
+      at: e.at,
+      seq: e.seq,
+    })
+  }
+  const sideEffects = new Map()
+  for (const e of evs) {
+    const p = e.payload ?? {}
+    if (e.type === 'axio.task.side_effect.planned' && p.writeId) {
+      sideEffects.set(p.writeId, { writeId: p.writeId, path: p.path ?? null, expectedSha256: p.sha256 ?? null, acknowledgedAt: null, reconciledFrom: null, state: 'planned' })
+    } else if (e.type === 'axio.task.side_effect.acked' && p.writeId) {
+      const w = sideEffects.get(p.writeId) ?? { writeId: p.writeId, path: p.path ?? null, state: UNKNOWN }
+      w.acknowledgedAt = e.at; w.state = 'acked'; w.reconciledFrom = w.reconciledFrom ?? null
+      sideEffects.set(p.writeId, w)
+    } else if (e.type === 'axio.task.reconciled' && p.writeId) {
+      const w = sideEffects.get(p.writeId) ?? { writeId: p.writeId, path: p.path ?? null, state: UNKNOWN }
+      if (p.state === 'written') { w.acknowledgedAt = e.at; w.reconciledFrom = p.reconciledFrom ?? e.at; w.state = 'reconciled-written' }
+      else if (p.state === 'absent') w.state = 'reconciled-absent'
+      else if (p.state === 'ambiguous') { w.state = 'reconciled-ambiguous'; w.reason = p.reason ?? null }
+      sideEffects.set(p.writeId, w)
+    }
+  }
+  const transitions = evs
+    .filter((e) => typeof e.type === 'string' && e.type.startsWith('axio.task.'))
+    .filter((e) => ['running', 'interrupted', 'recovering', 'verifying', 'done', 'blocked', 'failed', 'cancelled'].includes(e.type.slice('axio.task.'.length)))
+    .map((e) => ({ at: e.at, seq: e.seq, to: e.type.slice('axio.task.'.length), from: e.payload?.from ?? null, reason: e.payload?.reason ?? null }))
+  const dispatched = evs.filter((e) => e.type === 'axio.task.dispatched')
+    .map((e) => ({ at: e.at, seq: e.seq, executor: e.payload?.executor ?? null, attempt: e.payload?.attempt ?? null, pid: e.payload?.pid ?? null, hubTaskId: e.payload?.hubTaskId ?? null, runId: e.payload?.runId ?? null, resumed: e.payload?.resumed === true }))
+  const isolation = evs.find((e) => e.type === 'axio.task.isolation.blocked')?.payload ?? null
+  const permission = evs.find((e) => e.type === 'axio.task.permission.blocked')?.payload ?? null
+  return {
+    taskId,
+    uptoSeq,
+    verify: lastVerify
+      ? { at: lastVerify.at, seq: lastVerify.seq, source: lastVerify.payload?.source ?? null, passed: lastVerify.payload?.passed ?? null, results: lastVerify.payload?.results ?? null, verification: lastVerify.payload?.verification ?? null, review: lastVerify.payload?.review ?? null }
+      : { at: null, seq: null, source: null, passed: null, results: null, verification: null, review: null },
+    reviews,
+    repairs,
+    artifact: {
+      source: [...artifacts.values()].find((a) => a.diffSource)?.diffSource ?? null,
+      files: [...artifacts.values()],
+    },
+    sideEffects: [...sideEffects.values()],
+    transitions,
+    dispatched,
+    gates: { isolation, permission },
+    eventCount: evs.length,
+  }
+}
+
+/* ============================== MEMBERS ============================== */
+
+/**
+ * Members: model/CLI/app · task ownership · capabilities · health · usage ·
+ * attempts — nhóm theo executor từ projection + catalog EXECUTORS (contract.js,
+ * một nguồn). Health là DERIVED có luật ghi rõ ở đây (không phải suy diễn UI).
+ */
+export function buildMembersView(projection, events, { uptoSeq = null } = {}) {
+  void events; void uptoSeq // members đọc từ projection (đã đúng seq); giữ chữ ký đồng nhất
+  const groups = new Map()
+  for (const t of projection.tasks ?? []) {
+    const id = t.executor?.id ?? null
+    const key = id ?? 'unknown'
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(t)
+  }
+  const members = []
+  for (const [key, tasks] of groups) {
+    const catalog = key !== 'unknown' ? EXECUTORS[key] ?? null : null
+    const identities = tasks.map((t) => t.executor?.identity).filter(Boolean)
+    const dispatchSum = tasks.reduce((s, t) => s + (t.attempts?.dispatchCount ?? 0), 0)
+    const spawnSum = tasks.reduce((s, t) => s + (t.attempts?.spawnCount ?? 0), 0)
+    const usageKnown = tasks.filter((t) => t.usage && t.usage.tokensUnknown === false)
+    const usedSum = usageKnown.reduce((s, t) => s + (t.usage?.usedTokens ?? 0), 0)
+    members.push({
+      id: key,
+      title: catalog?.title ?? null,
+      app: key === 'hub-orchestrator'
+        ? 'Hub daemon (REST /v1/orchestrator, service ngoài)'
+        : key === 'dsh-agent-loop'
+          ? 'DSH CLI headless (process con, agent-loop thật)'
+          : null,
+      model: UNKNOWN, // model không nằm trong event — luật §2: UNKNOWN, không suy từ env
+      capabilities: catalog?.toolSupport ?? null,
+      identity: {
+        pids: identities.map((i) => i.pid).filter((p) => typeof p === 'number'),
+        spawnCount: identities.reduce((s, i) => s + (i.spawnCount ?? 0), 0),
+        hubTaskIds: identities.map((i) => i.hubTaskId).filter(Boolean),
+        runIds: identities.map((i) => i.runId).filter(Boolean),
+      },
+      tasks: tasks.map((t) => ({ taskId: t.taskId, name: t.name, status: t.status, verdict: t.verdict ?? null })),
+      ownershipCount: tasks.length,
+      attempts: { dispatchCount: dispatchSum, spawnCount: spawnSum },
+      usage: {
+        usedTokens: usageKnown.length === (projection.tasks ?? []).filter((t) => (t.executor?.id ?? 'unknown') === key).length ? usedSum : null,
+        tokensUnknown: usageKnown.length === 0 ? true : usageKnown.length < tasks.length,
+      },
+      health: memberHealth(tasks),
+    })
+  }
+  return {
+    version: VIEWS_VERSION,
+    source: 'projection-v1+EXECUTORS catalog (một nguồn)',
+    uptoSeq,
+    members,
+    note: 'health = luật derived ghi trong orchestration-views.js (không phải suy đoán UI); model không nằm trong event ⇒ UNKNOWN',
+  }
+}
+
+/** Luật health DERIVED (một nguồn, có cấu trúc): từ trạng thái task đã fold. */
+function memberHealth(tasks) {
+  const bad = tasks.find((t) => t.status === 'blocked' || t.status === 'failed')
+  if (bad) return { state: 'degraded', basis: `task ${bad.name} ${bad.status}${bad.statusReason ? `: ${String(bad.statusReason).slice(0, 80)}` : ''}` }
+  const recovering = tasks.find((t) => t.status === 'interrupted' || t.status === 'recovering' || (t.recovery?.recovered === true && !TERMINAL.includes(t.status)))
+  if (recovering) return { state: 'recovering', basis: `task ${recovering.name} ${recovering.status}` }
+  const busy = tasks.find((t) => t.status === 'running' || t.status === 'verifying')
+  if (busy) return { state: 'busy', basis: `task ${busy.name} ${busy.status}` }
+  if (tasks.length > 0 && tasks.every((t) => t.status === 'done')) return { state: 'ok', basis: `${tasks.length} task done` }
+  if (tasks.length > 0) return { state: 'idle', basis: `tasks: ${tasks.map((t) => t.status).join(',')}` }
+  return { state: UNKNOWN, basis: 'không có task nào' }
+}
+
+/* ============================== GRAPH ============================== */
+
+/**
+ * Graph: node = goal/planner/worker/reviewer/artifact; edge = delegation/
+ * dependency/review/recovery (+ artifact — phụ thêm, ghi rõ). MỌI node/edge
+ * đều có seq — replay at seq cho cùng graph (dựng từ events + projection tại seq).
+ * Layout deterministic: row theo tầng (goal 0 · planner 1 · worker 2+depth ·
+ * reviewer/artifact cuối) — UI không tự layout từ dữ liệu khác.
+ */
+export function buildGraphView(projection, events, { uptoSeq = null } = {}) {
+  computeGoalRows(projection) // row reviewer/artifact dựa dưới worker max của goal — tính ngay đầu (thuần theo projection)
+  const evs = eventsUpto(events, uptoSeq)
+  const tasksById = new Map((projection.tasks ?? []).map((t) => [t.taskId, t]))
+  const nodes = []
+  const edges = []
+  const nodeById = new Map()
+  const addNode = (n) => { if (!nodeById.has(n.id)) { nodeById.set(n.id, n); nodes.push(n) } return nodeById.get(n.id) }
+
+  for (const g of projection.goals ?? []) {
+    addNode({ id: `goal:${g.goalId}`, type: 'goal', label: String(g.text ?? g.goalId).slice(0, 28), goalId: g.goalId, verdict: g.verdict ?? null, seq: firstSeq(evs, (e) => e.type === 'axio.goal.accepted' && e.goalId === g.goalId) })
+    // planner: MỘT node per goal — route.decided của bridge router (deterministic).
+    const routeEvs = evs.filter((e) => e.type === 'axio.route.decided' && e.goalId === g.goalId)
+    if (routeEvs.length > 0) {
+      addNode({ id: `planner:${g.goalId}`, type: 'planner', label: 'planner (router)', goalId: g.goalId, rules: [...new Set(routeEvs.map((e) => e.payload?.ruleId).filter(Boolean))], seq: routeEvs[0].seq })
+    }
+  }
+
+  // worker theo tầng phụ thuộc (Kahn trên tên dependency — name ⇒ taskId).
+  const allTasks = projection.tasks ?? []
+  const nameToTask = new Map(allTasks.map((t) => [t.name, t]))
+  const depth = new Map()
+  const depthOf = (t, seen = new Set()) => {
+    if (depth.has(t.taskId)) return depth.get(t.taskId)
+    if (seen.has(t.taskId)) return 0
+    seen.add(t.taskId)
+    const deps = (t.dependencies ?? []).map((n) => nameToTask.get(n)).filter(Boolean)
+    const d = deps.length === 0 ? 0 : 1 + Math.max(...deps.map((d2) => depthOf(d2, seen)))
+    depth.set(t.taskId, d)
+    return d
+  }
+  for (const t of allTasks) depthOf(t)
+  for (const t of allTasks) {
+    addNode({
+      id: `worker:${t.taskId}`, type: 'worker', label: String(t.name ?? t.taskId).slice(0, 24), taskId: t.taskId,
+      goalId: t.goalId, executor: t.executor?.id ?? null, status: t.status, verdict: t.verdict ?? null,
+      row: 2 + (depth.get(t.taskId) ?? 0), seq: firstSeq(evs, (e) => e.type === 'axio.task.planned' && e.taskId === t.taskId),
+    })
+  }
+
+  // edges: delegation (route.decided → worker; re-dispatch attempt ≥2 ⇒ recovery retryOf)
+  for (const e of evs.filter((e) => e.type === 'axio.route.decided')) {
+    if (!e.payload?.chosen) continue
+    edges.push({ id: `del:${e.seq}`, kind: 'delegation', from: `planner:${e.goalId}`, to: `worker:${e.taskId}`, seq: e.seq, executor: e.payload.chosen, ruleId: e.payload.ruleId ?? null })
+  }
+  for (const e of evs.filter((e) => e.type === 'axio.task.dispatched')) {
+    const t = tasksById.get(e.taskId)
+    if (!t) continue
+    const attempt = e.payload?.attempt ?? null
+    edges.push({ id: `disp:${e.seq}`, kind: attempt != null && attempt >= 2 ? 'recovery' : 'delegation', from: `planner:${e.goalId}`, to: `worker:${e.taskId}`, seq: e.seq, attempt, note: attempt != null && attempt >= 2 ? 're-dispatch sau recovery/repair' : null })
+  }
+  // edges: dependency (worker → worker, name resolution; lạ ⇒ node UNKNOWN không bịa)
+  for (const t of allTasks) {
+    for (const depName of t.dependencies ?? []) {
+      const dep = nameToTask.get(depName)
+      if (dep) {
+        edges.push({ id: `dep:${t.taskId}:${depName}`, kind: 'dependency', from: `worker:${dep.taskId}`, to: `worker:${t.taskId}`, seq: firstSeq(evs, (e) => e.type === 'axio.task.planned' && e.taskId === t.taskId), depName })
+      } else {
+        const unk = addNode({ id: `unknown:dep:${t.taskId}:${depName}`, type: 'unknown', label: `UNKNOWN (${depName})`, taskId: t.taskId, row: 1 + (depth.get(t.taskId) ?? 0) })
+        edges.push({ id: `dep:${t.taskId}:${depName}`, kind: 'dependency', from: unk.id, to: `worker:${t.taskId}`, seq: null, depName, unresolved: true })
+      }
+    }
+  }
+  // edges: review (worker → reviewer) + recovery (reviewer → worker khi REJECT/repair)
+  for (const e of evs.filter((e) => e.type === 'axio.task.review')) {
+    const reviewer = e.payload?.reviewer ?? UNKNOWN
+    const rid = `reviewer:${e.goalId}:${reviewer}`
+    const rn = addNode({ id: rid, type: 'reviewer', label: String(reviewer).slice(0, 24), goalId: e.goalId, reviewer, seq: e.seq, row: reviewerRow(e.goalId) })
+    edges.push({ id: `rev:${e.seq}`, kind: 'review', from: `worker:${e.taskId}`, to: rid, seq: e.seq, verdict: e.payload?.verdict ?? null, blockers: (e.payload?.blockers ?? []).map((b) => b.code ?? b).slice(0, 4) })
+  }
+  for (const e of evs.filter((e) => e.type === 'axio.task.repair')) {
+    const reviewer = (evs.find((r) => r.type === 'axio.task.review' && r.taskId === e.taskId)?.payload?.reviewer) ?? UNKNOWN
+    edges.push({ id: `rep:${e.seq}`, kind: 'recovery', from: `reviewer:${e.goalId}:${reviewer}`, to: `worker:${e.taskId}`, seq: e.seq, repairs: e.payload?.repairs ?? null, maxRepairs: e.payload?.maxRepairs ?? null, note: 'repair có giới hạn' })
+  }
+  // edges: recovery (engine → worker) — crash thực sự (interrupted/recovering) +
+  // reconcile write (ack từ đĩa, không ghi lại). Bridge engine (router + recovery)
+  // là CÙNG thành phần điều phối với planner node ⇒ recovery đi qua planner node
+  // (ghi rõ ở đây để không bị coi là suy diễn UI).
+  for (const e of evs.filter((e) => e.type === 'axio.task.interrupted' || e.type === 'axio.task.recovering')) {
+    if (!nodeById.has(`planner:${e.goalId}`)) continue
+    edges.push({ id: `rec:${e.seq}`, kind: 'recovery', from: `planner:${e.goalId}`, to: `worker:${e.taskId}`, seq: e.seq, event: e.type.slice('axio.task.'.length), note: String(e.payload?.reason ?? e.type).slice(0, 80) })
+  }
+  for (const e of evs.filter((e) => e.type === 'axio.task.reconciled')) {
+    if (!nodeById.has(`planner:${e.goalId}`)) continue
+    edges.push({ id: `recw:${e.seq}`, kind: 'recovery', from: `planner:${e.goalId}`, to: `worker:${e.taskId}`, seq: e.seq, event: 'reconciled', note: `write ${e.payload?.writeId ?? UNKNOWN} ${e.payload?.state ?? UNKNOWN}` })
+  }
+  // edges: artifact (worker → artifact file) — từ side_effect.planned / artifact.diff
+  for (const e of evs) {
+    const p = e.payload ?? {}
+    if ((e.type === 'axio.task.side_effect.planned' || e.type === 'axio.task.artifact.diff') && p.path) {
+      const aid = `artifact:${e.goalId}:${p.path}`
+      addNode({ id: aid, type: 'artifact', label: String(p.path).slice(0, 24), goalId: e.goalId, path: p.path, seq: e.seq, row: artifactRow(e.goalId) })
+      edges.push({ id: `art:${e.seq}:${p.path}`, kind: 'artifact', from: `worker:${e.taskId}`, to: aid, seq: e.seq })
+    }
+  }
+
+  // layout cột: trong mỗi row, node theo thứ tự xuất hiện (deterministic).
+  const rows = new Map()
+  for (const n of nodes) {
+    const r = n.row ?? 0
+    if (!rows.has(r)) rows.set(r, [])
+    rows.get(r).push(n)
+  }
+  for (const [r, list] of rows) list.forEach((n, i) => { n.row = r; n.col = i })
+  return {
+    version: VIEWS_VERSION,
+    source: 'events + projection tại seq (một nguồn)',
+    uptoSeq,
+    nodes,
+    edges,
+    layout: { rowHeight: 74, nodeWidth: 118, nodeHeight: 44, colWidth: 132, padding: 18 },
+    counts: { nodes: nodes.length, edges: edges.length, byKind: edges.reduce((m, e) => ({ ...m, [e.kind]: (m[e.kind] ?? 0) + 1 }), {}) },
+  }
+}
+
+function reviewerRow(goalId) { return rowOfGoal(goalId) + 1 }
+function artifactRow(goalId) { return rowOfGoal(goalId) + 1 }
+const goalMaxRow = new Map()
+function rowOfGoal(goalId) {
+  if (goalMaxRow.has(goalId)) return goalMaxRow.get(goalId)
+  return 2 // mặc định an toàn khi chưa thấy worker (sẽ được ghi đè bên dưới)
+}
+// Ghi đè row sau khi biết worker max: chạy 2 pha — compute worker rows trước đã
+// xảy ra trong buildGraphView (nodes worker đã có row); reviewer/artifact row
+// tính LAZY qua Map dưới đây để đảm bảo dưới worker max của goal.
+function computeGoalRows(projection) {
+  goalMaxRow.clear()
+  const depth = new Map()
+  const nameToTask = new Map((projection.tasks ?? []).map((t) => [t.name, t]))
+  const depthOf = (t, seen = new Set()) => {
+    if (depth.has(t.taskId)) return depth.get(t.taskId)
+    if (seen.has(t.taskId)) return 0
+    seen.add(t.taskId)
+    const deps = (t.dependencies ?? []).map((n) => nameToTask.get(n)).filter(Boolean)
+    const d = deps.length === 0 ? 0 : 1 + Math.max(...deps.map((d2) => depthOf(d2, seen)))
+    depth.set(t.taskId, d)
+    return d
+  }
+  for (const t of projection.tasks ?? []) depthOf(t)
+  for (const g of projection.goals ?? []) {
+    const rows = (g.tasks ?? []).map((id) => (projection.tasks ?? []).find((t) => t.taskId === id)).filter(Boolean).map((t) => 2 + (depth.get(t.taskId) ?? 0))
+    goalMaxRow.set(g.goalId, rows.length ? Math.max(...rows) : 2)
+  }
+}
+
+function firstSeq(evs, pred) {
+  const e = evs.find(pred)
+  return e ? e.seq : null
+}
+
+/* ====================== SHARED AGENT BOARD ====================== */
+
+/**
+ * Shared Agent Board: trao đổi CÓ CẤU TRÚC giữa workers — CHỈ hiển thị sự kiện
+ * ĐÃ TỒN TẠI (review · repair · recovery · reconcile · verdict). KHÔNG giả lập
+ * hội thoại, KHÔNG sinh tin nhắn (JEV-R-006: "chỉ hiển thị sự kiện đã tồn tại").
+ */
+export function buildAgentsView(events, { uptoSeq = null } = {}) {
+  const evs = eventsUpto(events, uptoSeq)
+  const exchanges = []
+  for (const e of evs) {
+    const p = e.payload ?? {}
+    if (e.type === 'axio.task.review') {
+      exchanges.push({ seq: e.seq, at: e.at, kind: 'review', from: `reviewer:${p.reviewer ?? UNKNOWN}`, to: e.taskId ?? UNKNOWN, taskId: e.taskId ?? null, goalId: e.goalId ?? null, summary: `review ${p.verdict ?? UNKNOWN}${(p.blockers ?? []).length ? ` · blockers: ${(p.blockers ?? []).map((b) => b.code ?? b).join(', ')}` : ''}`, verdict: p.verdict ?? null, blockers: p.blockers ?? [] })
+    } else if (e.type === 'axio.task.repair') {
+      exchanges.push({ seq: e.seq, at: e.at, kind: 'repair', from: 'reviewer (repair directive)', to: e.taskId ?? UNKNOWN, taskId: e.taskId ?? null, goalId: e.goalId ?? null, summary: `repair ${p.repairs ?? UNKNOWN}/${p.maxRepairs ?? UNKNOWN} → attempt ${p.nextAttempt ?? UNKNOWN}${p.bounded ? ' (bounded)' : ''}`, repairs: p.repairs ?? null, maxRepairs: p.maxRepairs ?? null })
+    } else if (e.type === 'axio.task.interrupted' || e.type === 'axio.task.recovering') {
+      exchanges.push({ seq: e.seq, at: e.at, kind: 'recovery', from: 'engine (recovery)', to: e.taskId ?? UNKNOWN, taskId: e.taskId ?? null, goalId: e.goalId ?? null, summary: `${e.type.slice('axio.task.'.length)}: ${p.reason ?? '(không rõ)'}`, reason: p.reason ?? null })
+    } else if (e.type === 'axio.task.reconciled') {
+      exchanges.push({ seq: e.seq, at: e.at, kind: 'reconcile', from: 'engine (reconcile)', to: e.taskId ?? UNKNOWN, taskId: e.taskId ?? null, goalId: e.goalId ?? null, summary: `write ${p.writeId ?? UNKNOWN} ${p.state ?? UNKNOWN}${p.state === 'written' ? ' (ack từ đĩa, không ghi lại)' : ''}`, writeState: p.state ?? null })
+    } else if (e.type === 'axio.verdict.issued') {
+      exchanges.push({ seq: e.seq, at: e.at, kind: 'verdict', from: 'engine (verdict)', to: 'caller', taskId: null, goalId: e.goalId ?? null, summary: `goal verdict: ${p.verdict ?? UNKNOWN}`, verdict: p.verdict ?? null })
+    }
+  }
+  return {
+    version: VIEWS_VERSION,
+    source: 'events (chỉ sự kiện đã tồn tại — không giả lập hội thoại)',
+    uptoSeq,
+    exchanges,
+    note: 'Shared Agent Board GATE 3: bridge chưa có cơ chế nhắn tin agent-to-agent riêng — chỉ hiển thị exchange có cấu trúc từ events thật',
+  }
+}
+
+/* ============================ ENTRYPOINT ============================ */
+
+/**
+ * Dựng TOÀN BỘ view từ (projection, events) — MỘT điểm gọi cho HTTP handler.
+ * projection PHẢI đã dựng ở đúng seq (live hoặc replay) bởi caller.
+ */
+export function buildOrchestrationViews(projection, events, { uptoSeq = null } = {}) {
+  return {
+    version: VIEWS_VERSION,
+    board: buildBoardView(projection, events, { uptoSeq }),
+    members: buildMembersView(projection, events, { uptoSeq }),
+    graph: buildGraphView(projection, events, { uptoSeq }),
+    agents: buildAgentsView(events, { uptoSeq }),
+  }
+}
+
+/**
+ * Live + replay trong MỘT gọi (tiện handler + test): replay = projection + views
+ * dựng lại tại uptoSeq từ events seq ≤ uptoSeq (foldEvents đọc-thuần).
+ */
+export function buildOrchestrationViewsWithReplay(events, { uptoSeq = null, generatedAt } = {}) {
+  const opts = generatedAt != null ? { generatedAt } : {}
+  const liveProjection = buildOrchestrationProjection(events, opts)
+  const live = buildOrchestrationViews(liveProjection, events)
+  const replayEvents = eventsUpto(events, uptoSeq)
+  const replayProjectionObj = buildOrchestrationProjection(replayEvents, opts)
+  const replay = {
+    projection: replayProjectionObj,
+    views: buildOrchestrationViews(replayProjectionObj, replayEvents, { uptoSeq }),
+  }
+  return { live, replay }
+}

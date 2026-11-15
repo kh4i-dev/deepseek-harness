@@ -512,7 +512,8 @@ export class BridgeEngine {
       })
       this.ev('axio.task.artifact.diff', {
         goalId: task.goalId, taskId: task.taskId,
-        payload: { path: c.path, diffSource: 'hub /v1/changes', diffChars: diff != null ? String(diff).length : 0, truncated: diff != null && String(diff).length > 4000 },
+        // GATE 3: diffText vào event (cắt 4000) — replay dựng lại được nội dung diff Hub.
+        payload: { path: c.path, diffSource: 'hub /v1/changes', diffChars: diff != null ? String(diff).length : 0, truncated: diff != null && String(diff).length > 4000, diffText: diff != null ? String(diff).slice(0, 4000) : null },
       })
     }
     task.artifact = { source: 'hub /v1/changes', capturedAt: new Date().toISOString(), files }
@@ -630,7 +631,10 @@ export class BridgeEngine {
       files.push({ path: w.path, sha256: w.expectedSha256, sizeBytes, diff })
       this.ev('axio.task.artifact.diff', {
         goalId: task.goalId, taskId: task.taskId,
-        payload: { path: w.path, sizeBytes, diffSource: diff.source, diffChars: diff.text?.length ?? 0, truncated: diff.truncated === true },
+        // GATE 3 (JEV-R-006): diffText đi vào event (cắt 4000 ký tự như state capture)
+        // ⇒ Graph Replay dựng lại được NỘI DUNG diff tại mọi seq; event cũ không mang
+        // diffText ⇒ UI hiển thị UNKNOWN (không suy diễn).
+        payload: { path: w.path, sizeBytes, diffSource: diff.source, diffChars: diff.text?.length ?? 0, truncated: diff.truncated === true, diffText: typeof diff.text === 'string' ? diff.text.slice(0, 4000) : null },
       })
     }
     task.artifact = { source: 'git diff --no-index', capturedAt: new Date().toISOString(), files }

@@ -58,10 +58,16 @@ export function apply(ctx) {
         // bật tường minh qua env của driver test và LUÔN lộ trong log bên dưới.
         const attempt = Number(process.env.AXIO_FAUX_ATTEMPT ?? '1')
         const corruptFirst = process.env.AXIO_FAUX_CORRUPT_FIRST === '1'
-        const corrupted = corruptFirst && attempt === 1
+        // GATE 3: thu hẹp scope corrupt theo PATH (tùy chọn, backward-compatible) —
+        // AXIO_FAUX_CORRUPT_PATH='task-b' ⇒ CHỈ file khớp substring bị corrupt ở
+        // lượt 1; goal khác trong cùng run (vd kịch bản crash-recovery) không dính
+        // knob. Không set ⇒ hành vi cũ (mọi lượt 1 đều corrupt).
+        const corruptScope = process.env.AXIO_FAUX_CORRUPT_PATH ?? ''
+        const inScope = !corruptScope || String(filePath).includes(corruptScope)
+        const corrupted = corruptFirst && attempt === 1 && inScope
         if (corrupted) content = `${content} — SAI (lan 1: coder loi, doi repair)`
         const callId = `call_faux_${Date.now()}`
-        logLine({ at: new Date().toISOString(), kind: 'write-spec', path: filePath, attempt, corruptFirst, corrupted, chars: content.length })
+        logLine({ at: new Date().toISOString(), kind: 'write-spec', path: filePath, attempt, corruptFirst, corruptScope: corruptScope || null, inScope, corrupted, chars: content.length })
         // block-start tool-call → delta đủ args → block-end → usage → finish tool-calls
         yield { type: 'block-start', index: 0, blockType: 'tool-call' }
         yield {

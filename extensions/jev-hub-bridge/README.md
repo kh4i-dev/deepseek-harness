@@ -243,6 +243,84 @@ verify+review PASS ⇒ goal verified. Trace đầy đủ trong evidence JSON
 (`evidence/gate21-acceptance.json`). S2: TEMP generic deny + scratch-of-run
 allow đo THẬT qua bridge.
 
+## 3.4 GATE 3 — Orchestration Workspace: Board · Members · Graph · Replay · Agents
+
+> Nền: JEV-R-006 (GATE 2.1 PASS → GO Gate 3). KHÔNG orchestration engine mới,
+> KHÔNG message bus mới — UI dựng từ events THẬT trên Shared Event Projection
+> hiện có (events.jsonl + projection v1 của GATE 2.1).
+
+**Một nguồn (§5.1):** module mới `src/orchestration-views.js` là nơi DUY NHẤT
+dựng mọi view — `buildOrchestrationViews(projection, events)` trả
+`{ board, members, graph, agents }` từ đúng cặp (projection v1, events). UI
+(`lib/client.js`) poll MỘT endpoint `GET /orchestration` và CHỈ hiển thị —
+không tự đếm/tự suy lại thứ nào (summary đếm server-side; trạng thái task lấy
+nguyên từ projection).
+
+- **Board**: goal/task + executor identity (A: hubTaskId/runId · B: pid/spawnCount)
+  + dependencies + trạng thái thật (accepted/running/interrupted/recovering/
+  verifying/done/blocked/failed/cancelled) + attempts + review + verify + usage.
+- **Members**: nhóm theo executor — app/model/capabilities từ catalog
+  `EXECUTORS` (contract.js, một nguồn), task ownership, attempts (dispatch/spawn),
+  usage (không bịa — `tokensUnknown` ⇒ UNKNOWN), health = luật derived ghi rõ
+  trong views module (degraded/recovering/busy/ok/idle — có `basis` từ event).
+- **Graph**: node = goal/planner/worker/reviewer/artifact; edge = delegation
+  (route.decided + dispatched attempt 1) · dependency (dependsOn, resolve theo
+  name) · review (axio.task.review) · recovery (repair reviewer→worker + crash
+  interrupted/recovering/reconciled qua planner/engine node). SVG thuần, không
+  graph lib, layout deterministic server-side (row/col tính sẵn).
+- **Graph Replay**: `GET /orchestration?seq=N` — dựng lại trạng thái TẠI seq =
+  `eventsUpto` + cùng `buildOrchestrationProjection` (foldEvents đọc-thuần,
+  KHÔNG thực thi lại side effect — đo bằng hash file trước/sau replay). UI có
+  stepper (|◀ ◀ ▶ ▶|), marker TRƯỚC crash / SAU recovery (từ event
+  interrupted đầu tiên), timeline click-to-seq.
+- **Shared Agent Board (Agents)**: trao đổi CÓ CẤU TRÚC — CHỈ sự kiện đã tồn tại
+  (review · repair · recovery · reconcile · verdict), mỗi event đúng 1 row;
+  KHÔNG giả lập hội thoại (JEV-R-006: bridge chưa có nhắn tin agent-to-agent).
+- **Click node/task** → detail drawer từ events (tùy seq): verify results,
+  review history + blockers, repairs bounded, artifact files + diff text,
+  side effects (ack/reconciled), transitions timeline, dispatched history.
+- **UNKNOWN (luật §2)**: dữ liệu thiếu hiển thị badge UNKNOWN tường minh —
+  model member (không nằm trong event), usage tokensUnknown, diffText của event
+  cũ (trước GATE 3), executor identity thiếu.
+
+**Đổi event (additive):** `axio.task.artifact.diff` mang thêm `diffText`
+(cắt 4000 ký tự như state capture) — replay dựng lại được NỘI DUNG diff tại
+mọi seq; event cũ không mang ⇒ UNKNOWN. Knob `AXIO_FAUX_CORRUPT_PATH` (tùy
+chọn, backward-compatible) thu hẹp corrupt-first theo path để 1 run chứa cả
+kịch bản repair và crash không dính nhau.
+
+**Nghiệm thu (runtime, faux — 0 lượt model thật):** driver `gate3-e2e.mjs`
+(scratch `axioren-gate3`) **42/42 checks** (`evidence/gate3-acceptance.json`):
+S1 — 1 goal 2 executor, Task B FAIL (corrupt-first lộ trong faux log) → verify
+FAIL → reviewer REJECT `verify-evidence-invalid` → repair 1/1 bounded → verify
+PASS → review APPROVED → goal verified. S2 — crash THẬT: kill worker sau
+write-chưa-ack (cửa sổ `AXIO_FAUX_SLOW_FINISH_MS=9000`) → interrupted →
+recovering → reconciled(written, hash khớp, KHÔNG ghi lại) → verifying → review
+APPROVED → done, spawn=1/dispatched=1. S3 — replay TRƯỚC crash (seq 40) vs SAU
+(seq 49): crashnote running→done, interrupted 0→1, reconcile 0→1, review
+null→approved, graph recovery edges của goal 2: 0→3, agents exchange 0→3, hash
+file không đổi qua replay. S4 — Board/Members/Graph status khớp projection từng
+task (một nguồn). S5 — kill web → restart → reconcile-on-boot: dispatched count
+không đổi (4→4), eventSeq đơn điệu (49→49), board giữ nguyên, /orchestration
+vẫn dựng từ events.jsonl. Unit: `test/orchestration-views.test.js` 8 test
+(V1 một-nguồn · V2/V2b replay trước/sau · V3 graph node/edge · V4 detail ·
+V5/V7 UNKNOWN · V6 agents không bịa · V8 deterministic). UI E2E (chrome headless
+CDP): 5 tabs, click node → đúng task + diff + verification, replay marker
+trước/sau (crashnote running→done, verdict UNKNOWN→verified), UNKNOWN badge
+(members 3 · board 2), reload giữ trạng thái, console errors = 0, unthemed
+native controls = 0; 11 ảnh light/dark: `docs/audit/screenshots/axioren-gate3-*.png`
+(repo Lealia-HUB) — ĐÃ SOI.
+
+**Bẫy mới (observed 15/11):** (20) DSH web STRIP toàn bộ query sau boot
+(`location.search` rỗng — token tiêu thụ rồi replaceState) ⇒ `?axio-bridge=PORT`
+chỉ dùng được ngay lúc mở; kênh bền = localStorage `axio-bridge-port` (panel tự
+lưu sau lần fetch thành công đầu) + `window.__AXIO_BRIDGE_PORT__` (đặt trước app
+script). (21) hook của store inject: `hooks: { orchestration }` ⇒ component nhận
+prop `useOrchestration` (ui-renderer tổng hợp — cùng cơ chế useProjection của
+host kit); gọi store trực tiếp như hàm là sai. (22) SVG `<text fill>` với
+fallback `#1f2328` vô hình trên dark — dùng `currentColor`/`color: inherit`
+(kế thừa màu host, đúng cả light/dark).
+
 ## 3.2 ROLLBACK TRANSPORT — mini-HTTP → node:http (GATE 2)
 
 mini-HTTP (`src/net-http.js` + `test/net-http.test.js`) đã XOÁ khỏi cây hiện

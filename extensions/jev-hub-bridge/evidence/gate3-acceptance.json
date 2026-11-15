@@ -1,0 +1,418 @@
+{
+  "scenario": "gate3-orchestration-board-graph-replay",
+  "verdictScope": "faux (Task A=axio-mock HTTP, Task B=faux-nim adapter; reviewer deterministic; 0 lượt model thật — Q1 NEEDS_OWNER_APPROVAL)",
+  "startedAt": "2026-11-15T05:41:04.009Z",
+  "bridge": "http://127.0.0.1:19624",
+  "hub": "http://127.0.0.1:19622",
+  "web": "http://127.0.0.1:31622",
+  "scratch": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate3",
+  "steps": {
+    "isolationBootLine": "[2026-11-15T05:41:38.885Z] isolation OK dshHome= C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate3\\dsh-home agentsHome= C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate3\\agents-home scratchRoot= C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate3 (nguồn scratch: AXIO_SCRATCH_ROOT)",
+    "goal1": {
+      "status": 202,
+      "body": {
+        "ok": true,
+        "goalId": "axio-goal-1794721301567-d0tku5",
+        "duplicate": false,
+        "tasks": [
+          {
+            "taskId": "axio-axio-goal-1794721301567-d0tku5-brief",
+            "executor": "hub-orchestrator",
+            "idempotencyKey": "axio:axio-goal-1794721301567-d0tku5:brief",
+            "status": "running"
+          },
+          {
+            "taskId": "axio-axio-goal-1794721301567-d0tku5-note",
+            "executor": "dsh-agent-loop",
+            "idempotencyKey": "axio:axio-goal-1794721301567-d0tku5:note",
+            "status": "running"
+          }
+        ]
+      }
+    },
+    "goal2": {
+      "goalId": "axio-goal-1794721326640-rq8lye",
+      "interruptedSeq": 41,
+      "pid": 15940,
+      "task": {
+        "taskId": "axio-axio-goal-1794721326640-rq8lye-crashnote",
+        "goalId": "axio-goal-1794721326640-rq8lye",
+        "name": "crashnote",
+        "kind": "single-file-write",
+        "executor": "dsh-agent-loop",
+        "idempotencyKey": "axio:axio-goal-1794721326640-rq8lye:crashnote",
+        "title": "Crash note: ghi file roi bi kill (recovery tu journal + dia)",
+        "spec": {
+          "verifyChecks": [
+            {
+              "type": "sha256-equals",
+              "path": "axio-crash-note.md",
+              "sha256": "0c13080ac3a3fcf835604e1bba8e35da8689e033e36c96bd0bfa51d8f611cf6f"
+            }
+          ],
+          "maxReviewerRepairs": 1
+        },
+        "complexity": "focused",
+        "dependencies": [],
+        "status": "done",
+        "statusReason": "verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)",
+        "attempts": 1,
+        "maxAttempts": 2,
+        "sideEffects": [
+          {
+            "writeId": "axio:axio-goal-1794721326640-rq8lye:crashnote:w1",
+            "path": "axio-crash-note.md",
+            "acknowledgedAt": "2026-11-15T05:42:09.514Z",
+            "reconciledFrom": "worker exit code=1 killed=false (bridge còn sống)",
+            "expectedSha256": "0c13080ac3a3"
+          }
+        ],
+        "budget": {
+          "tokenBudget": null,
+          "usedTokens": null,
+          "tokensUnknown": true
+        },
+        "verify": {
+          "checks": [
+            {
+              "type": "sha256-equals",
+              "path": "axio-crash-note.md",
+              "sha256": "0c13080ac3a3fcf835604e1bba8e35da8689e033e36c96bd0bfa51d8f611cf6f"
+            }
+          ],
+          "passed": true,
+          "ranAt": "2026-11-15T05:42:09.522Z",
+          "source": "bridge-node",
+          "results": [
+            {
+              "type": "sha256-equals",
+              "path": "axio-crash-note.md",
+              "ok": true,
+              "detail": null
+            }
+          ]
+        },
+        "hub": null,
+        "dsh": {
+          "pid": 15940,
+          "spawnCount": 1,
+          "exitCode": 1,
+          "outPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate3\\work\\dsh-b-1794721326652.stdout.log",
+          "errPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate3\\work\\dsh-b-1794721326652.stderr.log",
+          "signal": null,
+          "final": {
+            "sessionId": "session-59113ce8-2fac-4f19-bc0b-6054d166a177",
+            "finalText": null,
+            "reason": null,
+            "toolCalls": 1,
+            "lines": 7
+          }
+        },
+        "lease": {
+          "owner": "bridge-5004-mwheq11e",
+          "pid": 5004,
+          "acquiredAt": 1794721326649,
+          "expiresAt": 1794721446649
+        },
+        "verdict": "verified",
+        "statusChangedAt": "2026-11-15T05:42:09.618Z",
+        "artifact": {
+          "source": "git diff --no-index",
+          "capturedAt": "2026-11-15T05:42:09.616Z",
+          "reason": null,
+          "files": [
+            {
+              "path": "axio-crash-note.md",
+              "sha256": "0c13080ac3a3",
+              "sizeBytes": 59,
+              "diff": {
+                "source": "git diff --no-index",
+                "text": "diff --git \"a/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate3\\\\work\\\\dsh-work\\\\axio-crash-note.md\" \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate3\\\\work\\\\dsh-work\\\\axio-crash-note.md\"\nnew file mode 100644\nindex 00000000..320ae2e0\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate3\\\\work\\\\dsh-work\\\\axio-crash-note.md\"\t\n@@ -0,0 +1 @@\n+Gate 3 crash recovery: file duoc ghi truoc khi worker chet.\n\\ No newline at end of file\n",
+                "truncated": false,
+                "reason": null
+              }
+            }
+          ]
+        },
+        "review": {
+          "reviewer": "deterministic-diff-v1",
+          "verdict": "approved",
+          "blockers": [],
+          "checks": {
+            "diffPresent": true,
+            "diffSource": "git diff --no-index",
+            "filesReviewed": 1,
+            "inScope": true,
+            "verifyEvidenceValid": true,
+            "parsed": true
+          },
+          "reviewedAt": "2026-11-15T05:42:09.617Z",
+          "repairs": 0,
+          "maxRepairs": 1,
+          "history": [
+            {
+              "at": "2026-11-15T05:42:09.617Z",
+              "verdict": "approved",
+              "blockers": []
+            }
+          ]
+        }
+      }
+    },
+    "replay": {
+      "beforeSeq": 40,
+      "head": 49,
+      "beforeStatus": "running",
+      "afterStatus": "done"
+    },
+    "restart": {
+      "seqBefore": 49,
+      "dispatchedBefore": 4
+    }
+  },
+  "checks": [
+    {
+      "name": "PRE: port 19622 trống",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "PRE: port 19623 trống",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "PRE: port 19624 trống",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "PRE: port 31622 trống",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "PRE: port 31698 trống",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "plugin add jev (link) exit 0",
+      "ok": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "plugin add headless (link)",
+      "ok": true,
+      "detail": "đã cài từ lượt trước — skip (idempotent)"
+    },
+    {
+      "name": "mock 19623 sống",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "hub init + config + projects add",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "hub-work git baseline sạch",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "Hub daemon 19622 health",
+      "ok": true,
+      "detail": "project_root=C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate3\\work\\hub-work"
+    },
+    {
+      "name": "bridge health (boot 1)",
+      "ok": true,
+      "detail": "instanceId=bridge-5004-mwheq11e"
+    },
+    {
+      "name": "isolation OK lúc boot (giữ nguyên GATE 2.1)",
+      "ok": true,
+      "detail": "[2026-11-15T05:41:38.885Z] isolation OK dshHome= C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate3\\dsh-home agentsHome= C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate3\\agents-home scratchRoot= C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate3 (nguồn scratch: AXIO_SCRATCH_ROOT)"
+    },
+    {
+      "name": "S1: POST /goal 202",
+      "ok": true,
+      "detail": "{\"ok\":true,\"goalId\":\"axio-goal-1794721301567-d0tku5\",\"duplicate\":false,\"tasks\":[{\"taskId\":\"axio-axio-goal-1794721301567-d0tku5-brief\",\"executor\":\"hub-orchestrator\",\"idempotencyKey\":\"axio:axio-goal-179"
+    },
+    {
+      "name": "S1: goal về terminal trong 480s (có repair)",
+      "ok": true,
+      "detail": "[\"brief:done:verified\",\"note:done:verified\"]"
+    },
+    {
+      "name": "S1 acc1: Task A Hub verified + verify source=hub",
+      "ok": true,
+      "detail": "status=done verdict=verified hubTaskId=tsk_5f69bb50cf07e7e39a49be2f1fc7b3d4 tokens=1600"
+    },
+    {
+      "name": "S1 acc1: Task B DSH verified sau repair (attempts=2, spawn=2)",
+      "ok": true,
+      "detail": "status=done verdict=verified attempts=2 spawn=2"
+    },
+    {
+      "name": "S1 acc1: reviewer REJECT lượt 1 → APPROVED lượt 2 (history=2, repairs=1/1)",
+      "ok": true,
+      "detail": "{\"reviewer\":\"deterministic-diff-v1\",\"verdict\":\"approved\",\"blockers\":[],\"checks\":{\"diffPresent\":true,\"diffSource\":\"git diff --no-index\",\"filesReviewed\":1,\"inScope\":true,\"verifyEvidenceValid\":true,\"parsed\":true},\"reviewedAt\":\"2026-11-15T05:42:05.318Z\",\"repairs\":1,\"maxRepairs\":1,\"history\":[{\"at\":\"2026-"
+    },
+    {
+      "name": "S1: goal verified",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "S1: faux log lộ knob corrupt-first (attempt 1 corrupted=true có corruptPath, attempt 2 false)",
+      "ok": true,
+      "detail": "[{\"at\":\"2026-11-15T05:41:44.356Z\",\"kind\":\"write-spec\",\"path\":\"axio-task-b.md\",\"attempt\":1,\"corruptFirst\":true,\"corruptScope\":\"axio-task-b.md\",\"inScope\":true,\"corrupted\":true,\"chars\":143},{\"at\":\"2026-11-15T05:41:44.356Z\",\"kind\":\"write-spec\",\"path\":\"axio-task-b.md\",\"attempt\":1,\"corruptFirst\":true,\"cor"
+    },
+    {
+      "name": "S2: POST /goal (crash scenario) 202",
+      "ok": true,
+      "detail": "goalId=axio-goal-1794721326640-rq8lye"
+    },
+    {
+      "name": "S2: bắt được pid worker goal 2 từ event dispatched",
+      "ok": true,
+      "detail": "pid=15940"
+    },
+    {
+      "name": "S2: cửa sổ kill mở (faux slow-finish sau write của goal 2)",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "S2: kill worker (crash có kiểm soát)",
+      "ok": true,
+      "detail": "pid=15940"
+    },
+    {
+      "name": "S2: task crash về terminal",
+      "ok": true,
+      "detail": "crashnote:done:verified"
+    },
+    {
+      "name": "S2 acc3: recovery đầy đủ — interrupted → recovering → reconciled(written) → verifying → done, KHÔNG ghi lại (spawn=1, dispatched=1)",
+      "ok": true,
+      "detail": "status=done spawn=1 attempts=1 reconciles=true"
+    },
+    {
+      "name": "S2 acc3: trace events crash đầy đủ (interrupted/recovering/reconciled-written/verify/review/done)",
+      "ok": true,
+      "detail": "34:axio.goal.accepted | 35:axio.route.decided | 36:axio.task.planned | 37:axio.task.accepted | 38:axio.task.running | 39:axio.task.side_effect.planned | 40:axio.task.dispatched | 41:axio.task.interrupted | 42:axio.task.recovering | 43:axio.task.reconciled | 44:axio.task.verifying | 45:axio.task.verify | 46:axio.task.artifact.diff | 47:axio.task.review | 48:axio.task.done | 49:axio.verdict.issued"
+    },
+    {
+      "name": "S2 acc3: đúng 1 dispatched xuyên suốt crash+recovery (không double-write)",
+      "ok": true,
+      "detail": "dispatched=1"
+    },
+    {
+      "name": "S3 acc3 replay: TRƯỚC crash (seq 40) — task running, chưa interrupted, chưa reconciled, chưa verdict",
+      "ok": true,
+      "detail": "status=running interrupted=0 sideEffects=[\"planned\"]"
+    },
+    {
+      "name": "S3 acc3 replay: SAU recovery (seq 49) — done + interrupted×1 + reconciled + review approved",
+      "ok": true,
+      "detail": "status=done interrupted=1 reconcile=1 review=approved"
+    },
+    {
+      "name": "S3 acc3 replay: graph recovery edge của goal 2 CHỈ xuất hiện sau crash (TRƯỚC=0, SAU≥3: interrupted/recovering/reconciled)",
+      "ok": true,
+      "detail": "before=0 after=3 (allKinds before={\"delegation\":6,\"recovery\":4,\"review\":2,\"artifact\":6} after={\"delegation\":6,\"recovery\":7,\"review\":3,\"artifact\":7})"
+    },
+    {
+      "name": "S3 acc3 replay: agents exchange của goal 2 (không bịa — recovery/reconcile chỉ sau crash)",
+      "ok": true,
+      "detail": "goal2 before=0 after=3 (total before=6 after=11)"
+    },
+    {
+      "name": "S3 acc3 replay: KHÔNG thực thi lại side effect (hash file trước=sau các lần replay)",
+      "ok": true,
+      "detail": "0c13080ac3a3 == 0c13080ac3a3"
+    },
+    {
+      "name": "S4 acc2 API: status từng task khớp giữa projection/board/graph (một nguồn, không tự tính)",
+      "ok": true,
+      "detail": "[{\"id\":\"brief\",\"s\":\"done\"},{\"id\":\"note\",\"s\":\"done\"},{\"id\":\"crashnote\",\"s\":\"done\"}]"
+    },
+    {
+      "name": "S4 acc2 API: Members ownership status khớp projection + capabilities từ catalog",
+      "ok": true,
+      "detail": "[{\"id\":\"hub-orchestrator\",\"n\":1,\"health\":\"ok\"},{\"id\":\"dsh-agent-loop\",\"n\":2,\"health\":\"ok\"}]"
+    },
+    {
+      "name": "S4 acc2 API: summary đếm server-side (UI không tự đếm)",
+      "ok": true,
+      "detail": "{\"goals\":2,\"tasks\":3,\"active\":0,\"done\":3,\"blocked\":0,\"failed\":0,\"byStatus\":{\"done\":3}}"
+    },
+    {
+      "name": "S5: web kill đúng PID — port bridge đóng",
+      "ok": true,
+      "detail": "pid=5004"
+    },
+    {
+      "name": "S5: bridge health sau restart",
+      "ok": true,
+      "detail": "instanceId=bridge-15876-mwheqtjz (đổi instance là đúng — state từ events)"
+    },
+    {
+      "name": "S5 acc4: KHÔNG dispatch lại sau restart (dispatched count không đổi)",
+      "ok": true,
+      "detail": "before=4 after=4"
+    },
+    {
+      "name": "S5 acc4: eventSeq đơn điệu (không ghi đè), chỉ reconcile-on-boot thêm event nếu có orphan",
+      "ok": true,
+      "detail": "before=49 after=49"
+    },
+    {
+      "name": "S5 acc4: Board giữ nguyên trạng thái sau restart",
+      "ok": true,
+      "detail": "[{\"id\":\"axio-axio-goal-1794721301567-d0tku5-brief\",\"s\":\"done\",\"v\":\"verified\"},{\"id\":\"axio-axio-goal-1794721301567-d0tku5-note\",\"s\":\"done\",\"v\":\"verified\"},{\"id\":\"axio-axio-goal-1794721326640-rq8lye-crashnote\",\"s\":\"done\",\"v\":\"verified\"}]"
+    },
+    {
+      "name": "S5 acc4: /orchestration sau restart vẫn dựng từ events.jsonl (nguồn một)",
+      "ok": true,
+      "detail": "tasks=3"
+    }
+  ],
+  "finishedAt": "2026-11-15T05:42:18.566Z",
+  "passed": true,
+  "pids": {
+    "mock": 31476,
+    "hub": 6968,
+    "web": 15876,
+    "children": [
+      {
+        "label": "BOOT-BOOTSTRAP",
+        "pid": 19700
+      },
+      {
+        "label": "PLUGIN-ADD-jev",
+        "pid": 21568
+      },
+      {
+        "label": "MOCK",
+        "pid": 31476
+      },
+      {
+        "label": "HUB-SERVE",
+        "pid": 6968
+      },
+      {
+        "label": "BOOT-WEB-G3",
+        "pid": 5004
+      },
+      {
+        "label": "BOOT-WEB-G3-RESTART",
+        "pid": 15876
+      }
+    ]
+  }
+}
