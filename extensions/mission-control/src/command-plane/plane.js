@@ -1,0 +1,320 @@
+/** Command plane: one serialised pipeline for every Mission Control action.
+ *
+ * Order is fixed and fail-closed: validate -> authorize -> authoritative registry
+ * -> durable requestId claim -> handler. Handlers own lease/fence checks and only
+ * acknowledge work with runtime or engine evidence.
+ */
+import { createHash } from 'node:crypto'
+import { CommandCode, fail, ok } from './codes.js'
+import { commandSurface, validateCommand } from './contract.js'
+import { createAuthorizer } from './authorize.js'
+import { createLeaseManager } from './ownership.js'
+import { proveHandoff } from './reconcile.js'
+
+const PLANE_ID = 'mission-control-command-plane'
+const DEFAULT_TTL_MS = 60000
+
+function stableStringify(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`
+}
+
+function fingerprintOf(command, payload) {
+  const body = { ...payload }
+  delete body.requestId
+  return createHash('sha256').update(`${command}\n${stableStringify(body)}`, 'utf8').digest('hex')
+}
+
+function hasFunction(target, name) {
+  return Boolean(target) && typeof target[name] === 'function'
+}
+
+/** Build the command plane over injected authoritative ports.
+ * @param {object} options Command plane ports and policy.
+ * @param {{authoritative?: boolean, getTask: Function}} options.registry Authoritative task registry.
+ * @param {{get: Function, put: Function, renew: Function, clear: Function}} options.leases Durable lease source.
+ * @param {{durable: true, claim: Function, complete: Function}} options.receipts Durable requestId receipts.
+ * @param {{capability: Function}} options.adapters Adapter capability lookup.
+ * @param {object|null} [options.engine] Existing orchestration engine.
+ * @param {object|null} [options.admission] Existing dispatch admission control.
+ * @param {object|null} [options.runtime] Runtime-owned worker/desktop handles.
+ * @param {object|null} [options.sessions] Session state port used by handoff proof.
+ * @param {object|null} [options.checkpoints] Checkpoint state port used by handoff proof.
+ * @param {null|Function} [options.policy] Authorization policy; null denies everything.
+ * @param {() => number} [options.clock] Clock source.
+ * @param {string} [options.ownerId] Write-owner identity recorded in leases.
+ * @param {number} [options.leaseTtlMs] Default lease lifetime.
+ * @param {(message: string) => void} [options.logger] Diagnostic logger.
+ * @returns {{execute: Function, surface: Function, heartbeat: Function}} Serialised command plane.
+ */
+export function createCommandPlane(options = {}) {
+  const {
+    registry, leases, receipts, adapters, engine = null, admission = null, runtime = null,
+    sessions = null, checkpoints = null, policy = null, clock = () => Date.now(),
+    ownerId = PLANE_ID, leaseTtlMs = DEFAULT_TTL_MS, logger = () => {},
+  } = options
+  const missing = []
+  if (!hasFunction(registry, 'getTask')) missing.push('registry.getTask')
+  if (!hasFunction(leases, 'get') || !hasFunction(leases, 'put') || !hasFunction(leases, 'renew') || !hasFunction(leases, 'clear')) missing.push('leases.get/put/renew/clear')
+  if (!hasFunction(receipts, 'claim') || !hasFunction(receipts, 'complete')) missing.push('receipts.claim/complete')
+  if (!hasFunction(adapters, 'capability')) missing.push('adapters.capability')
+  if (missing.length) throw new Error(`command plane is missing required ports: ${missing.join(', ')}`)
+  if (receipts.durable !== true) throw new Error('command plane requires a durable receipts port; requestId replay must survive restart')
+  const authorizer = createAuthorizer({ policy })
+  const leaseManager = createLeaseManager({ leases, clock, ownerId, defaultTtlMs: leaseTtlMs })
+  const at = () => new Date(clock()).toISOString()
+  let tail = Promise.resolve()
+
+  function needsRegistry(command) {
+    return command.startsWith('task.') || command === 'worker.stop'
+  }
+
+  async function runHandler(command, payload, principal) {
+    const ctx = { registry, leases, leaseManager, adapters, engine, admission, runtime, sessions, checkpoints, clock, principal, requestId: payload.requestId }
+    switch (command) {
+      case 'task.assign': return handleAssign(ctx, payload)
+      case 'task.reassign': return handleReassign(ctx, payload)
+      case 'task.resume': return handleResume(ctx, payload)
+      case 'dispatch.pause': return handlePause(ctx, payload)
+      case 'dispatch.resume': return handleResumeDispatch(ctx, payload)
+      case 'worker.stop': return handleWorkerStop(ctx, payload)
+      case 'desktop.release': return handleDesktopRelease(ctx, payload)
+      case 'runtime.emergencyStop': return handleEmergencyStop(ctx, payload)
+      default: return fail(CommandCode.UNSUPPORTED, `command ${command} has no handler`)
+    }
+  }
+
+  async function executeOnce({ command, payload, principal }) {
+    const validated = validateCommand(command, payload)
+    if (!validated.ok) return { ...validated, command: command ?? null, requestId: null, at: at() }
+    const normalized = validated.payload
+    const auth = await authorizer({ principal, command, payload: normalized })
+    if (!auth.allow) return { ...fail(auth.code, auth.reason), command, requestId: normalized.requestId, at: at() }
+    if (needsRegistry(command) && registry.authoritative !== true) {
+      return { ...fail(CommandCode.REGISTRY_UNAVAILABLE, 'no authoritative task registry is configured; the command fails closed without writing'), command, requestId: normalized.requestId, at: at() }
+    }
+    const fingerprint = fingerprintOf(command, normalized)
+    let claim
+    try {
+      claim = await receipts.claim({
+        requestId: normalized.requestId,
+        command,
+        fingerprint,
+        principal: { id: principal?.id ?? null, role: principal?.role ?? null },
+        at: at(),
+      })
+    } catch (error) {
+      logger(`command receipt claim failed: ${error?.message ?? error}`)
+      return { ...fail(CommandCode.INTERNAL, `command receipt could not be recorded (${error?.message ?? 'unknown error'}); no side effect was attempted`), command, requestId: normalized.requestId, at: at() }
+    }
+    if (!claim.claimed) {
+      const existing = claim.existing
+      if (existing?.state === 'in_progress') {
+        return { ...fail(CommandCode.CONFLICT, `requestId ${normalized.requestId} is already being processed`), command, requestId: normalized.requestId, at: at() }
+      }
+      if (existing?.fingerprint && existing.fingerprint !== fingerprint) {
+        return { ...fail(CommandCode.CONFLICT, `requestId ${normalized.requestId} was already used for a different payload`), command, requestId: normalized.requestId, at: at() }
+      }
+      return {
+        ...(existing?.result ?? fail(CommandCode.CONFLICT, 'duplicate request has no recorded result')),
+        ok: existing?.result?.ok === true,
+        code: CommandCode.DUPLICATE,
+        duplicate: true,
+        command,
+        requestId: normalized.requestId,
+        at: at(),
+      }
+    }
+    let result
+    try {
+      result = await runHandler(command, normalized, principal)
+    } catch (error) {
+      logger(`command ${command} failed: ${error?.stack ?? error}`)
+      result = fail(CommandCode.INTERNAL, `command failed with an unknown outcome (${error?.message ?? 'unknown error'}); reconcile before retrying`)
+    }
+    const recorded = { ...result, command, requestId: normalized.requestId, at: at() }
+    try {
+      await receipts.complete(normalized.requestId, recorded)
+    } catch (error) {
+      logger(`command receipt completion failed: ${error?.message ?? error}`)
+      return { ...fail(CommandCode.INTERNAL, `command outcome could not be recorded (${error?.message ?? 'unknown error'}); reconcile before retrying`), command, requestId: normalized.requestId, at: at() }
+    }
+    return recorded
+  }
+
+  /** Execute one command. Calls are serialised so a requestId can never race itself.
+   * @param {{command: string, payload: object, principal: object}} request Command request.
+   * @returns {Promise<object>} Result envelope with code, requestId and evidence.
+   */
+  function execute({ command, payload, principal } = {}) {
+    const run = tail.then(() => executeOnce({ command, payload, principal }))
+    tail = run.then(() => undefined, () => undefined)
+    return run
+  }
+
+  return { execute, surface: commandSurface, heartbeat: (input) => leaseManager.renew(input) }
+}
+
+async function loadTask(ctx, taskId) {
+  const task = await ctx.registry.getTask(taskId)
+  if (!task) return { ok: false, result: fail(CommandCode.NOT_FOUND, `task ${taskId} is not present in the authoritative registry`) }
+  return { ok: true, task }
+}
+
+function requireEngine(ctx, method, command) {
+  if (!hasFunction(ctx.engine, method)) return fail(CommandCode.UNSUPPORTED, `${command} needs engine.${method}, which this deployment does not expose; nothing was dispatched`)
+  return null
+}
+
+async function handleAssign(ctx, payload) {
+  const loaded = await loadTask(ctx, payload.taskId)
+  if (!loaded.ok) return loaded.result
+  const task = loaded.task
+  if (!hasFunction(ctx.admission, 'state')) return fail(CommandCode.BLOCKED, 'dispatch admission state is unavailable; assigning fails closed')
+  const admissionState = await ctx.admission.state()
+  if (admissionState?.open !== true) return fail(CommandCode.BLOCKED, 'dispatch admission is closed; resume dispatch before assigning', { admission: admissionState ?? null })
+  const executor = payload.executor ?? task.executor ?? null
+  if (!executor) return fail(CommandCode.UNSUPPORTED, `task ${task.taskId} has no routed executor and none was provided`)
+  if (!hasFunction(ctx.adapters, 'capability')) return fail(CommandCode.UNSUPPORTED, 'no adapter capability source is configured')
+  const capability = await ctx.adapters.capability(executor)
+  if (capability?.available !== true) return fail(CommandCode.UNSUPPORTED, `no verified adapter is available for executor ${executor}; nothing was dispatched`, { capability: capability ?? null })
+  const blocked = requireEngine(ctx, 'assign', 'task.assign')
+  if (blocked) return blocked
+  const existing = await ctx.leases.get(payload.taskId)
+  const now = ctx.clock()
+  let handoff = null
+  if (existing?.lease) {
+    if (existing.lease.expiresAt > now && existing.lease.owner === ctx.ownerId) {
+      return fail(CommandCode.LEASE_HELD, `task ${payload.taskId} already has a live lease owned by this command plane (fence ${existing.lease.fence})`, { fence: existing.lease.fence })
+    }
+    handoff = await proveHandoff({ taskId: payload.taskId, task, runtime: ctx.runtime, sessions: ctx.sessions, checkpoints: ctx.checkpoints })
+    if (!handoff.ok) return handoff
+  }
+  const claim = await ctx.leaseManager.claim({ taskId: payload.taskId, attempt: Number(task.attempts ?? 0) + 1, ttlMs: payload.ttlMs, handoff: handoff ? { proven: true } : undefined })
+  if (!claim.ok) return claim
+  let dispatched
+  try {
+    dispatched = await ctx.engine.assign({ task, executor, lease: claim.lease, reason: payload.reason ?? null, requestId: payload.requestId })
+  } catch (error) {
+    await ctx.leaseManager.release({ taskId: payload.taskId, fence: claim.lease.fence }).catch(() => {})
+    return fail(CommandCode.BLOCKED, `engine.assign failed before acknowledging dispatch (${error?.message ?? 'unknown error'}); the lease was released`, { attempt: claim.lease.attempt })
+  }
+  if (dispatched?.accepted !== true || !dispatched.evidence) {
+    await ctx.leaseManager.release({ taskId: payload.taskId, fence: claim.lease.fence }).catch(() => {})
+    return fail(CommandCode.BLOCKED, 'dispatch was not acknowledged with runtime evidence; the lease was released', { engine: dispatched ?? null })
+  }
+  return ok({ taskId: task.taskId, executor, lease: claim.lease, attempt: claim.lease.attempt, dispatch: dispatched.evidence })
+}
+
+async function handleReassign(ctx, payload) {
+  const loaded = await loadTask(ctx, payload.taskId)
+  if (!loaded.ok) return loaded.result
+  const task = loaded.task
+  const verified = await ctx.leaseManager.verify({ taskId: payload.taskId, fence: payload.expectedFence })
+  if (!verified.ok) return verified
+  const blocked = requireEngine(ctx, 'reassign', 'task.reassign')
+  if (blocked) return blocked
+  const handoff = await proveHandoff({ taskId: payload.taskId, task, runtime: ctx.runtime, sessions: ctx.sessions, checkpoints: ctx.checkpoints })
+  if (!handoff.ok) return handoff
+  const claim = await ctx.leaseManager.claim({ taskId: payload.taskId, attempt: Number(task.attempts ?? 0) + 1, ttlMs: payload.ttlMs, handoff: { proven: true }, supersedeOwn: true })
+  if (!claim.ok) return claim
+  const out = await ctx.engine.reassign({ task, lease: claim.lease, previous: verified.lease, handoff: handoff.proven, executor: payload.executor ?? task.executor ?? null, reason: payload.reason ?? null, requestId: payload.requestId }).catch(async (error) => {
+    await ctx.leaseManager.release({ taskId: payload.taskId, fence: claim.lease.fence }).catch(() => {})
+    return { accepted: false, error: `engine.reassign failed before acknowledging dispatch (${error?.message ?? 'unknown error'})` }
+  })
+  if (out?.accepted !== true || !out.evidence) {
+    await ctx.leaseManager.release({ taskId: payload.taskId, fence: claim.lease.fence }).catch(() => {})
+    return fail(CommandCode.BLOCKED, 'reassignment was not acknowledged with runtime evidence; the new lease was released', { engine: out ?? null })
+  }
+  return ok({ taskId: task.taskId, lease: claim.lease, previousFence: verified.lease.fence, handoff: handoff.proven, dispatch: out.evidence })
+}
+
+async function handleResume(ctx, payload) {
+  const loaded = await loadTask(ctx, payload.taskId)
+  if (!loaded.ok) return loaded.result
+  const task = loaded.task
+  const verified = await ctx.leaseManager.verify({ taskId: payload.taskId, fence: payload.expectedFence })
+  if (!verified.ok) return verified
+  const blocked = requireEngine(ctx, 'resume', 'task.resume')
+  if (blocked) return blocked
+  const handoff = await proveHandoff({ taskId: payload.taskId, task, runtime: ctx.runtime, sessions: ctx.sessions, checkpoints: ctx.checkpoints })
+  if (!handoff.ok) return handoff
+  const claim = await ctx.leaseManager.claim({ taskId: payload.taskId, attempt: Number(task.attempts ?? 0) + 1, ttlMs: payload.ttlMs, handoff: { proven: true }, supersedeOwn: true })
+  if (!claim.ok) return claim
+  const out = await ctx.engine.resume({ task, lease: claim.lease, handoff: handoff.proven, reason: payload.reason ?? null, requestId: payload.requestId }).catch(async (error) => {
+    await ctx.leaseManager.release({ taskId: payload.taskId, fence: claim.lease.fence }).catch(() => {})
+    return { accepted: false, error: `engine.resume failed before acknowledging dispatch (${error?.message ?? 'unknown error'})` }
+  })
+  if (out?.accepted !== true || !out.evidence) {
+    await ctx.leaseManager.release({ taskId: payload.taskId, fence: claim.lease.fence }).catch(() => {})
+    return fail(CommandCode.BLOCKED, 'resume was not acknowledged with runtime evidence; the new lease was released', { engine: out ?? null })
+  }
+  return ok({ taskId: task.taskId, lease: claim.lease, previousFence: verified.lease.fence, handoff: handoff.proven, dispatch: out.evidence })
+}
+
+async function handlePause(ctx, payload) {
+  if (!hasFunction(ctx.admission, 'pause')) return fail(CommandCode.UNSUPPORTED, 'dispatch.pause needs admission.pause, which this deployment does not expose')
+  const out = await ctx.admission.pause({ reason: payload.reason ?? 'supervisor pause', requestId: payload.requestId })
+  if (out?.paused !== true || !out.evidence) return fail(CommandCode.BLOCKED, 'admission did not confirm a paused state with evidence; no dispatch was paused', { admission: out ?? null })
+  return ok({ paused: true, inFlight: out.inFlight ?? null, evidence: out.evidence })
+}
+
+async function handleResumeDispatch(ctx, payload) {
+  if (!hasFunction(ctx.admission, 'resume')) return fail(CommandCode.UNSUPPORTED, 'dispatch.resume needs admission.resume, which this deployment does not expose')
+  const out = await ctx.admission.resume({ reason: payload.reason ?? 'supervisor resume', requestId: payload.requestId })
+  if (out?.open !== true || !out.evidence) return fail(CommandCode.BLOCKED, 'admission did not confirm an open state with evidence', { admission: out ?? null })
+  return ok({ open: true, inFlight: out.inFlight ?? null, evidence: out.evidence })
+}
+
+async function handleWorkerStop(ctx, payload) {
+  const verified = await ctx.leaseManager.verify({ taskId: payload.taskId, fence: payload.expectedFence })
+  if (!verified.ok) return verified
+  if (!hasFunction(ctx.runtime, 'handles')) return fail(CommandCode.UNSUPPORTED, 'worker.stop needs runtime.handles, which this deployment does not expose; no process was signalled')
+  const handles = await ctx.runtime.handles(payload.taskId)
+  if (!Array.isArray(handles)) return fail(CommandCode.BLOCKED, 'runtime did not return the handles it owns for this task')
+  const handle = handles.find((entry) => entry && entry.handleId === payload.handleId && entry.owned !== false)
+  if (!handle) return fail(CommandCode.BLOCKED, `handle ${payload.handleId} is not owned by this runtime; refusing to signal an arbitrary process`, { known: handles.map((entry) => entry?.handleId ?? null).slice(0, 20) })
+  if (!hasFunction(ctx.runtime, 'stop')) return fail(CommandCode.UNSUPPORTED, 'worker.stop needs runtime.stop, which this deployment does not expose; no process was signalled')
+  const out = await ctx.runtime.stop({ handleId: payload.handleId, taskId: payload.taskId, fence: verified.lease.fence, reason: payload.reason })
+  if (out?.stopped !== true || !out.evidence) return fail(CommandCode.BLOCKED, 'runtime did not prove the worker stopped; no success is reported', { runtime: out ?? null })
+  return ok({ handleId: payload.handleId, fence: verified.lease.fence, evidence: out.evidence })
+}
+
+async function handleDesktopRelease(ctx, payload) {
+  if (!hasFunction(ctx.runtime, 'desktopHandles') || !hasFunction(ctx.runtime, 'releaseDesktop')) {
+    return fail(CommandCode.UNSUPPORTED, 'desktop.release needs runtime.desktopHandles/releaseDesktop, which this deployment does not expose')
+  }
+  const handles = await ctx.runtime.desktopHandles()
+  if (!Array.isArray(handles)) return fail(CommandCode.BLOCKED, 'runtime did not return the desktop handles it owns')
+  const handle = handles.find((entry) => entry && entry.handleId === payload.handleId && entry.owned !== false)
+  if (!handle) return fail(CommandCode.BLOCKED, `desktop handle ${payload.handleId} is not owned by this runtime`, { known: handles.map((entry) => entry?.handleId ?? null).slice(0, 20) })
+  const out = await ctx.runtime.releaseDesktop({ handleId: payload.handleId, reason: payload.reason })
+  if (out?.released !== true || !out.evidence) return fail(CommandCode.BLOCKED, 'runtime did not prove the desktop handle was released', { runtime: out ?? null })
+  return ok({ handleId: payload.handleId, evidence: out.evidence })
+}
+
+async function handleEmergencyStop(ctx, payload) {
+  const ports = [ctx.admission?.pause, ctx.runtime?.drain, ctx.runtime?.releaseOwned, ctx.engine?.stop]
+  if (ports.some((fn) => typeof fn !== 'function')) {
+    return fail(CommandCode.UNSUPPORTED, 'emergency cleanup ports are incomplete; nothing was stopped', { required: ['admission.pause', 'runtime.drain', 'runtime.releaseOwned', 'engine.stop'] })
+  }
+  const paused = await ctx.admission.pause({ reason: payload.reason, emergency: true, requestId: payload.requestId })
+  if (paused?.paused !== true || !paused.evidence) return fail(CommandCode.BLOCKED, 'admission could not be closed; emergency stop aborted before touching workers', { admission: paused ?? null })
+  const drained = await ctx.runtime.drain({ timeoutMs: payload.timeoutMs ?? 15000 })
+  if (!drained || typeof drained.pending !== 'number') return fail(CommandCode.BLOCKED, 'runtime drain did not report outstanding work; emergency stop is incomplete', { drain: drained ?? null, admission: paused.evidence })
+  const stopped = await ctx.engine.stop({ reason: payload.reason, requestId: payload.requestId })
+  const released = await ctx.runtime.releaseOwned()
+  const failed = Array.isArray(released?.failed) ? released.failed : null
+  if (drained.drained !== true || failed === null || failed.length > 0) {
+    return fail(CommandCode.BLOCKED, 'cleanup is incomplete; in-flight work or owned handles remain', {
+      admission: paused.evidence, drain: drained, release: released ?? null, engineStop: stopped?.evidence ?? null,
+    })
+  }
+  return ok({
+    admission: 'paused',
+    drained,
+    released: released.released ?? [],
+    engineStop: stopped?.evidence ?? null,
+  })
+}

@@ -1,0 +1,142 @@
+/** Command contract: strict field allowlists, request ids and fence identities.
+ *
+ * The plane rejects any field it does not own. In particular there is no `pid`,
+ * `argv` or `signal` field: a stop command may only name a runtime-issued handle id.
+ */
+import { CommandCode } from './codes.js'
+
+const REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9:_-]{7,127}$/
+const TASK_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
+const HANDLE_ID = /^[a-z][a-z0-9_-]*(?::[A-Za-z0-9._-]{2,})$/
+const EXECUTORS = new Set(['dsh-agent-loop', 'hub-orchestrator'])
+
+const COMMON = ['requestId']
+
+const SPECS = Object.freeze({
+  'task.assign': { allowed: [...COMMON, 'taskId', 'executor', 'ttlMs', 'reason'], required: ['taskId'] },
+  'task.reassign': { allowed: [...COMMON, 'taskId', 'expectedFence', 'executor', 'ttlMs', 'reason'], required: ['taskId', 'expectedFence'] },
+  'task.resume': { allowed: [...COMMON, 'taskId', 'expectedFence', 'ttlMs', 'reason'], required: ['taskId', 'expectedFence'] },
+  'dispatch.pause': { allowed: [...COMMON, 'reason'], required: [] },
+  'dispatch.resume': { allowed: [...COMMON, 'reason'], required: [] },
+  'worker.stop': { allowed: [...COMMON, 'taskId', 'handleId', 'expectedFence', 'reason'], required: ['taskId', 'handleId', 'expectedFence'] },
+  'desktop.release': { allowed: [...COMMON, 'handleId', 'reason'], required: ['handleId'] },
+  'runtime.emergencyStop': { allowed: [...COMMON, 'confirm', 'timeoutMs', 'reason'], required: ['confirm', 'reason'] },
+})
+
+/** Commands implemented by this plane. Everything else is UNSUPPORTED. */
+export const COMMAND_NAMES = Object.freeze(Object.keys(SPECS))
+
+/** API.md §3 operations that map to an implemented command (API.md v1.0 has no command section). */
+export const API_OPERATION_MAP = Object.freeze({
+  'POST /api/task/:id/assign': 'task.assign',
+  'POST /api/task/:id/stop': 'worker.stop',
+  'POST /api/desktop/release': 'desktop.release',
+  'POST /api/emergency/stop': 'runtime.emergencyStop',
+})
+
+/** API.md §3 operations this plane deliberately refuses, with the reason shown to callers. */
+export const API_UNSUPPORTED_OPERATIONS = Object.freeze({
+  'POST /api/goal': 'goal admission is owned by the existing bridge POST /goal route',
+  'POST /api/task/:id/pause': 'the existing engine has no per-task pause',
+  'POST /api/worker/:id/signal': 'only runtime-owned handles may be stopped; there is no arbitrary signal endpoint',
+  'POST /api/integration/merge': 'no auto-merge; integration review stays manual',
+})
+
+/** Translate an API.md operation path to a command name.
+ * @param {string} operation API.md path with `:id` placeholders.
+ * @returns {string|null} Command name, or null when the operation is unsupported.
+ */
+export function commandForOperation(operation) {
+  return API_OPERATION_MAP[operation] ?? null
+}
+
+/** Report the implemented command surface to the panel or an operator.
+ * @returns {{commands: string[], executors: string[]}} Supported command names.
+ */
+export function commandSurface() {
+  return { commands: [...COMMAND_NAMES], executors: [...EXECUTORS] }
+}
+
+function invalid(reason, details = {}) {
+  return { ok: false, code: CommandCode.INVALID_COMMAND, reason, details }
+}
+
+function readString(raw, field, { min = 1, max = 200 } = {}) {
+  const value = raw[field]
+  if (typeof value !== 'string') return { ok: false, reason: `${field} must be a string` }
+  const text = value.trim()
+  if (text.length < min || text.length > max) return { ok: false, reason: `${field} must be ${min}-${max} characters` }
+  return { ok: true, value: text }
+}
+
+function readInteger(raw, field, { min, max }) {
+  const value = raw[field]
+  if (!Number.isInteger(value) || value < min || value > max) return { ok: false, reason: `${field} must be an integer in [${min}, ${max}]` }
+  return { ok: true, value }
+}
+
+/** Validate and normalise one command payload without performing any effect.
+ * @param {string} command Command name from COMMAND_NAMES.
+ * @param {object} raw Untrusted caller payload.
+ * @returns {{ok: true, requestId: string, payload: object}|{ok: false, code: string, reason: string}} Normalised command.
+ */
+export function validateCommand(command, raw) {
+  const spec = SPECS[command]
+  if (!spec) {
+    return {
+      ok: false,
+      code: CommandCode.UNSUPPORTED,
+      reason: `command ${typeof command === 'string' ? command : 'undefined'} is not implemented by the Mission Control command plane`,
+      details: { supported: [...COMMAND_NAMES] },
+    }
+  }
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return invalid('payload must be a plain object')
+  const unknown = Object.keys(raw).filter((key) => !spec.allowed.includes(key))
+  if (unknown.length) return invalid(`unknown fields: ${unknown.join(', ')}; the command plane rejects fields it does not own`, { unknown })
+  if (typeof raw.requestId !== 'string' || !REQUEST_ID.test(raw.requestId)) return invalid('requestId must be 8-128 characters of [A-Za-z0-9:_-] and start with a letter or digit')
+  for (const field of spec.required) if (raw[field] === undefined || raw[field] === null) return invalid(`missing required field ${field}`)
+  const payload = { requestId: raw.requestId }
+  if (raw.taskId !== undefined) {
+    if (typeof raw.taskId !== 'string' || !TASK_ID.test(raw.taskId)) return invalid('taskId must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')
+    payload.taskId = raw.taskId
+  }
+  if (raw.handleId !== undefined) {
+    if (typeof raw.handleId !== 'string' || !HANDLE_ID.test(raw.handleId) || /^\d+$/.test(raw.handleId)) {
+      return invalid('handleId must be a runtime-issued handle such as "worker:w-1"; a bare pid is not accepted', { handleId: String(raw.handleId).slice(0, 60) })
+    }
+    payload.handleId = raw.handleId
+  }
+  if (raw.expectedFence !== undefined) {
+    const fence = readInteger(raw, 'expectedFence', { min: 1, max: Number.MAX_SAFE_INTEGER })
+    if (!fence.ok) return invalid(fence.reason)
+    payload.expectedFence = fence.value
+  }
+  if (raw.executor !== undefined) {
+    if (typeof raw.executor !== 'string' || !EXECUTORS.has(raw.executor)) return invalid(`executor must be one of ${[...EXECUTORS].join(', ')}`)
+    payload.executor = raw.executor
+  }
+  if (raw.ttlMs !== undefined) {
+    const ttl = readInteger(raw, 'ttlMs', { min: 5000, max: 600000 })
+    if (!ttl.ok) return invalid(ttl.reason)
+    payload.ttlMs = ttl.value
+  }
+  if (raw.timeoutMs !== undefined) {
+    const timeout = readInteger(raw, 'timeoutMs', { min: 1000, max: 60000 })
+    if (!timeout.ok) return invalid(timeout.reason)
+    payload.timeoutMs = timeout.value
+  }
+  if (raw.reason !== undefined) {
+    const reason = readString(raw, 'reason', { min: 1, max: 200 })
+    if (!reason.ok) return invalid(reason.reason)
+    payload.reason = reason.value
+  }
+  if (command === 'runtime.emergencyStop') {
+    if (raw.confirm !== true) return invalid('runtime.emergencyStop requires confirm: true')
+    payload.confirm = true
+    if (payload.reason.length < 8) return invalid('emergency stop reason must be at least 8 characters')
+  }
+  if (command === 'worker.stop' || command === 'desktop.release') {
+    if (payload.reason === undefined) payload.reason = command === 'worker.stop' ? 'supervisor stop request' : 'supervisor desktop release'
+  }
+  return { ok: true, requestId: payload.requestId, payload }
+}

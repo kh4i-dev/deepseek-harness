@@ -1,0 +1,63 @@
+/** Thin adapter from the command plane to the existing bridge engine and executors.
+ *
+ * Capability answers come from the executor itself (a real `HubExecutor` health
+ * probe), never from a constant. Acceptance is only reported when the engine
+ * emitted `axio.task.dispatched` after its executor call, so there is no fake ACK.
+ * The adapter deliberately implements `assign` for `hub-orchestrator` only: DSH
+ * dispatch would spawn a model-backed CLI, which this worker must not do.
+ */
+export function createBridgeEnginePorts({ engine, store, hubExecutor = null, maxEvents = 1000000 } = {}) {
+  if (!engine || typeof engine.dispatchTask !== 'function') throw new Error('bridge engine adapter requires the existing BridgeEngine')
+  if (!store || typeof store.eventsSince !== 'function' || !Number.isInteger(store.eventSeq)) throw new Error('bridge engine adapter requires the existing bridge store')
+  if (!hubExecutor || typeof hubExecutor.health !== 'function') throw new Error('bridge engine adapter requires the existing HubExecutor')
+  const events = () => store.eventsSince(0, maxEvents)
+
+  return {
+    adapters: {
+      /** Probe the executor itself; unavailable executors never dispatch. */
+      capability: async (executor) => {
+        if (executor === 'hub-orchestrator') {
+          try {
+            const health = await hubExecutor.health()
+            return { available: true, id: executor, evidence: { source: 'hub /v1/health', projectRoot: health?.project_root ?? null } }
+          } catch (error) {
+            return { available: false, id: executor, reason: `hub health failed: ${error?.message ?? 'unknown error'}` }
+          }
+        }
+        if (executor === 'dsh-agent-loop') {
+          return { available: false, id: executor, reason: 'dsh dispatch is not implemented by this worker; it would spawn a model-backed CLI' }
+        }
+        return { available: false, id: String(executor), reason: `executor ${executor} has no bridge adapter` }
+      },
+    },
+    engine: {
+      /** Dispatch through BridgeEngine.dispatchTask and report its evidence. */
+      async assign({ task, executor, lease, requestId }) {
+        if (task.status !== 'accepted') return { accepted: false, reason: `task ${task.taskId} is ${task.status}, not accepted` }
+        if (executor !== 'hub-orchestrator') return { accepted: false, reason: `bridge adapter does not implement ${executor} dispatch` }
+        const before = store.eventSeq
+        await engine.dispatchTask(task)
+        const dispatched = events().filter((event) => event.type === 'axio.task.dispatched' && event.taskId === task.taskId && event.seq > before).at(-1) ?? null
+        if (!dispatched) {
+          return { accepted: false, reason: task.statusReason ?? `dispatch produced no axio.task.dispatched evidence (status ${task.status})`, task: { status: task.status, reason: task.statusReason ?? null } }
+        }
+        return {
+          accepted: true,
+          evidence: {
+            executor,
+            taskId: task.taskId,
+            requestId,
+            status: task.status,
+            attempt: task.attempts,
+            eventSeq: dispatched.seq,
+            eventType: dispatched.type,
+            hubTaskId: task.hub?.hubTaskId ?? null,
+            runId: task.hub?.runId ?? null,
+            engineLease: task.lease ?? null,
+            commandLeaseFence: lease?.fence ?? null,
+          },
+        }
+      },
+    },
+  }
+}
