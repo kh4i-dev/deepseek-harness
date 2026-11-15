@@ -1,9 +1,18 @@
-# jev-hub-bridge — AXIOREN GATE 1 vertical slice (out-of-tree cordis plugin)
+# jev-hub-bridge — AXIOREN GATE 1 slice + GATE 2 hub capability migration (out-of-tree cordis plugin)
 
 > Plugin THỬ NGHIỆM cô lập cho GATE 1 của AXIOREN (JEV-R-003 Q1/Q2/Q3): **1 goal →
 > 2 task độc lập qua CÙNG task/routing contract** — Task A qua Hub orchestrator thật
 > (service ngoài), Task B qua DSH agent-loop thật. **KHÔNG sửa 1 dòng core DSH** —
 > rollback = gỡ row patch khỏi profile.
+>
+> **GATE 2 (JEV-R-004 Q-c — Hub Capability Migration, bắt đầu bằng permission +
+> verification/review):** transport chuyển sang `node:http` chuẩn (mini-HTTP đã
+> DỪNG — rollback §4a); ranh giới ghi thành policy module (`src/policy.js` —
+> workspace + platform-TEMP allow, ngoài ra deny/ask, chặn TRƯỚC dispatch);
+> verification/review như capability first-class (route.decided + verdict mang
+> verify evidence: `verify.source`, verify.js passed, reviewer verdict/blockers);
+> artifact/diff THẬT (Task A: `/v1/changes` của Hub; Task B: `git diff --no-index`);
+> crash/restart với permission + diff vào scenario (R1/R2/R3 — evidence `evidence/`).
 >
 > Ngôn ngữ tài liệu: tiếng Việt; mã/định danh: tiếng Anh (AGENTS §8 của Lealia-HUB,
 > áp dụng tương đương cho repo AXIOREN).
@@ -46,14 +55,22 @@ Driver/UI (caller)
    ▼
 jev-hub-bridge (host plugin trong process `dsh --profile jev`)
    ├─ contract.js   — MOT NGUON: envelope task + routing 8 tiêu chí (rules có thứ
-   │                  tự, deterministic) + state machine + idempotency key + verdict
-   ├─ engine.js     — dispatch (A/B) + reconcile-on-boot + verify + goal verdict
+   │                  tự, deterministic) + verification block (G2 mục 8) + state
+   │                  machine + idempotency key + verdict
+   ├─ engine.js     — dispatch (A/B, policy gate trước spawn) + reconcile-on-boot
+   │                  + recovery khi worker chết (bridge còn sống) + verify +
+   │                  capture diff + goal verdict
    ├─ hub-executor  — Task A: POST /v1/orchestrator/run (idempotencyKey) → poll
-   │                  admission/status → ĐỌC verdict Hub (không chấm lại)
+   │                  admission/status → ĐỌC verdict Hub (không chấm lại) → đọc
+   │                  /v1/changes cho diff thật (G2 điều kiện 2)
    ├─ dsh-executor  — Task B: spawn `node apps/cli/lib/bin.js --profile headless
    │                  --patch <faux-nim> ... "<prompt>"` (agent-loop DSH thật)
    ├─ store.js      — projection JSONL + state.json atomic + side-effect inspect
-   ├─ net-http.js   — mini HTTP/1.1 trên node:net (lý do: §3 dưới)
+   ├─ policy.js     — RANH GIỚI GHI (G2 mục 7): workspace + platform-TEMP allow,
+   │                  ngoài ra deny/ask — chặn TRƯỚC dispatch (long-path 8.3 safe)
+   ├─ artifact-diff.js — diff thật Task B: `git diff --no-index` (đọc-thuần)
+   ├─ http-server.js — bridge HTTP trên `node:http` CHUẨN (G2 mục 6; mini-HTTP
+   │                  đã dừng — rollback §4a)
    └─ faux-llm.js   — adapter "faux-nim" (StreamChunk protocol, 0 model thật)
 UI slot (client bundle `lib/client.js`, factory format thuần)
    └─ slot `sidebar.footer.action` — poll /projection 2s, hiển thị trạng thái THẬT
@@ -109,6 +126,71 @@ UI slot (client bundle `lib/client.js`, factory format thuần)
    "Multiple targets are not supported"; dùng `--headless` cũ; process phải sống
    qua background job (Start-Process chết cùng pwsh call).
 
+## 3.1 GATE 2 — policy ranh giới ghi + verify/review first-class + diff thật
+
+**Ranh giới ghi (mục 7 — chốt finding GATE 1.5 "TEMP được phép"):** policy của
+bridge cho side-effect CỦA RUN (`spec.writes` — dữ liệu control plane):
+
+- **ĐƯỢC PHÉP**: workspace của task (`AXIO_DSH_WORK` / `AXIO_HUB_WORK` /
+  `AXIO_WORK_ROOT`) + platform-TEMP (`realpathSync.native(os.tmpdir())` — mở 8.3
+  `MYPC~1`; đo thật 15/11: `realpathSync` thường KHÔNG mở 8.3, phải dùng `.native`).
+- **NGOÀI ranh giới**: `AXIO_POLICY_MODE=deny` (mặc định) ⇒ chặn TRƯỚC dispatch —
+  không spawn, không ghi file, task blocked + event `axio.task.permission.blocked`
+  (violations ghi rõ path + rule); `AXIO_POLICY_MODE=ask` ⇒ KHÔNG tự duyệt (slice
+  không có kênh duyệt permission nào của bridge — 5 cấm §5.2) ⇒ fail-closed blocked
+  kèm ghi rõ "cần phê duyệt". `AXIO_POLICY_EXTRA_ROOTS` = JSON array gốc thêm.
+- Runtime R2 (evidence `evidence/gate2-deny.json`): 1 goal 2 phần — ghi vào TEMP
+  (ngoài workspace) CHẠY THẬT + ghi ra `E:\gate2-deny-probe\` bị CHẶN (file không
+  tồn tại, 0 event dispatched, UI hiển thị Blocked + permission evidence).
+
+**Verify/review như capability first-class (mục 8):** `axio.route.decided` mang
+khối `verification` (`needsIndependentVerify` + `verifySource`: 'hub' |
+'bridge-node' + `checksPlanned`); `axio.task.verify` + `axio.verdict.issued`
+mang `verify.source`/`verify.passed`, reviewer verdict + blockers (Task A đọc từ
+Hub — bridge không chấm lại), permission decision. Assert test:
+`test/verify-independence.test.js` — **claim "PASS" của worker + artifact
+thiếu/sai ⇒ verdict KHÔNG approved** (failed/rejected).
+
+**Diff thật (điều kiện 2):** Task A — `GET /v1/changes` của Hub (chủ sở hữu diff
+A3/A4; hub-work phải là git repo để đi đường worktree/publish); Task B —
+`git diff --no-index -- /dev/null <file>` (đọc-thuần). Đều vào `task.artifact`
++ event `axio.task.artifact.diff` + UI (details "diff <file> · <source>").
+Fail-closed: git/changes không có ⇒ ghi `source: 'unavailable'` + reason — không bịa.
+
+**Transport `node:http` chuẩn (mục 6):** `src/http-server.js` thay mini-HTTP.
+Đo thật trên Node 24.22.1 (probe scratch `probe-timeout.mjs`):
+`server.headersTimeout`/`requestTimeout` KHÔNG cắt socket dở headers và
+`connectionTimeout` chưa tồn tại ⇒ dùng (a) handler timeout → 504
+(`AXIO_HTTP_HANDLER_TIMEOUT_MS`), (b) watchdog inactivity mức socket
+(`AXIO_HTTP_CONN_TIMEOUT_MS`, destroy khi idle — bao phủ stall giữa headers),
+(c) `keepAliveTimeout` (`AXIO_HTTP_KEEPALIVE_TIMEOUT_MS`). Concurrency ≥5 song
+song, 413 body vượt hạn, 500 handler throw — `test/http-server.test.js`.
+
+**Crash/restart với permission + diff (điều kiện 4 — evidence
+`evidence/gate2-crash.json`, 24/24):** P1 kill worker khi bridge còn sống ⇒
+interrupted → recovering → ack từ đĩa → verifying → done (spawnCount=1, không
+double-write, diff có sau recovery — gap "task đứng ở interrupted chờ restart"
+đã LỘ ở runtime và vá ở ranh giới `onDshExit`); P2 kill cả web giữa chừng ⇒
+worker mồ côi tự hoàn tất ⇒ restart ⇒ reconcile-on-boot từ đĩa → done,
+dispatched=1, eventSeq đơn điệu xuyên restart, state.json rebuild.
+
+## 3.2 ROLLBACK TRANSPORT — mini-HTTP → node:http (GATE 2)
+
+mini-HTTP (`src/net-http.js` + `test/net-http.test.js`) đã XOÁ khỏi cây hiện
+hành. Khôi phục từng bước khi cần (ví dụ phát hiện lại noop `node:http` trong
+process DSH):
+
+1. `git checkout 424284e7 -- extensions/jev-hub-bridge/src/net-http.js extensions/jev-hub-bridge/test/net-http.test.js`
+   (commit GATE 1.5 giữ nguyên cả hai file).
+2. Trong `src/index.js`: đổi import `createBridgeHttpServer` từ `./http-server.js`
+   thành `createMiniHttpServer` từ `./net-http.js` (handler contract giống hệt:
+   `{ method, pathname, query, body }` → `{ status, body }`).
+3. Tránh khoanh vùng nhầm: giữ kết luận GATE 1.5 mục 4 — noop 15/11 KHÔNG tái
+   hiện được trên boot hiện hành (probe 2/2); GATE 2 đã chạy bridge node:http
+   trong process DSH web thật (R1/R2/R3 — `bridge health` qua node:http).
+
+Rollback KHÔNG đụng policy/verify/diff (chỉ transport).
+
 ## 4. Runbook (tái hiện nghiệm thu)
 
 ```powershell
@@ -151,6 +233,12 @@ node <scratch>\slice1-crash2.mjs http://127.0.0.1:19614 <goalId> <killedPid>
 
 ## 5. Cái KHÔNG làm / còn ngỏ (trung thực)
 
+> Cập nhật GATE 2 (15/11): mini-HTTP ĐÃ thay bằng `node:http` chuẩn (§3.1/§3.2);
+> ranh giới ghi ĐÃ chốt thành policy module (§3.1); verify/review evidence ĐÃ
+> first-class; diff thật ĐÃ có cho cả hai task; permission deny E2E ĐÃ chạy trong
+> slice runtime (R2). Model thật NIM vẫn KHÔNG chạy (0/2 lượt dùng — xem GATE 2
+> trong `E:\Tools\Lealia-HUB\docs\audit\JEV_NEXT_GATE_RESULTS.md`).
+
 - **0 lượt model thật (NIM)**: Task B chạy model `faux-nim` (adapter trong plugin),
   Task A chạy provider `axio-mock` (HTTP mock) — **NIM-chạy-thật = unknown** đúng
   ghi của JEV-R-003 Q2; KHÔNG tuyên bố B PASS với model thật.
@@ -160,10 +248,11 @@ node <scratch>\slice1-crash2.mjs http://127.0.0.1:19614 <goalId> <killedPid>
   ghi `tokensUnknown: true`, không bịa số; budget-run Task A đọc số đo từ Hub).
 - **UI panel là PoC styling tối giản** (inline style + StateDot primitives) —
   chưa map đủ hệ token `--dsh-*`; redesign đầy đủ thuộc G5 (ROADMAP).
-- **Mini-HTTP của bridge** chỉ phục vụ GET/POST đơn (giới hạn đã đo ở
+- **Mini-HTTP của bridge** (GATE 1) chỉ phục vụ GET/POST đơn (giới hạn đã đo ở
   `test/net-http.test.js`: 1 request/connection, không chunked, không server-side
-  timeout) — GATE 1.5 đã chứng minh `node:http` hoạt động trong boot hiện hành
-  (README §3.1); thay transport chuẩn thuộc GATE 2.
+  timeout) — **ĐÃ DỪNG ở GATE 2**: bridge chạy `node:http` chuẩn
+  (`src/http-server.js`, rollback §3.2); giới hạn mini-HTTP giữ lại ở đây làm
+  lý do chuyển.
 - **Rebuild state.json từ events.jsonl** (GATE 1.5 mục 2): state.json BỊ XÓA ⇒
   rebuild tự động từ nguồn canonical (`store.load()` → `foldEvents`); đầy đủ cho
   goal + task tạo TỪ lát hardening trở đi (event `axio.task.planned`); dữ liệu CŨ
@@ -178,15 +267,18 @@ node <scratch>\slice1-crash2.mjs http://127.0.0.1:19614 <goalId> <killedPid>
 
 | Tệp | Vai trò |
 | --- | --- |
-| `src/contract.js` | hợp đồng task/routing một nguồn (8 tiêu chí, state machine, verdict) |
-| `src/engine.js` | dispatch + reconcile + verify + goal verdict (một nguồn) |
+| `src/contract.js` | hợp đồng task/routing một nguồn (8 tiêu chí, verification block G2, state machine, verdict) |
+| `src/engine.js` | dispatch (policy gate) + reconcile + recovery-on-exit + verify + capture diff + goal verdict (một nguồn) |
 | `src/store.js` | projection JSONL + state atomic + `inspectWrite` (kiểm side-effect) |
-| `src/hub-executor.js` | executor A — REST Hub (admission idempotent + status + verify plan) |
+| `src/policy.js` | ranh giới ghi G2 (workspace + platform-TEMP; long-path 8.3 safe) |
+| `src/artifact-diff.js` | diff thật Task B (`git diff --no-index`, đọc-thuần) |
+| `src/http-server.js` | bridge HTTP `node:http` chuẩn G2 (timeouts + concurrency + error) |
+| `src/hub-executor.js` | executor A — REST Hub (admission idempotent + status + verify plan + /v1/changes) |
 | `src/dsh-executor.js` | executor B — spawn DSH headless (liveness, kill, parse stream) |
 | `src/faux-llm.js` | adapter faux-nim (StreamChunk, tool-call write, usage) |
-| `src/net-http.js` | mini HTTP/1.1 trên node:net (§3.1) |
 | `src/index.js` | host plugin apply: wiring + bridge HTTP + reconcile-on-boot |
-| `lib/client.js` | client bundle (factory format) — UI slot `sidebar.footer.action` |
+| `lib/client.js` | client bundle (factory format) — UI slot `sidebar.footer.action` + evidence diff/verify/permission |
 | `patches/axio-headless.patch.yml` | overlay cho process con Task B (faux-nim + model) |
 | `cordis.patch.yml` | bundle patch — row `jev-hub-bridge` (bare package name) |
-| `test/*.test.js` | node --test — routing/idempotency/state machine + recovery Q3 |
+| `evidence/gate2-*.json` | evidence runtime GATE 2 (R1 happy-path · R2 deny · R3 crash/restart) |
+| `test/*.test.js` | node --test — routing/idempotency/state machine + recovery Q3 + policy + http + verify-independence (G2) |

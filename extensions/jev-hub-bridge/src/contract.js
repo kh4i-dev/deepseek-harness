@@ -89,6 +89,22 @@ export const ROUTE_RULES = [
 ]
 
 /**
+ * Khối verification của MỘT quyết định route (GATE 2 mục 8 — verify/review như
+ * capability first-class): quyết định route phải khai RÕ cách kết quả sẽ được
+ * kiểm chứng và bởi ai — executor 'hub-orchestrator' mang verify/review ĐỘC LẬP
+ * của Hub (verify.js + reviewer fail-closed), 'dsh-agent-loop' mang verify
+ * bridge-side (node chạy check trên artifact). Caller không được tự chọn nguồn —
+ * dữ liệu này đi vào event `axio.route.decided`.
+ */
+export function verificationBlock(part, chosen) {
+  return {
+    needsIndependentVerify: part.needsIndependentVerify === true,
+    verifySource: chosen === 'hub-orchestrator' ? 'hub' : chosen === 'dsh-agent-loop' ? 'bridge-node' : null,
+    checksPlanned: Array.isArray(part.verifyChecks) ? part.verifyChecks.length : (Array.isArray(part.spec?.verifyChecks) ? part.spec.verifyChecks.length : 0),
+  }
+}
+
+/**
  * Route một goal thành danh sách task. Mỗi part của goal là NGHIỆP VỤ;
  * executor do ROUTE_RULES quyết. Trả { tasks, routeDecisions }.
  *
@@ -156,6 +172,7 @@ export function routeGoal(goal, env = {}) {
       ruleId: chosen === null ? (rule?.id ?? 'no-rule') : rule.id,
       chosen,
       criteria,
+      verification: verificationBlock(part, chosen),
       reason,
     })
   }

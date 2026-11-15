@@ -12,6 +12,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { canTransition, goalVerdict, routeGoal, writeIdOf } from './contract.js'
 import { inspectWrite, sha256 } from './store.js'
+import { resolvePolicyConfig, checkTaskWrites } from './policy.js'
+import { gitDiffForFile, diffEvidence } from './artifact-diff.js'
 
 const TRANSITION = 'transition'
 
@@ -25,6 +27,9 @@ export class BridgeEngine {
     this.isAlive = isAlive ?? ((pid) => this.dsh?.isAlive(pid) ?? false)
     this.timers = []
     this.hubPollFails = new Map() // taskId → số lần poll Hub thất bại liên tiếp
+    // RANH GIỚI GHI (GATE 2 mục 7) — resolve MỘT lần lúc dựng engine (roots chuẩn
+    // theo dirs của instance); mode từ AXIO_POLICY_MODE (deny | ask, mặc định deny).
+    this.policy = resolvePolicyConfig({ dirs })
   }
 
   ev(type, { goalId, taskId, payload } = {}) {
@@ -121,6 +126,28 @@ export class BridgeEngine {
   /** Task B: plan journal (expected writes) + spawn DSH headless. */
   dispatchDsh(task) {
     const writes = task.spec?.writes ?? []
+    // RANH GIỚI GHI (GATE 2 mục 7) — gate TRƯỚC khi plan side-effect/spawn:
+    // path ngoài workspace + platform-TEMP ⇒ deny/ask ⇒ task blocked, side effect
+    // KHÔNG bao giờ được thử (không spawn, không ghi file — chặn ở ranh giới).
+    const gate = checkTaskWrites(task, this.policy, this.dirs.dshWork)
+    if (gate.decision !== 'allow') {
+      task.permission = {
+        mode: this.policy.mode,
+        decision: gate.decision,
+        checked: gate.checked,
+        violations: gate.violations,
+        enforcedAt: new Date().toISOString(),
+        sideEffectBlocked: true,
+      }
+      this.ev('axio.task.permission.blocked', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: { mode: this.policy.mode, decision: gate.decision, violations: gate.violations, checked: gate.checked, sideEffectBlocked: true },
+      })
+      this.store.upsertTask(task)
+      this.setTask(task, 'blocked', `policy ${gate.decision}: ghi ngoài ranh giới (workspace + platform-TEMP) — side effect bị chặn trước dispatch`)
+      this.finishTask(task)
+      return
+    }
     if (task.sideEffects.length === 0) {
       task.sideEffects = writes.map((w, i) => ({
         writeId: writeIdOf(task, i),
@@ -206,6 +233,10 @@ export class BridgeEngine {
     } else {
       this.setTask(task, 'interrupted', `worker exit code=${exit.code} killed=${exit.killed} signal=${exit.signal ?? null}`)
       this.store.upsertTask(task)
+      // GATE 2 (RECOVERY §1 đầy đủ): crash CÓ KIỂM SOÁT khi bridge còn sống ⇒
+      // chạy 7 bước recovery NGAY (bước 2 kiểm đĩa → resume an toàn) — không để
+      // task treo ở interrupted chờ restart (gap lộ ở runtime R3, đã vá ở ranh giới).
+      void this.reconcileDsh(task, `worker exit code=${exit.code} killed=${exit.killed} (bridge còn sống)`)
     }
   }
 
@@ -363,13 +394,29 @@ export class BridgeEngine {
     const used = st?.usage?.total ?? st?.tokens?.used ?? null
     task.budget.usedTokens = typeof used === 'number' ? used : null
     task.budget.tokensUnknown = typeof used !== 'number'
+    // VERIFY EVIDENCE (GATE 2 mục 8) — verdict phải mang bằng chứng verify/review
+    // ĐỘC LẬP của Hub (verify.js passed + reviewer verdict/blockers), bridge KHÔNG
+    // chấm lại; thiếu evidence thì ghi null (không bịa).
+    task.hub.verifyEvidence = {
+      verification: st?.verification ?? null,
+      review: st?.review ?? null,
+      approved: st?.approved === true,
+      rejected: st?.rejected === true,
+      phase: st?.phase ?? null,
+    }
     this.store.upsertTask(task)
     // Verify Task A = ĐỌC verdict Hub: finished+ok + approved. Bridge KHÔNG chấm lại.
-    const approved = st?.approved === true || final.ok === true
+    // GATE 2 (fail-closed chặt): khi status Hub ĐỌC ĐƯỢC thì approved PHẢI lấy từ
+    // status (`task.approved` của Hub); fallback final.ok chỉ dùng khi status
+    // không đọc được — hai tín hiệu lệch nhau ⇒ phía an toàn (không approved).
+    const approved = st ? st.approved === true : final.ok === true
     task.verify.source = 'hub'
     task.verify.passed = final.state === 'finished' && final.ok === true && approved
     task.verify.ranAt = new Date().toISOString()
-    this.ev('axio.task.verify', { goalId: task.goalId, taskId: task.taskId, payload: { source: 'hub', passed: task.verify.passed, hubState: final.state, hubApproved: approved, tokensUsed: task.budget.usedTokens } })
+    this.ev('axio.task.verify', {
+      goalId: task.goalId, taskId: task.taskId,
+      payload: { source: 'hub', passed: task.verify.passed, hubState: final.state, hubApproved: approved, tokensUsed: task.budget.usedTokens, verification: task.hub.verifyEvidence.verification, review: task.hub.verifyEvidence.review },
+    })
     if (task.verify.passed) {
       task.verdict = 'verified'
       this.setTask(task, 'done', 'hub verdict: finished + ok + approved')
@@ -381,6 +428,45 @@ export class BridgeEngine {
       this.setTask(task, 'failed', `hub verdict: state=${final.state} ok=${final.ok}`)
     }
     this.finishTask(task)
+    // DIFF THẬT của Task A = thuộc HUB (A3/A4): đọc /v1/changes của projectRoot —
+    // bridge chỉ ĐỌC projection, không tự git-diff worktree của Hub.
+    await this.captureHubDiff(task)
+  }
+
+  /** Đọc diff thật từ Hub (`GET /v1/changes`) cho các file Task A đã publish. */
+  async captureHubDiff(task) {
+    if (!task.verify.passed) return // artifact fail — không có diff để trình bày
+    if (typeof this.hub?.changes !== 'function') {
+      // Executor Hub không phơi changes (mock cũ/tests) — trung thực: không diff,
+      // không bịa. Hash/budget từ Hub vẫn là bằng chứng chính.
+      task.artifact = { source: 'unavailable', capturedAt: new Date().toISOString(), files: [], reason: 'hub executor không phơi /v1/changes' }
+      this.store.upsertTask(task)
+      return
+    }
+    const root = task.hub?.projectRoot ?? this.dirs.hubWork
+    const list = await this.hub.changes(root).catch(() => null)
+    if (!Array.isArray(list) || list.length === 0) {
+      task.artifact = { source: 'hub /v1/changes', capturedAt: new Date().toISOString(), files: [], reason: 'Hub không trả danh sách thay đổi (unknown — không bịa)' }
+      this.store.upsertTask(task)
+      return
+    }
+    const files = []
+    for (const c of list.slice(0, 5)) { // giới hạn trình bày 5 file đầu
+      const one = await this.hub.change(root, c.path).catch(() => null)
+      const diff = one?.diff ?? one?.unifiedDiff ?? null
+      files.push({
+        path: c.path,
+        diff: diff != null
+          ? { source: 'hub /v1/changes', text: String(diff).slice(0, 4000), truncated: String(diff).length > 4000 }
+          : { source: 'hub /v1/changes', text: null, truncated: false, reason: 'Hub không trả diff nội dung cho file này' },
+      })
+      this.ev('axio.task.artifact.diff', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: { path: c.path, diffSource: 'hub /v1/changes', diffChars: diff != null ? String(diff).length : 0, truncated: diff != null && String(diff).length > 4000 },
+      })
+    }
+    task.artifact = { source: 'hub /v1/changes', capturedAt: new Date().toISOString(), files }
+    this.store.upsertTask(task)
   }
 
   /**
@@ -430,6 +516,32 @@ export class BridgeEngine {
       this.setTask(task, 'failed', 'verify plan FAIL (node) — không nhận claim worker')
     }
     this.finishTask(task)
+    // DIFF THẬT (GATE 2 điều kiện 2) — capture sau khi verdict đã chốt (diff là
+    // bằng chứng hiển thị, KHÔNG phải gate). Async: projection có artifact sau.
+    void this.captureArtifactDiff(task)
+  }
+
+  /**
+   * Capture diff thật cho side-effect của task B: `git diff --no-index` (đọc-thuần,
+   * không mutate workspace). Kết quả vào task.artifact + event axio.task.artifact.diff.
+   */
+  async captureArtifactDiff(task) {
+    const writes = task.sideEffects ?? []
+    if (writes.length === 0) return
+    const files = []
+    for (const w of writes) {
+      const full = path.isAbsolute(w.path) ? w.path : path.join(this.dirs.dshWork, w.path)
+      let sizeBytes = null
+      try { sizeBytes = fs.statSync(full).size } catch { /* absent — verify đã ghi FAIL */ }
+      const diff = sizeBytes == null ? { source: 'absent', text: null, truncated: false, reason: 'file không tồn tại trên đĩa' } : diffEvidence(await gitDiffForFile(full))
+      files.push({ path: w.path, sha256: w.expectedSha256, sizeBytes, diff })
+      this.ev('axio.task.artifact.diff', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: { path: w.path, sizeBytes, diffSource: diff.source, diffChars: diff.text?.length ?? 0, truncated: diff.truncated === true },
+      })
+    }
+    task.artifact = { source: 'git diff --no-index', capturedAt: new Date().toISOString(), files }
+    this.store.upsertTask(task)
   }
 
   /** ack journal từ đĩa sau khi worker exit 0 (bình thường). */
@@ -461,7 +573,22 @@ export class BridgeEngine {
       goal.verdict = verdict
       goal.verdictAt = new Date().toISOString()
       this.store.upsertGoal(goal)
-      this.ev('axio.verdict.issued', { goalId: goal.goalId, payload: { verdict, tasks: tasks.map((t) => ({ taskId: t.taskId, status: t.status, executor: t.executor, verdict: t.verdict })) } })
+      // VERIFY EVIDENCE trong verdict (GATE 2 mục 8): mỗi task kèm nguồn verify +
+      // kết quả + reviewer/blockers + permission — người đọc verdict trả lời được
+      // "kết luận này dựa vào bằng chứng nào" mà không phải đi tìm lại.
+      this.ev('axio.verdict.issued', {
+        goalId: goal.goalId,
+        payload: {
+          verdict,
+          tasks: tasks.map((t) => ({
+            taskId: t.taskId, status: t.status, executor: t.executor, verdict: t.verdict,
+            verify: { source: t.verify?.source ?? null, passed: t.verify?.passed ?? null },
+            reviewer: t.hub?.verifyEvidence?.review ?? null,
+            hubVerification: t.hub?.verifyEvidence?.verification ?? null,
+            permission: t.permission ? { mode: t.permission.mode, decision: t.permission.decision, sideEffectBlocked: t.permission.sideEffectBlocked === true } : null,
+          })),
+        },
+      })
     }
   }
 

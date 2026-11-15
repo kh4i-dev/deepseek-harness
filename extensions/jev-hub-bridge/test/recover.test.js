@@ -178,6 +178,29 @@ test('hết biên retry (attempts = maxAttempts) → blocked escalate', async ()
   assert.equal(dsh.calls.length, 0)
 })
 
+test('onDshExit: worker bị KILL khi bridge CÒN SỐNG → interrupted → reconcile NGAY từ đĩa (không đợi restart)', async () => {
+  const home = tmpHome()
+  const content = 'noi dung crash-live'
+  fs.mkdirSync(path.join(home, 'dsh-work'), { recursive: true })
+  fs.writeFileSync(path.join(home, 'dsh-work', 'axio-task-b.md'), content, 'utf8')
+
+  const dsh = dshMock()
+  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const task = runningTaskB(store, { content })
+
+  await engine.onDshExit(task, { code: null, killed: true, signal: 'SIGTERM' })
+  await new Promise((r) => setTimeout(r, 30))
+
+  assert.equal(task.status, 'done', `recovery sống phải chạy ngay (nhận ${task.status}: ${task.statusReason})`)
+  assert.equal(task.verdict, 'verified')
+  assert.equal(dsh.calls.length, 0, 'không spawn lại — write đã chứng minh trên đĩa')
+  assert.equal(task.dsh.spawnCount, 1, 'spawnCount giữ 1 (không dispatch write trùng)')
+  assert.equal(task.sideEffects[0].acknowledgedAt != null, true, 'ack từ đĩa')
+  const events = store.eventsSince(0, 1000)
+  const types = events.map((e) => e.type)
+  assert.ok(types.includes('axio.task.interrupted') && types.includes('axio.task.recovering') && types.includes('axio.task.verifying'), `chain đầy đủ: ${types.join(' → ')}`)
+})
+
 test('worker CÒN SỐNG (lease hợp lệ) → tick không đụng task', async () => {
   const home = tmpHome()
   const dsh = dshMock()

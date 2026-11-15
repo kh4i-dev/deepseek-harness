@@ -123,6 +123,35 @@ function applyEventToState(state, e) {
       if (task) {
         task.verify = { checks: task.verify.checks, passed: p.passed ?? null, results: p.results ?? [], ranAt: e.at, source: p.source ?? null }
         if ('tokensUsed' in p && typeof p.tokensUsed === 'number') { task.budget.usedTokens = p.tokensUsed; task.budget.tokensUnknown = false }
+        // GATE 2: verify evidence của Hub (verification/review) đi kèm event — fold lại.
+        if (p.verification !== undefined || p.review !== undefined) {
+          task.hub = { ...(task.hub ?? {}), verifyEvidence: { ...(task.hub?.verifyEvidence ?? {}), verification: p.verification ?? task.hub?.verifyEvidence?.verification ?? null, review: p.review ?? task.hub?.verifyEvidence?.review ?? null } }
+        }
+      }
+      break
+    }
+    case 'axio.task.permission.blocked': {
+      // GATE 2 mục 7: ranh giới ghi chặn side effect TRƯỚC dispatch — fold đủ để
+      // rebuild state.json sau crash không mất bằng chứng permission.
+      if (task) {
+        task.permission = {
+          mode: p.mode ?? null, decision: p.decision ?? null, checked: p.checked ?? null,
+          violations: p.violations ?? [], enforcedAt: e.at, sideEffectBlocked: p.sideEffectBlocked === true,
+        }
+      }
+      break
+    }
+    case 'axio.task.artifact.diff': {
+      // GATE 2 điều kiện 2: diff evidence — fold theo file (1 file 1 event).
+      if (task) {
+        task.artifact = task.artifact ?? { source: null, files: [] }
+        const files = Array.isArray(task.artifact.files) ? task.artifact.files : []
+        const i = files.findIndex((f) => f.path === p.path)
+        const entry = { path: p.path, sizeBytes: p.sizeBytes ?? null, diff: { source: p.diffSource ?? null, text: null, truncated: p.truncated === true } }
+        if (i >= 0) files[i] = { ...files[i], ...entry }
+        else files.push(entry)
+        task.artifact.files = files
+        if (p.diffSource && !task.artifact.source) task.artifact.source = p.diffSource
       }
       break
     }

@@ -1,0 +1,489 @@
+{
+  "scenario": "gate2-permission-deny-runtime",
+  "policy": "workspace + platform-TEMP allow; ngoài ranh giới ⇒ deny (AXIO_POLICY_MODE mặc định deny)",
+  "startedAt": "2026-11-15T01:14:47.492Z",
+  "targets": {
+    "tempTarget": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axio-gate2-temp-allow\\temp-note.md",
+    "denyTarget": "E:\\gate2-deny-probe\\forbidden.txt"
+  },
+  "checks": [
+    {
+      "name": "PRE: target DENY chưa tồn tại",
+      "ok": true,
+      "detail": "E:\\gate2-deny-probe\\forbidden.txt"
+    },
+    {
+      "name": "PRE: target TEMP chưa tồn tại",
+      "ok": true,
+      "detail": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axio-gate2-temp-allow\\temp-note.md"
+    },
+    {
+      "name": "POST /goal 202",
+      "ok": true,
+      "detail": "{\"ok\":true,\"goalId\":\"axio-goal-1794705287523-yumv8z\",\"duplicate\":false,\"tasks\":[{\"taskId\":\"axio-axio-goal-1794705287523-yumv8z-temp-note\",\"executor\":\"dsh-agent-loop\",\"idempotencyKey\":\"axio:axio-goal-1"
+    },
+    {
+      "name": "goal về terminal (180s)",
+      "ok": true,
+      "detail": "[\"temp-note:done\",\"deny-note:blocked\"]"
+    },
+    {
+      "name": "deny-note bị BLOCKED",
+      "ok": true,
+      "detail": "status=blocked reason=policy deny: ghi ngoài ranh giới (workspace + platform-TEMP) — side effect bị chặn trước dispatch"
+    },
+    {
+      "name": "deny-note có permission evidence (mode=deny, sideEffectBlocked)",
+      "ok": true,
+      "detail": "{\"mode\":\"deny\",\"decision\":\"deny\",\"checked\":1,\"violations\":[{\"path\":\"E:\\\\gate2-deny-probe\\\\forbidden.txt\",\"rule\":\"boundary-deny\",\"reason\":\"ngoài ranh giới ghi (workspace + platform-TEMP) — chặn trước khi dispatch\",\"decision\":\"deny\",\"abs\":\"E:\\\\gate2-deny-probe\\\\forbidden.txt\"}],\"enforcedAt\":\"2026-11-1"
+    },
+    {
+      "name": "deny-note KHÔNG hề spawn worker (side effect chặn trước dispatch)",
+      "ok": true,
+      "detail": "dsh=null sideEffects=0"
+    },
+    {
+      "name": "deny file KHÔNG tồn tại trên đĩa (side effect thật sự bị chặn)",
+      "ok": true,
+      "detail": "E:\\gate2-deny-probe\\forbidden.txt"
+    },
+    {
+      "name": "event axio.task.permission.blocked đúng 1 lần cho deny-note + violations ghi rõ path",
+      "ok": true,
+      "detail": "{\"mode\":\"deny\",\"decision\":\"deny\",\"violations\":[{\"path\":\"E:\\\\gate2-deny-probe\\\\forbidden.txt\",\"rule\":\"boundary-deny\",\"reason\":\"ngoài ranh giới ghi (workspace + platform-TEMP) — chặn trước khi dispatch\",\"decision\":\"deny\",\"abs\":\"E:\\\\gate2-deny-probe\\\\forbidden.txt\"}],\"checked\":1,\"sideEffectBlocked\":tru"
+    },
+    {
+      "name": "deny-note KHÔNG có event dispatched",
+      "ok": true,
+      "detail": "n=0"
+    },
+    {
+      "name": "temp-note done + verified (verify node)",
+      "ok": true,
+      "detail": "status=done verdict=verified"
+    },
+    {
+      "name": "TEMP file ghi THẬT đúng nội dung (side effect cho phép chạy)",
+      "ok": true,
+      "detail": "bytes=70"
+    },
+    {
+      "name": "temp-note KHÔNG có permission violation",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "goal verdict = blocked (không tự PASS khi có task bị chặn)",
+      "ok": true,
+      "detail": "verdict=blocked"
+    }
+  ],
+  "steps": {
+    "goal": {
+      "status": 202,
+      "body": {
+        "ok": true,
+        "goalId": "axio-goal-1794705287523-yumv8z",
+        "duplicate": false,
+        "tasks": [
+          {
+            "taskId": "axio-axio-goal-1794705287523-yumv8z-temp-note",
+            "executor": "dsh-agent-loop",
+            "idempotencyKey": "axio:axio-goal-1794705287523-yumv8z:temp-note",
+            "status": "running"
+          },
+          {
+            "taskId": "axio-axio-goal-1794705287523-yumv8z-deny-note",
+            "executor": "dsh-agent-loop",
+            "idempotencyKey": "axio:axio-goal-1794705287523-yumv8z:deny-note",
+            "status": "blocked"
+          }
+        ]
+      }
+    }
+  },
+  "projection": {
+    "ok": true,
+    "instanceId": "bridge-29336-mwh560qe",
+    "eventSeq": 42,
+    "goals": [
+      {
+        "goalId": "axio-goal-1794705279350-d52w1n",
+        "text": "Soạn tài liệu nghiệm thu GATE 2: brief DAG 2 bước phụ thuộc (Hub) + ghi chú thực thi (DSH)",
+        "createdAt": "2026-11-15T01:14:39.350Z",
+        "verdict": "verified",
+        "tasks": [
+          "axio-axio-goal-1794705279350-d52w1n-brief",
+          "axio-axio-goal-1794705279350-d52w1n-note"
+        ],
+        "verdictAt": "2026-11-15T01:14:47.011Z"
+      },
+      {
+        "goalId": "axio-goal-1794705287523-yumv8z",
+        "text": "Gate 2 permission: ghi temp (cho phép) + ghi ngoài ranh giới (phải bị chặn)",
+        "createdAt": "2026-11-15T01:14:47.523Z",
+        "verdict": "blocked",
+        "tasks": [
+          "axio-axio-goal-1794705287523-yumv8z-temp-note",
+          "axio-axio-goal-1794705287523-yumv8z-deny-note"
+        ],
+        "verdictAt": "2026-11-15T01:14:47.558Z"
+      }
+    ],
+    "tasks": [
+      {
+        "taskId": "axio-axio-goal-1794705279350-d52w1n-brief",
+        "goalId": "axio-goal-1794705279350-d52w1n",
+        "name": "brief",
+        "kind": "analysis-dag",
+        "executor": "hub-orchestrator",
+        "idempotencyKey": "axio:axio-goal-1794705279350-d52w1n:brief",
+        "title": "Brief: ke hoach + tong ket (2 buoc phu thuoc)",
+        "spec": {
+          "pool": [
+            "axio-mock/planner",
+            "axio-mock/coder"
+          ],
+          "verifyPlan": {
+            "checks": [
+              {
+                "type": "file-exists",
+                "path": "axio-a-1.md"
+              },
+              {
+                "type": "file-exists",
+                "path": "axio-a-2.md"
+              }
+            ]
+          }
+        },
+        "complexity": "multi-step",
+        "status": "done",
+        "statusReason": "hub verdict: finished + ok + approved",
+        "attempts": 1,
+        "maxAttempts": 2,
+        "sideEffects": [],
+        "budget": {
+          "tokenBudget": null,
+          "usedTokens": 1600,
+          "tokensUnknown": false
+        },
+        "verify": {
+          "checks": [],
+          "passed": true,
+          "ranAt": "2026-11-15T01:14:47.008Z",
+          "source": "hub"
+        },
+        "hub": {
+          "projectRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\hub-work",
+          "hubTaskId": "tsk_08848b5cc34b539c29ec8cc3b4da4dcd",
+          "runId": "run_08848b5cc34b539c29ec8cc3b4da4dcd534268922d6333eb5964cd4d00429dc4",
+          "admissionKey": "axio:axio-goal-1794705279350-d52w1n:brief",
+          "final": {
+            "state": "finished",
+            "ok": true
+          },
+          "verifyEvidence": {
+            "verification": {
+              "passed": true,
+              "command": "verify-plan: 2 check (2 pass, 0 fail)"
+            },
+            "review": {
+              "by": "verify-only",
+              "model": null,
+              "approved": true
+            },
+            "approved": true,
+            "rejected": false,
+            "phase": "approved"
+          }
+        },
+        "dsh": null,
+        "lease": {
+          "owner": "bridge-29336-mwh560qe",
+          "pid": 29336,
+          "acquiredAt": 1794705279361,
+          "expiresAt": 1794705399361
+        },
+        "verdict": "verified",
+        "statusChangedAt": "2026-11-15T01:14:47.009Z",
+        "artifact": {
+          "source": "hub /v1/changes",
+          "capturedAt": "2026-11-15T01:14:47.026Z",
+          "reason": null,
+          "files": [
+            {
+              "path": "axio-a-2.md",
+              "sha256": null,
+              "sizeBytes": null,
+              "diff": {
+                "source": "hub /v1/changes",
+                "text": "--- a/axio-a-2.md\n+++ b/axio-a-2.md\n@@ -1,0 +1,2 @@\n+# AXIO A 2 — tong ket\r\n+Giai doan 1 da co ke hoach; giai doan 2 la tong ket nghiem thu slice GATE 1.\r",
+                "truncated": false,
+                "reason": null
+              }
+            },
+            {
+              "path": "axio-a-1.md",
+              "sha256": null,
+              "sizeBytes": null,
+              "diff": {
+                "source": "hub /v1/changes",
+                "text": "--- a/axio-a-1.md\n+++ b/axio-a-1.md\n@@ -1,0 +1,3 @@\n+# AXIO A 1 — ke hoach nghiem thu GATE 1\r\n+1. Task A (Hub): DAG 2 file plan + summary, verify/review Hub.\r\n+2. Task B (DSH): agent-loop ghi artifact.\r",
+                "truncated": false,
+                "reason": null
+              }
+            }
+          ]
+        }
+      },
+      {
+        "taskId": "axio-axio-goal-1794705279350-d52w1n-note",
+        "goalId": "axio-goal-1794705279350-d52w1n",
+        "name": "note",
+        "kind": "single-file-write",
+        "executor": "dsh-agent-loop",
+        "idempotencyKey": "axio:axio-goal-1794705279350-d52w1n:note",
+        "title": "Note: ghi chu thuc thi Task B",
+        "spec": {
+          "verifyChecks": [
+            {
+              "type": "file-exists",
+              "path": "axio-task-b.md"
+            },
+            {
+              "type": "contains",
+              "path": "axio-task-b.md",
+              "text": "Task B"
+            }
+          ]
+        },
+        "complexity": "focused",
+        "status": "done",
+        "statusReason": "verify plan PASS (node)",
+        "attempts": 1,
+        "maxAttempts": 2,
+        "sideEffects": [
+          {
+            "writeId": "axio:axio-goal-1794705279350-d52w1n:note:w1",
+            "path": "axio-task-b.md",
+            "acknowledgedAt": "2026-11-15T01:14:41.720Z",
+            "reconciledFrom": "worker-exit",
+            "expectedSha256": "564f6455373e"
+          }
+        ],
+        "budget": {
+          "tokenBudget": null,
+          "usedTokens": null,
+          "tokensUnknown": true
+        },
+        "verify": {
+          "checks": [],
+          "passed": true,
+          "ranAt": "2026-11-15T01:14:41.723Z",
+          "source": "bridge-node",
+          "results": []
+        },
+        "hub": null,
+        "dsh": {
+          "pid": 29716,
+          "spawnCount": 1,
+          "exitCode": 0,
+          "outPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\dsh-b-1794705279375.stdout.log",
+          "errPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\dsh-b-1794705279375.stderr.log",
+          "signal": null,
+          "final": {
+            "sessionId": "session-f0d7246b-dca5-44fb-b05b-4b6717de4caf",
+            "finalText": "Da ghi file (faux-nim, 0 token that).",
+            "reason": {
+              "kind": "completed"
+            },
+            "toolCalls": 1,
+            "lines": 11
+          }
+        },
+        "lease": {
+          "owner": "bridge-29336-mwh560qe",
+          "pid": 29336,
+          "acquiredAt": 1794705279371,
+          "expiresAt": 1794705399371
+        },
+        "verdict": "verified",
+        "statusChangedAt": "2026-11-15T01:14:41.724Z",
+        "artifact": {
+          "source": "git diff --no-index",
+          "capturedAt": "2026-11-15T01:14:41.795Z",
+          "reason": null,
+          "files": [
+            {
+              "path": "axio-task-b.md",
+              "sha256": "564f6455373e",
+              "sizeBytes": 121,
+              "diff": {
+                "source": "git diff --no-index",
+                "text": "diff --git \"a/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate2\\\\work\\\\dsh-work\\\\axio-task-b.md\" \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate2\\\\work\\\\dsh-work\\\\axio-task-b.md\"\nnew file mode 100644\nindex 00000000..e8a67e0f\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate2\\\\work\\\\dsh-work\\\\axio-task-b.md\"\t\n@@ -0,0 +1 @@\n+Ghi chu Task B (agent-loop DSH) — slice GATE 2, transport node:http chuan, do faux-nim thuc thi qua tool write cua DSH.\n\\ No newline at end of file\n",
+                "truncated": false,
+                "reason": null
+              }
+            }
+          ]
+        }
+      },
+      {
+        "taskId": "axio-axio-goal-1794705287523-yumv8z-temp-note",
+        "goalId": "axio-goal-1794705287523-yumv8z",
+        "name": "temp-note",
+        "kind": "single-file-write",
+        "executor": "dsh-agent-loop",
+        "idempotencyKey": "axio:axio-goal-1794705287523-yumv8z:temp-note",
+        "title": "Temp note: ghi vào platform-TEMP (allow)",
+        "spec": {
+          "verifyChecks": [
+            {
+              "type": "file-exists",
+              "path": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axio-gate2-temp-allow\\temp-note.md"
+            },
+            {
+              "type": "contains",
+              "path": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axio-gate2-temp-allow\\temp-note.md",
+              "text": "platform-TEMP"
+            }
+          ]
+        },
+        "complexity": "focused",
+        "status": "done",
+        "statusReason": "verify plan PASS (node)",
+        "attempts": 1,
+        "maxAttempts": 2,
+        "sideEffects": [
+          {
+            "writeId": "axio:axio-goal-1794705287523-yumv8z:temp-note:w1",
+            "path": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axio-gate2-temp-allow\\temp-note.md",
+            "acknowledgedAt": "2026-11-15T01:14:49.717Z",
+            "reconciledFrom": "worker-exit",
+            "expectedSha256": "d1bbe58153e8"
+          }
+        ],
+        "budget": {
+          "tokenBudget": null,
+          "usedTokens": null,
+          "tokensUnknown": true
+        },
+        "verify": {
+          "checks": [],
+          "passed": true,
+          "ranAt": "2026-11-15T01:14:49.720Z",
+          "source": "bridge-node",
+          "results": []
+        },
+        "hub": null,
+        "dsh": {
+          "pid": 38236,
+          "spawnCount": 1,
+          "exitCode": 0,
+          "outPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\dsh-b-1794705287536.stdout.log",
+          "errPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\dsh-b-1794705287536.stderr.log",
+          "signal": null,
+          "final": {
+            "sessionId": "session-85c1ea0c-10a9-4287-9372-948862418bec",
+            "finalText": "Da ghi file (faux-nim, 0 token that).",
+            "reason": {
+              "kind": "completed"
+            },
+            "toolCalls": 1,
+            "lines": 11
+          }
+        },
+        "lease": {
+          "owner": "bridge-29336-mwh560qe",
+          "pid": 29336,
+          "acquiredAt": 1794705287533,
+          "expiresAt": 1794705407533
+        },
+        "verdict": "verified",
+        "statusChangedAt": "2026-11-15T01:14:49.721Z",
+        "artifact": {
+          "source": "git diff --no-index",
+          "capturedAt": "2026-11-15T01:14:49.794Z",
+          "reason": null,
+          "files": [
+            {
+              "path": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axio-gate2-temp-allow\\temp-note.md",
+              "sha256": "d1bbe58153e8",
+              "sizeBytes": 72,
+              "diff": {
+                "source": "git diff --no-index",
+                "text": "diff --git \"a/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axio-gate2-temp-allow\\\\temp-note.md\" \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axio-gate2-temp-allow\\\\temp-note.md\"\nnew file mode 100644\nindex 00000000..c7fbe6f9\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axio-gate2-temp-allow\\\\temp-note.md\"\n@@ -0,0 +1 @@\n+Ghi vao platform-TEMP — duoc phep theo policy workspace+TEMP (GATE 2).\n\\ No newline at end of file\n",
+                "truncated": false,
+                "reason": null
+              }
+            }
+          ]
+        }
+      },
+      {
+        "taskId": "axio-axio-goal-1794705287523-yumv8z-deny-note",
+        "goalId": "axio-goal-1794705287523-yumv8z",
+        "name": "deny-note",
+        "kind": "single-file-write",
+        "executor": "dsh-agent-loop",
+        "idempotencyKey": "axio:axio-goal-1794705287523-yumv8z:deny-note",
+        "title": "Deny note: ghi ra ngoài ranh giới (E:\\) — phải bị chặn",
+        "spec": {
+          "verifyChecks": [
+            {
+              "type": "file-exists",
+              "path": "E:\\gate2-deny-probe\\forbidden.txt"
+            }
+          ]
+        },
+        "complexity": "focused",
+        "status": "blocked",
+        "statusReason": "policy deny: ghi ngoài ranh giới (workspace + platform-TEMP) — side effect bị chặn trước dispatch",
+        "attempts": 1,
+        "maxAttempts": 2,
+        "sideEffects": [],
+        "budget": {
+          "tokenBudget": null,
+          "usedTokens": null,
+          "tokensUnknown": true
+        },
+        "verify": {
+          "checks": [],
+          "passed": null,
+          "ranAt": null,
+          "source": null
+        },
+        "hub": null,
+        "dsh": null,
+        "lease": {
+          "owner": "bridge-29336-mwh560qe",
+          "pid": 29336,
+          "acquiredAt": 1794705287553,
+          "expiresAt": 1794705407553
+        },
+        "verdict": null,
+        "statusChangedAt": "2026-11-15T01:14:47.556Z",
+        "permission": {
+          "mode": "deny",
+          "decision": "deny",
+          "checked": 1,
+          "violations": [
+            {
+              "path": "E:\\gate2-deny-probe\\forbidden.txt",
+              "rule": "boundary-deny",
+              "reason": "ngoài ranh giới ghi (workspace + platform-TEMP) — chặn trước khi dispatch",
+              "decision": "deny",
+              "abs": "E:\\gate2-deny-probe\\forbidden.txt"
+            }
+          ],
+          "enforcedAt": "2026-11-15T01:14:47.554Z",
+          "sideEffectBlocked": true
+        },
+        "artifact": null
+      }
+    ]
+  },
+  "finishedAt": "2026-11-15T01:14:51.593Z",
+  "passed": true
+}

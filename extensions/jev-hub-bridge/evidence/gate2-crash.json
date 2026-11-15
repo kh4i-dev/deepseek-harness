@@ -1,0 +1,371 @@
+{
+  "scenario": "gate2-crash-restart-permission-diff",
+  "transport": "node:http chuẩn",
+  "startedAt": "2026-11-15T01:13:02.588Z",
+  "checks": [
+    {
+      "name": "P1: web + bridge boot (node:http)",
+      "ok": true,
+      "detail": "instanceId=bridge-25988-mwh54nxq"
+    },
+    {
+      "name": "P1: POST /goal 202",
+      "ok": true,
+      "detail": "{\"ok\":true,\"goalId\":\"axio-goal-1794705187301-3yjk5k\",\"duplicate\":false,\"tasks\":[{\"taskId\":\"axio-axio-goal-1794705187301-3yjk5k-crash1\",\"executor\":\"dsh-agent-loo"
+    },
+    {
+      "name": "P1: worker đã ghi file đúng nội dung (trước khi kill)",
+      "ok": true,
+      "detail": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\dsh-work\\axio-crash-1.md"
+    },
+    {
+      "name": "P1: kill đúng PID worker (crash có kiểm soát)",
+      "ok": true,
+      "detail": "pid=31188"
+    },
+    {
+      "name": "P1: task về done (reconcile từ đĩa, KHÔNG chạy lại worker)",
+      "ok": true,
+      "detail": "status=done verdict=verified"
+    },
+    {
+      "name": "P1: spawnCount vẫn = 1 (không dispatch write trùng)",
+      "ok": true,
+      "detail": "spawnCount=1"
+    },
+    {
+      "name": "P1: lifecycle chain có interrupted → recovering → verifying",
+      "ok": true,
+      "detail": "axio.goal.accepted → axio.route.decided → axio.task.planned → axio.task.accepted → axio.task.running → axio.task.side_effect.planned → axio.task.dispatched → axio.task.interrupted → axio.task.recovering → axio.task.reconciled → axio.task.verifying → axio.task."
+    },
+    {
+      "name": "P1: đúng 1 event dispatched (không spawn lại)",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "P1: reconciled state=written từ đĩa (hash khớp)",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "P1: disk file khớp expected sha (write đúng MỘT lần)",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "P1: diff evidence có sau recovery (artifact + git --no-index)",
+      "ok": true,
+      "detail": "source=git diff --no-index chars=534"
+    },
+    {
+      "name": "P2: POST /goal 202",
+      "ok": true,
+      "detail": "{\"ok\":true,\"goalId\":\"axio-goal-1794705191882-zzbjzb\",\"duplicate\":false,\"tasks\":[{\"taskId\":\"axio-axio-goal-1794705191882-zzbjzb-crash2\",\"executor\":\"dsh-agent-loo"
+    },
+    {
+      "name": "P2: worker đã ghi file đúng nội dung (trước khi kill web)",
+      "ok": true,
+      "detail": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\dsh-work\\axio-crash-2.md"
+    },
+    {
+      "name": "P2: web (bridge) đã chết giữa chừng — /health không trả lời",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "P2: worker mồ côi vẫn tự hoàn tất file (exit không ai quan sát)",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "P2: web restart (instance mới)",
+      "ok": true,
+      "detail": "instanceId=bridge-30920-mwh54x1s"
+    },
+    {
+      "name": "P2: task về done qua reconcile-on-boot",
+      "ok": true,
+      "detail": "status=done verdict=verified reason=verify plan PASS (node)"
+    },
+    {
+      "name": "P2: spawnCount = 1 + dispatched = 1 (KHÔNG dispatch write trùng)",
+      "ok": true,
+      "detail": "spawnCount=1"
+    },
+    {
+      "name": "P2: đúng 1 event dispatched",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "P2: chain interrupted → recovering → verifying (instance mới)",
+      "ok": true,
+      "detail": "axio.goal.accepted → axio.route.decided → axio.task.planned → axio.task.accepted → axio.task.running → axio.task.side_effect.planned → axio.task.dispatched → axio.task.interrupted → axio.task.recovering → axio.task.reconciled → axio.task.verifying → axio.task."
+    },
+    {
+      "name": "P2: disk file khớp expected sha (không ghi lần 2)",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "P2: diff evidence có sau restart",
+      "ok": true,
+      "detail": "source=git diff --no-index"
+    },
+    {
+      "name": "P2: eventSeq đơn điệu tăng xuyên suốt restart (nguồn canonical intact)",
+      "ok": true,
+      "detail": "n=223 max=223"
+    },
+    {
+      "name": "P2: state.json được rebuild/ghi lại bởi instance mới",
+      "ok": true,
+      "detail": "instanceId=bridge-30920-mwh54x1s eventSeq=223"
+    }
+  ],
+  "phase1": {
+    "goal": {
+      "status": 202,
+      "body": {
+        "ok": true,
+        "goalId": "axio-goal-1794705187301-3yjk5k",
+        "duplicate": false,
+        "tasks": [
+          {
+            "taskId": "axio-axio-goal-1794705187301-3yjk5k-crash1",
+            "executor": "dsh-agent-loop",
+            "idempotencyKey": "axio:axio-goal-1794705187301-3yjk5k:crash1",
+            "status": "running"
+          }
+        ]
+      }
+    },
+    "finalTask": {
+      "taskId": "axio-axio-goal-1794705187301-3yjk5k-crash1",
+      "goalId": "axio-goal-1794705187301-3yjk5k",
+      "name": "crash1",
+      "kind": "single-file-write",
+      "executor": "dsh-agent-loop",
+      "idempotencyKey": "axio:axio-goal-1794705187301-3yjk5k:crash1",
+      "title": "crash1",
+      "spec": {
+        "verifyChecks": [
+          {
+            "type": "file-exists",
+            "path": "axio-crash-1.md"
+          },
+          {
+            "type": "sha256-equals",
+            "path": "axio-crash-1.md",
+            "sha256": "db78986fe6dd895e4b6bd4841e3705711ec7fb72cd3ca1fe09e7cb576d768486"
+          }
+        ]
+      },
+      "complexity": "focused",
+      "status": "done",
+      "statusReason": "verify plan PASS (node)",
+      "attempts": 1,
+      "maxAttempts": 2,
+      "sideEffects": [
+        {
+          "writeId": "axio:axio-goal-1794705187301-3yjk5k:crash1:w1",
+          "path": "axio-crash-1.md",
+          "acknowledgedAt": "2026-11-15T01:13:09.895Z",
+          "reconciledFrom": "worker exit code=1 killed=false (bridge còn sống)",
+          "expectedSha256": "db78986fe6dd"
+        }
+      ],
+      "budget": {
+        "tokenBudget": null,
+        "usedTokens": null,
+        "tokensUnknown": true
+      },
+      "verify": {
+        "checks": [],
+        "passed": true,
+        "ranAt": "2026-11-15T01:13:09.900Z",
+        "source": "bridge-node",
+        "results": []
+      },
+      "hub": null,
+      "dsh": {
+        "pid": 31188,
+        "spawnCount": 1,
+        "exitCode": 1,
+        "outPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\dsh-b-1794705187321.stdout.log",
+        "errPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\dsh-b-1794705187321.stderr.log",
+        "signal": null,
+        "final": {
+          "sessionId": "session-081e7d86-4f46-4c76-8092-b586d97850ca",
+          "finalText": null,
+          "reason": null,
+          "toolCalls": 1,
+          "lines": 7
+        }
+      },
+      "lease": {
+        "owner": "bridge-25988-mwh54nxq",
+        "pid": 25988,
+        "acquiredAt": 1794705187315,
+        "expiresAt": 1794705307315
+      },
+      "verdict": "verified",
+      "statusChangedAt": "2026-11-15T01:13:09.902Z",
+      "artifact": {
+        "source": "git diff --no-index",
+        "capturedAt": "2026-11-15T01:13:09.982Z",
+        "reason": null,
+        "files": [
+          {
+            "path": "axio-crash-1.md",
+            "sha256": "db78986fe6dd",
+            "sizeBytes": 83,
+            "diff": {
+              "source": "git diff --no-index",
+              "text": "diff --git \"a/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate2\\\\work\\\\dsh-work\\\\axio-crash-1.md\" \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate2\\\\work\\\\dsh-work\\\\axio-crash-1.md\"\nnew file mode 100644\nindex 00000000..eb7209ec\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate2\\\\work\\\\dsh-work\\\\axio-crash-1.md\"\t\n@@ -0,0 +1 @@\n+Gate2 crash phase1 — worker bi kill sau khi ghi file. at=2026-11-15T01:13:07.288Z\n\\ No newline at end of file\n",
+              "truncated": false,
+              "reason": null
+            }
+          }
+        ]
+      }
+    },
+    "chain": [
+      "194:axio.goal.accepted",
+      "195:axio.route.decided",
+      "196:axio.task.planned",
+      "197:axio.task.accepted",
+      "198:axio.task.running",
+      "199:axio.task.side_effect.planned",
+      "200:axio.task.dispatched",
+      "201:axio.task.interrupted",
+      "202:axio.task.recovering",
+      "203:axio.task.reconciled",
+      "204:axio.task.verifying",
+      "205:axio.task.verify",
+      "206:axio.task.done",
+      "207:axio.verdict.issued",
+      "208:axio.task.artifact.diff"
+    ]
+  },
+  "phase2": {
+    "goal": {
+      "status": 202,
+      "body": {
+        "ok": true,
+        "goalId": "axio-goal-1794705191882-zzbjzb",
+        "duplicate": false,
+        "tasks": [
+          {
+            "taskId": "axio-axio-goal-1794705191882-zzbjzb-crash2",
+            "executor": "dsh-agent-loop",
+            "idempotencyKey": "axio:axio-goal-1794705191882-zzbjzb:crash2",
+            "status": "running"
+          }
+        ]
+      }
+    },
+    "finalTask": {
+      "taskId": "axio-axio-goal-1794705191882-zzbjzb-crash2",
+      "goalId": "axio-goal-1794705191882-zzbjzb",
+      "name": "crash2",
+      "kind": "single-file-write",
+      "executor": "dsh-agent-loop",
+      "idempotencyKey": "axio:axio-goal-1794705191882-zzbjzb:crash2",
+      "title": "crash2",
+      "spec": {
+        "verifyChecks": [
+          {
+            "type": "file-exists",
+            "path": "axio-crash-2.md"
+          },
+          {
+            "type": "sha256-equals",
+            "path": "axio-crash-2.md",
+            "sha256": "25f7fc92f4dd1e190c4123bb60df90ee5acc433b67f38d1fb07642bd5540aa65"
+          }
+        ]
+      },
+      "complexity": "focused",
+      "status": "done",
+      "statusReason": "verify plan PASS (node)",
+      "attempts": 1,
+      "maxAttempts": 2,
+      "sideEffects": [
+        {
+          "writeId": "axio:axio-goal-1794705191882-zzbjzb:crash2:w1",
+          "path": "axio-crash-2.md",
+          "acknowledgedAt": "2026-11-15T01:13:17.402Z",
+          "reconciledFrom": "reconcile-on-boot (instance bridge-25988-mwh54nxq đã chết)",
+          "expectedSha256": "25f7fc92f4dd"
+        }
+      ],
+      "budget": {
+        "tokenBudget": null,
+        "usedTokens": null,
+        "tokensUnknown": true
+      },
+      "verify": {
+        "checks": [],
+        "passed": true,
+        "ranAt": "2026-11-15T01:13:17.408Z",
+        "source": "bridge-node",
+        "results": []
+      },
+      "hub": null,
+      "dsh": {
+        "pid": 12984,
+        "spawnCount": 1,
+        "exitCode": null,
+        "outPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\dsh-b-1794705191897.stdout.log",
+        "errPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\dsh-b-1794705191897.stderr.log"
+      },
+      "lease": {
+        "owner": "bridge-25988-mwh54nxq",
+        "pid": 25988,
+        "acquiredAt": 1794705191893,
+        "expiresAt": 1794705311893
+      },
+      "verdict": "verified",
+      "statusChangedAt": "2026-11-15T01:13:17.410Z",
+      "artifact": {
+        "source": "git diff --no-index",
+        "capturedAt": "2026-11-15T01:13:18.599Z",
+        "reason": null,
+        "files": [
+          {
+            "path": "axio-crash-2.md",
+            "sha256": "25f7fc92f4dd",
+            "sizeBytes": 101,
+            "diff": {
+              "source": "git diff --no-index",
+              "text": "diff --git \"a/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate2\\\\work\\\\dsh-work\\\\axio-crash-2.md\" \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate2\\\\work\\\\dsh-work\\\\axio-crash-2.md\"\nnew file mode 100644\nindex 00000000..76730e9f\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate2\\\\work\\\\dsh-work\\\\axio-crash-2.md\"\t\n@@ -0,0 +1 @@\n+Gate2 crash phase2 — bridge chet giua chung, worker mo coi tu hoan tat. at=2026-11-15T01:13:11.872Z\n\\ No newline at end of file\n",
+              "truncated": false,
+              "reason": null
+            }
+          }
+        ]
+      }
+    },
+    "chain": [
+      "209:axio.goal.accepted",
+      "210:axio.route.decided",
+      "211:axio.task.planned",
+      "212:axio.task.accepted",
+      "213:axio.task.running",
+      "214:axio.task.side_effect.planned",
+      "215:axio.task.dispatched",
+      "216:axio.task.interrupted",
+      "217:axio.task.recovering",
+      "218:axio.task.reconciled",
+      "219:axio.task.verifying",
+      "220:axio.task.verify",
+      "221:axio.task.done",
+      "222:axio.verdict.issued",
+      "223:axio.task.artifact.diff"
+    ]
+  },
+  "finishedAt": "2026-11-15T01:13:21.532Z",
+  "passed": true
+}

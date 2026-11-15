@@ -33,10 +33,10 @@
 
 | Nhóm | Số lượng | Status |
 | --- | --- | --- |
-| KEEP DSH (§2) | 10 | KEPT-AS-IS (runtime: chưa đo — phụ thuộc G0/G2) |
-| ADAPT FROM HUB (§3) | 10 | PLANNED (code tồn tại ở Lealia-HUB) |
-| Seams (§4) | 3 | PLANNED (S3 thêm PLANNED-DEFERRED) |
-| VERIFIED / PROTOTYPE | 0 | — chưa có gì trong AXIOREN qua nghiệm thu runtime |
+| KEEP DSH (§2) | 10 | KEPT-AS-IS (runtime: đã đo ở mức slice GATE 0-2) |
+| ADAPT FROM HUB (§3) | 10 | 7 PLANNED + **3 PROTOTYPE** (A4/A5/A7 nối trong slice `jev-hub-bridge` — GATE 2, runtime PASS R1/R2/R3) |
+| Seams (§4) | 3 | S1 PROTOTYPE (dùng ở GATE 1-2) · S2/S3 PLANNED (S3 PLANNED-DEFERRED) |
+| VERIFIED / PROTOTYPE | 3 PROTOTYPE | A4/A5/A7 — VERIFIED ở mức slice GATE 2 (evidence `extensions/jev-hub-bridge/evidence/`); gate full-capability theo ROADMAP chưa chạy ⇒ chưa VERIFIED |
 
 ---
 
@@ -70,10 +70,10 @@
 | A1 | Hybrid orchestration (vòng điều phối duy nhất) | `HUB:hub/src/application/orchestrator.js` 1.100 l — LUAT header :1-12 ✓ đã soát; retryBudget :171, goal-per-run :192 (matrix, chưa soát lại dòng); `decision/` (matrix) | Subagent registry K5 hoặc REST bridge (seam S1) | M (expose) / L (port) | PLANNED | MỘT vòng điều phối cho một run; không viết lại ở adapter/CLI/UI (LUAT header) |
 | A2 | Deterministic DAG (`depends_on`, wave) | `orchestrator.js:831-834` (matrix); wave `:28-36` ✓ đã soát | Projection phía DSH | M | PLANNED | DAG duy nhất của run thuộc control plane; UI không tự tính lại |
 | A3 | Worktree isolation (chủ sở hữu `git worktree` duy nhất) | `HUB:hub/src/application/worktree.js` 408 l; :14-15, strategy `git` :49 (matrix) | Workspace-controller trỏ vào worktree của run | M | PLANNED | KHÔNG bật `tool-worktree` experimental của DSH trong profile AXIOREN (cấm 2 nơi tự gọi git worktree) |
-| A4 | Diff-aware review **fail-closed** | `HUB:hub/src/application/decision/reviewer.js` 521 l — :1-18 ✓ đã soát (findings cấu trúc; model claim = `unverified`); **:476-480 ✓ đã soát**: `approved = passed && r.approved && !problem` — thiếu diff ⇒ không duyệt dù model nói approved | Verdict qua event → projection | S (expose) | PLANNED | Cấm UI/tool-call phiên tự chấm lại diff |
-| A5 | Independent verification (node chạy check, không nhận claim model) | `HUB:hub/src/application/verify.js` :1-17 ✓ đã soát (5 check + command + http; plan-as-data; path containment) | Verdict qua event → projection | S (expose) | PLANNED | Hợp đồng chi tiết: `RECOVERY_AND_VERIFICATION.md` §2 |
+| A4 | Diff-aware review **fail-closed** | `HUB:hub/src/application/decision/reviewer.js` 521 l — :1-18 ✓ đã soát (findings cấu trúc; model claim = `unverified`); **:476-480 ✓ đã soát**: `approved = passed && r.approved && !problem` — thiếu diff ⇒ không duyệt dù model nói approved | Verdict qua event → projection | S (expose) | **PROTOTYPE (GATE 2)** | Slice: reviewer verdict + blockers đọc từ Hub vào projection (verify-only; fail-closed siết thêm — status đọc được ⇒ approved phải từ `task.approved`); reviewer diff-scoped cho Task B chưa có. Cấm UI/tool-call phiên tự chấm lại diff |
+| A5 | Independent verification (node chạy check, không nhận claim model) | `HUB:hub/src/application/verify.js` :1-17 ✓ đã soát (5 check + command + http; plan-as-data; path containment) | Verdict qua event → projection | S (expose) | **PROTOTYPE (GATE 2)** | Slice: Task A verify.js 2/2 qua Hub; Task B verify bridge-node (file-exists/sha256/contains) — test assert "claim PASS của worker ⇒ KHÔNG approved". Hợp đồng chi tiết: `RECOVERY_AND_VERIFICATION.md` §2 |
 | A6 | Budget enforcement (một ngân sách / run; unknown ≠ 0) | `HUB:hub/src/application/budget.js:1-38` ✓ đã soát (`createTokenBudget` :7-37; `charge(null)` ⇒ unknown :19-35) | Hiển thị hợp nhất một nguồn `/v1/stats/*` (`server.js:1146-1154` — matrix) | M | PLANNED | Hai phạm vi: phiên = token-meter (K8), run = budget này; **cấm đặt cap run trong DSH config** (§5.3) |
-| A7 | Permission safety theo phạm vi | `HUB:hub/src/application/permission-requests.js` 209 l + `policy.js:83-104` (`im.decisionOf`) + `POST /v1/permission/decision` (`server.js:1392`) — matrix | Tool phiên-DSH: duyệt DSH; tool run: duyệt control plane; bridge chỉ chuyển kết quả | M | PLANNED | **Rủi ro số 1** — cấm panel DSH trả lời permission của run và ngược lại (§5.2); UX một cửa sổ duyệt = G5 |
+| A7 | Permission safety theo phạm vi | `HUB:hub/src/application/permission-requests.js` 209 l + `policy.js:83-104` (`im.decisionOf`) + `POST /v1/permission/decision` (`server.js:1392`) — matrix | Tool phiên-DSH: duyệt DSH; tool run: duyệt control plane; bridge chỉ chuyển kết quả | M | **PROTOTYPE (GATE 2)** | Slice: policy plugin ranh giới ghi (workspace + platform-TEMP allow, ngoài ⇒ deny/ask) chặn TRƯỚC dispatch — deny runtime chặn side effect thật (file không tồn tại, 0 spawn); mode `ask` chưa có kênh duyệt ⇒ fail-closed blocked. **Rủi ro số 1** — cấm panel DSH trả lời permission của run và ngược lại (§5.2); UX một cửa sổ duyệt = G5 |
 | A8 | Event/evidence projection một chiều | `HUB:hub/src/store.js` 1.015 l (`appendEvent` ~:697 — matrix) + `contracts/events.js` 792 l (matrix) | Bridge phát event vào session log, marker `ignorable` | M | PLANNED | Nguồn sự thật run = evidence store; không ghi ngược (§5.5) |
 | A9 | Agent attribution (một nguồn actor/agent/model/role) | `HUB:hub/src/application/actors.js:1-22` (matrix; thiếu ⇒ `unknown`, không bịa) | Attribution đọc từ event; UI không suy lại | S | PLANNED | Cấm suy actor từ thứ tự message (bài học audit) |
 | A10 | Automations/scheduler (mở rộng ngoài directive — ghi để tránh trùng) | `HUB:hub/src/application/automations.js` 500 l; :8-11 "đến hạn tạo task, không tự gọi model" (matrix) | **Không nối ở PoC** | M | PLANNED | Chọn owner (automations Hub vs DSH schedule) bằng văn bản trước G4 (§5.4) |
@@ -133,9 +133,9 @@
 
 ## 7. Trạng thái tổng hợp và câu hỏi mở thuộc phạm vi này
 
-- Tại commit này: **0 capability nào của AXIOREN ở status VERIFIED hoặc PROTOTYPE**. 10 KEPT-AS-IS (nền DSH), 10 PLANNED (ADAPT FROM HUB), 3 seams PLANNED.
-- Nâng status chỉ làm qua gate nghiệm thu có bằng chứng (`ROADMAP.md`) và cập nhật tại đây — bảng này là sổ trạng thái duy nhất.
-- Câu hỏi mở: tên event namespace (`jev/hub-task.*` → đề xuất `axio/hub-task.*`) — xem `ARCHITECTURE.md` §9 OQ-2.
+- Tại commit GATE 2: **3 capability ở PROTOTYPE** (A4/A5/A7 — nối trong slice `jev-hub-bridge`, runtime PASS R1/R2/R3, evidence `extensions/jev-hub-bridge/evidence/`), 10 KEPT-AS-IS (nền DSH), 7 PLANNED (ADAPT FROM HUB), S1 PROTOTYPE (dùng ở GATE 1-2), S2/S3 PLANNED.
+- Nâng status chỉ làm qua gate nghiệm thu có bằng chứng (`ROADMAP.md`) và cập nhật tại đây — bảng này là sổ trạng thái duy nhất. "PROTOTYPE (GATE 2)" = bản dựng chạy được + đã qua vòng nghiệm thu runtime của lát GATE 2 trong plugin slice; gate full-capability theo ROADMAP chưa chạy ⇒ chưa VERIFIED.
+- Câu hỏi mở OQ-2 (event namespace) ĐÃ CHỐT ở GATE 1: prefix `axio.*` (projection riêng của plugin, KHÔNG ghi session log DSH — README plugin §1).
 
 ---
 

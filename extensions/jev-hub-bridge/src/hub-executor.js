@@ -106,6 +106,23 @@ export class HubExecutor {
   }
 
   /**
+   * Danh sách thay đổi của project (GATE 2 — diff thật cho Task A):
+   * GET /v1/changes?root=... — Hub là chủ sở hữu diff (A3/A4); bridge chỉ đọc.
+   */
+  async changes(projectRoot) {
+    const res = await this.jfetch(`${this.hubUrl}/v1/changes?root=${encodeURIComponent(projectRoot)}`)
+    if (res.status !== 200) throw new Error(`hub changes ${res.status}`)
+    return res.body?.data ?? []
+  }
+
+  /** Diff một file: GET /v1/changes?root=...&path=... — unified diff do Hub tạo. */
+  async change(projectRoot, relPath) {
+    const res = await this.jfetch(`${this.hubUrl}/v1/changes?root=${encodeURIComponent(projectRoot)}&path=${encodeURIComponent(relPath)}`)
+    if (res.status !== 200) throw new Error(`hub change ${res.status}`)
+    return res.body?.data ?? null
+  }
+
+  /**
    * Poll tới terminal state. Trả { state, ok, taskId, status, tokens }.
    * KHÔNG retry nội bộ — polling là quan sát, retry thuộc recovery layer.
    */

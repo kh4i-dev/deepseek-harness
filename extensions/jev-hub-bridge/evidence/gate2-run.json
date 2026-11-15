@@ -1,0 +1,383 @@
+{
+  "scenario": "gate2-hub-capability-migration-run",
+  "transport": "node:http (chuẩn — mini-HTTP đã dừng)",
+  "startedAt": "2026-11-15T01:14:39.305Z",
+  "bridge": "http://127.0.0.1:19614",
+  "hub": "http://127.0.0.1:19612",
+  "steps": {
+    "goal": {
+      "status": 202,
+      "body": {
+        "ok": true,
+        "goalId": "axio-goal-1794705279350-d52w1n",
+        "duplicate": false,
+        "tasks": [
+          {
+            "taskId": "axio-axio-goal-1794705279350-d52w1n-brief",
+            "executor": "hub-orchestrator",
+            "idempotencyKey": "axio:axio-goal-1794705279350-d52w1n:brief",
+            "status": "running"
+          },
+          {
+            "taskId": "axio-axio-goal-1794705279350-d52w1n-note",
+            "executor": "dsh-agent-loop",
+            "idempotencyKey": "axio:axio-goal-1794705279350-d52w1n:note",
+            "status": "running"
+          }
+        ]
+      }
+    },
+    "projection": {
+      "ok": true,
+      "instanceId": "bridge-29336-mwh560qe",
+      "eventSeq": 23,
+      "goals": [
+        {
+          "goalId": "axio-goal-1794705279350-d52w1n",
+          "text": "Soạn tài liệu nghiệm thu GATE 2: brief DAG 2 bước phụ thuộc (Hub) + ghi chú thực thi (DSH)",
+          "createdAt": "2026-11-15T01:14:39.350Z",
+          "verdict": "verified",
+          "tasks": [
+            "axio-axio-goal-1794705279350-d52w1n-brief",
+            "axio-axio-goal-1794705279350-d52w1n-note"
+          ],
+          "verdictAt": "2026-11-15T01:14:47.011Z"
+        }
+      ],
+      "tasks": [
+        {
+          "taskId": "axio-axio-goal-1794705279350-d52w1n-brief",
+          "goalId": "axio-goal-1794705279350-d52w1n",
+          "name": "brief",
+          "kind": "analysis-dag",
+          "executor": "hub-orchestrator",
+          "idempotencyKey": "axio:axio-goal-1794705279350-d52w1n:brief",
+          "title": "Brief: ke hoach + tong ket (2 buoc phu thuoc)",
+          "spec": {
+            "pool": [
+              "axio-mock/planner",
+              "axio-mock/coder"
+            ],
+            "verifyPlan": {
+              "checks": [
+                {
+                  "type": "file-exists",
+                  "path": "axio-a-1.md"
+                },
+                {
+                  "type": "file-exists",
+                  "path": "axio-a-2.md"
+                }
+              ]
+            }
+          },
+          "complexity": "multi-step",
+          "status": "done",
+          "statusReason": "hub verdict: finished + ok + approved",
+          "attempts": 1,
+          "maxAttempts": 2,
+          "sideEffects": [],
+          "budget": {
+            "tokenBudget": null,
+            "usedTokens": 1600,
+            "tokensUnknown": false
+          },
+          "verify": {
+            "checks": [],
+            "passed": true,
+            "ranAt": "2026-11-15T01:14:47.008Z",
+            "source": "hub"
+          },
+          "hub": {
+            "projectRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\hub-work",
+            "hubTaskId": "tsk_08848b5cc34b539c29ec8cc3b4da4dcd",
+            "runId": "run_08848b5cc34b539c29ec8cc3b4da4dcd534268922d6333eb5964cd4d00429dc4",
+            "admissionKey": "axio:axio-goal-1794705279350-d52w1n:brief",
+            "final": {
+              "state": "finished",
+              "ok": true
+            },
+            "verifyEvidence": {
+              "verification": {
+                "passed": true,
+                "command": "verify-plan: 2 check (2 pass, 0 fail)"
+              },
+              "review": {
+                "by": "verify-only",
+                "model": null,
+                "approved": true
+              },
+              "approved": true,
+              "rejected": false,
+              "phase": "approved"
+            }
+          },
+          "dsh": null,
+          "lease": {
+            "owner": "bridge-29336-mwh560qe",
+            "pid": 29336,
+            "acquiredAt": 1794705279361,
+            "expiresAt": 1794705399361
+          },
+          "verdict": "verified",
+          "statusChangedAt": "2026-11-15T01:14:47.009Z",
+          "artifact": {
+            "source": "hub /v1/changes",
+            "capturedAt": "2026-11-15T01:14:47.026Z",
+            "reason": null,
+            "files": [
+              {
+                "path": "axio-a-2.md",
+                "sha256": null,
+                "sizeBytes": null,
+                "diff": {
+                  "source": "hub /v1/changes",
+                  "text": "--- a/axio-a-2.md\n+++ b/axio-a-2.md\n@@ -1,0 +1,2 @@\n+# AXIO A 2 — tong ket\r\n+Giai doan 1 da co ke hoach; giai doan 2 la tong ket nghiem thu slice GATE 1.\r",
+                  "truncated": false,
+                  "reason": null
+                }
+              },
+              {
+                "path": "axio-a-1.md",
+                "sha256": null,
+                "sizeBytes": null,
+                "diff": {
+                  "source": "hub /v1/changes",
+                  "text": "--- a/axio-a-1.md\n+++ b/axio-a-1.md\n@@ -1,0 +1,3 @@\n+# AXIO A 1 — ke hoach nghiem thu GATE 1\r\n+1. Task A (Hub): DAG 2 file plan + summary, verify/review Hub.\r\n+2. Task B (DSH): agent-loop ghi artifact.\r",
+                  "truncated": false,
+                  "reason": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "taskId": "axio-axio-goal-1794705279350-d52w1n-note",
+          "goalId": "axio-goal-1794705279350-d52w1n",
+          "name": "note",
+          "kind": "single-file-write",
+          "executor": "dsh-agent-loop",
+          "idempotencyKey": "axio:axio-goal-1794705279350-d52w1n:note",
+          "title": "Note: ghi chu thuc thi Task B",
+          "spec": {
+            "verifyChecks": [
+              {
+                "type": "file-exists",
+                "path": "axio-task-b.md"
+              },
+              {
+                "type": "contains",
+                "path": "axio-task-b.md",
+                "text": "Task B"
+              }
+            ]
+          },
+          "complexity": "focused",
+          "status": "done",
+          "statusReason": "verify plan PASS (node)",
+          "attempts": 1,
+          "maxAttempts": 2,
+          "sideEffects": [
+            {
+              "writeId": "axio:axio-goal-1794705279350-d52w1n:note:w1",
+              "path": "axio-task-b.md",
+              "acknowledgedAt": "2026-11-15T01:14:41.720Z",
+              "reconciledFrom": "worker-exit",
+              "expectedSha256": "564f6455373e"
+            }
+          ],
+          "budget": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          },
+          "verify": {
+            "checks": [],
+            "passed": true,
+            "ranAt": "2026-11-15T01:14:41.723Z",
+            "source": "bridge-node",
+            "results": []
+          },
+          "hub": null,
+          "dsh": {
+            "pid": 29716,
+            "spawnCount": 1,
+            "exitCode": 0,
+            "outPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\dsh-b-1794705279375.stdout.log",
+            "errPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\dsh-b-1794705279375.stderr.log",
+            "signal": null,
+            "final": {
+              "sessionId": "session-f0d7246b-dca5-44fb-b05b-4b6717de4caf",
+              "finalText": "Da ghi file (faux-nim, 0 token that).",
+              "reason": {
+                "kind": "completed"
+              },
+              "toolCalls": 1,
+              "lines": 11
+            }
+          },
+          "lease": {
+            "owner": "bridge-29336-mwh560qe",
+            "pid": 29336,
+            "acquiredAt": 1794705279371,
+            "expiresAt": 1794705399371
+          },
+          "verdict": "verified",
+          "statusChangedAt": "2026-11-15T01:14:41.724Z",
+          "artifact": {
+            "source": "git diff --no-index",
+            "capturedAt": "2026-11-15T01:14:41.795Z",
+            "reason": null,
+            "files": [
+              {
+                "path": "axio-task-b.md",
+                "sha256": "564f6455373e",
+                "sizeBytes": 121,
+                "diff": {
+                  "source": "git diff --no-index",
+                  "text": "diff --git \"a/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate2\\\\work\\\\dsh-work\\\\axio-task-b.md\" \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate2\\\\work\\\\dsh-work\\\\axio-task-b.md\"\nnew file mode 100644\nindex 00000000..e8a67e0f\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate2\\\\work\\\\dsh-work\\\\axio-task-b.md\"\t\n@@ -0,0 +1 @@\n+Ghi chu Task B (agent-loop DSH) — slice GATE 2, transport node:http chuan, do faux-nim thuc thi qua tool write cua DSH.\n\\ No newline at end of file\n",
+                  "truncated": false,
+                  "reason": null
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "name": "PRE: Hub daemon health",
+      "ok": true,
+      "detail": "project_root=C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate2\\work\\hub-work"
+    },
+    {
+      "name": "PRE: bridge health (node:http trong process DSH web)",
+      "ok": true,
+      "detail": "instanceId=bridge-29336-mwh560qe"
+    },
+    {
+      "name": "PRE: DSH web profile jev sống (auth fence)",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "POST /goal 202",
+      "ok": true,
+      "detail": "{\"ok\":true,\"goalId\":\"axio-goal-1794705279350-d52w1n\",\"duplicate\":false,\"tasks\":[{\"taskId\":\"axio-axio-goal-1794705279350-d52w1n-brief\",\"executor\":\"hub-orchestrator\",\"idempotencyKey\":\"axio:axio-goal-179"
+    },
+    {
+      "name": "goal về terminal trong 300s",
+      "ok": true,
+      "detail": "[\"brief:done\",\"note:done\"]"
+    },
+    {
+      "name": "artifact diff đã capture vào projection (không chỉ hash)",
+      "ok": true,
+      "detail": "note.artifact.files=1 brief.artifact=có"
+    },
+    {
+      "name": "Task A (brief) thuộc Hub, verdict verified, verify source=hub",
+      "ok": true,
+      "detail": "status=done verdict=verified source=hub hubTaskId=tsk_08848b5cc34b539c29ec8cc3b4da4dcd runId=run_08848b5cc34b539c29ec8cc3b4da4dcd534268922d6333eb5964cd4d00429dc4"
+    },
+    {
+      "name": "Task A có verify evidence verify.js (verification passed) từ Hub",
+      "ok": true,
+      "detail": "{\"passed\":true,\"command\":\"verify-plan: 2 check (2 pass, 0 fail)\"}"
+    },
+    {
+      "name": "Task A có reviewer verdict từ Hub (fail-closed field mang theo)",
+      "ok": true,
+      "detail": "{\"by\":\"verify-only\",\"model\":null,\"approved\":true}"
+    },
+    {
+      "name": "Task A budget đo được từ Hub (unknown ≠ 0)",
+      "ok": true,
+      "detail": "usedTokens=1600"
+    },
+    {
+      "name": "Task A diff thật từ Hub (/v1/changes) — files ≥2 có diff text",
+      "ok": true,
+      "detail": "[{\"path\":\"axio-a-2.md\",\"source\":\"hub /v1/changes\",\"chars\":154},{\"path\":\"axio-a-1.md\",\"source\":\"hub /v1/changes\",\"chars\":202}]"
+    },
+    {
+      "name": "Task B (note) thuộc DSH agent-loop, verdict verified, verify node",
+      "ok": true,
+      "detail": "status=done verdict=verified source=bridge-node pid=29716 exit=0"
+    },
+    {
+      "name": "Task B side-effect acknowledged đúng 1 write",
+      "ok": true,
+      "detail": "[{\"writeId\":\"axio:axio-goal-1794705279350-d52w1n:note:w1\",\"path\":\"axio-task-b.md\",\"acknowledgedAt\":\"2026-11-15T01:14:41.720Z\",\"reconciledFrom\":\"worker-exit\",\"expectedSha256\":\"564f6455373e\"}]"
+    },
+    {
+      "name": "Task B diff thật (git diff --no-index) chứa nội dung thật",
+      "ok": true,
+      "detail": "source=git diff --no-index chars=569 truncated=false"
+    },
+    {
+      "name": "Task A artifacts trên đĩa (Hub publish về root)",
+      "ok": true,
+      "detail": "axio-a-1.md=true axio-a-2.md=true"
+    },
+    {
+      "name": "Task B artifact trên đĩa (DSH write thật)",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "eventSeq đơn điệu tăng",
+      "ok": true,
+      "detail": "n=23"
+    },
+    {
+      "name": "route.decided đủ 8 tiêu chí + khối verification (GATE 2 mục 8) × 2 task",
+      "ok": true,
+      "detail": "[{\"chosen\":\"hub-orchestrator\",\"verification\":{\"needsIndependentVerify\":true,\"verifySource\":\"hub\",\"checksPlanned\":0}},{\"chosen\":\"dsh-agent-loop\",\"verification\":{\"needsIndependentVerify\":false,\"verifySource\":\"bridge-node\",\"checksPlanned\":2}}]"
+    },
+    {
+      "name": "verdict issued đúng 1 lần + mang verify evidence từng task (mục 8)",
+      "ok": true,
+      "detail": "[{\"taskId\":\"axio-axio-goal-1794705279350-d52w1n-brief\",\"status\":\"done\",\"executor\":\"hub-orchestrator\",\"verdict\":\"verified\",\"verify\":{\"source\":\"hub\",\"passed\":true},\"reviewer\":{\"by\":\"verify-only\",\"model\":null,\"approved\":true},\"hubVerification\":{\"passed\":true,\"command\":\"verify-plan: 2 check (2 pass, 0 fail)\"},\"permission\":"
+    },
+    {
+      "name": "goal verdict verified",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "Hub /v1/changes liệt kê artifact Task A (nguồn diff độc lập)",
+      "ok": true,
+      "detail": "[\"axio-a-2.md\",\"axio-a-1.md\"]"
+    }
+  ],
+  "eventChain": [
+    "1:axio.goal.accepted",
+    "2:axio.route.decided",
+    "3:axio.route.decided",
+    "4:axio.task.planned",
+    "5:axio.task.accepted",
+    "6:axio.task.running",
+    "7:axio.task.planned",
+    "8:axio.task.accepted",
+    "9:axio.task.running",
+    "10:axio.task.side_effect.planned",
+    "11:axio.task.dispatched",
+    "12:axio.task.dispatched",
+    "13:axio.task.verifying",
+    "14:axio.task.side_effect.acked",
+    "15:axio.task.verify",
+    "16:axio.task.done",
+    "17:axio.task.artifact.diff",
+    "18:axio.task.verifying",
+    "19:axio.task.verify",
+    "20:axio.task.done",
+    "21:axio.verdict.issued",
+    "22:axio.task.artifact.diff",
+    "23:axio.task.artifact.diff"
+  ],
+  "finishedAt": "2026-11-15T01:14:47.430Z",
+  "passed": true
+}

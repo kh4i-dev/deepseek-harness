@@ -108,6 +108,10 @@
 
       function TaskRow({ task }) {
         const effects = task.sideEffects ?? []
+        const artifactFiles = task.artifact?.files ?? []
+        const review = task.hub?.verifyEvidence?.review ?? null
+        const hubVerification = task.hub?.verifyEvidence?.verification ?? null
+        const perm = task.permission ?? null
         return h('div', {
           'data-axio-task': task.taskId,
           'data-axio-status': task.status,
@@ -122,12 +126,41 @@
           task.statusReason
             ? h('div', { style: { fontSize: 11, marginTop: 2, color: 'var(--dsh-text-muted, #57606a)' } }, String(task.statusReason).slice(0, 160))
             : null,
+          // VERIFY EVIDENCE (GATE 2 mục 8): nguồn verify + reviewer + blockers.
+          task.verify?.source
+            ? h('div', {
+                'data-axio-verify-source': task.verify.source,
+                style: { fontSize: 11, marginTop: 2 },
+              },
+              `verify: ${task.verify.source} → ${task.verify.passed === true ? 'PASS' : task.verify.passed === false ? 'FAIL' : '?'}`,
+              hubVerification ? ` · verify.js: ${hubVerification.passed === true ? 'đạt' : 'chưa đạt'}` : '',
+              review ? ` · reviewer: ${review.approved === true ? 'duyệt' : 'yêu cầu chỉnh sửa'}${Array.isArray(review.findings) && review.findings.length ? ` (${review.findings.length} blocker)` : ''}${review.by ? ` [${review.by}]` : ''}` : '')
+            : null,
+          // PERMISSION EVIDENCE (GATE 2 mục 7): ranh giới ghi chặn side effect.
+          perm
+            ? h('div', {
+                'data-axio-permission': perm.decision,
+                style: { fontSize: 11, marginTop: 2, color: perm.decision === 'allow' ? 'var(--dsh-text-muted, #57606a)' : '#cf222e' },
+              },
+              `permission: ${perm.decision} (mode=${perm.mode}) — side effect bị chặn: ${(perm.violations ?? []).map((v) => v.path).join(', ') || 'n/a'}`)
+            : null,
           task.verdict ? h('div', { style: { fontSize: 11, marginTop: 2 } }, `verdict: ${task.verdict}`) : null,
           task.budget?.tokensUnknown
             ? h('div', { style: { fontSize: 11, marginTop: 2 } }, 'budget: tokens unknown (không bịa số)')
             : (task.budget?.usedTokens != null ? h('div', { style: { fontSize: 11, marginTop: 2 } }, `tokens used: ${task.budget.usedTokens}`) : null),
           effects.length > 0 ? h('div', { style: { fontSize: 11, marginTop: 2 } },
             effects.map((w) => `${w.path}${w.acknowledgedAt ? ' ✓ack' : ' ⧗chưa-ack'}${w.reconciledFrom ? ` (reconciled: ${w.reconciledFrom})` : ''}`).join(' · ')) : null,
+          // DIFF EVIDENCE (GATE 2 điều kiện 2): diff thật, không chỉ hash.
+          artifactFiles.length > 0
+            ? h('div', { style: { fontSize: 11, marginTop: 3 } },
+                artifactFiles.map((f) => h('details', { key: f.path, 'data-axio-diff': f.path, style: { marginTop: 2 } },
+                  h('summary', { style: { cursor: 'pointer', color: 'var(--dsh-text-muted, #57606a)' } },
+                    `diff ${f.path}${f.sizeBytes != null ? ` · ${f.sizeBytes}B` : ''} · ${f.diff?.source ?? 'không có diff'}`),
+                  f.diff?.text
+                    ? h('pre', { style: { fontSize: 10, background: 'color-mix(in srgb, var(--dsh-text-muted, #57606a) 8%, transparent)', padding: '4px 6px', borderRadius: 6, overflow: 'auto', maxHeight: 140, whiteSpace: 'pre-wrap', margin: '3px 0 0' } },
+                        String(f.diff.text).slice(0, 800) + (f.diff.truncated ? '\n… (đã cắt — xem evidence JSON)' : ''))
+                    : h('div', { style: { color: 'var(--dsh-text-muted, #57606a)', marginTop: 2 } }, f.diff?.reason ?? 'không có nội dung diff'))))
+            : null,
         )
       }
 

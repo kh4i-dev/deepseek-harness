@@ -18,6 +18,9 @@
 //   AXIO_DSH_HOME       — DSH_HOME cho process con headless (CÙNG home cô lập)
 //   AXIO_AGENTS_HOME    — DSH_AGENTS_HOME cho process con
 //   AXIO_PATCH_FILE     — patch overlay cho headless (faux-nim + model) [tùy chọn]
+//   AXIO_POLICY_MODE    — ranh giới ghi: 'deny' (mặc định) | 'ask' (GATE 2 mục 7)
+//   AXIO_POLICY_EXTRA_ROOTS — JSON array gốc ghi thêm được phép [tùy chọn]
+//   AXIO_HTTP_*_TIMEOUT_MS — timeout server-side của bridge HTTP (GATE 2 mục 6)
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -25,7 +28,7 @@ import { BridgeStore } from './store.js'
 import { HubExecutor } from './hub-executor.js'
 import { DshExecutor } from './dsh-executor.js'
 import { BridgeEngine } from './engine.js'
-import { createMiniHttpServer } from './net-http.js'
+import { createBridgeHttpServer } from './http-server.js'
 
 export const name = 'jev-hub-bridge'
 
@@ -88,9 +91,10 @@ export function apply(ctx) {
 
   // Bridge HTTP server (127.0.0.1) — UI slot poll projection ở đây; driver nhập
   // goal qua POST /goal (trung thực: goal nhập qua REST của bridge, KHÔNG qua
-  // composer — ghi trong README). Dùng mini-HTTP trên node:net — lý do ghi tại
-  // src/net-http.js (http.createServer bị noop trong process DSH, observed).
-  const server = createMiniHttpServer({
+  // composer — ghi trong README). GATE 2: node:http CHUẨN (mini-HTTP đã dừng —
+  // GATE 1.5 chứng minh node:http hoạt động trong process plugin; timeouts +
+  // concurrency + error handling có test). Rollback: README §"Rollback transport".
+  const server = createBridgeHttpServer({
     port,
     log,
     handler: async ({ method, pathname, query, body: rawBody }) => {
@@ -144,7 +148,7 @@ export function apply(ctx) {
   // cordis — observed 15/11: disposer chạy ngay nếu viết nhầm () => {cleanup};
   // đúng cách = factory TRẢ VỀ hàm disposer).
   server.listen(port, '127.0.0.1', () => {
-    log(`bridge HTTP sẵn sàng http://127.0.0.1:${port} (net mini-http)`)
+    log(`bridge HTTP sẵn sàng http://127.0.0.1:${port} (node:http chuẩn)`)
   })
   ctx.effect(() => () => {
     log('DISPOSER bridge chạy (shutdown)')
@@ -155,7 +159,9 @@ export function apply(ctx) {
 }
 
 function redactTask(task) {
-  // Projection cho UI: nội dung write lớn không cần — chỉ meta.
+  // Projection cho UI: nội dung write lớn không cần — chỉ meta. GATE 2: GIỮ
+  // bằng chứng (permission blocked, verify evidence Hub, artifact diff — diff đã
+  // bị cắt 4000 ký tự ở tầng capture) để UI hiển thị evidence, không chỉ hash.
   return {
     ...task,
     sideEffects: (task.sideEffects ?? []).map((w) => ({
@@ -163,5 +169,19 @@ function redactTask(task) {
       reconciledFrom: w.reconciledFrom, expectedSha256: w.expectedSha256?.slice(0, 12),
     })),
     spec: { ...task.spec, writes: undefined, prompt: undefined, description: undefined },
+    hub: task.hub
+      ? { ...task.hub, status: undefined, verifyEvidence: task.hub.verifyEvidence ?? null }
+      : null,
+    artifact: task.artifact
+      ? {
+          source: task.artifact.source,
+          capturedAt: task.artifact.capturedAt,
+          reason: task.artifact.reason ?? null,
+          files: (task.artifact.files ?? []).map((f) => ({
+            path: f.path, sha256: f.sha256?.slice?.(0, 12) ?? null, sizeBytes: f.sizeBytes ?? null,
+            diff: f.diff ? { source: f.diff.source, text: f.diff.text, truncated: f.diff.truncated === true, reason: f.diff.reason ?? null } : null,
+          })),
+        }
+      : null,
   }
 }
