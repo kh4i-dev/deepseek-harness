@@ -52,6 +52,7 @@ function httpPost(port, pathname, body, { timeoutMs = 4000, headers = {} } = {})
 test('CONCURRENCY ≥5: 6 request song song (keep-alive + connection mới) → đúng body từng request, không lẫn', async () => {
   const port = await freePort()
   const server = createBridgeHttpServer({
+    auth: null, // unit test transport — plugin thật BẮT BUỘC auth (GATE 3.5)
     port,
     log: () => {},
     handler: async ({ method, pathname, query }) => {
@@ -76,6 +77,7 @@ test('CONCURRENCY ≥5: 6 request song song (keep-alive + connection mới) → 
 test('server-side timeout: handler treo ⇒ server tự trả 504 (client không phải tự cut)', async () => {
   const port = await freePort()
   const server = createBridgeHttpServer({
+    auth: null, // unit test transport — plugin thật BẮT BUỘC auth (GATE 3.5)
     port, log: () => {},
     handlerTimeoutMs: 250,
     handler: async () => new Promise(() => { /* không bao giờ resolve */ }),
@@ -91,6 +93,7 @@ test('server-side timeout: handler treo ⇒ server tự trả 504 (client không
 test('server-side timeout: client stall giữa headers ⇒ server destroy connection theo watchdog inactivity', async () => {
   const port = await freePort()
   const server = createBridgeHttpServer({
+    auth: null, // unit test transport — plugin thật BẮT BUỘC auth (GATE 3.5)
     port, log: () => {},
     connTimeoutMs: 400,
     handler: async () => ({ status: 200, body: { ok: true } }),
@@ -113,6 +116,7 @@ test('server-side timeout: client stall giữa headers ⇒ server destroy connec
 test('error handling: handler throw ⇒ 500 + body JSON lỗi; request khác vẫn phục vụ bình thường', async () => {
   const port = await freePort()
   const server = createBridgeHttpServer({
+    auth: null, // unit test transport — plugin thật BẮT BUỘC auth (GATE 3.5)
     port, log: () => {},
     handler: async ({ pathname }) => {
       if (pathname === '/boom') throw new Error('loi handler che thu')
@@ -134,6 +138,7 @@ test('POST body + query parse đúng; body vượt giới hạn ⇒ 413; OPTIONS
   let optionsHit = 0
   let seen = null
   const server = createBridgeHttpServer({
+    auth: null, // unit test transport — plugin thật BẮT BUỘC auth (GATE 3.5)
     port,
     log: () => {},
     maxBodyBytes: 64,

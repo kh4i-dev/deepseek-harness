@@ -21,10 +21,23 @@
 //       (c) keep-alive idle: server.keepAliveTimeout (AXIO_HTTP_KEEPALIVE_TIMEOUT_MS).
 //   - Error handling: handler throw ⇒ 500 JSON; body quá giới hạn ⇒ 413.
 //
+// GATE 3.5 (JEV-R-007 — Connection & Runtime Hardening):
+//   - BỎ `access-control-allow-origin: '*'` (trap 23): wildcard CORS cho mọi trang
+//     web ĐỌC chéo-origin phản hồi của bridge. Command endpoint không phát header
+//     CORS nào — trình duyệt chéo-origin không đọc được; UI panel dùng route
+//     same-origin trên webServer host (không đi server này).
+//   - Auth gate (`o.auth` = { token, getWebOrigin } từ src/bridge-auth.js):
+//     Host-loopback fence → sec-fetch-site fence → Origin fence → Bearer token.
+//     KHÔNG auth ⇒ server KHÔNG bind (fail-closed — loopback không đồng nghĩa an toàn).
+//   - OPTIONS vẫn trả 204 NHƯNG không kèm header CORS nào (preflight chéo-origin
+//     sẽ bị trình duyệt chặn ngay sau đó).
+//
 // ROLLBACK: mini-HTTP (src/net-http.js) còn nguyên tại commit 424284e7 — xem
-// README §"Rollback transport" để khôi phục từng bước.
+// README §"Rollback transport" để khôi phục từng bước. Bỏ auth: truyền
+// `auth: null` chỉ dành cho unit test cục bộ — plugin thật LUÔN truyền auth.
 
 import http from 'node:http'
+import { checkCommandAuth } from './bridge-auth.js'
 
 const DEFAULT_MAX_BODY = 1024 * 1024 // 1MB — body goal/verify không cần lớn hơn.
 
@@ -37,16 +50,23 @@ const DEFAULT_MAX_BODY = 1024 * 1024 // 1MB — body goal/verify không cần l�
  * @param {number} [o.connTimeoutMs] — watchdog inactivity mức socket (destroy khi idle).
  * @param {number} [o.keepAliveTimeoutMs] — node:http server.keepAliveTimeout.
  * @param {number} [o.handlerTimeoutMs] — handler không trả trong hạn ⇒ 504 (server tự trả).
+ * @param {{ token: string, getWebOrigin: () => string|null }|null} [o.auth]
+ *   — GATE 3.5: BẮT BUỘC khai báo tường minh cho bridge thật; bỏ sót (undefined)
+ *   ⇒ lỗi ngay (fail-closed). `auth: null` là opt-out CHỈ cho unit test transport.
  */
 export function createBridgeHttpServer({
   port,
   handler,
   log,
+  auth,
   maxBodyBytes = Number(process.env.AXIO_HTTP_MAX_BODY ?? DEFAULT_MAX_BODY),
   connTimeoutMs = Number(process.env.AXIO_HTTP_CONN_TIMEOUT_MS ?? 30_000),
   keepAliveTimeoutMs = Number(process.env.AXIO_HTTP_KEEPALIVE_TIMEOUT_MS ?? 5_000),
   handlerTimeoutMs = Number(process.env.AXIO_HTTP_HANDLER_TIMEOUT_MS ?? 15_000),
 }) {
+  if (auth === undefined) {
+    throw new Error('http-server: thiếu auth — bridge thật bắt buộc { token, getWebOrigin } (fail-closed; null chỉ cho unit test)')
+  }
   const server = http.createServer((req, res) => {
     const chunks = []
     let bytes = 0
@@ -75,6 +95,22 @@ export function createBridgeHttpServer({
         body: Buffer.concat(chunks),
         headers: req.headers,
       }
+      // GATE 3.5 auth gate — TRƯỚC handler. OPTIONS (preflight) trả 204 KHÔNG CORS.
+      if (ctx.method === 'OPTIONS') {
+        res.writeHead(204, { 'content-length': 0, 'connection': 'close' })
+        res.end()
+        return
+      }
+      if (auth) {
+        const verdict = checkCommandAuth({ headers: ctx.headers, token: auth.token, getWebOrigin: auth.getWebOrigin })
+        if (!verdict.ok) {
+          log?.(`bridge http: TỪ CHỐI ${ctx.method} ${ctx.pathname} — ${verdict.rule}: ${verdict.reason}`)
+          const payload = Buffer.from(JSON.stringify({ ok: false, error: verdict.reason, rule: verdict.rule }), 'utf8')
+          res.writeHead(verdict.status, { 'content-type': 'application/json', 'content-length': payload.length, 'cache-control': 'no-store' })
+          res.end(payload)
+          return
+        }
+      }
       // Handler timeout: promise đua với timer — timer thắng ⇒ 504 và KHÔNG đụng
       // res nữa (handler muộn trả sẽ thấy res.writableEnded và tự bỏ qua).
       let settled = false
@@ -92,12 +128,11 @@ export function createBridgeHttpServer({
           settled = true
           const status = result?.status ?? 200
           const payload = Buffer.from(JSON.stringify(result?.body ?? {}), 'utf8')
+          // GATE 3.5: KHÔNG header CORS nào (trap 23 — wildcard '*' đã bỏ).
           res.writeHead(status, {
             'content-type': 'application/json',
             'content-length': payload.length,
-            'access-control-allow-origin': '*',
-            'access-control-allow-methods': 'GET,POST,OPTIONS',
-            'access-control-allow-headers': 'content-type',
+            'cache-control': 'no-store',
           })
           res.end(payload)
         })

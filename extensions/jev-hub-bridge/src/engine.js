@@ -440,6 +440,21 @@ export class BridgeEngine {
     this.setTask(task, 'verifying', `hub state=${final.state} ok=${final.ok}`)
     const st = task.hub.hubTaskId ? await this.hub.status(task.hub.hubTaskId).catch(() => null) : null
     task.hub.status = st
+    // GATE 3.5 mục 9 (census — JEV-R-007): quan hệ bridge-task ↔ Hub-subtask phải
+    // nằm trong PROJECTION (events), không nằm chỉ trong state runtime. Hub status
+    // phơi `graph.nodes` = các subtask nội bộ của run Hub (kèm status). Event
+    // additive; không phát khi status không đọc được (UNKNOWN theo luật §2).
+    const hubNodes = Array.isArray(st?.graph?.nodes) ? st.graph.nodes : null
+    if (st && hubNodes !== null) {
+      this.ev('axio.task.hub.subtasks', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: {
+          count: hubNodes.length,
+          nodes: hubNodes.slice(0, 20).map((n) => ({ id: n.id ?? null, title: n.title ?? null, status: n.status ?? null })),
+          source: 'hub /v1/orchestrator/status graph.nodes',
+        },
+      })
+    }
     // Budget (số đo từ Hub): tokens.used tổng nếu status phơi.
     const used = st?.usage?.total ?? st?.tokens?.used ?? null
     task.budget.usedTokens = typeof used === 'number' ? used : null

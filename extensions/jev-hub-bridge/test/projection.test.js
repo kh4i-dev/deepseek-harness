@@ -125,10 +125,14 @@ test('P2.1 — shape chuẩn hoá: goal + dependencies + executor identity + att
   const b = projection.tasks.find((t) => t.name === 'note')
   const a = projection.tasks.find((t) => t.name === 'brief')
   assert.deepEqual(
-    ['taskId', 'goalId', 'name', 'kind', 'status', 'statusReason', 'verdict', 'dependencies', 'executor', 'attempts', 'review', 'recovery', 'usage', 'verify', 'gates'].sort(),
+    // GATE 3.5 mục 9: + hubSubtasks (census — quan hệ bridge-task ↔ Hub-subtask)
+    ['taskId', 'goalId', 'name', 'kind', 'status', 'statusReason', 'verdict', 'dependencies', 'executor', 'attempts', 'review', 'recovery', 'usage', 'verify', 'gates', 'hubSubtasks'].sort(),
     Object.keys(b).sort(),
-    'task shape cố định v1',
+    'task shape cố định v1 (+hubSubtasks GATE 3.5)',
   )
+  // Task DSH không có Hub subtask; Task Hub có — event cũ không mang ⇒ count null (UNKNOWN)
+  assert.equal(b.hubSubtasks, null)
+  assert.equal(a.hubSubtasks.count, null, 'không có event hub.subtasks ⇒ UNKNOWN, không suy diễn')
 
   // dependencies: Task B khai dependsOn [brief] — đi qua planned event, rebuild đủ.
   assert.deepEqual(b.dependencies, ['brief'])

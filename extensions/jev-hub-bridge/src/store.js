@@ -132,6 +132,22 @@ function applyEventToState(state, e) {
       }
       break
     }
+    case 'axio.task.hub.subtasks': {
+      // GATE 3.5 mục 9 (census): subtask nội bộ của run Hub (từ status Hub) —
+      // fold để projection/replay giữ quan hệ bridge-task ↔ Hub-subtask.
+      if (task) {
+        task.hub = {
+          ...(task.hub ?? {}),
+          subtasks: {
+            count: typeof p.count === 'number' ? p.count : null,
+            nodes: Array.isArray(p.nodes) ? p.nodes : null,
+            source: p.source ?? null,
+            at: e.at,
+          },
+        }
+      }
+      break
+    }
     case 'axio.task.permission.blocked': {
       // GATE 2 mục 7: ranh giới ghi chặn side effect TRƯỚC dispatch — fold đủ để
       // rebuild state.json sau crash không mất bằng chứng permission.

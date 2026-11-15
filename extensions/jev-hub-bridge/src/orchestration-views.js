@@ -95,6 +95,9 @@ function boardTaskView(t, events, uptoSeq) {
       maxRepairs: t.review?.maxRepairs ?? null,
     },
     verify: { source: t.verify?.source ?? null, passed: t.verify?.passed ?? null },
+    // GATE 3.5 mục 9: quan hệ với run Hub — subtask nội bộ (projection mang sẵn
+    // `hubSubtasks`; task cũ trước GATE 3.5 ⇒ count null = UNKNOWN, luật §2).
+    hubSubtasks: t.hubSubtasks ?? null,
     recovery: {
       interruptedCount: t.recovery?.interruptedCount ?? 0,
       recoveringCount: t.recovery?.recoveringCount ?? 0,
@@ -445,6 +448,64 @@ export function buildAgentsView(events, { uptoSeq = null } = {}) {
   }
 }
 
+/* ============================ CENSUS ============================ */
+
+/**
+ * Census (GATE 3.5 mục 9 — JEV-R-007): quan hệ SỐ LƯỢNG giữa các view phải
+ * tự giải thích được — "2 board cards" là 2 GOALS (không phải 2 tasks), tasks
+ * nằm TRONG goal card; "members" là NHÓM THEO EXECUTOR (2 executor type ≠ số
+ * task); Hub subtask là run NỘI BỘ của Hub task (không phải bridge task).
+ * Mọi số đếm ở đây dựng từ projection — UI chỉ hiển thị, không tự đếm.
+ */
+export function buildCensusView(projection, events, { uptoSeq = null } = {}) {
+  void events; void uptoSeq // census đọc từ projection (đã đúng seq); giữ chữ ký đồng nhất
+  const goals = projection.goals ?? []
+  const tasks = projection.tasks ?? []
+  const tasksPerGoal = goals.map((g) => ({ goalId: g.goalId, taskCount: (g.tasks ?? []).length, taskIds: [...(g.tasks ?? [])] }))
+  // Members = nhóm theo executor id — CÙNG luật nhóm với buildMembersView (một nguồn luật).
+  const groups = new Map()
+  for (const t of tasks) {
+    const key = t.executor?.id ?? t.executor ?? 'unknown'
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(t.taskId)
+  }
+  const memberOwnership = [...groups.entries()].map(([executorId, taskIds]) => ({ executorId, taskCount: taskIds.length, taskIds }))
+  // Hub subtask: chỉ khi event `axio.task.hub.subtasks` tồn tại (GATE 3.5 trở đi —
+  // projection mang sẵn `hubSubtasks`); task cũ/không có ⇒ UNKNOWN (luật §2).
+  const hubSubtasks = tasks
+    .filter((t) => t.executor?.id === 'hub-orchestrator')
+    .map((t) => ({
+      taskId: t.taskId,
+      count: t.hubSubtasks?.count ?? null,
+      nodes: t.hubSubtasks?.nodes ?? null,
+      source: t.hubSubtasks?.source ?? null,
+    }))
+  const tasksPerGoalSum = tasksPerGoal.reduce((s, g) => s + g.taskCount, 0)
+  const memberOwnershipSum = memberOwnership.reduce((s, m) => s + m.taskCount, 0)
+  return {
+    version: VIEWS_VERSION,
+    source: 'projection-v1 (một nguồn — UI không tự tính)',
+    uptoSeq,
+    goals: goals.length,
+    tasks: tasks.length,
+    boardCards: goals.length, // board card = GOAL; tasks hiển thị trong card
+    members: memberOwnership.length, // member = NHÓM EXECUTOR, không phải task
+    tasksPerGoal,
+    memberOwnership,
+    hubSubtasks,
+    reconcile: {
+      tasksPerGoalSum,
+      memberOwnershipSum,
+      consistent: tasksPerGoalSum === tasks.length && memberOwnershipSum === tasks.length,
+    },
+    relationNote:
+      'board card = goal (mỗi card chứa đúng các task của goal đó — không task nào ngoài card); '
+      + 'members = nhóm THEO EXECUTOR (số members ≠ số tasks là đúng cấu trúc); '
+      + 'Hub subtask = run nội bộ BÊN TRONG Hub task (chủ sở hữu: Hub daemon — bridge chỉ liệt kê từ status Hub), '
+      + 'không phải bridge task và không nằm trên board như card riêng',
+  }
+}
+
 /* ============================ ENTRYPOINT ============================ */
 
 /**
@@ -458,6 +519,7 @@ export function buildOrchestrationViews(projection, events, { uptoSeq = null } =
     members: buildMembersView(projection, events, { uptoSeq }),
     graph: buildGraphView(projection, events, { uptoSeq }),
     agents: buildAgentsView(events, { uptoSeq }),
+    census: buildCensusView(projection, events, { uptoSeq }),
   }
 }
 
