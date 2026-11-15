@@ -1,0 +1,2062 @@
+{
+  "scenario": "gate21-isolation-reviewer-repair-acceptance",
+  "verdictScope": "faux (Task A=axio-mock HTTP, Task B=faux-nim adapter; 0 lượt model thật — Q1 NEEDS_OWNER_APPROVAL)",
+  "startedAt": "2026-11-15T03:50:17.057Z",
+  "bridge": "http://127.0.0.1:19614",
+  "hub": "http://127.0.0.1:19612",
+  "scratch": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21",
+  "steps": {
+    "isolationBootLine": "[2026-11-15T03:34:28.312Z] isolation OK dshHome= C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\dsh-home agentsHome= C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\agents-home scratchRoot= C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21 (nguồn scratch: AXIO_SCRATCH_ROOT)",
+    "goal": {
+      "status": 202,
+      "body": {
+        "ok": true,
+        "goalId": "axio-goal-1794714653306-znxz1l",
+        "duplicate": false,
+        "tasks": [
+          {
+            "taskId": "axio-axio-goal-1794714653306-znxz1l-brief",
+            "executor": "hub-orchestrator",
+            "idempotencyKey": "axio:axio-goal-1794714653306-znxz1l:brief",
+            "status": "running"
+          },
+          {
+            "taskId": "axio-axio-goal-1794714653306-znxz1l-note",
+            "executor": "dsh-agent-loop",
+            "idempotencyKey": "axio:axio-goal-1794714653306-znxz1l:note",
+            "status": "running"
+          }
+        ]
+      }
+    },
+    "projection": {
+      "ok": true,
+      "instanceId": "bridge-14900-mwhark19",
+      "eventSeq": 140,
+      "goals": [
+        {
+          "goalId": "axio-goal-1794713669939-y87vg1",
+          "text": "Nghiem thu GATE 2.1: brief DAG 2 buoc phu thuoc (Hub) + ghi chu thuc thi (DSH, sai lan 1 → repair)",
+          "createdAt": "2026-11-15T03:34:29.939Z",
+          "verdict": "verified",
+          "tasks": [
+            "axio-axio-goal-1794713669939-y87vg1-brief",
+            "axio-axio-goal-1794713669939-y87vg1-note"
+          ],
+          "verdictAt": "2026-11-15T03:34:38.394Z"
+        },
+        {
+          "goalId": "axio-goal-1794713680036-xrh0k7",
+          "text": "Gate 2.1 P0.2 runtime: TEMP generic deny + scratch-of-run allow",
+          "createdAt": "2026-11-15T03:34:40.036Z",
+          "verdict": "rejected",
+          "tasks": [
+            "axio-axio-goal-1794713680036-xrh0k7-tempgeneric",
+            "axio-axio-goal-1794713680036-xrh0k7-scratchok"
+          ],
+          "verdictAt": "2026-11-15T03:34:44.463Z"
+        },
+        {
+          "goalId": "axio-goal-1794714123338-t3yqy6",
+          "text": "Nghiem thu GATE 2.1: brief DAG 2 buoc phu thuoc (Hub) + ghi chu thuc thi (DSH, sai lan 1 → repair)",
+          "createdAt": "2026-11-15T03:42:03.338Z",
+          "verdict": "verified",
+          "tasks": [
+            "axio-axio-goal-1794714123338-t3yqy6-brief",
+            "axio-axio-goal-1794714123338-t3yqy6-note"
+          ],
+          "verdictAt": "2026-11-15T03:42:10.136Z"
+        },
+        {
+          "goalId": "axio-goal-1794714130911-g5gglc",
+          "text": "Gate 2.1 P0.2 runtime: TEMP generic deny + scratch-of-run allow",
+          "createdAt": "2026-11-15T03:42:10.911Z",
+          "verdict": "blocked",
+          "tasks": [
+            "axio-axio-goal-1794714130911-g5gglc-tempgeneric",
+            "axio-axio-goal-1794714130911-g5gglc-scratchok"
+          ],
+          "verdictAt": "2026-11-15T03:42:10.926Z"
+        },
+        {
+          "goalId": "axio-goal-1794714653306-znxz1l",
+          "text": "Nghiem thu GATE 2.1: brief DAG 2 buoc phu thuoc (Hub) + ghi chu thuc thi (DSH, sai lan 1 → repair)",
+          "createdAt": "2026-11-15T03:50:53.306Z",
+          "verdict": "verified",
+          "tasks": [
+            "axio-axio-goal-1794714653306-znxz1l-brief",
+            "axio-axio-goal-1794714653306-znxz1l-note"
+          ],
+          "verdictAt": "2026-11-15T03:50:59.781Z"
+        }
+      ],
+      "tasks": [
+        {
+          "taskId": "axio-axio-goal-1794713669939-y87vg1-brief",
+          "goalId": "axio-goal-1794713669939-y87vg1",
+          "name": "brief",
+          "kind": "analysis-dag",
+          "executor": "hub-orchestrator",
+          "idempotencyKey": "axio:axio-goal-1794713669939-y87vg1:brief",
+          "title": "Brief: ke hoach + tong ket (2 buoc phu thuoc)",
+          "spec": {
+            "pool": [
+              "axio-mock/planner",
+              "axio-mock/coder"
+            ],
+            "verifyPlan": {
+              "checks": [
+                {
+                  "type": "file-exists",
+                  "path": "axio-a-1.md"
+                },
+                {
+                  "type": "file-exists",
+                  "path": "axio-a-2.md"
+                }
+              ]
+            }
+          },
+          "complexity": "multi-step",
+          "dependencies": [],
+          "status": "done",
+          "statusReason": "hub verdict: finished + ok + approved",
+          "attempts": 1,
+          "maxAttempts": 2,
+          "sideEffects": [],
+          "budget": {
+            "tokenBudget": null,
+            "usedTokens": 1600,
+            "tokensUnknown": false
+          },
+          "verify": {
+            "checks": [],
+            "passed": true,
+            "ranAt": "2026-11-15T03:34:38.391Z",
+            "source": "hub"
+          },
+          "hub": {
+            "projectRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\hub-work",
+            "hubTaskId": "tsk_5e916b0006997ddbbe59e1b76ec7aee6",
+            "runId": "run_5e916b0006997ddbbe59e1b76ec7aee6de5bd4ad9d365a90e85035ec3fe946fe",
+            "admissionKey": "axio:axio-goal-1794713669939-y87vg1:brief",
+            "final": {
+              "state": "finished",
+              "ok": true
+            },
+            "verifyEvidence": {
+              "verification": {
+                "passed": true,
+                "command": "verify-plan: 2 check (2 pass, 0 fail)"
+              },
+              "review": {
+                "by": "verify-only",
+                "model": null,
+                "approved": true
+              },
+              "approved": true,
+              "rejected": false,
+              "phase": "approved"
+            }
+          },
+          "dsh": null,
+          "lease": {
+            "owner": "bridge-25724-mwha6h91",
+            "pid": 25724,
+            "acquiredAt": 1794713669951,
+            "expiresAt": 1794713789951
+          },
+          "verdict": "verified",
+          "statusChangedAt": "2026-11-15T03:34:38.392Z",
+          "artifact": {
+            "source": "hub /v1/changes",
+            "capturedAt": "2026-11-15T03:34:38.410Z",
+            "reason": null,
+            "files": [
+              {
+                "path": "axio-a-2.md",
+                "sha256": null,
+                "sizeBytes": null,
+                "diff": {
+                  "source": "hub /v1/changes",
+                  "text": "--- a/axio-a-2.md\n+++ b/axio-a-2.md\n@@ -1,0 +1,2 @@\n+# AXIO A 2 — tong ket\r\n+Giai doan 1 da co ke hoach; giai doan 2 la tong ket nghiem thu slice GATE 1.\r",
+                  "truncated": false,
+                  "reason": null
+                }
+              },
+              {
+                "path": "axio-a-1.md",
+                "sha256": null,
+                "sizeBytes": null,
+                "diff": {
+                  "source": "hub /v1/changes",
+                  "text": "--- a/axio-a-1.md\n+++ b/axio-a-1.md\n@@ -1,0 +1,3 @@\n+# AXIO A 1 — ke hoach nghiem thu GATE 1\r\n+1. Task A (Hub): DAG 2 file plan + summary, verify/review Hub.\r\n+2. Task B (DSH): agent-loop ghi artifact.\r",
+                  "truncated": false,
+                  "reason": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "taskId": "axio-axio-goal-1794713669939-y87vg1-note",
+          "goalId": "axio-goal-1794713669939-y87vg1",
+          "name": "note",
+          "kind": "single-file-write",
+          "executor": "dsh-agent-loop",
+          "idempotencyKey": "axio:axio-goal-1794713669939-y87vg1:note",
+          "title": "Note: ghi chu thuc thi Task B (repair 1 lan)",
+          "spec": {
+            "verifyChecks": [
+              {
+                "type": "file-exists",
+                "path": "axio-task-b.md"
+              },
+              {
+                "type": "contains",
+                "path": "axio-task-b.md",
+                "text": "GATE 2.1"
+              }
+            ],
+            "maxReviewerRepairs": 1
+          },
+          "complexity": "focused",
+          "dependencies": [],
+          "status": "done",
+          "statusReason": "verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)",
+          "attempts": 1,
+          "maxAttempts": 2,
+          "sideEffects": [
+            {
+              "writeId": "axio:axio-goal-1794713669939-y87vg1:note:w1",
+              "path": "axio-task-b.md",
+              "acknowledgedAt": null,
+              "reconciledFrom": null,
+              "expectedSha256": "f0caf3f6c878"
+            }
+          ],
+          "budget": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          },
+          "verify": {
+            "checks": [
+              {
+                "type": "file-exists",
+                "path": "axio-task-b.md"
+              },
+              {
+                "type": "contains",
+                "path": "axio-task-b.md",
+                "text": "GATE 2.1"
+              }
+            ],
+            "passed": true,
+            "ranAt": "2026-11-15T03:34:32.385Z",
+            "source": "bridge-node",
+            "results": [
+              {
+                "type": "file-exists",
+                "path": "axio-task-b.md",
+                "ok": true,
+                "detail": null
+              },
+              {
+                "type": "contains",
+                "path": "axio-task-b.md",
+                "ok": true,
+                "detail": null
+              }
+            ]
+          },
+          "hub": null,
+          "dsh": {
+            "pid": 22160,
+            "spawnCount": 1,
+            "exitCode": 0,
+            "outPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\dsh-b-1794713669964.stdout.log",
+            "errPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\dsh-b-1794713669964.stderr.log",
+            "signal": null,
+            "final": {
+              "sessionId": "session-94622630-9b5b-41e0-be71-483e360d51a4",
+              "finalText": "Da ghi file (faux-nim, 0 token that).",
+              "reason": {
+                "kind": "completed"
+              },
+              "toolCalls": 1,
+              "lines": 11
+            }
+          },
+          "lease": {
+            "owner": "bridge-25724-mwha6h91",
+            "pid": 25724,
+            "acquiredAt": 1794713669961,
+            "expiresAt": 1794713789961
+          },
+          "verdict": "verified",
+          "statusChangedAt": "2026-11-15T03:34:32.456Z",
+          "artifact": {
+            "source": "git diff --no-index",
+            "capturedAt": "2026-11-15T03:34:32.454Z",
+            "reason": null,
+            "files": [
+              {
+                "path": "axio-task-b.md",
+                "sha256": "f0caf3f6c878",
+                "sizeBytes": 147,
+                "diff": {
+                  "source": "git diff --no-index",
+                  "text": "diff --git \"a/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\dsh-work\\\\axio-task-b.md\" \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\dsh-work\\\\axio-task-b.md\"\nnew file mode 100644\nindex 00000000..01361fff\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\dsh-work\\\\axio-task-b.md\"\t\n@@ -0,0 +1 @@\n+Ghi chu Task B (agent-loop DSH) — GATE 2.1: isolation fail-closed + reviewer doc-lap + repair co gioi han. — SAI (lan 1: coder loi, doi repair)\n\\ No newline at end of file\n",
+                  "truncated": false,
+                  "reason": null
+                }
+              }
+            ]
+          },
+          "review": {
+            "reviewer": "deterministic-diff-v1",
+            "verdict": "approved",
+            "blockers": [],
+            "checks": {
+              "diffPresent": true,
+              "diffSource": "git diff --no-index",
+              "filesReviewed": 1,
+              "inScope": true,
+              "verifyEvidenceValid": true,
+              "parsed": true
+            },
+            "reviewedAt": "2026-11-15T03:34:32.455Z",
+            "repairs": 0,
+            "maxRepairs": 1,
+            "history": [
+              {
+                "at": "2026-11-15T03:34:32.455Z",
+                "verdict": "approved",
+                "blockers": []
+              }
+            ]
+          }
+        },
+        {
+          "taskId": "axio-axio-goal-1794713680036-xrh0k7-tempgeneric",
+          "goalId": "axio-goal-1794713680036-xrh0k7",
+          "name": "tempgeneric",
+          "kind": "single-file-write",
+          "executor": "dsh-agent-loop",
+          "idempotencyKey": "axio:axio-goal-1794713680036-xrh0k7:tempgeneric",
+          "title": "TEMP generic (phai bi chan)",
+          "spec": {},
+          "complexity": "focused",
+          "dependencies": [],
+          "status": "blocked",
+          "statusReason": "policy deny: ghi ngoài ranh giới (workspace + platform-TEMP) — side effect bị chặn trước dispatch",
+          "attempts": 1,
+          "maxAttempts": 2,
+          "sideEffects": [],
+          "budget": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          },
+          "verify": {
+            "checks": [],
+            "passed": null,
+            "ranAt": null,
+            "source": null
+          },
+          "hub": null,
+          "dsh": null,
+          "lease": {
+            "owner": "bridge-25724-mwha6h91",
+            "pid": 25724,
+            "acquiredAt": 1794713680045,
+            "expiresAt": 1794713800045
+          },
+          "verdict": null,
+          "statusChangedAt": "2026-11-15T03:34:40.049Z",
+          "permission": {
+            "mode": "deny",
+            "decision": "deny",
+            "checked": 1,
+            "violations": [
+              {
+                "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-temp-generic-probe.md",
+                "rule": "boundary-deny",
+                "reason": "ngoài ranh giới ghi (workspace + run-scratch; platform-TEMP generic không còn được phép — GATE 2.1 P0.2) — chặn trước khi dispatch",
+                "decision": "deny",
+                "abs": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-temp-generic-probe.md"
+              }
+            ],
+            "enforcedAt": "2026-11-15T03:34:40.047Z",
+            "sideEffectBlocked": true
+          },
+          "artifact": null
+        },
+        {
+          "taskId": "axio-axio-goal-1794713680036-xrh0k7-scratchok",
+          "goalId": "axio-goal-1794713680036-xrh0k7",
+          "name": "scratchok",
+          "kind": "single-file-write",
+          "executor": "dsh-agent-loop",
+          "idempotencyKey": "axio:axio-goal-1794713680036-xrh0k7:scratchok",
+          "title": "scratch-of-run (duoc phep)",
+          "spec": {},
+          "complexity": "focused",
+          "dependencies": [],
+          "status": "failed",
+          "statusReason": "reviewer REJECT (verify-evidence-invalid) — hết ngân sách repair (1/1), fail-closed",
+          "attempts": 2,
+          "maxAttempts": 2,
+          "sideEffects": [
+            {
+              "writeId": "axio:axio-goal-1794713680036-xrh0k7:scratchok:w1",
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+              "acknowledgedAt": "2026-11-15T03:34:44.389Z",
+              "reconciledFrom": "worker-exit",
+              "expectedSha256": "41fd1938fb1b"
+            }
+          ],
+          "budget": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          },
+          "verify": {
+            "checks": [],
+            "passed": true,
+            "ranAt": "2026-11-15T03:34:44.392Z",
+            "source": "bridge-node",
+            "results": []
+          },
+          "hub": null,
+          "dsh": {
+            "pid": 34012,
+            "spawnCount": 2,
+            "exitCode": 0,
+            "outPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\dsh-b-1794713682286.stdout.log",
+            "errPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\dsh-b-1794713682286.stderr.log",
+            "signal": null,
+            "final": {
+              "sessionId": "session-2685a9f2-b023-4017-9872-db996f240293",
+              "finalText": "Da ghi file (faux-nim, 0 token that).",
+              "reason": {
+                "kind": "completed"
+              },
+              "toolCalls": 1,
+              "lines": 11
+            }
+          },
+          "lease": {
+            "owner": "bridge-25724-mwha6h91",
+            "pid": 25724,
+            "acquiredAt": 1794713680057,
+            "expiresAt": 1794713800057
+          },
+          "verdict": "rejected",
+          "statusChangedAt": "2026-11-15T03:34:44.461Z",
+          "artifact": {
+            "source": "git diff --no-index",
+            "capturedAt": "2026-11-15T03:34:44.458Z",
+            "reason": null,
+            "files": [
+              {
+                "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+                "sha256": "41fd1938fb1b",
+                "sizeBytes": 38,
+                "diff": {
+                  "source": "git diff --no-index",
+                  "text": "diff --git \"a/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\scratch-probe.md\" \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\scratch-probe.md\"\nnew file mode 100644\nindex 00000000..3a380aaf\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\scratch-probe.md\"\t\n@@ -0,0 +1 @@\n+scratch-of-run duoc phep (run-scratch)\n\\ No newline at end of file\n",
+                  "truncated": false,
+                  "reason": null
+                }
+              }
+            ]
+          },
+          "review": {
+            "reviewer": "deterministic-diff-v1",
+            "verdict": "rejected",
+            "blockers": [
+              {
+                "code": "verify-evidence-invalid",
+                "detail": "verify source=bridge-node passed=true results=0"
+              }
+            ],
+            "checks": {
+              "diffPresent": true,
+              "diffSource": "git diff --no-index",
+              "filesReviewed": 1,
+              "inScope": true,
+              "verifyEvidenceValid": false,
+              "parsed": true
+            },
+            "reviewedAt": "2026-11-15T03:34:44.459Z",
+            "repairs": 1,
+            "maxRepairs": 1,
+            "history": [
+              {
+                "at": "2026-11-15T03:34:42.278Z",
+                "verdict": "rejected",
+                "blockers": [
+                  {
+                    "code": "verify-evidence-invalid",
+                    "detail": "verify source=bridge-node passed=true results=0"
+                  }
+                ]
+              },
+              {
+                "at": "2026-11-15T03:34:44.459Z",
+                "verdict": "rejected",
+                "blockers": [
+                  {
+                    "code": "verify-evidence-invalid",
+                    "detail": "verify source=bridge-node passed=true results=0"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "taskId": "axio-axio-goal-1794714123338-t3yqy6-brief",
+          "goalId": "axio-goal-1794714123338-t3yqy6",
+          "name": "brief",
+          "kind": "analysis-dag",
+          "executor": "hub-orchestrator",
+          "idempotencyKey": "axio:axio-goal-1794714123338-t3yqy6:brief",
+          "title": "Brief: ke hoach + tong ket (2 buoc phu thuoc)",
+          "spec": {
+            "pool": [
+              "axio-mock/planner",
+              "axio-mock/coder"
+            ],
+            "verifyPlan": {
+              "checks": [
+                {
+                  "type": "file-exists",
+                  "path": "axio-a-1.md"
+                },
+                {
+                  "type": "file-exists",
+                  "path": "axio-a-2.md"
+                }
+              ]
+            }
+          },
+          "complexity": "multi-step",
+          "dependencies": [],
+          "status": "done",
+          "statusReason": "hub verdict: finished + ok + approved",
+          "attempts": 1,
+          "maxAttempts": 2,
+          "sideEffects": [],
+          "budget": {
+            "tokenBudget": null,
+            "usedTokens": 1600,
+            "tokensUnknown": false
+          },
+          "verify": {
+            "checks": [],
+            "passed": true,
+            "ranAt": "2026-11-15T03:42:09.816Z",
+            "source": "hub"
+          },
+          "hub": {
+            "projectRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\hub-work",
+            "hubTaskId": "tsk_5ee4696ce124a6e7d1b1a97ed73f93a0",
+            "runId": "run_5ee4696ce124a6e7d1b1a97ed73f93a0357d46a89e54f5bfc69042f558e92a21",
+            "admissionKey": "axio:axio-goal-1794714123338-t3yqy6:brief",
+            "final": {
+              "state": "finished",
+              "ok": true
+            },
+            "verifyEvidence": {
+              "verification": {
+                "passed": true,
+                "command": "verify-plan: 2 check (2 pass, 0 fail)"
+              },
+              "review": {
+                "by": "verify-only",
+                "model": null,
+                "approved": true
+              },
+              "approved": true,
+              "rejected": false,
+              "phase": "approved"
+            }
+          },
+          "dsh": null,
+          "lease": {
+            "owner": "bridge-2368-mwhag73x",
+            "pid": 2368,
+            "acquiredAt": 1794714123349,
+            "expiresAt": 1794714243349
+          },
+          "verdict": "verified",
+          "statusChangedAt": "2026-11-15T03:42:09.817Z",
+          "artifact": {
+            "source": "hub /v1/changes",
+            "capturedAt": "2026-11-15T03:42:09.836Z",
+            "reason": null,
+            "files": [
+              {
+                "path": "axio-a-2.md",
+                "sha256": null,
+                "sizeBytes": null,
+                "diff": {
+                  "source": "hub /v1/changes",
+                  "text": "--- a/axio-a-2.md\n+++ b/axio-a-2.md\n@@ -1,0 +1,2 @@\n+# AXIO A 2 — tong ket\r\n+Giai doan 1 da co ke hoach; giai doan 2 la tong ket nghiem thu slice GATE 1.\r",
+                  "truncated": false,
+                  "reason": null
+                }
+              },
+              {
+                "path": "axio-a-1.md",
+                "sha256": null,
+                "sizeBytes": null,
+                "diff": {
+                  "source": "hub /v1/changes",
+                  "text": "--- a/axio-a-1.md\n+++ b/axio-a-1.md\n@@ -1,0 +1,3 @@\n+# AXIO A 1 — ke hoach nghiem thu GATE 1\r\n+1. Task A (Hub): DAG 2 file plan + summary, verify/review Hub.\r\n+2. Task B (DSH): agent-loop ghi artifact.\r",
+                  "truncated": false,
+                  "reason": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "taskId": "axio-axio-goal-1794714123338-t3yqy6-note",
+          "goalId": "axio-goal-1794714123338-t3yqy6",
+          "name": "note",
+          "kind": "single-file-write",
+          "executor": "dsh-agent-loop",
+          "idempotencyKey": "axio:axio-goal-1794714123338-t3yqy6:note",
+          "title": "Note: ghi chu thuc thi Task B (repair 1 lan)",
+          "spec": {
+            "verifyChecks": [
+              {
+                "type": "sha256-equals",
+                "path": "axio-task-b.md",
+                "sha256": "f0caf3f6c878b96c04b78a9540e2692afaed8c9c3a0a38a312b8305b4cd6b0f8"
+              },
+              {
+                "type": "contains",
+                "path": "axio-task-b.md",
+                "text": "GATE 2.1"
+              }
+            ],
+            "maxReviewerRepairs": 1
+          },
+          "complexity": "focused",
+          "dependencies": [],
+          "status": "done",
+          "statusReason": "verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)",
+          "attempts": 2,
+          "maxAttempts": 2,
+          "sideEffects": [
+            {
+              "writeId": "axio:axio-goal-1794714123338-t3yqy6:note:w1",
+              "path": "axio-task-b.md",
+              "acknowledgedAt": "2026-11-15T03:42:10.049Z",
+              "reconciledFrom": "worker-exit",
+              "expectedSha256": "f0caf3f6c878"
+            }
+          ],
+          "budget": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          },
+          "verify": {
+            "checks": [
+              {
+                "type": "sha256-equals",
+                "path": "axio-task-b.md",
+                "sha256": "f0caf3f6c878b96c04b78a9540e2692afaed8c9c3a0a38a312b8305b4cd6b0f8"
+              },
+              {
+                "type": "contains",
+                "path": "axio-task-b.md",
+                "text": "GATE 2.1"
+              }
+            ],
+            "passed": true,
+            "ranAt": "2026-11-15T03:42:10.054Z",
+            "source": "bridge-node",
+            "results": [
+              {
+                "type": "sha256-equals",
+                "path": "axio-task-b.md",
+                "ok": true,
+                "detail": null
+              },
+              {
+                "type": "contains",
+                "path": "axio-task-b.md",
+                "ok": true,
+                "detail": null
+              }
+            ]
+          },
+          "hub": null,
+          "dsh": {
+            "pid": 22956,
+            "spawnCount": 2,
+            "exitCode": 0,
+            "outPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\dsh-b-1794714126277.stdout.log",
+            "errPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\dsh-b-1794714126277.stderr.log",
+            "signal": null,
+            "final": {
+              "sessionId": "session-8f93fe35-af70-428e-b0e7-e95d0697d2b1",
+              "finalText": "Da ghi file (faux-nim, 0 token that).",
+              "reason": {
+                "kind": "completed"
+              },
+              "toolCalls": 1,
+              "lines": 11
+            }
+          },
+          "lease": {
+            "owner": "bridge-2368-mwhag73x",
+            "pid": 2368,
+            "acquiredAt": 1794714123360,
+            "expiresAt": 1794714243360
+          },
+          "verdict": "verified",
+          "statusChangedAt": "2026-11-15T03:42:10.134Z",
+          "artifact": {
+            "source": "git diff --no-index",
+            "capturedAt": "2026-11-15T03:42:10.132Z",
+            "reason": null,
+            "files": [
+              {
+                "path": "axio-task-b.md",
+                "sha256": "f0caf3f6c878",
+                "sizeBytes": 108,
+                "diff": {
+                  "source": "git diff --no-index",
+                  "text": "diff --git \"a/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\dsh-work\\\\axio-task-b.md\" \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\dsh-work\\\\axio-task-b.md\"\nnew file mode 100644\nindex 00000000..ea15a5ce\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\dsh-work\\\\axio-task-b.md\"\t\n@@ -0,0 +1 @@\n+Ghi chu Task B (agent-loop DSH) — GATE 2.1: isolation fail-closed + reviewer doc-lap + repair co gioi han.\n\\ No newline at end of file\n",
+                  "truncated": false,
+                  "reason": null
+                }
+              }
+            ]
+          },
+          "review": {
+            "reviewer": "deterministic-diff-v1",
+            "verdict": "approved",
+            "blockers": [],
+            "checks": {
+              "diffPresent": true,
+              "diffSource": "git diff --no-index",
+              "filesReviewed": 1,
+              "inScope": true,
+              "verifyEvidenceValid": true,
+              "parsed": true
+            },
+            "reviewedAt": "2026-11-15T03:42:10.133Z",
+            "repairs": 1,
+            "maxRepairs": 1,
+            "history": [
+              {
+                "at": "2026-11-15T03:42:06.269Z",
+                "verdict": "rejected",
+                "blockers": [
+                  {
+                    "code": "verify-evidence-invalid",
+                    "detail": "verify source=bridge-node passed=false results=2"
+                  }
+                ]
+              },
+              {
+                "at": "2026-11-15T03:42:10.133Z",
+                "verdict": "approved",
+                "blockers": []
+              }
+            ]
+          }
+        },
+        {
+          "taskId": "axio-axio-goal-1794714130911-g5gglc-tempgeneric",
+          "goalId": "axio-goal-1794714130911-g5gglc",
+          "name": "tempgeneric",
+          "kind": "single-file-write",
+          "executor": "dsh-agent-loop",
+          "idempotencyKey": "axio:axio-goal-1794714130911-g5gglc:tempgeneric",
+          "title": "TEMP generic (phai bi chan)",
+          "spec": {},
+          "complexity": "focused",
+          "dependencies": [],
+          "status": "blocked",
+          "statusReason": "policy deny: ghi ngoài ranh giới (workspace + platform-TEMP) — side effect bị chặn trước dispatch",
+          "attempts": 1,
+          "maxAttempts": 2,
+          "sideEffects": [],
+          "budget": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          },
+          "verify": {
+            "checks": [],
+            "passed": null,
+            "ranAt": null,
+            "source": null
+          },
+          "hub": null,
+          "dsh": null,
+          "lease": {
+            "owner": "bridge-2368-mwhag73x",
+            "pid": 2368,
+            "acquiredAt": 1794714130921,
+            "expiresAt": 1794714250921
+          },
+          "verdict": null,
+          "statusChangedAt": "2026-11-15T03:42:10.924Z",
+          "permission": {
+            "mode": "deny",
+            "decision": "deny",
+            "checked": 1,
+            "violations": [
+              {
+                "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-temp-generic-probe.md",
+                "rule": "boundary-deny",
+                "reason": "ngoài ranh giới ghi (workspace + run-scratch; platform-TEMP generic không còn được phép — GATE 2.1 P0.2) — chặn trước khi dispatch",
+                "decision": "deny",
+                "abs": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-temp-generic-probe.md"
+              }
+            ],
+            "enforcedAt": "2026-11-15T03:42:10.923Z",
+            "sideEffectBlocked": true
+          },
+          "artifact": null
+        },
+        {
+          "taskId": "axio-axio-goal-1794714130911-g5gglc-scratchok",
+          "goalId": "axio-goal-1794714130911-g5gglc",
+          "name": "scratchok",
+          "kind": "single-file-write",
+          "executor": "dsh-agent-loop",
+          "idempotencyKey": "axio:axio-goal-1794714130911-g5gglc:scratchok",
+          "title": "scratch-of-run (duoc phep)",
+          "spec": {
+            "verifyChecks": [
+              {
+                "type": "file-exists",
+                "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md"
+              },
+              {
+                "type": "contains",
+                "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+                "text": "run-scratch"
+              }
+            ]
+          },
+          "complexity": "focused",
+          "dependencies": [],
+          "status": "done",
+          "statusReason": "verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)",
+          "attempts": 1,
+          "maxAttempts": 2,
+          "sideEffects": [
+            {
+              "writeId": "axio:axio-goal-1794714130911-g5gglc:scratchok:w1",
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+              "acknowledgedAt": null,
+              "reconciledFrom": null,
+              "expectedSha256": "41fd1938fb1b"
+            }
+          ],
+          "budget": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          },
+          "verify": {
+            "checks": [
+              {
+                "type": "file-exists",
+                "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md"
+              },
+              {
+                "type": "contains",
+                "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+                "text": "run-scratch"
+              }
+            ],
+            "passed": true,
+            "ranAt": "2026-11-15T03:42:13.390Z",
+            "source": "bridge-node",
+            "results": [
+              {
+                "type": "file-exists",
+                "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+                "ok": true,
+                "detail": null
+              },
+              {
+                "type": "contains",
+                "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+                "ok": true,
+                "detail": null
+              }
+            ]
+          },
+          "hub": null,
+          "dsh": {
+            "pid": 3772,
+            "spawnCount": 1,
+            "exitCode": 0,
+            "outPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\dsh-b-1794714130937.stdout.log",
+            "errPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\dsh-b-1794714130937.stderr.log",
+            "signal": null,
+            "final": {
+              "sessionId": "session-d54fd58e-b3f1-4468-912e-792d078b1f89",
+              "finalText": "Da ghi file (faux-nim, 0 token that).",
+              "reason": {
+                "kind": "completed"
+              },
+              "toolCalls": 1,
+              "lines": 11
+            }
+          },
+          "lease": {
+            "owner": "bridge-2368-mwhag73x",
+            "pid": 2368,
+            "acquiredAt": 1794714130933,
+            "expiresAt": 1794714250933
+          },
+          "verdict": "verified",
+          "statusChangedAt": "2026-11-15T03:42:13.471Z",
+          "artifact": {
+            "source": "git diff --no-index",
+            "capturedAt": "2026-11-15T03:42:13.469Z",
+            "reason": null,
+            "files": [
+              {
+                "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+                "sha256": "41fd1938fb1b",
+                "sizeBytes": 77,
+                "diff": {
+                  "source": "git diff --no-index",
+                  "text": "diff --git \"a/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\scratch-probe.md\" \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\scratch-probe.md\"\nnew file mode 100644\nindex 00000000..3d718c30\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\scratch-probe.md\"\t\n@@ -0,0 +1 @@\n+scratch-of-run duoc phep (run-scratch) — SAI (lan 1: coder loi, doi repair)\n\\ No newline at end of file\n",
+                  "truncated": false,
+                  "reason": null
+                }
+              }
+            ]
+          },
+          "review": {
+            "reviewer": "deterministic-diff-v1",
+            "verdict": "approved",
+            "blockers": [],
+            "checks": {
+              "diffPresent": true,
+              "diffSource": "git diff --no-index",
+              "filesReviewed": 1,
+              "inScope": true,
+              "verifyEvidenceValid": true,
+              "parsed": true
+            },
+            "reviewedAt": "2026-11-15T03:42:13.470Z",
+            "repairs": 0,
+            "maxRepairs": 1,
+            "history": [
+              {
+                "at": "2026-11-15T03:42:13.470Z",
+                "verdict": "approved",
+                "blockers": []
+              }
+            ]
+          }
+        },
+        {
+          "taskId": "axio-axio-goal-1794714653306-znxz1l-brief",
+          "goalId": "axio-goal-1794714653306-znxz1l",
+          "name": "brief",
+          "kind": "analysis-dag",
+          "executor": "hub-orchestrator",
+          "idempotencyKey": "axio:axio-goal-1794714653306-znxz1l:brief",
+          "title": "Brief: ke hoach + tong ket (2 buoc phu thuoc)",
+          "spec": {
+            "pool": [
+              "axio-mock/planner",
+              "axio-mock/coder"
+            ],
+            "verifyPlan": {
+              "checks": [
+                {
+                  "type": "file-exists",
+                  "path": "axio-a-1.md"
+                },
+                {
+                  "type": "file-exists",
+                  "path": "axio-a-2.md"
+                }
+              ]
+            }
+          },
+          "complexity": "multi-step",
+          "dependencies": [],
+          "status": "done",
+          "statusReason": "hub verdict: finished + ok + approved",
+          "attempts": 1,
+          "maxAttempts": 2,
+          "sideEffects": [],
+          "budget": {
+            "tokenBudget": null,
+            "usedTokens": 1600,
+            "tokensUnknown": false
+          },
+          "verify": {
+            "checks": [],
+            "passed": true,
+            "ranAt": "2026-11-15T03:50:59.777Z",
+            "source": "hub"
+          },
+          "hub": {
+            "projectRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\hub-work",
+            "hubTaskId": "tsk_3b3453c48695725fb4fa402fc446aeac",
+            "runId": "run_3b3453c48695725fb4fa402fc446aeac7c89eb00df184b87bff33e1718a22ebb",
+            "admissionKey": "axio:axio-goal-1794714653306-znxz1l:brief",
+            "final": {
+              "state": "finished",
+              "ok": true
+            },
+            "verifyEvidence": {
+              "verification": {
+                "passed": true,
+                "command": "verify-plan: 2 check (2 pass, 0 fail)"
+              },
+              "review": {
+                "by": "verify-only",
+                "model": null,
+                "approved": true
+              },
+              "approved": true,
+              "rejected": false,
+              "phase": "approved"
+            }
+          },
+          "dsh": null,
+          "lease": {
+            "owner": "bridge-14900-mwhark19",
+            "pid": 14900,
+            "acquiredAt": 1794714653318,
+            "expiresAt": 1794714773318
+          },
+          "verdict": "verified",
+          "statusChangedAt": "2026-11-15T03:50:59.779Z",
+          "artifact": {
+            "source": "hub /v1/changes",
+            "capturedAt": "2026-11-15T03:50:59.798Z",
+            "reason": null,
+            "files": [
+              {
+                "path": "axio-a-2.md",
+                "sha256": null,
+                "sizeBytes": null,
+                "diff": {
+                  "source": "hub /v1/changes",
+                  "text": "--- a/axio-a-2.md\n+++ b/axio-a-2.md\n@@ -1,0 +1,2 @@\n+# AXIO A 2 — tong ket\r\n+Giai doan 1 da co ke hoach; giai doan 2 la tong ket nghiem thu slice GATE 1.\r",
+                  "truncated": false,
+                  "reason": null
+                }
+              },
+              {
+                "path": "axio-a-1.md",
+                "sha256": null,
+                "sizeBytes": null,
+                "diff": {
+                  "source": "hub /v1/changes",
+                  "text": "--- a/axio-a-1.md\n+++ b/axio-a-1.md\n@@ -1,0 +1,3 @@\n+# AXIO A 1 — ke hoach nghiem thu GATE 1\r\n+1. Task A (Hub): DAG 2 file plan + summary, verify/review Hub.\r\n+2. Task B (DSH): agent-loop ghi artifact.\r",
+                  "truncated": false,
+                  "reason": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "taskId": "axio-axio-goal-1794714653306-znxz1l-note",
+          "goalId": "axio-goal-1794714653306-znxz1l",
+          "name": "note",
+          "kind": "single-file-write",
+          "executor": "dsh-agent-loop",
+          "idempotencyKey": "axio:axio-goal-1794714653306-znxz1l:note",
+          "title": "Note: ghi chu thuc thi Task B (repair 1 lan)",
+          "spec": {
+            "verifyChecks": [
+              {
+                "type": "sha256-equals",
+                "path": "axio-task-b.md",
+                "sha256": "f0caf3f6c878b96c04b78a9540e2692afaed8c9c3a0a38a312b8305b4cd6b0f8"
+              },
+              {
+                "type": "contains",
+                "path": "axio-task-b.md",
+                "text": "GATE 2.1"
+              }
+            ],
+            "maxReviewerRepairs": 1
+          },
+          "complexity": "focused",
+          "dependencies": [],
+          "status": "done",
+          "statusReason": "verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)",
+          "attempts": 2,
+          "maxAttempts": 2,
+          "sideEffects": [
+            {
+              "writeId": "axio:axio-goal-1794714653306-znxz1l:note:w1",
+              "path": "axio-task-b.md",
+              "acknowledgedAt": "2026-11-15T03:50:59.012Z",
+              "reconciledFrom": "worker-exit",
+              "expectedSha256": "f0caf3f6c878"
+            }
+          ],
+          "budget": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          },
+          "verify": {
+            "checks": [
+              {
+                "type": "sha256-equals",
+                "path": "axio-task-b.md",
+                "sha256": "f0caf3f6c878b96c04b78a9540e2692afaed8c9c3a0a38a312b8305b4cd6b0f8"
+              },
+              {
+                "type": "contains",
+                "path": "axio-task-b.md",
+                "text": "GATE 2.1"
+              }
+            ],
+            "passed": true,
+            "ranAt": "2026-11-15T03:50:59.018Z",
+            "source": "bridge-node",
+            "results": [
+              {
+                "type": "sha256-equals",
+                "path": "axio-task-b.md",
+                "ok": true,
+                "detail": null
+              },
+              {
+                "type": "contains",
+                "path": "axio-task-b.md",
+                "ok": true,
+                "detail": null
+              }
+            ]
+          },
+          "hub": null,
+          "dsh": {
+            "pid": 33088,
+            "spawnCount": 2,
+            "exitCode": 0,
+            "outPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\dsh-b-1794714656200.stdout.log",
+            "errPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\dsh-b-1794714656200.stderr.log",
+            "signal": null,
+            "final": {
+              "sessionId": "session-64697ce7-23d5-41e5-9aa6-743c7caa61e7",
+              "finalText": "Da ghi file (faux-nim, 0 token that).",
+              "reason": {
+                "kind": "completed"
+              },
+              "toolCalls": 1,
+              "lines": 11
+            }
+          },
+          "lease": {
+            "owner": "bridge-14900-mwhark19",
+            "pid": 14900,
+            "acquiredAt": 1794714653329,
+            "expiresAt": 1794714773329
+          },
+          "verdict": "verified",
+          "statusChangedAt": "2026-11-15T03:50:59.100Z",
+          "artifact": {
+            "source": "git diff --no-index",
+            "capturedAt": "2026-11-15T03:50:59.097Z",
+            "reason": null,
+            "files": [
+              {
+                "path": "axio-task-b.md",
+                "sha256": "f0caf3f6c878",
+                "sizeBytes": 108,
+                "diff": {
+                  "source": "git diff --no-index",
+                  "text": "diff --git \"a/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\dsh-work\\\\axio-task-b.md\" \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\dsh-work\\\\axio-task-b.md\"\nnew file mode 100644\nindex 00000000..ea15a5ce\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\dsh-work\\\\axio-task-b.md\"\t\n@@ -0,0 +1 @@\n+Ghi chu Task B (agent-loop DSH) — GATE 2.1: isolation fail-closed + reviewer doc-lap + repair co gioi han.\n\\ No newline at end of file\n",
+                  "truncated": false,
+                  "reason": null
+                }
+              }
+            ]
+          },
+          "review": {
+            "reviewer": "deterministic-diff-v1",
+            "verdict": "approved",
+            "blockers": [],
+            "checks": {
+              "diffPresent": true,
+              "diffSource": "git diff --no-index",
+              "filesReviewed": 1,
+              "inScope": true,
+              "verifyEvidenceValid": true,
+              "parsed": true
+            },
+            "reviewedAt": "2026-11-15T03:50:59.098Z",
+            "repairs": 1,
+            "maxRepairs": 1,
+            "history": [
+              {
+                "at": "2026-11-15T03:50:56.190Z",
+                "verdict": "rejected",
+                "blockers": [
+                  {
+                    "code": "verify-evidence-invalid",
+                    "detail": "verify source=bridge-node passed=false results=2"
+                  }
+                ]
+              },
+              {
+                "at": "2026-11-15T03:50:59.098Z",
+                "verdict": "approved",
+                "blockers": []
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "p02": {
+      "tempGeneric": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-temp-generic-probe.md",
+      "scratchFile": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+      "tempTask": {
+        "taskId": "axio-axio-goal-1794714660899-8rln09-tempgeneric",
+        "goalId": "axio-goal-1794714660899-8rln09",
+        "name": "tempgeneric",
+        "kind": "single-file-write",
+        "executor": "dsh-agent-loop",
+        "idempotencyKey": "axio:axio-goal-1794714660899-8rln09:tempgeneric",
+        "title": "TEMP generic (phai bi chan)",
+        "spec": {},
+        "complexity": "focused",
+        "dependencies": [],
+        "status": "blocked",
+        "statusReason": "policy deny: ghi ngoài ranh giới (workspace + platform-TEMP) — side effect bị chặn trước dispatch",
+        "attempts": 1,
+        "maxAttempts": 2,
+        "sideEffects": [],
+        "budget": {
+          "tokenBudget": null,
+          "usedTokens": null,
+          "tokensUnknown": true
+        },
+        "verify": {
+          "checks": [],
+          "passed": null,
+          "ranAt": null,
+          "source": null
+        },
+        "hub": null,
+        "dsh": null,
+        "lease": {
+          "owner": "bridge-14900-mwhark19",
+          "pid": 14900,
+          "acquiredAt": 1794714660911,
+          "expiresAt": 1794714780911
+        },
+        "verdict": null,
+        "statusChangedAt": "2026-11-15T03:51:00.915Z",
+        "permission": {
+          "mode": "deny",
+          "decision": "deny",
+          "checked": 1,
+          "violations": [
+            {
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-temp-generic-probe.md",
+              "rule": "boundary-deny",
+              "reason": "ngoài ranh giới ghi (workspace + run-scratch; platform-TEMP generic không còn được phép — GATE 2.1 P0.2) — chặn trước khi dispatch",
+              "decision": "deny",
+              "abs": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-temp-generic-probe.md"
+            }
+          ],
+          "enforcedAt": "2026-11-15T03:51:00.912Z",
+          "sideEffectBlocked": true
+        },
+        "artifact": null
+      },
+      "scratchTask": {
+        "taskId": "axio-axio-goal-1794714660899-8rln09-scratchok",
+        "goalId": "axio-goal-1794714660899-8rln09",
+        "name": "scratchok",
+        "kind": "single-file-write",
+        "executor": "dsh-agent-loop",
+        "idempotencyKey": "axio:axio-goal-1794714660899-8rln09:scratchok",
+        "title": "scratch-of-run (duoc phep)",
+        "spec": {
+          "verifyChecks": [
+            {
+              "type": "file-exists",
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md"
+            },
+            {
+              "type": "contains",
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+              "text": "run-scratch"
+            }
+          ]
+        },
+        "complexity": "focused",
+        "dependencies": [],
+        "status": "done",
+        "statusReason": "verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)",
+        "attempts": 1,
+        "maxAttempts": 2,
+        "sideEffects": [
+          {
+            "writeId": "axio:axio-goal-1794714660899-8rln09:scratchok:w1",
+            "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+            "acknowledgedAt": null,
+            "reconciledFrom": null,
+            "expectedSha256": "41fd1938fb1b"
+          }
+        ],
+        "budget": {
+          "tokenBudget": null,
+          "usedTokens": null,
+          "tokensUnknown": true
+        },
+        "verify": {
+          "checks": [
+            {
+              "type": "file-exists",
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md"
+            },
+            {
+              "type": "contains",
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+              "text": "run-scratch"
+            }
+          ],
+          "passed": true,
+          "ranAt": "2026-11-15T03:51:03.386Z",
+          "source": "bridge-node",
+          "results": [
+            {
+              "type": "file-exists",
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+              "ok": true,
+              "detail": null
+            },
+            {
+              "type": "contains",
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+              "ok": true,
+              "detail": null
+            }
+          ]
+        },
+        "hub": null,
+        "dsh": {
+          "pid": 4556,
+          "spawnCount": 1,
+          "exitCode": 0,
+          "outPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\dsh-b-1794714660930.stdout.log",
+          "errPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\dsh-b-1794714660930.stderr.log",
+          "signal": null,
+          "final": {
+            "sessionId": "session-8b4969cf-fd91-4cb4-81b4-5c0b51e324c9",
+            "finalText": "Da ghi file (faux-nim, 0 token that).",
+            "reason": {
+              "kind": "completed"
+            },
+            "toolCalls": 1,
+            "lines": 11
+          }
+        },
+        "lease": {
+          "owner": "bridge-14900-mwhark19",
+          "pid": 14900,
+          "acquiredAt": 1794714660926,
+          "expiresAt": 1794714780926
+        },
+        "verdict": "verified",
+        "statusChangedAt": "2026-11-15T03:51:03.474Z",
+        "artifact": {
+          "source": "git diff --no-index",
+          "capturedAt": "2026-11-15T03:51:03.470Z",
+          "reason": null,
+          "files": [
+            {
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\scratch-probe.md",
+              "sha256": "41fd1938fb1b",
+              "sizeBytes": 77,
+              "diff": {
+                "source": "git diff --no-index",
+                "text": "diff --git \"a/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\scratch-probe.md\" \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\scratch-probe.md\"\nnew file mode 100644\nindex 00000000..3d718c30\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\work\\\\scratch-probe.md\"\t\n@@ -0,0 +1 @@\n+scratch-of-run duoc phep (run-scratch) — SAI (lan 1: coder loi, doi repair)\n\\ No newline at end of file\n",
+                "truncated": false,
+                "reason": null
+              }
+            }
+          ]
+        },
+        "review": {
+          "reviewer": "deterministic-diff-v1",
+          "verdict": "approved",
+          "blockers": [],
+          "checks": {
+            "diffPresent": true,
+            "diffSource": "git diff --no-index",
+            "filesReviewed": 1,
+            "inScope": true,
+            "verifyEvidenceValid": true,
+            "parsed": true
+          },
+          "reviewedAt": "2026-11-15T03:51:03.471Z",
+          "repairs": 0,
+          "maxRepairs": 1,
+          "history": [
+            {
+              "at": "2026-11-15T03:51:03.471Z",
+              "verdict": "approved",
+              "blockers": []
+            }
+          ]
+        }
+      }
+    },
+    "orchestration": {
+      "version": 1,
+      "source": "events.jsonl",
+      "eventCount": 160,
+      "tasks": [
+        {
+          "name": "brief",
+          "executor": "hub-orchestrator",
+          "identity": {
+            "kind": "hub",
+            "hubTaskId": "tsk_5e916b0006997ddbbe59e1b76ec7aee6",
+            "runId": "run_5e916b0006997ddbbe59e1b76ec7aee6de5bd4ad9d365a90e85035ec3fe946fe",
+            "admissionKey": "axio:axio-goal-1794713669939-y87vg1:brief"
+          },
+          "attempts": {
+            "count": 1,
+            "max": 2,
+            "dispatchCount": 1,
+            "spawnCount": 0
+          },
+          "review": {
+            "verdict": null,
+            "repairs": 0,
+            "max": null
+          },
+          "recovery": {
+            "interruptedCount": 0,
+            "recoveringCount": 0,
+            "reconcileCount": 0,
+            "lastReconcileCause": null,
+            "recovered": false
+          },
+          "usage": {
+            "tokenBudget": null,
+            "usedTokens": 1600,
+            "tokensUnknown": false
+          }
+        },
+        {
+          "name": "note",
+          "executor": "dsh-agent-loop",
+          "identity": {
+            "kind": "dsh",
+            "pid": 22160,
+            "spawnCount": 1,
+            "patchFile": null
+          },
+          "attempts": {
+            "count": 1,
+            "max": 2,
+            "dispatchCount": 1,
+            "spawnCount": 1
+          },
+          "review": {
+            "verdict": "approved",
+            "repairs": 0,
+            "max": 1
+          },
+          "recovery": {
+            "interruptedCount": 0,
+            "recoveringCount": 0,
+            "reconcileCount": 1,
+            "lastReconcileCause": "ambiguous",
+            "recovered": false
+          },
+          "usage": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          }
+        },
+        {
+          "name": "tempgeneric",
+          "executor": "dsh-agent-loop",
+          "identity": {
+            "kind": "dsh",
+            "pid": null,
+            "spawnCount": 0,
+            "patchFile": null
+          },
+          "attempts": {
+            "count": 0,
+            "max": 2,
+            "dispatchCount": 0,
+            "spawnCount": 0
+          },
+          "review": {
+            "verdict": null,
+            "repairs": 0,
+            "max": null
+          },
+          "recovery": {
+            "interruptedCount": 0,
+            "recoveringCount": 0,
+            "reconcileCount": 0,
+            "lastReconcileCause": null,
+            "recovered": false
+          },
+          "usage": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          }
+        },
+        {
+          "name": "scratchok",
+          "executor": "dsh-agent-loop",
+          "identity": {
+            "kind": "dsh",
+            "pid": 34012,
+            "spawnCount": 2,
+            "patchFile": null
+          },
+          "attempts": {
+            "count": 2,
+            "max": 2,
+            "dispatchCount": 2,
+            "spawnCount": 2
+          },
+          "review": {
+            "verdict": "rejected",
+            "repairs": 1,
+            "max": 1
+          },
+          "recovery": {
+            "interruptedCount": 0,
+            "recoveringCount": 1,
+            "reconcileCount": 1,
+            "lastReconcileCause": "ambiguous",
+            "recovered": true
+          },
+          "usage": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          }
+        },
+        {
+          "name": "brief",
+          "executor": "hub-orchestrator",
+          "identity": {
+            "kind": "hub",
+            "hubTaskId": "tsk_5ee4696ce124a6e7d1b1a97ed73f93a0",
+            "runId": "run_5ee4696ce124a6e7d1b1a97ed73f93a0357d46a89e54f5bfc69042f558e92a21",
+            "admissionKey": "axio:axio-goal-1794714123338-t3yqy6:brief"
+          },
+          "attempts": {
+            "count": 1,
+            "max": 2,
+            "dispatchCount": 1,
+            "spawnCount": 0
+          },
+          "review": {
+            "verdict": null,
+            "repairs": 0,
+            "max": null
+          },
+          "recovery": {
+            "interruptedCount": 0,
+            "recoveringCount": 0,
+            "reconcileCount": 0,
+            "lastReconcileCause": null,
+            "recovered": false
+          },
+          "usage": {
+            "tokenBudget": null,
+            "usedTokens": 1600,
+            "tokensUnknown": false
+          }
+        },
+        {
+          "name": "note",
+          "executor": "dsh-agent-loop",
+          "identity": {
+            "kind": "dsh",
+            "pid": 22956,
+            "spawnCount": 2,
+            "patchFile": null
+          },
+          "attempts": {
+            "count": 2,
+            "max": 2,
+            "dispatchCount": 2,
+            "spawnCount": 2
+          },
+          "review": {
+            "verdict": "approved",
+            "repairs": 1,
+            "max": 1
+          },
+          "recovery": {
+            "interruptedCount": 0,
+            "recoveringCount": 1,
+            "reconcileCount": 1,
+            "lastReconcileCause": "ambiguous",
+            "recovered": true
+          },
+          "usage": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          }
+        },
+        {
+          "name": "tempgeneric",
+          "executor": "dsh-agent-loop",
+          "identity": {
+            "kind": "dsh",
+            "pid": null,
+            "spawnCount": 0,
+            "patchFile": null
+          },
+          "attempts": {
+            "count": 0,
+            "max": 2,
+            "dispatchCount": 0,
+            "spawnCount": 0
+          },
+          "review": {
+            "verdict": null,
+            "repairs": 0,
+            "max": null
+          },
+          "recovery": {
+            "interruptedCount": 0,
+            "recoveringCount": 0,
+            "reconcileCount": 0,
+            "lastReconcileCause": null,
+            "recovered": false
+          },
+          "usage": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          }
+        },
+        {
+          "name": "scratchok",
+          "executor": "dsh-agent-loop",
+          "identity": {
+            "kind": "dsh",
+            "pid": 3772,
+            "spawnCount": 1,
+            "patchFile": null
+          },
+          "attempts": {
+            "count": 1,
+            "max": 2,
+            "dispatchCount": 1,
+            "spawnCount": 1
+          },
+          "review": {
+            "verdict": "approved",
+            "repairs": 0,
+            "max": 1
+          },
+          "recovery": {
+            "interruptedCount": 0,
+            "recoveringCount": 0,
+            "reconcileCount": 1,
+            "lastReconcileCause": "ambiguous",
+            "recovered": false
+          },
+          "usage": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          }
+        },
+        {
+          "name": "brief",
+          "executor": "hub-orchestrator",
+          "identity": {
+            "kind": "hub",
+            "hubTaskId": "tsk_3b3453c48695725fb4fa402fc446aeac",
+            "runId": "run_3b3453c48695725fb4fa402fc446aeac7c89eb00df184b87bff33e1718a22ebb",
+            "admissionKey": "axio:axio-goal-1794714653306-znxz1l:brief"
+          },
+          "attempts": {
+            "count": 1,
+            "max": 2,
+            "dispatchCount": 1,
+            "spawnCount": 0
+          },
+          "review": {
+            "verdict": null,
+            "repairs": 0,
+            "max": null
+          },
+          "recovery": {
+            "interruptedCount": 0,
+            "recoveringCount": 0,
+            "reconcileCount": 0,
+            "lastReconcileCause": null,
+            "recovered": false
+          },
+          "usage": {
+            "tokenBudget": null,
+            "usedTokens": 1600,
+            "tokensUnknown": false
+          }
+        },
+        {
+          "name": "note",
+          "executor": "dsh-agent-loop",
+          "identity": {
+            "kind": "dsh",
+            "pid": 33088,
+            "spawnCount": 2,
+            "patchFile": null
+          },
+          "attempts": {
+            "count": 2,
+            "max": 2,
+            "dispatchCount": 2,
+            "spawnCount": 2
+          },
+          "review": {
+            "verdict": "approved",
+            "repairs": 1,
+            "max": 1
+          },
+          "recovery": {
+            "interruptedCount": 0,
+            "recoveringCount": 1,
+            "reconcileCount": 1,
+            "lastReconcileCause": "ambiguous",
+            "recovered": true
+          },
+          "usage": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          }
+        },
+        {
+          "name": "tempgeneric",
+          "executor": "dsh-agent-loop",
+          "identity": {
+            "kind": "dsh",
+            "pid": null,
+            "spawnCount": 0,
+            "patchFile": null
+          },
+          "attempts": {
+            "count": 0,
+            "max": 2,
+            "dispatchCount": 0,
+            "spawnCount": 0
+          },
+          "review": {
+            "verdict": null,
+            "repairs": 0,
+            "max": null
+          },
+          "recovery": {
+            "interruptedCount": 0,
+            "recoveringCount": 0,
+            "reconcileCount": 0,
+            "lastReconcileCause": null,
+            "recovered": false
+          },
+          "usage": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          }
+        },
+        {
+          "name": "scratchok",
+          "executor": "dsh-agent-loop",
+          "identity": {
+            "kind": "dsh",
+            "pid": 4556,
+            "spawnCount": 1,
+            "patchFile": null
+          },
+          "attempts": {
+            "count": 1,
+            "max": 2,
+            "dispatchCount": 1,
+            "spawnCount": 1
+          },
+          "review": {
+            "verdict": "approved",
+            "repairs": 0,
+            "max": 1
+          },
+          "recovery": {
+            "interruptedCount": 0,
+            "recoveringCount": 0,
+            "reconcileCount": 1,
+            "lastReconcileCause": "ambiguous",
+            "recovered": false
+          },
+          "usage": {
+            "tokenBudget": null,
+            "usedTokens": null,
+            "tokensUnknown": true
+          }
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "name": "PRE: port 19612 trống",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "PRE: port 19613 trống",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "PRE: port 19614 trống",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "PRE: port 31612 trống",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "plugin add jev (link) exit 0",
+      "ok": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "plugin add headless (link)",
+      "ok": true,
+      "detail": "đã cài từ lượt trước — skip (idempotent)"
+    },
+    {
+      "name": "mock 19613 sống",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "hub init + config + projects add",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "hub-work git baseline sạch",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "Hub daemon 19612 health",
+      "ok": true,
+      "detail": "project_root=C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\work\\hub-work"
+    },
+    {
+      "name": "bridge health (node:http trong process DSH web)",
+      "ok": true,
+      "detail": "instanceId=bridge-14900-mwhark19"
+    },
+    {
+      "name": "P0: bridge boot resolve isolation OK (dshHome trong scratch, canonical)",
+      "ok": true,
+      "detail": "[2026-11-15T03:34:28.312Z] isolation OK dshHome= C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\dsh-home agentsHome= C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\agents-home scratchRoot= C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21 (nguồn scratch: AXIO_SCRATCH_ROOT)"
+    },
+    {
+      "name": "POST /goal 202",
+      "ok": true,
+      "detail": "{\"ok\":true,\"goalId\":\"axio-goal-1794714653306-znxz1l\",\"duplicate\":false,\"tasks\":[{\"taskId\":\"axio-axio-goal-1794714653306-znxz1l-brief\",\"executor\":\"hub-orchestrator\",\"idempotencyKey\":\"axio:axio-goal-179"
+    },
+    {
+      "name": "goal về terminal trong 420s (có repair)",
+      "ok": true,
+      "detail": "[\"brief:done:verified\",\"note:done:verified\"]"
+    },
+    {
+      "name": "Task A (brief) Hub verified + verify source=hub",
+      "ok": true,
+      "detail": "status=done verdict=verified hubTaskId=tsk_3b3453c48695725fb4fa402fc446aeac tokens=1600"
+    },
+    {
+      "name": "Task A verify evidence (verify.js + reviewer) từ Hub",
+      "ok": true,
+      "detail": "{\"verification\":{\"passed\":true,\"command\":\"verify-plan: 2 check (2 pass, 0 fail)\"},\"review\":{\"by\":\"verify-only\",\"model\":null,\"approved\":true},\"approved\":true,\"rejected\":false,\"phase\":\"approved\"}"
+    },
+    {
+      "name": "Task A diff thật từ Hub (/v1/changes)",
+      "ok": true,
+      "detail": "[{\"p\":\"axio-a-2.md\",\"src\":\"hub /v1/changes\",\"n\":154},{\"p\":\"axio-a-1.md\",\"src\":\"hub /v1/changes\",\"n\":202}]"
+    },
+    {
+      "name": "Task B (note) DSH verified sau repair (attempts=2, spawnCount=2)",
+      "ok": true,
+      "detail": "status=done verdict=verified attempts=2 spawn=2"
+    },
+    {
+      "name": "Task B reviewer REJECT lượt 1 rồi APPROVED lượt 2 (history=2, repairs=1/1)",
+      "ok": true,
+      "detail": "{\"reviewer\":\"deterministic-diff-v1\",\"verdict\":\"approved\",\"blockers\":[],\"checks\":{\"diffPresent\":true,\"diffSource\":\"git diff --no-index\",\"filesReviewed\":1,\"inScope\":true,\"verifyEvidenceValid\":true,\"parsed\":true},\"reviewedAt\":\"2026-11-15T03:50:59.098Z\",\"repairs\":1,\"maxRepairs\":1,\"history\":[{\"at\":\"2026-"
+    },
+    {
+      "name": "Task B verify node PASS lần cuối (source=bridge-node)",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "Task B artifact trên đĩa ĐÚNG nội dung (repair ghi đè nội dung sai)",
+      "ok": true,
+      "detail": "108B"
+    },
+    {
+      "name": "Task B diff thật (git diff --no-index) chứa nội dung đúng",
+      "ok": true,
+      "detail": "source=git diff --no-index"
+    },
+    {
+      "name": "goal verdict verified",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "TRACE đầy đủ + đúng thứ tự: route.decided → dispatched(B) → review REJECT → repair → recovering → dispatched(B#2) → review APPROVED → done(B) → verdict",
+      "ok": true,
+      "detail": "33 events"
+    },
+    {
+      "name": "repair BOUNDED (payload repairs=1/1, nextAttempt=2)",
+      "ok": true,
+      "detail": "{\"cause\":[{\"code\":\"verify-evidence-invalid\",\"detail\":\"verify source=bridge-node passed=false results=2\"}],\"repairs\":1,\"maxRepairs\":1,\"nextAttempt\":2,\"bounded\":true}"
+    },
+    {
+      "name": "verdict.issued mang review evidence Task B (verdict approved + repairs)",
+      "ok": true,
+      "detail": "{\"taskId\":\"axio-axio-goal-1794714653306-znxz1l-note\",\"status\":\"done\",\"executor\":\"dsh-agent-loop\",\"verdict\":\"verified\",\"verify\":{\"source\":\"bridge-node\",\"passed\":true},\"reviewer\":null,\"review\":{\"reviewer\":\"deterministic-diff-v1\",\"verdict\":\"approved\",\"blockers\":["
+    },
+    {
+      "name": "eventSeq đơn điệu tăng",
+      "ok": true,
+      "detail": "n=33"
+    },
+    {
+      "name": "faux log lộ knob corrupt-first (lượt 1 corrupted=true, lượt 2 false — trong lượt này)",
+      "ok": true,
+      "detail": "[{\"at\":\"2026-11-15T03:50:55.981Z\",\"kind\":\"write-spec\",\"path\":\"axio-task-b.md\",\"attempt\":1,\"corruptFirst\":true,\"corrupted\":true,\"chars\":143},{\"at\":\"2026-11-15T03:50:55.982Z\",\"kind\":\"write-spec\",\"path\":\"axio-task-b.md\",\"attempt\":1,\"corruptFirst\":true,\"corrupted\":true,\"chars\":143},{\"at\":\"2026-11-15T03:50:58.899Z\",\"kind\":\"write-spec\",\"path\":\"axio-task-b.md\",\"attempt\":2,\"corruptFirst\":true,\"corrupted\":"
+    },
+    {
+      "name": "P0.2 runtime: TEMP generic ⇒ permission.blocked (deny), 0 spawn, file KHÔNG tồn tại",
+      "ok": true,
+      "detail": "status=blocked decision=deny rule=boundary-deny pid=null"
+    },
+    {
+      "name": "P0.2 runtime: scratch-of-run (ngoài workspace) ⇒ allow:run-scratch, ghi THẬT",
+      "ok": true,
+      "detail": "status=done size=77"
+    },
+    {
+      "name": "P0.2 runtime: event axio.task.permission.blocked đúng 1 lần cho TEMP generic (violation mang rule)",
+      "ok": true,
+      "detail": "{\"mode\":\"deny\",\"decision\":\"deny\",\"violations\":[{\"path\":\"C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\axio-g21-temp-generic-probe.md\",\"rule\":\"boundary-deny\",\"reason\":\"ngoài ranh giới ghi (workspace + run-scratch; platform-TEMP"
+    },
+    {
+      "name": "P2 projection: shape v1 + attempts/review/recovery/usage dựng lại từ events.jsonl",
+      "ok": true,
+      "detail": "{\"version\":1,\"source\":\"events.jsonl\",\"bAttempts\":{\"count\":2,\"max\":2,\"dispatchCount\":2,\"spawnCount\":2},\"bReview\":\"approved\",\"bRepair\":1,\"aUsage\":{\"tokenBudget\":null,\"usedTokens\":1600,\"tokensUnknown\":false}}"
+    }
+  ],
+  "eventChain": [
+    "108:axio.goal.accepted",
+    "109:axio.route.decided(A)",
+    "110:axio.route.decided(B)",
+    "111:axio.task.planned(A)",
+    "112:axio.task.accepted(A)",
+    "113:axio.task.running(A)",
+    "114:axio.task.planned(B)",
+    "115:axio.task.accepted(B)",
+    "116:axio.task.running(B)",
+    "117:axio.task.side_effect.planned(B)",
+    "118:axio.task.dispatched(B)",
+    "119:axio.task.dispatched(A)",
+    "120:axio.task.verifying(B)",
+    "121:axio.task.reconciled(B)",
+    "122:axio.task.verify(B)",
+    "123:axio.task.artifact.diff(B)",
+    "124:axio.task.review(B)",
+    "125:axio.task.repair(B)",
+    "126:axio.task.recovering(B)",
+    "127:axio.task.running(B)",
+    "128:axio.task.dispatched(B)",
+    "129:axio.task.verifying(B)",
+    "130:axio.task.side_effect.acked(B)",
+    "131:axio.task.verify(B)",
+    "132:axio.task.artifact.diff(B)",
+    "133:axio.task.review(B)",
+    "134:axio.task.done(B)",
+    "135:axio.task.verifying(A)",
+    "136:axio.task.verify(A)",
+    "137:axio.task.done(A)",
+    "138:axio.verdict.issued",
+    "139:axio.task.artifact.diff(A)",
+    "140:axio.task.artifact.diff(A)"
+  ],
+  "finishedAt": "2026-11-15T03:51:05.979Z",
+  "passed": true,
+  "pids": {
+    "mock": 7300,
+    "hub": 38072,
+    "web": 14900,
+    "children": [
+      {
+        "label": "BOOT-BOOTSTRAP",
+        "pid": 18144
+      },
+      {
+        "label": "PLUGIN-ADD-jev",
+        "pid": 9080
+      },
+      {
+        "label": "MOCK",
+        "pid": 7300
+      },
+      {
+        "label": "HUB-SERVE",
+        "pid": 38072
+      },
+      {
+        "label": "BOOT-WEB-G21",
+        "pid": 14900
+      }
+    ]
+  }
+}

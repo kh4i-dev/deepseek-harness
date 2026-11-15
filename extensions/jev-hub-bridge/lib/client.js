@@ -136,6 +136,17 @@
               hubVerification ? ` · verify.js: ${hubVerification.passed === true ? 'đạt' : 'chưa đạt'}` : '',
               review ? ` · reviewer: ${review.approved === true ? 'duyệt' : 'yêu cầu chỉnh sửa'}${Array.isArray(review.findings) && review.findings.length ? ` (${review.findings.length} blocker)` : ''}${review.by ? ` [${review.by}]` : ''}` : '')
             : null,
+          // REVIEW ĐỘC LẬP Task B (GATE 2.1 P1): reviewer deterministic diff-aware —
+          // verdict + số repair đã dùng trong ngân sách (REJECT → repair → PASS).
+          task.review
+            ? h('div', {
+                'data-axio-review': task.review.verdict ?? 'unknown',
+                style: { fontSize: 11, marginTop: 2, color: task.review.verdict === 'approved' ? 'var(--dsh-text-muted, #57606a)' : '#cf222e' },
+              },
+              `review: ${task.review.verdict} [${task.review.reviewer ?? 'n/a'}]`
+                + ` · repair ${task.review.repairs ?? 0}/${task.review.maxRepairs ?? '?'}`
+                + ((task.review.blockers ?? []).length ? ` · blockers: ${(task.review.blockers ?? []).map((b) => b.code).join(', ')}` : ''))
+            : null,
           // PERMISSION EVIDENCE (GATE 2 mục 7): ranh giới ghi chặn side effect.
           perm
             ? h('div', {

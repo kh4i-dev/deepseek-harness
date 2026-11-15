@@ -174,6 +174,75 @@ double-write, diff có sau recovery — gap "task đứng ở interrupted chờ 
 worker mồ côi tự hoàn tất ⇒ restart ⇒ reconcile-on-boot từ đĩa → done,
 dispatched=1, eventSeq đơn điệu xuyên restart, state.json rebuild.
 
+## 3.3 GATE 2.1 — isolation fail-closed + run-scratch-only + reviewer độc lập + projection chuẩn hoá
+
+> Nền: JEV-R-005 (GATE 1.5 PASS + GATE 2 PASS faux, CONDITIONAL GO). Commit
+> `f5bd1923` (P0–P2) trên nền GATE 2. Sự cố gốc: lượt R3 đầu của GATE 2 thiếu
+> `AXIO_DSH_HOME` ⇒ process con kế thừa `~/.dsh` thật (isolation failure — đã dọn
+> CÓ BÁO CÁO). GATE 2.1 đóng ranh giới này fail-closed TRƯỚC mọi test runtime.
+
+**P0 — Isolation fail-closed cho spawn worker (`src/isolation.js`, MỘT nguồn):**
+
+- `resolveScratchRoot()`: scratch root ĐƯỢC CẤP cho run — `AXIO_SCRATCH_ROOT`
+  (tường minh, phải tuyệt đối) → suy `dirname(AXIO_WORK_ROOT)` → `dirname(AXIO_HOME)`;
+  thiếu ⇒ fail-closed (không đoán).
+- `resolveDshIsolation()`: `AXIO_DSH_HOME` (hoặc `DSH_HOME`) BẮT BUỘC — thiếu
+  (`missing-env`) / rỗng (`empty-env`) / tương đối (`relative-path`) ⇒ KHÔNG spawn.
+  Resolve canonical bằng `realpathSync.native` (mở 8.3 `MYPC~1` + xuyên
+  junction/symlink) rồi xác nhận nằm TRONG scratch root (`outside-scratch`,
+  `agents-outside`); trỏ vào `~/.dsh` thật ⇒ `real-home`; scratch root bao trùm
+  home thật ⇒ `scratch-contains-real-home`. Mọi lỗi đều `IsolationError` CÓ CẤU
+  TRÚC (code + detail path) — KHÔNG fallback, KHÔNG tự xoá dữ liệu home thật
+  (`doNotDeleteRealHome: true` — báo owner + giữ evidence).
+- Hai lớp gate: engine chặn ở `dispatchDsh` (task blocked + event
+  `axio.task.isolation.blocked`) VÀ `DshExecutor.spawn` tự gate lại trước khi
+  spawn (phòng thủ sâu — executor không có isolation config ⇒ fail-closed mặc định).
+- Runtime probe: `gate21-isolation.mjs` (scratch) — 13/13 ca; `~/.dsh` thật
+  nguyên vẹn (đếm file/dir/session trước=sau).
+
+**P0.2 — Thu hẹp TEMP (`src/policy.js`):** platform-TEMP GENERIC bị BỎ khỏi nhóm
+allow (JEV-R-005 điều kiện 2). Thay bằng `run-scratch` — scratch directory RIÊNG
+của run (cùng một nguồn `resolveScratchRoot` với P0). Workspace task vẫn allow.
+TEMP generic ngoài scratch ⇒ deny/ask như đường ngoài ranh giới — chặn TRƯỚC
+dispatch (`axio.task.permission.blocked`, 0 spawn).
+
+**P1 — Diff-aware independent reviewer cho Task B (`src/reviewer.js`):**
+
+- Reviewer DETERMINISTIC (`deterministic-diff-v1`) cho test cơ chế — **KHÔNG
+  tuyên bố LLM-independent review** (model thật = NEEDS_OWNER_APPROVAL, 0 lượt NIM).
+- Nhận CHỈ bằng chứng đĩa: diff thật (`task.artifact` — git diff --no-index) +
+  verify evidence node (`task.verify`) + task contract (`spec.writes` = phạm vi
+  chấp nhận). KHÔNG đọc claim worker (`task.dsh.final`).
+- PASS chỉ khi: (a) diff có thật (thiếu ⇒ `diff-missing`, git/hub không trả ⇒
+  `diff-unavailable` — fail-closed); (b) mọi file diff nằm trong `spec.writes`
+  (`diff-out-of-scope`); (c) verify evidence hợp lệ (`verify-evidence-invalid`).
+- Verdict đi qua `parseReviewerVerdict()` — object lạ/garbage ⇒ REJECTED
+  (`verdict-unparseable`). Khuôn này giữ nguyên cho reviewer LLM sau này.
+- REJECT ⇒ CHẶN goal DONE + repair CÓ GIỚI HẠN: `spec.maxReviewerRepairs`
+  (mặc định 1) + tôn trọng `maxAttempts` — hết ngân sách ⇒ failed (fail-closed,
+  không loop). State machine mở `verifying → recovering` cho đường repair này.
+- **BUG thật bắt được ở Gate 2.1:** driver GATE 2 khai `verifyChecks` trong
+  `spec` nhưng `routeGoal` chỉ đọc `part.verifyChecks` ⇒ `task.verify.checks`
+  RỖNG ⇒ verify "pass" khuyết (results=0) suốt GATE 2. Đã vá ở contract (một quy
+  tắc đọc khớp `verificationBlock`) — reviewer chính là lớp bắt được nó.
+
+**P2 — Orchestration projection chuẩn hoá (`src/projection.js`):** shape v1 MỘT
+nguồn (`GET /orchestration`), dựng lại HOÀN TOÀN từ `events.jsonl` (không đọc
+state.json): goal (verdict + số lần issue), dependencies (từ `dependsOn` của
+part — đi vào planned event), executor identity (A: hubTaskId/runId; B:
+pid/spawnCount), attempts (count/max/dispatchCount/spawnCount), review (verdict
++ blockers + repairCount + history), recovery (đếm interrupted/recovering/
+reconciled), usage (usedTokens/tokensUnknown từ Hub — không bịa). Events mới
+được fold vào state.json: `axio.task.review`, `axio.task.repair`,
+`axio.task.isolation.blocked`.
+
+**P3 — Nghiệm thu acceptance (runtime, faux):** `gate21-e2e.mjs` (scratch
+`axioren-gate21`): 1 goal → 2 executor; Task B sai lượt 1 (knob cơ chế test
+`AXIO_FAUX_CORRUPT_FIRST=1` — lộ trong faux log) ⇒ reviewer REJECT ⇒ repair ⇒
+verify+review PASS ⇒ goal verified. Trace đầy đủ trong evidence JSON
+(`evidence/gate21-acceptance.json`). S2: TEMP generic deny + scratch-of-run
+allow đo THẬT qua bridge.
+
 ## 3.2 ROLLBACK TRANSPORT — mini-HTTP → node:http (GATE 2)
 
 mini-HTTP (`src/net-http.js` + `test/net-http.test.js`) đã XOÁ khỏi cây hiện

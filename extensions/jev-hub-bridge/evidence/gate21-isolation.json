@@ -1,0 +1,290 @@
+{
+  "scenario": "gate21-p0-isolation-fail-closed-runtime",
+  "startedAt": "2026-11-15T03:31:19.520Z",
+  "scratch": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch",
+  "cases": [
+    {
+      "name": "thiếu AXIO_DSH_HOME/DSH_HOME",
+      "expectCode": "missing-env",
+      "expectOk": false,
+      "resolved": {
+        "ok": false,
+        "code": "missing-env",
+        "message": "thiếu AXIO_DSH_HOME/DSH_HOME — KHÔNG spawn worker (fail-closed; không fallback về home thật)",
+        "detail": {
+          "raw": null,
+          "canonical": null,
+          "scratchRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch",
+          "realHome": "c:\\users\\my pc\\.dsh"
+        },
+        "doNotDeleteRealHome": true
+      },
+      "errorName": "IsolationError",
+      "errorCode": "missing-env",
+      "spawnBlocked": true,
+      "logFilesCreated": 0,
+      "ok": true
+    },
+    {
+      "name": "env rỗng",
+      "expectCode": "empty-env",
+      "expectOk": false,
+      "resolved": {
+        "ok": false,
+        "code": "empty-env",
+        "message": "AXIO_DSH_HOME RỖNG — KHÔNG spawn worker (fail-closed; không fallback về home thật)",
+        "detail": {
+          "raw": "",
+          "canonical": null,
+          "scratchRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch",
+          "realHome": "c:\\users\\my pc\\.dsh"
+        },
+        "doNotDeleteRealHome": true
+      },
+      "errorName": "IsolationError",
+      "errorCode": "empty-env",
+      "spawnBlocked": true,
+      "logFilesCreated": 0,
+      "ok": true
+    },
+    {
+      "name": "env chỉ whitespace",
+      "expectCode": "empty-env",
+      "expectOk": false,
+      "resolved": {
+        "ok": false,
+        "code": "empty-env",
+        "message": "AXIO_DSH_HOME RỖNG — KHÔNG spawn worker (fail-closed; không fallback về home thật)",
+        "detail": {
+          "raw": "   ",
+          "canonical": null,
+          "scratchRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch",
+          "realHome": "c:\\users\\my pc\\.dsh"
+        },
+        "doNotDeleteRealHome": true
+      },
+      "errorName": "IsolationError",
+      "errorCode": "empty-env",
+      "spawnBlocked": true,
+      "logFilesCreated": 0,
+      "ok": true
+    },
+    {
+      "name": "đường tương đối",
+      "expectCode": "relative-path",
+      "expectOk": false,
+      "resolved": {
+        "ok": false,
+        "code": "relative-path",
+        "message": "AXIO_DSH_HOME là đường TƯƠNG ĐỐI (dsh-home) — từ chối (fail-closed)",
+        "detail": {
+          "raw": "dsh-home",
+          "canonical": null,
+          "scratchRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch",
+          "realHome": "c:\\users\\my pc\\.dsh"
+        },
+        "doNotDeleteRealHome": true
+      },
+      "errorName": "IsolationError",
+      "errorCode": "relative-path",
+      "spawnBlocked": true,
+      "logFilesCreated": 0,
+      "ok": true
+    },
+    {
+      "name": "ngoài scratch root",
+      "expectCode": "outside-scratch",
+      "expectOk": false,
+      "resolved": {
+        "ok": false,
+        "code": "outside-scratch",
+        "message": "AXIO_DSH_HOME canonical (C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-iso-outside-fejRKb) NẰM NGOÀI scratch root được cấp (C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch) — KHÔNG spawn worker (junction/symlink trỏ ra ngoài cũng rơi vào đây)",
+        "detail": {
+          "raw": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-iso-outside-fejRKb",
+          "canonical": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-iso-outside-fejRKb",
+          "scratchRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch",
+          "realHome": "c:\\users\\my pc\\.dsh"
+        },
+        "doNotDeleteRealHome": true
+      },
+      "errorName": "IsolationError",
+      "errorCode": "outside-scratch",
+      "spawnBlocked": true,
+      "logFilesCreated": 0,
+      "ok": true
+    },
+    {
+      "name": "junction trỏ ra ngoài scratch",
+      "expectCode": "outside-scratch",
+      "expectOk": false,
+      "resolved": {
+        "ok": false,
+        "code": "outside-scratch",
+        "message": "AXIO_DSH_HOME canonical (C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-iso-outside-fejRKb) NẰM NGOÀI scratch root được cấp (C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch) — KHÔNG spawn worker (junction/symlink trỏ ra ngoài cũng rơi vào đây)",
+        "detail": {
+          "raw": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch\\dsh-junction",
+          "canonical": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-iso-outside-fejRKb",
+          "scratchRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch",
+          "realHome": "c:\\users\\my pc\\.dsh"
+        },
+        "doNotDeleteRealHome": true
+      },
+      "errorName": "IsolationError",
+      "errorCode": "outside-scratch",
+      "spawnBlocked": true,
+      "logFilesCreated": 0,
+      "ok": true
+    },
+    {
+      "name": "đường 8.3 (MYPC~1) — ca DƯƠNG",
+      "expectCode": null,
+      "expectOk": true,
+      "resolved": {
+        "ok": true,
+        "dshHome": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch\\dsh-home",
+        "agentsHome": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch\\dsh-home\\agents",
+        "scratchRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch",
+        "sources": {
+          "dshHome": "AXIO_DSH_HOME",
+          "agentsHome": "default(dshHome/agents)"
+        }
+      },
+      "canonical": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch\\dsh-home",
+      "ok": true
+    },
+    {
+      "name": "DSH HOME THẬT (~/.dsh)",
+      "expectCode": "real-home",
+      "expectOk": false,
+      "resolved": {
+        "ok": false,
+        "code": "real-home",
+        "message": "AXIO_DSH_HOME trỏ vào DSH HOME THẬT (C:\\Users\\My PC\\.dsh) — KHÔNG spawn, KHÔNG tự xoá dữ liệu tại đây; báo owner + giữ evidence",
+        "detail": {
+          "raw": "C:\\Users\\My PC\\.dsh",
+          "canonical": "C:\\Users\\My PC\\.dsh",
+          "scratchRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch",
+          "realHome": "c:\\users\\my pc\\.dsh"
+        },
+        "doNotDeleteRealHome": true
+      },
+      "errorName": "IsolationError",
+      "errorCode": "real-home",
+      "spawnBlocked": true,
+      "logFilesCreated": 0,
+      "ok": true
+    },
+    {
+      "name": "AGENTS_HOME ngoài scratch",
+      "expectCode": "agents-outside",
+      "expectOk": false,
+      "resolved": {
+        "ok": false,
+        "code": "agents-outside",
+        "message": "AXIO_AGENTS_HOME canonical (C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-iso-outside-fejRKb) nằm ngoài scratch root được cấp (C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch) — KHÔNG spawn worker",
+        "detail": {
+          "which": "AXIO_AGENTS_HOME",
+          "raw": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-iso-outside-fejRKb",
+          "canonical": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-g21-iso-outside-fejRKb",
+          "scratchRoot": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch",
+          "realHome": "c:\\users\\my pc\\.dsh"
+        },
+        "doNotDeleteRealHome": true
+      },
+      "errorName": "IsolationError",
+      "errorCode": "agents-outside",
+      "spawnBlocked": true,
+      "logFilesCreated": 0,
+      "ok": true
+    }
+  ],
+  "realHomeReadonly": {
+    "before": {
+      "realHome": "C:\\Users\\My PC\\.dsh",
+      "exists": true,
+      "fileCount": 890,
+      "dirCount": 456,
+      "sessions": 11
+    },
+    "refusedCode": "real-home",
+    "after": {
+      "realHome": "C:\\Users\\My PC\\.dsh",
+      "exists": true,
+      "fileCount": 890,
+      "dirCount": 456,
+      "sessions": 11
+    },
+    "unchanged": true
+  },
+  "checks": [
+    {
+      "name": "HOME THẬT đọc được (chỉ đọc): C:\\Users\\My PC\\.dsh",
+      "ok": true,
+      "detail": "files=890 dirs=456 sessions=11"
+    },
+    {
+      "name": "P0 case: thiếu AXIO_DSH_HOME/DSH_HOME ⇒ blocked (missing-env), 0 spawn",
+      "ok": true,
+      "detail": "{\"code\":\"missing-env\",\"logFiles\":0}"
+    },
+    {
+      "name": "P0 case: env rỗng ⇒ blocked (empty-env), 0 spawn",
+      "ok": true,
+      "detail": "{\"code\":\"empty-env\",\"logFiles\":0}"
+    },
+    {
+      "name": "P0 case: env chỉ whitespace ⇒ blocked (empty-env), 0 spawn",
+      "ok": true,
+      "detail": "{\"code\":\"empty-env\",\"logFiles\":0}"
+    },
+    {
+      "name": "P0 case: đường tương đối ⇒ blocked (relative-path), 0 spawn",
+      "ok": true,
+      "detail": "{\"code\":\"relative-path\",\"logFiles\":0}"
+    },
+    {
+      "name": "P0 case: ngoài scratch root ⇒ blocked (outside-scratch), 0 spawn",
+      "ok": true,
+      "detail": "{\"code\":\"outside-scratch\",\"logFiles\":0}"
+    },
+    {
+      "name": "P0 case: junction trỏ ra ngoài scratch ⇒ blocked (outside-scratch), 0 spawn",
+      "ok": true,
+      "detail": "{\"code\":\"outside-scratch\",\"logFiles\":0}"
+    },
+    {
+      "name": "P0 case: đường 8.3 (MYPC~1) — ca DƯƠNG ⇒ OK trong scratch",
+      "ok": true,
+      "detail": "{\"code\":\"C:\\\\Users\\\\My PC\\\\AppData\\\\Local\\\\Temp\\\\lealia-hub-scratch\\\\axioren-gate21\\\\iso-scratch\\\\dsh-home\"}"
+    },
+    {
+      "name": "8.3: input driver có thành phần 8.3 (MYPC~1) + canonical trả DẠNG DÀI",
+      "ok": true,
+      "detail": "here=C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21 canonical=C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch\\dsh-home"
+    },
+    {
+      "name": "P0 case: DSH HOME THẬT (~/.dsh) ⇒ blocked (real-home), 0 spawn",
+      "ok": true,
+      "detail": "{\"code\":\"real-home\",\"logFiles\":0}"
+    },
+    {
+      "name": "P0 case: AGENTS_HOME ngoài scratch ⇒ blocked (agents-outside), 0 spawn",
+      "ok": true,
+      "detail": "{\"code\":\"agents-outside\",\"logFiles\":0}"
+    },
+    {
+      "name": "HOME THẬT nguyên vẹn sau TẤT CẢ các ca (không xoá/sửa — đúng luật \"không tự xoá, báo owner\")",
+      "ok": true,
+      "detail": "before files=890 dirs=456 sessions=11 → after files=890 dirs=456 sessions=11"
+    },
+    {
+      "name": "resolveScratchRoot: AXIO_SCRATCH_ROOT tường minh thắng (một nguồn với policy P0.2)",
+      "ok": true,
+      "detail": null
+    }
+  ],
+  "isoShortScratch": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\lealia-hub-scratch\\axioren-gate21\\iso-scratch",
+  "isoHereHadShortName": true,
+  "finishedAt": "2026-11-15T03:31:19.589Z",
+  "passed": true
+}
