@@ -338,7 +338,7 @@
         )
       }
 
-      function BoardView({ data, onOpen, detailTask, replaySeq, commands, onCommand, busy }) {
+      function BoardView({ data, onOpen, detailTask, replaySeq, commands, stoppable, onCommand, busy }) {
         const board = data?.views?.board
         const census = data?.views?.census
         const goals = board?.goals ?? []
@@ -840,7 +840,7 @@
               ? h('div', { 'data-axio-command-unavailable': 'true', style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
                   'command plane chưa khả dụng cho trang này (surface lỗi hoặc writer khác đang giữ journal) — các nút can thiệp bị vô hiệu hoá, không có lệnh nào được gửi.')
               : null,
-            tab === 'board' ? h(BoardView, { data, onOpen: openTask, detailTask, replaySeq, commands, onCommand: runCommand, busy: commandBusy }) : null,
+            tab === 'board' ? h(BoardView, { data, onOpen: openTask, detailTask, replaySeq, commands, stoppable, onCommand: runCommand, busy: commandBusy }) : null,
             tab === 'goal' ? h(GoalView, { busy: commandBusy, onCreateGoal: createGoal, lastAck: commandFeedback }) : null,
             tab === 'members' ? h(MembersView, { data }) : null,
             tab === 'graph' ? h(GraphView, { data, onOpenNode: openNode, detailTask, replaySeq }) : null,
