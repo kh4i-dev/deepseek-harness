@@ -16,8 +16,9 @@ const SPECS = Object.freeze({
   'task.assign': { allowed: [...COMMON, 'taskId', 'executor', 'ttlMs', 'reason'], required: ['taskId'] },
   'task.reassign': { allowed: [...COMMON, 'taskId', 'expectedFence', 'executor', 'ttlMs', 'reason'], required: ['taskId', 'expectedFence'] },
   'task.resume': { allowed: [...COMMON, 'taskId', 'expectedFence', 'ttlMs', 'reason'], required: ['taskId', 'expectedFence'] },
-  'dispatch.pause': { allowed: [...COMMON, 'reason'], required: [] },
-  'dispatch.resume': { allowed: [...COMMON, 'reason'], required: [] },
+  'task.cancel': { allowed: [...COMMON, 'taskId', 'reason'], required: ['taskId'] },
+  'dispatch.pause': { allowed: [...COMMON, 'expectedSeq', 'reason'], required: [] },
+  'dispatch.resume': { allowed: [...COMMON, 'expectedSeq', 'reason'], required: [] },
   'worker.stop': { allowed: [...COMMON, 'taskId', 'handleId', 'expectedFence', 'reason'], required: ['taskId', 'handleId', 'expectedFence'] },
   'desktop.release': { allowed: [...COMMON, 'handleId', 'reason'], required: ['handleId'] },
   'runtime.emergencyStop': { allowed: [...COMMON, 'confirm', 'timeoutMs', 'reason'], required: ['confirm', 'reason'] },
@@ -110,6 +111,11 @@ export function validateCommand(command, raw) {
     const fence = readInteger(raw, 'expectedFence', { min: 1, max: Number.MAX_SAFE_INTEGER })
     if (!fence.ok) return invalid(fence.reason)
     payload.expectedFence = fence.value
+  }
+  if (raw.expectedSeq !== undefined) {
+    const seq = readInteger(raw, 'expectedSeq', { min: 0, max: Number.MAX_SAFE_INTEGER })
+    if (!seq.ok) return invalid(seq.reason)
+    payload.expectedSeq = seq.value
   }
   if (raw.executor !== undefined) {
     if (typeof raw.executor !== 'string' || !EXECUTORS.has(raw.executor)) return invalid(`executor must be one of ${[...EXECUTORS].join(', ')}`)

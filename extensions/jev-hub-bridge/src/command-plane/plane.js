@@ -11,7 +11,7 @@ import { createAuthorizer } from './authorize.js'
 import { createLeaseManager } from './ownership.js'
 import { proveHandoff } from './reconcile.js'
 
-const PLANE_ID = 'mission-control-command-plane'
+const PLANE_ID = 'axio-bridge-command-plane'
 const DEFAULT_TTL_MS = 60000
 
 function stableStringify(value) {
@@ -70,12 +70,13 @@ export function createCommandPlane(options = {}) {
     return command.startsWith('task.') || command === 'worker.stop'
   }
 
-  async function runHandler(command, payload, principal) {
-    const ctx = { registry, leases, leaseManager, adapters, engine, admission, runtime, sessions, checkpoints, clock, principal, requestId: payload.requestId }
+  async function runHandler(command, payload, principal, journalHead = null) {
+    const ctx = { registry, leases, leaseManager, adapters, engine, admission, runtime, sessions, checkpoints, clock, principal, requestId: payload.requestId, journalHead }
     switch (command) {
       case 'task.assign': return handleAssign(ctx, payload)
       case 'task.reassign': return handleReassign(ctx, payload)
       case 'task.resume': return handleResume(ctx, payload)
+      case 'task.cancel': return handleCancel(ctx, payload)
       case 'dispatch.pause': return handlePause(ctx, payload)
       case 'dispatch.resume': return handleResumeDispatch(ctx, payload)
       case 'worker.stop': return handleWorkerStop(ctx, payload)
@@ -95,6 +96,9 @@ export function createCommandPlane(options = {}) {
       return { ...fail(CommandCode.REGISTRY_UNAVAILABLE, 'no authoritative task registry is configured; the command fails closed without writing'), command, requestId: normalized.requestId, at: at() }
     }
     const fingerprint = fingerprintOf(command, normalized)
+    // Journal head before this command's own receipt: the reference an expectedSeq
+    // is checked against, so the command never trips over its own bookkeeping.
+    const journalHead = typeof receipts.head === 'function' ? await receipts.head() : null
     let claim
     try {
       claim = await receipts.claim({
@@ -128,7 +132,7 @@ export function createCommandPlane(options = {}) {
     }
     let result
     try {
-      result = await runHandler(command, normalized, principal)
+      result = await runHandler(command, normalized, principal, journalHead)
     } catch (error) {
       logger(`command ${command} failed: ${error?.stack ?? error}`)
       result = fail(CommandCode.INTERNAL, `command failed with an unknown outcome (${error?.message ?? 'unknown error'}); reconcile before retrying`)
@@ -256,17 +260,37 @@ async function handleResume(ctx, payload) {
   return ok({ taskId: task.taskId, lease: claim.lease, previousFence: verified.lease.fence, handoff: handoff.proven, dispatch: out.evidence })
 }
 
+/** Cancel a task that has not started writing yet. A running task must have its
+ * worker stopped first: cancelling under a live writer would orphan its effects.
+ */
+async function handleCancel(ctx, payload) {
+  const loaded = await loadTask(ctx, payload.taskId)
+  if (!loaded.ok) return loaded.result
+  const task = loaded.task
+  if (task.status === 'cancelled') return ok({ taskId: task.taskId, status: 'cancelled', alreadyCancelled: true })
+  if (task.status !== 'accepted') {
+    return fail(CommandCode.BLOCKED, `task ${task.taskId} is ${task.status}; only an accepted task can be cancelled — stop its worker first for a running task`, { status: task.status })
+  }
+  const blocked = requireEngine(ctx, 'cancel', 'task.cancel')
+  if (blocked) return blocked
+  const out = await ctx.engine.cancel({ task, reason: payload.reason ?? null, requestId: payload.requestId })
+  if (out?.accepted !== true || !out.evidence) {
+    return fail(CommandCode.BLOCKED, 'the engine did not confirm the cancellation with evidence', { engine: out ?? null })
+  }
+  return ok({ taskId: task.taskId, status: task.status, evidence: out.evidence })
+}
+
 async function handlePause(ctx, payload) {
   if (!hasFunction(ctx.admission, 'pause')) return fail(CommandCode.UNSUPPORTED, 'dispatch.pause needs admission.pause, which this deployment does not expose')
-  const out = await ctx.admission.pause({ reason: payload.reason ?? 'supervisor pause', requestId: payload.requestId })
-  if (out?.paused !== true || !out.evidence) return fail(CommandCode.BLOCKED, 'admission did not confirm a paused state with evidence; no dispatch was paused', { admission: out ?? null })
+  const out = await ctx.admission.pause({ reason: payload.reason ?? 'supervisor pause', requestId: payload.requestId, expectedSeq: payload.expectedSeq, journalHead: ctx.journalHead })
+  if (out?.paused !== true || !out.evidence) return fail(CommandCode.BLOCKED, out?.reason ?? 'admission did not confirm a paused state with evidence; no dispatch was paused', { admission: out ?? null })
   return ok({ paused: true, inFlight: out.inFlight ?? null, evidence: out.evidence })
 }
 
 async function handleResumeDispatch(ctx, payload) {
   if (!hasFunction(ctx.admission, 'resume')) return fail(CommandCode.UNSUPPORTED, 'dispatch.resume needs admission.resume, which this deployment does not expose')
-  const out = await ctx.admission.resume({ reason: payload.reason ?? 'supervisor resume', requestId: payload.requestId })
-  if (out?.open !== true || !out.evidence) return fail(CommandCode.BLOCKED, 'admission did not confirm an open state with evidence', { admission: out ?? null })
+  const out = await ctx.admission.resume({ reason: payload.reason ?? 'supervisor resume', requestId: payload.requestId, expectedSeq: payload.expectedSeq, journalHead: ctx.journalHead })
+  if (out?.open !== true || !out.evidence) return fail(CommandCode.BLOCKED, out?.reason ?? 'admission did not confirm an open state with evidence', { admission: out ?? null })
   return ok({ open: true, inFlight: out.inFlight ?? null, evidence: out.evidence })
 }
 

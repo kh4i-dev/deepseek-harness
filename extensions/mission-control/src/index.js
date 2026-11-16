@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { checkCommandAuth } from '../../jev-hub-bridge/src/bridge-auth.js'
 import { observe } from './observe.js'
-import { mountCommandPlane, HTTP_STATUS_BY_CODE, supervisorPrincipal, DEFAULT_SUPERVISOR_ROLE } from './command-plane/host-mount.js'
+import { mountCommandPlane, HTTP_STATUS_BY_CODE, supervisorPrincipal, DEFAULT_SUPERVISOR_ROLE } from '../../jev-hub-bridge/src/command-plane/host-mount.js'
 
 export const name = 'axioren-mission-control'
 

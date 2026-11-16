@@ -32,8 +32,10 @@
 //                         (file bridge-auth.json) — restart/đổi port giữ nguyên.
 //                         KHÔNG log giá trị token (chỉ fingerprint SHA-256 8 ký tự).
 //   GATE 3.5 UI path    — panel ĐỌC qua route same-origin `/axio-bridge/*` trên
-//                         webServer host (auth 'required' — Peer cookie). Command
-//                         path (POST /goal, verify) CHỈ qua loopback + token.
+//                         webServer host (auth 'required' — Peer cookie). GHI từ
+//                         UI: POST /goal + POST /command same-origin (Peer auth,
+//                         narrow command API — host là single writer). Driver
+//                         ghi qua loopback + token.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -44,8 +46,8 @@ import { BridgeEngine } from './engine.js'
 import { createBridgeHttpServer } from './http-server.js'
 import { resolveBridgeToken } from './bridge-auth.js'
 import { resolveScratchRoot, resolveDshIsolation, isolationEvidence } from './isolation.js'
-import { buildOrchestrationProjection } from './projection.js'
-import { buildOrchestrationViews, eventsUpto, UNKNOWN } from './orchestration-views.js'
+import { createBridgeHandler } from './routes.js'
+import { createCommandPlane, createBridgeStorePorts, createBridgeEnginePorts, createAdmissionPort, createBridgeRuntimePort, createHandoffPorts, createRolePolicy } from './command-plane/index.js'
 
 export const name = 'jev-hub-bridge'
 
@@ -116,6 +118,24 @@ export function apply(ctx) {
 
   void engine.track(engine.recoverOnBoot()).then(() => { if (!engine.stopped) engine.start(2000) }).catch(error => { log(`recovery blocked: ${String(error)}`); engine.stop() })
 
+  // COMMAND PLANE (ChatGPT REVIEW-3 Q3 + REVIEW-4 Q4): bridge host là SINGLE
+  // WRITER của journal, nên narrow command API sống Ở ĐÂY — cùng process với
+  // engine, cùng store instance (không mountCommandPlane thứ hai: writer lock
+  // đã do store instance này giữ). UI không bao giờ append events.jsonl; mọi
+  // mutation đi qua plane này (validate → authorize → receipt durable → handler
+  // có fence/lease/handoff proof). Disabled plane = mọi command fail-closed.
+  const commandPlane = createCommandPlane({
+    ...createBridgeStorePorts(store, { logger: (m) => log(`command-plane: ${m}`) }),
+    ...createBridgeEnginePorts({ engine, store, hubExecutor }),
+    admission: createAdmissionPort(engine, store),
+    runtime: createBridgeRuntimePort({ store, dshExecutor }),
+    ...createHandoffPorts(store, (taskId) => Boolean(dshExecutor?.isAlive?.(store.getTask(taskId)?.dsh?.pid))),
+    policy: createRolePolicy({ roles: ['supervisor'] }),
+    ownerId: `bridge-host-${instanceId}`,
+    logger: (m) => log(`command-plane: ${m}`),
+  })
+  log(`command plane mounted (writer=${`bridge-host-${instanceId}`})`)
+
   // Bridge HTTP server (127.0.0.1) — CHỈ cho driver/automation (command path).
   // GATE 3.5: (a) auth BẮT BUỘC — Bearer token sinh theo profile (AXIO_HOME,
   // file bridge-auth.json; env AXIO_BRIDGE_TOKEN ghi đè theo session); (b) KHÔNG
@@ -170,101 +190,52 @@ export function apply(ctx) {
   }
 
   /**
-   * Handler same-origin: CHỈ đọc (GET/HEAD) — lệnh ghi (POST /goal, verify) KHÔNG
-   * phơi qua webServer; command path giữ ở loopback + token (tách rõ: UI = đọc,
-   * driver = ghi). Handler dùng CÙNG `handle()` với loopback — một nguồn route.
+   * Handler same-origin: ĐỌC (GET/HEAD) cho toàn bộ view + GHI có kiểm soát qua
+   * đúng hai đường UI được cấp: POST /goal (tạo goal từ UI) và POST /command
+   * (narrow command API — ChatGPT REVIEW-3 Q3). Auth 'required' của route
+   * webServer tự thực thi Host-fence + sec-fetch-site + Origin-fence + Peer
+   * cookie — UI dùng CÙNG permissions với view. Các POST khác vẫn 405; command
+   * path loopback + token giữ nguyên cho driver.
    */
+  const SAME_ORIGIN_POST_MAX_BODY = 256 * 1024
+  async function readSameOriginBody(req) {
+    const chunks = []
+    let bytes = 0
+    for await (const chunk of req) {
+      bytes += chunk.length
+      if (bytes > SAME_ORIGIN_POST_MAX_BODY) throw new Error(`body vượt ${SAME_ORIGIN_POST_MAX_BODY} bytes`)
+      chunks.push(chunk)
+    }
+    const text = Buffer.concat(chunks).toString('utf8').trim()
+    if (!text) return {}
+    try { return JSON.parse(text) } catch { throw new Error('body không phải JSON hợp lệ') }
+  }
   async function sameOriginHandler(req, res) {
     const method = req.method ?? 'GET'
-    if (method !== 'GET' && method !== 'HEAD') {
-      res.writeHead(405, { allow: 'GET, HEAD', 'cache-control': 'no-store' })
+    const url = new URL(req.url ?? '/', 'http://same-origin.invalid')
+    const sub = url.pathname.startsWith('/axio-bridge/') ? url.pathname.slice('/axio-bridge'.length) : url.pathname
+    const writePath = method === 'POST' && (sub === '/goal' || sub === '/command')
+    if (method !== 'GET' && method !== 'HEAD' && !writePath) {
+      res.writeHead(405, { allow: 'GET, HEAD, POST', 'cache-control': 'no-store' })
       res.end()
       return
     }
-    const url = new URL(req.url ?? '/', 'http://same-origin.invalid')
-    const sub = url.pathname.startsWith('/axio-bridge/') ? url.pathname.slice('/axio-bridge'.length) : url.pathname
-    const result = await handle({ method, pathname: sub, query: url.searchParams, body: {}, sameOrigin: true })
+    let body = {}
+    if (writePath) {
+      try { body = await readSameOriginBody(req) } catch (error) {
+        const payload = Buffer.from(JSON.stringify({ ok: false, code: 'INVALID_COMMAND', reason: String(error.message ?? error) }), 'utf8')
+        res.writeHead(413, { 'content-type': 'application/json', 'content-length': payload.length, 'cache-control': 'no-store' })
+        res.end(payload)
+        return
+      }
+    }
+    const result = await handle({ method, pathname: sub, query: url.searchParams, body, sameOrigin: true })
     const payload = Buffer.from(JSON.stringify(result?.body ?? {}), 'utf8')
     res.writeHead(result?.status ?? 200, { 'content-type': 'application/json', 'content-length': payload.length, 'cache-control': 'no-store' })
     res.end(method === 'HEAD' ? undefined : payload)
   }
 
-  async function handle({ method, pathname, query, body }) {
-    const json = (code, obj) => ({ status: code, body: obj })
-    if (method === 'OPTIONS') return json(204, { ok: true })
-    if (method === 'GET' && pathname === '/health') {
-      return json(200, { ok: true, bridge: 'jev-hub-bridge', instanceId, pid: process.pid, startedAt: store.state.startedAt, eventSeq: store.eventSeq })
-    }
-    if (method === 'POST' && pathname === '/goal') {
-      if (typeof body.text !== 'string' || body.text.trim() === '') return json(400, { ok: false, error: 'thiếu text' })
-      if (!Array.isArray(body.parts) || body.parts.length === 0) return json(400, { ok: false, error: 'thiếu parts (nghiệp vụ task — routing contract quyết executor)' })
-      if (body.goalId !== undefined && (typeof body.goalId !== 'string' || !body.goalId.trim())) return json(422, { ok: false, code: 'invalid-goal', error: 'goalId must be a nonempty string' })
-      if (body.goalId !== undefined && store.getGoal(body.goalId)) {
-        // IDEMPOTENCY ADMISSION: cùng goalId đã nhận ⇒ KHÔNG dispatch lại (GATE 1.5 mục 1).
-        return json(409, { ok: false, error: 'goalId đã tồn tại — idempotency admission, không dispatch lại', goalId: String(body.goalId) })
-      }
-      let admitted
-      try { admitted = engine.acceptGoal({ text: body.text, parts: body.parts, goalId: body.goalId }) } catch (error) {
-        if (error?.code === 'invalid-goal') return json(422, { ok: false, code: error.code, error: error.message })
-        throw error
-      }
-      const { goal, tasks, duplicate } = admitted
-      return json(202, { ok: true, goalId: goal.goalId, duplicate: duplicate === true, tasks: tasks.map((t) => ({ taskId: t.taskId, executor: t.executor, idempotencyKey: t.idempotencyKey, status: t.status })) })
-    }
-    if (method === 'GET' && pathname === '/projection') {
-      return json(200, {
-        ok: true,
-        instanceId,
-        eventSeq: store.eventSeq,
-        goals: store.state.goals,
-        tasks: store.state.tasks.map((t) => redactTask(t)),
-      })
-    }
-    if (method === 'GET' && pathname === '/events') {
-      const since = Number(query.get('since') ?? 0)
-      return json(200, { ok: true, events: store.eventsSince(since) })
-    }
-    if (method === 'GET' && pathname === '/orchestration') {
-      // GATE 2.1 (P2): orchestration projection chuẩn hoá — dựng lại từ events.jsonl
-      // (một nguồn canonical), shape v1: goal + dependencies + executor identity +
-      // attempts + review + recovery + usage.
-      // GATE 3 (JEV-R-006): cùng endpoint trả THÊM views (Board · Members · Graph ·
-      // Agents — dựng ở orchestration-views.js, MỘT nguồn) + Graph Replay qua
-      // `?seq=N` (projection + views dựng lại TẠI seq — fold đọc-thuần, KHÔNG thực
-      // thi lại side effect). `timeline` = danh sách event rút gọn cho picker replay.
-      const seqRaw = query.get('seq')
-      const replaySeq = seqRaw != null && seqRaw !== '' ? Number(seqRaw) : null
-      const replayValid = replaySeq != null && Number.isFinite(replaySeq) && replaySeq >= 0
-      const events = store.eventsSince(0, 200000)
-      const headSeq = store.eventSeq
-      const usedEvents = replayValid ? eventsUpto(events, replaySeq) : events
-      const projection = buildOrchestrationProjection(usedEvents, { generatedAt: new Date().toISOString() })
-      const views = buildOrchestrationViews(projection, usedEvents, { uptoSeq: replayValid ? replaySeq : null })
-      return json(200, {
-        ok: true,
-        live: !replayValid,
-        replay: replayValid ? { seq: replaySeq, headSeq, known: replaySeq <= headSeq } : null,
-        headSeq,
-        // seq lạ (ngoài head) ⇒ báo rõ — UI hiển thị UNKNOWN, không tự kẹp về head.
-        outOfRange: replayValid ? !Number.isFinite(Number(replaySeq)) ? UNKNOWN : replaySeq > headSeq : false,
-        timeline: events.map((e) => ({ seq: e.seq, at: e.at, type: e.type, goalId: e.goalId ?? null, taskId: e.taskId ?? null })),
-        projection,
-        views,
-      })
-    }
-    if (method === 'POST' && pathname.startsWith('/tasks/') && pathname.endsWith('/verify')) {
-      // Kích verify thủ công (driver dùng cho kịch bản đặc biệt) — không vượt quyền gì.
-      const taskId = pathname.split('/')[2]
-      const task = store.getTask(taskId)
-      if (!task) return json(404, { ok: false, error: 'không có task' })
-      try { await engine.track(engine.verifyTask(task)) } catch (error) {
-        if (error?.status === 409) return json(409, { ok: false, code: error.code, error: error.message })
-        throw error
-      }
-      return json(200, { ok: true, status: task.status, verdict: task.verdict })
-    }
-    return json(404, { ok: false, error: 'không có route' })
-  }
+  const handle = createBridgeHandler({ store, engine, commandPlane, instanceId })
 
   // Mount server NGAY. ctx.effect(fn) gọi fn NGAY để LẤY disposer (hợp đồng
   // cordis — observed 15/11: disposer chạy ngay nếu viết nhầm () => {cleanup};
@@ -273,32 +244,4 @@ export function apply(ctx) {
     log(`bridge HTTP sẵn sàng http://127.0.0.1:${server.address().port} (node:http chuẩn)`)
   })
   log('apply kết thúc (đã đăng ký effect)')
-}
-
-function redactTask(task) {
-  // Projection cho UI: nội dung write lớn không cần — chỉ meta. GATE 2: GIỮ
-  // bằng chứng (permission blocked, verify evidence Hub, artifact diff — diff đã
-  // bị cắt 4000 ký tự ở tầng capture) để UI hiển thị evidence, không chỉ hash.
-  return {
-    ...task,
-    sideEffects: (task.sideEffects ?? []).map((w) => ({
-      writeId: w.writeId, path: w.path, acknowledgedAt: w.acknowledgedAt,
-      reconciledFrom: w.reconciledFrom, expectedSha256: w.expectedSha256?.slice(0, 12),
-    })),
-    spec: { ...task.spec, writes: undefined, prompt: undefined, description: undefined },
-    hub: task.hub
-      ? { ...task.hub, status: undefined, verifyEvidence: task.hub.verifyEvidence ?? null }
-      : null,
-    artifact: task.artifact
-      ? {
-          source: task.artifact.source,
-          capturedAt: task.artifact.capturedAt,
-          reason: task.artifact.reason ?? null,
-          files: (task.artifact.files ?? []).map((f) => ({
-            path: f.path, sha256: f.sha256?.slice?.(0, 12) ?? null, sizeBytes: f.sizeBytes ?? null,
-            diff: f.diff ? { source: f.diff.source, text: f.diff.text, truncated: f.diff.truncated === true, reason: f.diff.reason ?? null } : null,
-          })),
-        }
-      : null,
-  }
 }

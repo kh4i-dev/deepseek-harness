@@ -9,7 +9,7 @@
  * REGISTRY_UNAVAILABLE rather than pretending there is an authoritative registry.
  */
 import path from 'node:path'
-import { BridgeStore } from '../../../jev-hub-bridge/src/store.js'
+import { BridgeStore } from '../store.js'
 import { createBridgeStorePorts } from './bridge-store.js'
 import { createCommandPlane } from './plane.js'
 import { createRolePolicy } from './authorize.js'

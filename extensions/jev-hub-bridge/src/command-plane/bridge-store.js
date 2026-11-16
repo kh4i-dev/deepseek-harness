@@ -124,6 +124,9 @@ export function createBridgeStorePorts(store, { logger = () => {}, maxEvents = 1
     },
     receipts: {
       durable: true,
+      /** Journal head BEFORE this command's own receipt is appended; expectedSeq
+       * compares against this so a command never trips on its own bookkeeping. */
+      head: async () => store.eventSeq,
       claim: async ({ requestId, command, fingerprint, principal, at }) => {
         const existing = foldReceipts().get(requestId)
         if (existing) return { claimed: false, existing }
