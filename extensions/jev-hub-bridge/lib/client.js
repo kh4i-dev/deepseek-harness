@@ -903,8 +903,9 @@
         ['work', 'Work'], ['board', 'Board'], ['graph', 'Graph'], ['review', 'Review'], ['agents', 'Agents'],
       ]
 
-      function WorkspacePanel({ useOrchestration }) {
+      function WorkspacePanel({ useOrchestration, openConversation }) {
         const snapshot = useOrchestration((s) => s)
+        const [mode, setMode] = useState('orchestrate')
         const [tab, setTab] = useState('board')
         const [detailTask, setDetailTask] = useState(null)
         const [commands, setCommands] = useState(() => new Set())
@@ -988,6 +989,19 @@
         }, [])
 
         const summary = data?.views?.board?.summary
+        // Direct is the single-session assistant path, which the shell already
+        // owns under the Conversation panel; Orchestrate is this workspace.
+        // The switch states that split rather than duplicating a chat surface.
+        const modeRow = h('div', { 'data-axio-mode-switch': 'true', role: 'tablist', 'aria-label': 'Chế độ', style: { display: 'inline-flex', border: `1px solid ${BORDER}`, borderRadius: 6, overflow: 'hidden' } },
+          [['direct', 'Direct'], ['orchestrate', 'Orchestrate']].map(([id, label]) => h('button', {
+            type: 'button', key: id, role: 'tab', 'data-axio-mode': id, 'aria-selected': mode === id,
+            onClick: () => setMode(id),
+            style: {
+              border: 'none', background: mode === id ? '#0969da' : 'transparent',
+              color: mode === id ? '#ffffff' : MUTED, cursor: 'pointer',
+              padding: '4px 12px', fontSize: 12, fontWeight: mode === id ? 600 : 400,
+            },
+          }, label)))
         const tabsRow = h('div', { 'data-axio-ws-tabs': 'true', role: 'tablist', style: { display: 'flex', gap: 2, borderBottom: `1px solid ${BORDER}`, padding: '0 16px' } },
           WORKSPACE_TABS.map(([id, label]) => h('button', {
             type: 'button', key: id, role: 'tab', 'data-axio-ws-tab': id, 'aria-selected': tab === id,
@@ -1002,11 +1016,15 @@
         return h('div', { 'data-axio-workspace': 'true', style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: 'inherit' } },
           h('header', { style: { padding: '16px 20px 10px' } },
             h('div', { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' } },
-              h('h1', { style: { fontSize: 20, fontWeight: 600, margin: 0 } }, 'AXIOREN'),
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: 14 } },
+                h('h1', { style: { fontSize: 20, fontWeight: 600, margin: 0 } }, 'AXIOREN'),
+                modeRow),
               h('div', { 'data-axio-ws-summary': 'true', style: { fontSize: 12, color: MUTED } },
                 `goals ${summary?.goals ?? 0} · tasks ${summary?.tasks ?? 0} · running ${summary?.active ?? 0} · done ${summary?.done ?? 0} · blocked ${summary?.blocked ?? 0}`)),
             snapshot.error ? h('div', { role: 'alert', style: { color: '#cf222e', fontSize: 12, marginTop: 6 } }, `bridge không đọc được: ${snapshot.error}`) : null),
-          tabsRow,
+          // Direct has no tab row of its own: the assistant surface is the
+          // shell's Conversation panel, which the mode panel links to.
+          mode === 'orchestrate' ? tabsRow : null,
           h('div', { style: { flex: 1, minHeight: 0, display: 'flex' } },
             h('div', { 'data-axio-ws-main': 'true', style: { flex: 1, minWidth: 0, overflow: 'auto', padding: '16px 20px 24px' } },
               feedback ? h('div', {
@@ -1014,16 +1032,41 @@
                 role: 'status',
                 style: { fontSize: 12, padding: '6px 10px', borderRadius: 6, marginBottom: 12, border: `1px solid ${feedback.pending ? BORDER : feedback.ok ? '#1a7f37' : '#cf222e'}`, color: feedback.pending ? MUTED : feedback.ok ? '#1a7f37' : '#cf222e' },
               }, feedback.text) : null,
-              tab === 'work' ? h(GoalView, { busy, onCreateGoal: createGoal, lastAck: feedback }) : null,
-              tab === 'board' ? h(BoardView, { data, onOpen: (id) => setDetailTask((prev) => prev === id ? null : id), detailTask, replaySeq: null, commands, stoppable, onCommand: runCommand, busy }) : null,
-              tab === 'graph' ? h(GraphView, { data, onOpenNode: setDetailTask, detailTask, replaySeq: null }) : null,
-              tab === 'review' ? h(ReviewWorkspace, { data, onOpen: setDetailTask, detailTask }) : null,
-              tab === 'agents' ? h(MembersView, { data }) : null),
+              mode === 'direct' ? h(DirectModePanel, { onBackToConversation: openConversation }) : null,
+              mode === 'orchestrate' && tab === 'work' ? h(GoalView, { busy, onCreateGoal: createGoal, lastAck: feedback }) : null,
+              mode === 'orchestrate' && tab === 'board' ? h(BoardView, { data, onOpen: (id) => setDetailTask((prev) => prev === id ? null : id), detailTask, replaySeq: null, commands, stoppable, onCommand: runCommand, busy }) : null,
+              mode === 'orchestrate' && tab === 'graph' ? h(GraphView, { data, onOpenNode: setDetailTask, detailTask, replaySeq: null }) : null,
+              mode === 'orchestrate' && tab === 'review' ? h(ReviewWorkspace, { data, onOpen: setDetailTask, detailTask }) : null,
+              mode === 'orchestrate' && tab === 'agents' ? h(MembersView, { data }) : null),
             h('aside', { 'data-axio-ws-inspector': 'true', style: { width: 380, flexShrink: 0, borderLeft: `1px solid ${BORDER}`, overflow: 'auto', padding: '16px' } },
               detailTaskObj
                 ? h(TaskDetail, { task: detailTaskObj, replaySeq: null, onClose: () => setDetailTask(null) })
                 : h('div', { style: { fontSize: 12, color: MUTED } }, 'Chọn một task để xem bằng chứng, verify, review và diff.'))),
         )
+      }
+
+      /**
+       * Direct Mode: the single-session assistant path. The shell owns that
+       * surface as the Conversation panel, so this states the split and offers
+       * the way there instead of rendering a second, fake composer.
+       */
+      function DirectModePanel({ onBackToConversation }) {
+        return h('div', { 'data-axio-direct': 'true', style: { padding: '24px 4px', maxWidth: 620 } },
+          h('h2', { style: { fontSize: 16, fontWeight: 600, margin: '0 0 8px' } }, 'Direct'),
+          h('p', { style: { fontSize: 13, color: MUTED, lineHeight: 1.6, margin: '0 0 14px' } },
+            'Một session, một assistant: chat, model picker, tools và session. Đây là đường làm việc trực tiếp của AXIOREN và nó nằm ở panel Conversation của shell — cùng composer, cùng permission, cùng session log, không có bản sao thứ hai.'),
+          h('p', { style: { fontSize: 13, color: MUTED, lineHeight: 1.6, margin: '0 0 18px' } },
+            h('strong', { style: { color: 'inherit' } }, 'Orchestrate'),
+            ' mới là nơi điều phối: goal, executor, board, graph, review và evidence — mọi mutation đi qua command API của bridge.'),
+          h('button', {
+            type: 'button',
+            'data-axio-direct-open': 'true',
+            onClick: onBackToConversation,
+            style: {
+              fontSize: 13, padding: '7px 14px', borderRadius: 6, cursor: 'pointer',
+              border: '1px solid #0969da', background: '#0969da', color: '#ffffff',
+            },
+          }, 'Mở Conversation'))
       }
 
       /** Review workspace: verdicts and evidence across every goal, at a glance. */
@@ -1101,8 +1144,15 @@
         // slot, so this key owns the whole central column instead of a sidebar
         // corner. Navigation is a separate registration in `sidebar.panellist`
         // whose list id must equal this main panel key.
+        // Direct Mode hands back to the shell's own Conversation panel through
+        // the layout service; a null selection is that panel by contract.
+        const openConversation = () => {
+          const layout = ctx.get('layout')
+          if (layout === undefined) return
+          try { layout.selectPanel(null) } catch (error) { ctx.logger?.warn?.(`AXIOREN: could not open Conversation: ${String(error)}`) }
+        }
         ctx.slots.inject('main', () => ctx.slots.register(
-          { name: 'main', key: 'axio-workspace', inject: () => ({ hooks: { orchestration } }) },
+          { name: 'main', key: 'axio-workspace', inject: () => ({ hooks: { orchestration }, openConversation }) },
           WorkspacePanel,
         ))
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
