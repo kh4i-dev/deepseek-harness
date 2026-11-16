@@ -1023,13 +1023,13 @@
             type: 'button', key: id, role: 'tab', 'data-axio-mode': id, 'aria-selected': mode === id,
             onClick: () => setMode(id),
             style: {
-              // A resolved, theme-neutral pill: the token pairs this control
-              // previously used resolved white-on-white inside the host header
-              // in dark mode (measured 1.05:1), so the unselected state now
-              // carries a literal foreground on its own literal surface that is
-              // legible in both schemes.
-              border: 'none',
-              background: mode === id ? ACCENT : '#eef1f5',
+              // Fixed pill pair, not theme tokens. In this host's dark scheme the
+              // accent token resolves near-white, so a token-painted selected
+              // pill became white text on a white fill (measured 1.05:1). Both
+              // states therefore pin the fill and the foreground together, which
+              // is legible in either scheme.
+              border: mode === id ? '1px solid #0b5cad' : '1px solid #d5dae0',
+              background: mode === id ? '#0b5cad' : '#eef1f5',
               color: mode === id ? '#ffffff' : '#1f2328',
               cursor: 'pointer',
               padding: '4px 12px', fontSize: TYPE.meta, fontWeight: mode === id ? 600 : 400,

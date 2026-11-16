@@ -78,6 +78,7 @@ const measure = async () => page.evaluate(() => {
     const lo = l1 > l2 ? l2 : l1
     return (hi + 0.05) / (lo + 0.05)
   }
+  const probe = [...document.querySelectorAll('[data-axio-mode]')].map(b => ({ id: b.getAttribute('data-axio-mode'), ownBg: getComputedStyle(b).backgroundColor, color: getComputedStyle(b).color, parentBg: b.parentElement ? getComputedStyle(b.parentElement).backgroundColor : null }))
   const workspace = document.querySelector('[data-axio-workspace]')
   if (workspace === null) return { error: 'workspace not mounted' }
   const rows = []
@@ -102,6 +103,7 @@ const measure = async () => page.evaluate(() => {
   }
   const small = rows.filter(r => r.size < 18)
   return {
+    probe,
     sampled: rows.length,
     smallest: rows.length === 0 ? null : Math.min(...rows.map(r => r.size)),
     worstRatio: small.length === 0 ? null : Math.min(...small.map(r => r.ratio)),
