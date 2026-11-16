@@ -463,11 +463,11 @@
         })
         const nodeFill = (n) => {
           if (n.type === 'worker') return `color-mix(in srgb, ${STATUS_COLOR[n.status] ?? MUTED} 10%, transparent)`
-          if (n.type === 'goal') return 'color-mix(in srgb, #0969da 10%, transparent)'
-          if (n.type === 'planner') return 'color-mix(in srgb, #8250df 10%, transparent)'
-          if (n.type === 'reviewer') return 'color-mix(in srgb, #9a6700 10%, transparent)'
+          if (n.type === 'goal') return `color-mix(in srgb, ${ACCENT} 10%, transparent)`
+          if (n.type === 'planner') return `color-mix(in srgb, ${WARN} 10%, transparent)`
+          if (n.type === 'reviewer') return `color-mix(in srgb, ${WARN} 12%, transparent)`
           if (n.type === 'artifact') return `color-mix(in srgb, ${MUTED} 8%, transparent)`
-          return 'color-mix(in srgb, #cf222e 8%, transparent)'
+          return `color-mix(in srgb, ${BAD} 8%, transparent)`
         }
         // SVG không hiểu color-mix trong mọi trường hợp — dùng fill đậm nhạt qua opacity.
         const fillFor = (n) => {
@@ -485,7 +485,12 @@
           h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } },
             'edge: ', Object.entries(EDGE_STYLE).map(([k, s]) => h('span', { key: k, style: { marginRight: 8 } },
               h('span', { style: { display: 'inline-block', width: 16, height: 0, borderTop: `2px ${s.dash ? 'dashed' : 'solid'} ${s.stroke}`, verticalAlign: 'middle', marginRight: 3 } }), k))),
-          nodes.length === 0 ? h('div', { style: { color: MUTED, fontSize: 12 } }, 'chưa có node nào') : null,
+          nodes.length === 0
+            ? h(EmptyState, {
+                what: 'Chưa có gì để vẽ',
+                hint: 'Graph dựng từ chính events của journal: goal, task, worker, reviewer và artifact xuất hiện ở đây khi có công việc chạy.',
+              })
+            : null,
           h('div', { 'data-axio-graph-scroll': 'true', style: { overflow: 'auto', maxHeight: 300, border: `1px solid ${BORDER}`, borderRadius: 8 } },
             h('svg', { 'data-axio-graph': 'true', width, height, style: { display: 'block' } },
               h('defs', null,
@@ -609,14 +614,33 @@
 
       /* ---------------- SHARED AGENT BOARD ---------------- */
 
+      /**
+       * Shared empty state. A one-line message in a full-width column reads as a
+       * broken surface, so every view states what is missing and what produces
+       * it rather than leaving the area blank.
+       */
+      function EmptyState({ what, hint }) {
+        return h('div', {
+          'data-axio-empty': 'true',
+          style: { border: `1px dashed ${BORDER}`, borderRadius: 8, padding: '28px 20px', textAlign: 'center', color: MUTED, maxWidth: 640, margin: '0 auto' },
+        },
+          h('div', { style: { fontSize: TYPE.heading, fontWeight: 600, marginBottom: 6 } }, what),
+          h('div', { style: { fontSize: TYPE.body } }, hint))
+      }
+
       function AgentsView({ data }) {
         const agents = data?.views?.agents
         const rows = agents?.exchanges ?? []
         const kindColor = { review: WARN, repair: BAD, recovery: WARN, reconcile: ACCENT, verdict: OK }
         return h('div', { 'data-axio-view': 'agents' },
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } },
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 10 } },
             `${rows.length} exchange — nguồn: ${agents?.source ?? UNKNOWN}. ${agents?.note ?? ''}`),
-          rows.length === 0 ? h('div', { style: { color: MUTED, fontSize: 12 } }, 'chưa có trao đổi nào trong events') : null,
+          rows.length === 0
+            ? h(EmptyState, {
+                what: 'Chưa có trao đổi giữa các agent',
+                hint: 'Mỗi lần reviewer chấm, repair chạy, hay recovery/reconcile xảy ra, trao đổi tương ứng xuất hiện ở đây kèm seq để đối chiếu journal.',
+              })
+            : null,
           rows.map((x) => h('div', { key: x.seq, 'data-axio-agent-row': x.kind, 'data-axio-agent-seq': x.seq, style: { border: `1px solid ${BORDER}`, borderLeft: `3px solid ${kindColor[x.kind] ?? MUTED}`, borderRadius: 6, padding: '4px 8px', marginBottom: 4 } },
             h('div', { style: { fontSize: TYPE.meta, color: MUTED, display: 'flex', gap: 6 } },
               h('span', { style: { fontWeight: 700 } }, `#${x.seq}`),
@@ -1035,7 +1059,10 @@
               padding: '4px 12px', fontSize: TYPE.meta, fontWeight: mode === id ? 600 : 400,
             },
           }, label)))
-        const tabsRow = h('div', { 'data-axio-ws-tabs': 'true', role: 'tablist', style: { display: 'flex', gap: 2, borderBottom: `1px solid ${BORDER}`, padding: '0 16px' } },
+        // flexShrink: 0 on the header and this row: the workspace is a fixed
+        // height column, so a shrinkable row collapsed to zero height and the
+        // tabs became unclickable while still being present in the DOM.
+        const tabsRow = h('div', { 'data-axio-ws-tabs': 'true', role: 'tablist', style: { display: 'flex', gap: 2, borderBottom: `1px solid ${BORDER}`, padding: '0 16px', flexShrink: 0 } },
           WORKSPACE_TABS.map(([id, label]) => h('button', {
             type: 'button', key: id, role: 'tab', 'data-axio-ws-tab': id, 'aria-selected': tab === id,
             onClick: () => setTab(id),
@@ -1047,7 +1074,7 @@
           }, label)))
 
         return h('div', { 'data-axio-workspace': 'true', style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: 'inherit' } },
-          h('header', { style: { padding: '16px 20px 10px' } },
+          h('header', { style: { padding: '16px 20px 10px', flexShrink: 0 } },
             h('div', { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' } },
               h('div', { style: { display: 'flex', alignItems: 'center', gap: 14 } },
                 h('h1', { style: { fontSize: 20, fontWeight: 600, margin: 0 } }, 'AXIOREN'),
@@ -1070,7 +1097,12 @@
               mode === 'orchestrate' && tab === 'board' ? h(BoardView, { data, onOpen: (id) => setDetailTask((prev) => prev === id ? null : id), detailTask, replaySeq: null, commands, stoppable, onCommand: runCommand, busy }) : null,
               mode === 'orchestrate' && tab === 'graph' ? h(GraphView, { data, onOpenNode: setDetailTask, detailTask, replaySeq: null }) : null,
               mode === 'orchestrate' && tab === 'review' ? h(ReviewWorkspace, { data, onOpen: setDetailTask, detailTask }) : null,
-              mode === 'orchestrate' && tab === 'agents' ? h(MembersView, { data }) : null),
+              mode === 'orchestrate' && tab === 'agents'
+                ? h('div', null,
+                    h(AgentsView, { data }),
+                    h('div', { style: { marginTop: 18, paddingTop: 14, borderTop: `1px solid ${BORDER}` } },
+                      h(MembersView, { data })))
+                : null),
             h('aside', { 'data-axio-ws-inspector': 'true', style: { width: 380, flexShrink: 0, borderLeft: `1px solid ${BORDER}`, overflow: 'auto', padding: '16px' } },
               detailTaskObj
                 ? h(TaskDetail, { task: detailTaskObj, replaySeq: null, onClose: () => setDetailTask(null) })

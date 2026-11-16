@@ -65,6 +65,17 @@ const read = async () => page.evaluate(() => ({
 }))
 console.log('INITIAL:', JSON.stringify(await read()))
 
+// Probe each orchestrate tab's rendered view before switching modes.
+for (const t of ['work','board','graph','review','agents']) {
+  const btn = page.locator('[data-axio-ws-tab="' + '$' + '{t}"]')
+  const box = await btn.boundingBox().catch(() => null)
+  console.log('  box', t, JSON.stringify(box))
+  await btn.click({ timeout: 4000 }).catch((e) => console.log('  click error', String(e).slice(0,80)))
+  await new Promise(r => setTimeout(r, 700))
+  const v = await page.evaluate(() => ({ views: [...document.querySelectorAll('[data-axio-view]')].map(e => e.getAttribute('data-axio-view')), empty: [...document.querySelectorAll('[data-axio-empty]')].map(e => (e.textContent||'').slice(0,60)) }))
+  const sel = await page.evaluate(() => [...document.querySelectorAll('[data-axio-ws-tab]')].map(b => ({ id: b.getAttribute('data-axio-ws-tab'), selected: b.getAttribute('aria-selected') })))
+  console.log('TAB', t, JSON.stringify(v), 'selected=', JSON.stringify(sel))
+}
 await page.locator('[data-axio-mode="direct"]').click()
 await new Promise(r => setTimeout(r, 900))
 console.log('AFTER DIRECT:', JSON.stringify(await read()))
