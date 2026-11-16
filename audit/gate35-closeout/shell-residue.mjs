@@ -40,6 +40,8 @@ for (let i = 0; i < 12; i += 1) {
   await page.waitForTimeout(400)
 }
 
+const servedHtml = await page.evaluate(async () => (await fetch('/', { credentials: 'same-origin' })).text());
+console.log('SERVED title tag:', /<title>([^<]*)<\/title>/.exec(servedHtml)?.[1] ?? 'none');
 const inventory = await page.evaluate(() => {
   const dshPatterns = [
     { label: 'brand', re: /DSH|DeepSeek/i },
@@ -65,7 +67,8 @@ const inventory = await page.evaluate(() => {
     title: document.title,
     titleSource: (() => { const t = document.querySelector('title'); return t ? t.textContent : null })(),
     brandName: document.querySelector('[data-axio-brand-name]')?.textContent ?? null,
-    scriptSrcs: [...document.querySelectorAll('script[src]')].map(s => s.getAttribute('src')).slice(0, 4),
+    scriptSrcs: [...document.querySelectorAll('script[src]')].map(s => s.getAttribute('src')).slice(0, 6),
+    titleFromBoot: (window.__DSH_BOOT__ && window.__DSH_BOOT__.productTitle) || null,
     axioTitle: (window.__DSH_BOOT__?.title) ?? null,
   }
 })
