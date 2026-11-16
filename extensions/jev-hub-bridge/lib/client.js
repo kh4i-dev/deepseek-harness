@@ -1074,7 +1074,7 @@
             h('aside', { 'data-axio-ws-inspector': 'true', style: { width: 380, flexShrink: 0, borderLeft: `1px solid ${BORDER}`, overflow: 'auto', padding: '16px' } },
               detailTaskObj
                 ? h(TaskDetail, { task: detailTaskObj, replaySeq: null, onClose: () => setDetailTask(null) })
-                : h('div', { style: { fontSize: 12, color: MUTED } }, 'Chọn một task để xem bằng chứng, verify, review và diff.'))),
+                : h(InspectorOverview, { data, commands, busy, onCommand: runCommand, onOpen: (id) => setDetailTask(id) }))),
         )
       }
 
@@ -1100,6 +1100,55 @@
               border: `1px solid ${ACCENT}`, background: ACCENT, color: '#ffffff',
             },
           }, 'Mở Conversation'))
+      }
+
+      /**
+       * What the inspector shows when no task is selected: the runtime's own
+       * counts plus the most recent goals, so an idle workspace still orients
+       * the operator instead of showing an empty column.
+       */
+      function InspectorOverview({ data, commands, busy, onCommand, onOpen }) {
+        const board = data?.views?.board
+        const goals = board?.goals ?? []
+        const recent = [...goals].slice(-5).reverse()
+        const canPause = commands?.has?.('dispatch.pause') === true
+        const canResume = commands?.has?.('dispatch.resume') === true
+        const metric = (label, value) => h('div', { style: { display: 'flex', justifyContent: 'space-between', padding: '3px 0' } },
+          h('span', { style: { color: MUTED } }, label),
+          h('span', { style: { fontWeight: 600 } }, String(value)))
+        return h('div', { 'data-axio-inspector-overview': 'true' },
+          h('h3', { style: { fontSize: TYPE.body, fontWeight: 600, margin: '0 0 8px' } }, 'Runtime'),
+          h('div', { style: { fontSize: TYPE.meta, marginBottom: 14 } },
+            metric('goal', board?.summary?.goals ?? 0),
+            metric('task', board?.summary?.tasks ?? 0),
+            metric('đang chạy', board?.summary?.active ?? 0),
+            metric('done', board?.summary?.done ?? 0),
+            metric('blocked', board?.summary?.blocked ?? 0),
+            metric('failed', board?.summary?.failed ?? 0)),
+          h('div', { style: { display: 'flex', gap: 6, marginBottom: 16 } },
+            h('button', {
+              type: 'button', 'data-axio-inspector-cmd': 'dispatch.pause', disabled: !canPause || busy,
+              onClick: () => onCommand('dispatch.pause', {}),
+              style: { fontSize: TYPE.meta, padding: '4px 10px', borderRadius: 6, cursor: canPause && !busy ? 'pointer' : 'not-allowed', border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit', opacity: canPause && !busy ? 1 : 0.5 },
+            }, 'Pause dispatch'),
+            h('button', {
+              type: 'button', 'data-axio-inspector-cmd': 'dispatch.resume', disabled: !canResume || busy,
+              onClick: () => onCommand('dispatch.resume', {}),
+              style: { fontSize: TYPE.meta, padding: '4px 10px', borderRadius: 6, cursor: canResume && !busy ? 'pointer' : 'not-allowed', border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit', opacity: canResume && !busy ? 1 : 0.5 },
+            }, 'Resume dispatch')),
+          h('h3', { style: { fontSize: TYPE.body, fontWeight: 600, margin: '0 0 8px' } }, 'Goal gần đây'),
+          recent.length === 0
+            ? h('div', { style: { fontSize: TYPE.meta, color: MUTED } }, 'Chưa có goal nào. Mở tab Work để tạo goal đầu tiên.')
+            : recent.map((goal) => h('button', {
+                type: 'button', key: goal.goalId, 'data-axio-inspector-goal': goal.goalId,
+                onClick: () => { const first = (goal.tasks ?? [])[0]; if (first) onOpen(first.taskId) },
+                style: { display: 'block', width: '100%', textAlign: 'left', marginBottom: 6, cursor: 'pointer', border: `1px solid ${BORDER}`, borderRadius: 6, background: 'transparent', color: 'inherit', padding: '6px 8px', fontSize: TYPE.meta },
+              },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8 } },
+                  h('span', null, String(goal.text ?? goal.goalId).slice(0, 40)),
+                  h('span', { style: { color: goal.verdict === 'verified' ? OK : goal.verdict ? BAD : MUTED, fontWeight: 600 } },
+                    goal.verdict ? (VERDICT_LABEL[goal.verdict] ?? goal.verdict) : 'đang chạy')),
+                h('div', { style: { color: MUTED, marginTop: 2 } }, `${goal.tasks?.length ?? 0} task`))))
       }
 
       /** Review workspace: verdicts and evidence across every goal, at a glance. */

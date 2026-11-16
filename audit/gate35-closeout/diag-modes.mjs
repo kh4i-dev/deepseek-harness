@@ -60,6 +60,8 @@ const read = async () => page.evaluate(() => ({
   orchestrateTabs: document.querySelectorAll('[data-axio-ws-tab]').length,
   directPanel: document.querySelectorAll('[data-axio-direct]').length,
   inspector: document.querySelectorAll('[data-axio-ws-inspector]').length,
+  overview: document.querySelectorAll('[data-axio-inspector-overview]').length,
+  recentGoalsHint: (document.querySelector('[data-axio-inspector-overview]')?.textContent ?? '').slice(0, 90),
 }))
 console.log('INITIAL:', JSON.stringify(await read()))
 
