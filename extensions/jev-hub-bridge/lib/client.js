@@ -29,6 +29,22 @@
       const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
 
       const UNKNOWN = 'UNKNOWN'
+      // Theme-aware roles, declared before every table that reads them: these
+      // are consts, so a reference above this point is a temporal-dead-zone
+      // ReferenceError that takes the whole plugin half down. The host publishes
+      // the tokens for both schemes, which is what keeps dark mode readable
+      // (pinned light-theme literals measured 2.85:1 on dark). The fallbacks are
+      // light-scheme values and only apply outside a themed host.
+      const MUTED = 'var(--dsw-alias-label-secondary, var(--dsh-text-muted, #57606a))'
+      const BORDER = 'var(--dsw-alias-border-l4, var(--dsh-border, #d0d7de))'
+      const ACCENT = 'var(--dsw-alias-brand-text, var(--dsw-alias-link, #0969da))'
+      const OK = 'var(--dsw-alias-state-success-primary, #1a7f37)'
+      const BAD = 'var(--dsw-alias-state-error-primary, #cf222e)'
+      const WARN = 'var(--dsw-alias-state-warn-label, #9a6700)'
+      // One type scale for every AXIOREN surface. The workspace is the primary
+      // reading surface, so its smallest step is 12px: 10px body text was the
+      // clearest complaint about the first render.
+      const TYPE = { title: 20, heading: 16, body: 13, meta: 12, micro: 11 }
       const STATUS_ORDER = ['accepted', 'running', 'interrupted', 'recovering', 'verifying', 'done', 'blocked', 'failed', 'cancelled']
       const STATUS_LABEL = {
         accepted: 'Accepted', running: 'Đang chạy', interrupted: 'Interrupted', recovering: 'Recovering',
@@ -39,19 +55,18 @@
         verifying: 'ongoing', done: 'done', blocked: 'error', failed: 'error', cancelled: 'idle',
       }
       const STATUS_COLOR = {
-        done: '#1a7f37', running: '#0969da', verifying: '#0969da', interrupted: '#9a3412',
-        recovering: '#9a6700', blocked: '#cf222e', failed: '#cf222e', accepted: '#57606a', cancelled: '#57606a',
+        done: OK, running: ACCENT, verifying: ACCENT, interrupted: WARN,
+        recovering: WARN, blocked: BAD, failed: BAD, accepted: MUTED, cancelled: MUTED,
       }
       const VERDICT_LABEL = { verified: 'VERIFIED', rejected: 'REJECTED', blocked: 'BLOCKED' }
       const EDGE_STYLE = {
-        delegation: { stroke: '#0969da', dash: null },
-        dependency: { stroke: '#8250df', dash: '5,4' },
-        review: { stroke: '#9a6700', dash: '2,3' },
-        recovery: { stroke: '#cf222e', dash: null },
-        artifact: { stroke: '#57606a', dash: '1,3' },
+        delegation: { stroke: ACCENT, dash: null },
+        dependency: { stroke: WARN, dash: '5,4' },
+        review: { stroke: WARN, dash: '2,3' },
+        recovery: { stroke: BAD, dash: null },
+        artifact: { stroke: MUTED, dash: '1,3' },
       }
-      const MUTED = 'var(--dsh-text-muted, #57606a)'
-      const BORDER = 'var(--dsh-border, #d0d7de)'
+
 
       function statusRank(status) {
         const i = STATUS_ORDER.indexOf(status)
@@ -151,26 +166,26 @@
           title: what ? `thiếu dữ liệu: ${what} — không suy diễn (luật §2)` : 'thiếu dữ liệu — không suy diễn',
           style: {
             display: 'inline-block', fontSize: 9, fontWeight: 700, letterSpacing: 0.4,
-            padding: '0 5px', borderRadius: 4, color: '#9a6700',
+            padding: '0 5px', borderRadius: 4, color: WARN,
             border: '1px dashed #9a6700', verticalAlign: 'middle',
           },
         }, UNKNOWN)
       }
 
       function Field({ label, value, what }) {
-        return h('div', { style: { fontSize: 11, marginTop: 2, color: MUTED } },
+        return h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: MUTED } },
           `${label}: `,
           value == null || value === '' ? h(Unknown, { what: what ?? label }) : String(value))
       }
 
       function StatusChip({ status }) {
         const p = require('@deepseek-ai/dsh-client-ui-primitives')
-        const color = STATUS_COLOR[status] ?? '#57606a'
+        const color = STATUS_COLOR[status] ?? MUTED
         return h('span', {
           'data-axio-status-chip': status ?? UNKNOWN,
           style: {
             display: 'inline-flex', alignItems: 'center', padding: '1px 8px', borderRadius: 10,
-            fontSize: 11, color, background: `color-mix(in srgb, ${color} 12%, transparent)`,
+            fontSize: TYPE.meta, color, background: `color-mix(in srgb, ${color} 12%, transparent)`,
           },
         },
           h(p.StateDot, { state: DOT[status] ?? 'idle', size: 8 }),
@@ -197,7 +212,7 @@
           title,
           onClick: (e) => { e.stopPropagation(); onCommand(command, { taskId: task.taskId, ...(extraPayload ?? {}) }) },
           style: {
-            fontSize: 10, padding: '1px 7px', borderRadius: 5, cursor: enabled && !busy ? 'pointer' : 'not-allowed',
+            fontSize: TYPE.meta, padding: '1px 7px', borderRadius: 5, cursor: enabled && !busy ? 'pointer' : 'not-allowed',
             border: `1px solid ${BORDER}`, background: 'transparent', color: MUTED, opacity: enabled && !busy ? 1 : 0.45,
           },
         }, label)
@@ -224,24 +239,24 @@
           'data-axio-executor': task.executor?.id ?? 'none',
           onClick: () => onOpen(task.taskId),
           style: {
-            border: `1px solid ${selected ? '#0969da' : BORDER}`, borderRadius: 8, padding: '6px 8px',
+            border: `1px solid ${selected ? ACCENT : BORDER}`, borderRadius: 8, padding: '6px 8px',
             marginBottom: 6, cursor: 'pointer', background: selected ? 'color-mix(in srgb, #0969da 6%, transparent)' : 'transparent',
           },
         },
           h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' } },
             h('span', { style: { fontWeight: 600, fontSize: 12 } }, task.name ?? task.taskId),
             h(StatusChip, { status: task.status })),
-          h('div', { style: { fontSize: 11, color: MUTED, marginTop: 2 } },
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } },
             (task.executor?.id == null ? h('span', null, 'executor: ', h(Unknown, { what: 'executor' })) : (task.executor.id === 'hub-orchestrator' ? 'Hub orchestrator' : task.executor.id === 'dsh-agent-loop' ? 'DSH agent-loop' : task.executor.id)),
             identityText ? ` · ${identityText}` : '',
             ` · attempt ${task.attempts?.count ?? 0}/${task.attempts?.max ?? '?'} · dispatch ×${task.attempts?.dispatchCount ?? 0} · spawn ×${task.attempts?.spawnCount ?? 0}`),
           deps.length > 0
-            ? h('div', { style: { fontSize: 11, marginTop: 2, color: '#8250df' } }, `phụ thuộc: ${deps.join(', ')}`)
+            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: WARN } }, `phụ thuộc: ${deps.join(', ')}`)
             : null,
           task.statusReason
-            ? h('div', { style: { fontSize: 11, marginTop: 2, color: MUTED } }, String(task.statusReason).slice(0, 150))
+            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: MUTED } }, String(task.statusReason).slice(0, 150))
             : null,
-          h('div', { style: { fontSize: 11, marginTop: 2 } },
+          h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } },
             'verify: ',
             task.verify?.source == null
               ? h(Unknown, { what: 'verify source' })
@@ -249,32 +264,32 @@
           task.review?.verdict
             ? h('div', {
                 'data-axio-review': task.review.verdict,
-                style: { fontSize: 11, marginTop: 2, color: task.review.verdict === 'approved' ? MUTED : '#cf222e' },
+                style: { fontSize: TYPE.meta, marginTop: 2, color: task.review.verdict === 'approved' ? MUTED : BAD },
               },
               `review: ${task.review.verdict} · repair ${task.review.repairsUsed ?? 0}/${task.review.maxRepairs ?? '?'}`
               + ((task.review.blockers ?? []).length ? ` · blockers: ${task.review.blockers.map((b) => b.code ?? b).join(', ')}` : ''))
             : null,
           task.recovery?.recovered
-            ? h('div', { style: { fontSize: 11, marginTop: 2, color: '#9a6700' } },
+            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: WARN } },
                 `recovery: interrupted ×${task.recovery.interruptedCount ?? 0} · reconcile ×${task.recovery.reconcileCount ?? 0}`)
             : null,
           // GATE 3.5 mục 9 (census): task Hub hiển thị quan hệ với run Hub —
           // subtask nội bộ của Hub (chủ sở hữu: Hub daemon), không phải bridge task.
           task.hubSubtasks
-            ? h('div', { 'data-axio-hub-subtasks': typeof task.hubSubtasks.count === 'number' ? String(task.hubSubtasks.count) : UNKNOWN, style: { fontSize: 11, marginTop: 2, color: MUTED } },
+            ? h('div', { 'data-axio-hub-subtasks': typeof task.hubSubtasks.count === 'number' ? String(task.hubSubtasks.count) : UNKNOWN, style: { fontSize: TYPE.meta, marginTop: 2, color: MUTED } },
                 'Hub subtasks (run nội bộ): ',
                 typeof task.hubSubtasks.count === 'number'
                   ? `${task.hubSubtasks.count}${Array.isArray(task.hubSubtasks.nodes) && task.hubSubtasks.nodes.length ? ` — ${task.hubSubtasks.nodes.map((n) => `${n.title ?? n.id ?? '?'}:${n.status ?? '?'}`).join(', ')}` : ''}`
                   : h(Unknown, { what: 'axio.task.hub.subtasks (event cũ trước GATE 3.5)' }))
             : null,
           usage
-            ? h('div', { style: { fontSize: 11, marginTop: 2 } },
+            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } },
                 'usage: ',
                 usage.tokensUnknown === true
                   ? h('span', null, 'tokens ', h(Unknown, { what: 'usage (tokensUnknown)' }))
                   : h('span', null, `${usage.usedTokens ?? 0} tokens`))
             : null,
-          task.verdict ? h('div', { style: { fontSize: 11, marginTop: 2, fontWeight: 600 } }, `verdict: ${VERDICT_LABEL[task.verdict] ?? task.verdict}`) : null,
+          task.verdict ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2, fontWeight: 600 } }, `verdict: ${VERDICT_LABEL[task.verdict] ?? task.verdict}`) : null,
           h(TaskCommandRow, { task, commands, stoppable, onCommand, busy }),
         )
       }
@@ -287,27 +302,27 @@
         return h('div', { 'data-axio-detail': 'true', 'data-axio-detail-task': task.taskId, style: { border: `1px solid #0969da`, borderRadius: 8, padding: '8px 10px', marginBottom: 8, background: 'color-mix(in srgb, #0969da 4%, transparent)' } },
           h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } },
             h('span', { style: { fontWeight: 700, fontSize: 12 } }, `chi tiết: ${task.name ?? task.taskId}`),
-            h('button', { type: 'button', 'data-axio-detail-close': 'true', onClick: onClose, style: { border: `1px solid ${BORDER}`, background: 'transparent', borderRadius: 6, cursor: 'pointer', fontSize: 11, padding: '2px 8px' } }, 'đóng')),
-          h('div', { style: { fontSize: 10, color: MUTED, marginTop: 2 } },
+            h('button', { type: 'button', 'data-axio-detail-close': 'true', onClick: onClose, style: { border: `1px solid ${BORDER}`, background: 'transparent', borderRadius: 6, cursor: 'pointer', fontSize: TYPE.meta, padding: '2px 8px' } }, 'đóng')),
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } },
             replaySeq != null ? `bằng chứng TẠI eventSeq ${replaySeq} (replay — chỉ event đã ghi)` : 'bằng chứng từ events (một nguồn)'),
           // VERIFY EVIDENCE
-          h('div', { 'data-axio-detail-verify': verify.passed == null ? UNKNOWN : String(verify.passed), style: { fontSize: 11, marginTop: 4 } },
+          h('div', { 'data-axio-detail-verify': verify.passed == null ? UNKNOWN : String(verify.passed), style: { fontSize: TYPE.meta, marginTop: 4 } },
             'verification: ',
             verify.source == null && verify.passed == null
               ? h(Unknown, { what: 'verify event' })
               : h('span', null, `${verify.source ?? UNKNOWN} → ${verify.passed == null ? UNKNOWN : verify.passed === true ? 'PASS' : 'FAIL'}`)),
           Array.isArray(verify.results) && verify.results.length > 0
-            ? h('div', { style: { fontSize: 10, marginTop: 2, color: MUTED } },
-                verify.results.map((r, i) => h('div', { key: i, style: { color: r.ok ? '#1a7f37' : '#cf222e' } }, `${r.ok ? '✓' : '✗'} ${r.type} ${r.path ?? ''}${r.detail ? ` — ${String(r.detail).slice(0, 90)}` : ''}`)))
-            : (verify.results != null ? h('div', { style: { fontSize: 10, color: MUTED } }, 'results rỗng (0 check)') : null),
+            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: MUTED } },
+                verify.results.map((r, i) => h('div', { key: i, style: { color: r.ok ? OK : BAD } }, `${r.ok ? '✓' : '✗'} ${r.type} ${r.path ?? ''}${r.detail ? ` — ${String(r.detail).slice(0, 90)}` : ''}`)))
+            : (verify.results != null ? h('div', { style: { fontSize: TYPE.meta, color: MUTED } }, 'results rỗng (0 check)') : null),
           // REVIEW HISTORY
           (d.reviews ?? []).length > 0
-            ? h('div', { 'data-axio-detail-review': 'true', style: { fontSize: 10, marginTop: 4 } },
-                d.reviews.map((r, i) => h('div', { key: i, style: { color: r.verdict === 'approved' ? '#1a7f37' : '#cf222e' } },
+            ? h('div', { 'data-axio-detail-review': 'true', style: { fontSize: TYPE.meta, marginTop: 4 } },
+                d.reviews.map((r, i) => h('div', { key: i, style: { color: r.verdict === 'approved' ? OK : BAD } },
                   `seq ${r.seq} · review ${r.verdict ?? UNKNOWN} [${r.reviewer ?? UNKNOWN}]${(r.blockers ?? []).length ? ` · ${(r.blockers ?? []).map((b) => b.code ?? b).join(', ')}` : ''}`)))
             : null,
           (d.repairs ?? []).length > 0
-            ? h('div', { style: { fontSize: 10, marginTop: 2, color: '#9a6700' } },
+            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: WARN } },
                 d.repairs.map((r, i) => h('div', { key: i }, `seq ${r.seq} · repair ${r.repairs ?? UNKNOWN}/${r.maxRepairs ?? UNKNOWN} → attempt ${r.nextAttempt ?? UNKNOWN}${r.bounded ? ' (bounded)' : ''}`)))
             : null,
           // ARTIFACT + DIFF (acceptance 5)
@@ -319,20 +334,20 @@
                   typeof f.diffText === 'string'
                     ? h('pre', {
                         'data-axio-diff-text': 'true',
-                        style: { fontSize: 10, background: `color-mix(in srgb, ${MUTED} 8%, transparent)`, padding: '4px 6px', borderRadius: 6, overflow: 'auto', maxHeight: 140, whiteSpace: 'pre-wrap', margin: '3px 0 0' },
+                        style: { fontSize: TYPE.meta, background: `color-mix(in srgb, ${MUTED} 8%, transparent)`, padding: '4px 6px', borderRadius: 6, overflow: 'auto', maxHeight: 140, whiteSpace: 'pre-wrap', margin: '3px 0 0' },
                       }, f.diffText + (f.truncated ? '\n… (đã cắt 4000 ký tự)' : ''))
-                    : h('div', { style: { fontSize: 10, marginTop: 2 } }, 'nội dung diff: ', h(Unknown, { what: 'diffText trong event' })))))
-            : h('div', { style: { fontSize: 11, marginTop: 4 } }, 'artifact: ', h(Unknown, { what: 'artifact.diff event' })),
+                    : h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } }, 'nội dung diff: ', h(Unknown, { what: 'diffText trong event' })))))
+            : h('div', { style: { fontSize: TYPE.meta, marginTop: 4 } }, 'artifact: ', h(Unknown, { what: 'artifact.diff event' })),
           // SIDE EFFECTS
           (d.sideEffects ?? []).length > 0
-            ? h('div', { style: { fontSize: 10, marginTop: 4, color: MUTED } },
+            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 4, color: MUTED } },
                 d.sideEffects.map((w, i) => h('div', { key: i }, `${w.writeId} · ${w.path} · ${w.state ?? UNKNOWN}${w.reconciledFrom ? ' (reconciled)' : w.acknowledgedAt ? ' ✓ack' : ' ⧗chưa-ack'}`)))
             : null,
           // TRANSITIONS
           (d.transitions ?? []).length > 0
             ? h('details', { style: { marginTop: 4 }, 'data-axio-detail-transitions': 'true' },
                 h('summary', { style: { cursor: 'pointer', color: MUTED, fontSize: 10 } }, `transitions (${d.transitions.length})`),
-                d.transitions.map((t, i) => h('div', { key: i, style: { fontSize: 10, color: MUTED } },
+                d.transitions.map((t, i) => h('div', { key: i, style: { fontSize: TYPE.meta, color: MUTED } },
                   `seq ${t.seq} · ${t.from ?? '·'} → ${t.to}${t.reason ? ` — ${String(t.reason).slice(0, 90)}` : ''}`)))
             : null,
         )
@@ -351,20 +366,20 @@
           title,
           onClick: () => onCommand(command, {}),
           style: {
-            fontSize: 10, padding: '2px 8px', borderRadius: 5, cursor: enabled && !busy ? 'pointer' : 'not-allowed',
+            fontSize: TYPE.meta, padding: '4px 10px', borderRadius: 6, cursor: enabled && !busy ? 'pointer' : 'not-allowed',
             border: `1px solid ${BORDER}`, background: 'transparent', color: MUTED, opacity: enabled && !busy ? 1 : 0.45,
           },
         }, label)
         return h('div', { 'data-axio-view': 'board' },
           h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 6 } },
-            h('div', { style: { fontSize: 10, color: MUTED } },
+            h('div', { style: { fontSize: TYPE.meta, color: MUTED } },
               `goals ${board?.summary?.goals ?? 0} · tasks ${board?.summary?.tasks ?? 0} · đang chạy ${board?.summary?.active ?? 0} · done ${board?.summary?.done ?? 0} · blocked ${board?.summary?.blocked ?? 0} · failed ${board?.summary?.failed ?? 0} — nguồn: ${board?.source ?? UNKNOWN}`),
             h('div', { style: { display: 'flex', gap: 4 } },
               gateBtn('⏸ Pause dispatch', 'dispatch.pause', canPause, 'Đóng admission: không task mới được dispatch (task đang chạy không bị đụng tới)'),
               gateBtn('▶ Resume dispatch', 'dispatch.resume', canResume, 'Mở lại admission: engine tự schedule lại task sẵn sàng'))),
           // The census is diagnostic detail, not primary content: it collapses
           // into a disclosure so the board reads as goals and tasks first.
-          h('details', { 'data-axio-census': 'true', style: { fontSize: 12, color: MUTED, marginBottom: 10 } },
+          h('details', { 'data-axio-census': 'true', style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 12 } },
             h('summary', { style: { cursor: 'pointer' } },
               `${census?.boardCards ?? UNKNOWN} goal · ${census?.tasks ?? UNKNOWN} task · ${census?.members ?? UNKNOWN} executor`,
               census?.reconcile
@@ -375,18 +390,18 @@
               h('div', { style: { marginTop: 2 } }, census?.relationNote ?? h(Unknown, { what: 'census relationNote' })))),
           goals.length === 0
             ? h('div', { 'data-axio-empty': 'true', style: { border: `1px dashed ${BORDER}`, borderRadius: 8, padding: '28px 20px', textAlign: 'center', color: MUTED } },
-                h('div', { style: { fontSize: 14, marginBottom: 6 } }, 'Chưa có goal nào'),
-                h('div', { style: { fontSize: 12 } }, 'Mở tab Work để tạo goal đầu tiên — engine sẽ route và chạy nó.'))
+                h('div', { style: { fontSize: TYPE.heading, fontWeight: 600, marginBottom: 6 } }, 'Chưa có goal nào'),
+                h('div', { style: { fontSize: TYPE.body } }, 'Mở tab Work để tạo goal đầu tiên — engine sẽ route và chạy nó.'))
             : null,
           goals.map((goal) => h('div', { key: goal.goalId, 'data-axio-goal': goal.goalId, style: { marginBottom: 10 } },
             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 } },
-              h('span', { style: { fontWeight: 600, fontSize: 12 } }, String(goal.text ?? goal.goalId).slice(0, 52)),
+              h('span', { style: { fontWeight: 600, fontSize: TYPE.body } }, String(goal.text ?? goal.goalId).slice(0, 72)),
               h('span', { style: { display: 'flex', gap: 6, alignItems: 'baseline' } },
-                h('span', { 'data-axio-goal-tasks': String(goal.tasks?.length ?? 0), style: { fontSize: 10, color: MUTED } }, `${goal.tasks?.length ?? 0} task`),
+                h('span', { 'data-axio-goal-tasks': String(goal.tasks?.length ?? 0), style: { fontSize: TYPE.meta, color: MUTED } }, `${goal.tasks?.length ?? 0} task`),
                 goal.verdict
-                  ? h('span', { 'data-axio-verdict': goal.verdict, style: { fontSize: 10, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? '#1a7f37' : '#cf222e' } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
+                  ? h('span', { 'data-axio-verdict': goal.verdict, style: { fontSize: TYPE.meta, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? OK : BAD } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
                   : null)),
-            h('div', { style: { fontSize: 10, color: MUTED } }, goal.goalId),
+            h('div', { style: { fontSize: TYPE.meta, color: MUTED } }, goal.goalId),
             goal.tasks.map((t) => h(TaskCard, { key: t.taskId, task: t, onOpen, selected: t.taskId === detailTask, commands, stoppable, onCommand, busy })))))
       }
 
@@ -395,35 +410,35 @@
       function MembersView({ data }) {
         const members = data?.views?.members?.members ?? []
         return h('div', { 'data-axio-view': 'members' },
-          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } }, `members ${members.length} — nguồn: ${data?.views?.members?.source ?? UNKNOWN}`),
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } }, `members ${members.length} — nguồn: ${data?.views?.members?.source ?? UNKNOWN}`),
           members.length === 0 ? h('div', { style: { color: MUTED, fontSize: 12 } }, 'chưa có member nào') : null,
           members.map((m) => h('div', { key: m.id, 'data-axio-member': m.id, 'data-axio-health': m.health?.state ?? UNKNOWN, style: { border: `1px solid ${BORDER}`, borderRadius: 8, padding: '6px 8px', marginBottom: 6 } },
             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } },
               h('span', { style: { fontWeight: 600, fontSize: 12 } }, m.id),
-              h('span', { 'data-axio-member-health': m.health?.state ?? UNKNOWN, style: { fontSize: 10, fontWeight: 700, color: m.health?.state === 'ok' ? '#1a7f37' : m.health?.state === 'degraded' ? '#cf222e' : m.health?.state === UNKNOWN ? undefined : '#9a6700' } },
+              h('span', { 'data-axio-member-health': m.health?.state ?? UNKNOWN, style: { fontSize: TYPE.meta, fontWeight: 700, color: m.health?.state === 'ok' ? OK : m.health?.state === 'degraded' ? BAD : m.health?.state === UNKNOWN ? undefined : WARN } },
                 `health: ${m.health?.state ?? ''}`)),
-            m.title ? h('div', { style: { fontSize: 11, color: MUTED, marginTop: 2 } }, m.title) : null,
-            h('div', { style: { fontSize: 11, marginTop: 2 } }, 'app: ', m.app == null ? h(Unknown, { what: 'app' }) : m.app),
-            h('div', { style: { fontSize: 11, marginTop: 2 } }, 'model: ', h(Unknown, { what: 'model (không nằm trong event)' })),
-            h('div', { style: { fontSize: 11, marginTop: 2, color: MUTED } },
+            m.title ? h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } }, m.title) : null,
+            h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } }, 'app: ', m.app == null ? h(Unknown, { what: 'app' }) : m.app),
+            h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } }, 'model: ', h(Unknown, { what: 'model (không nằm trong event)' })),
+            h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: MUTED } },
               'capabilities: ', Array.isArray(m.capabilities) && m.capabilities.length ? m.capabilities.join(' · ') : h(Unknown, { what: 'capabilities catalog' })),
-            h('div', { style: { fontSize: 11, marginTop: 2 } },
+            h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } },
               'identity: ',
               (m.identity?.pids?.length ? `pid ${m.identity.pids.join(', ')}` : null)
               ?? (m.identity?.hubTaskIds?.length ? `hubTask ${m.identity.hubTaskIds.join(', ')}` : null)
               ?? h(Unknown, { what: 'executor identity' }),
               m.identity?.spawnCount ? ` · spawn ×${m.identity.spawnCount}` : ''),
-            h('div', { style: { fontSize: 11, marginTop: 2 } },
+            h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } },
               `sở hữu ${m.ownershipCount} task · attempts: dispatch ×${m.attempts?.dispatchCount ?? 0} · spawn ×${m.attempts?.spawnCount ?? 0}`),
-            h('div', { style: { fontSize: 11, marginTop: 2 } },
+            h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } },
               'usage: ',
               m.usage?.tokensUnknown === true
                 ? h('span', null, 'tokens ', h(Unknown, { what: 'usage member' }))
                 : h('span', null, `${m.usage?.usedTokens ?? 0} tokens (known)`)),
-            h('div', { style: { fontSize: 11, marginTop: 2, color: MUTED } },
+            h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: MUTED } },
               'health basis: ', m.health?.basis ?? h(Unknown, { what: 'health basis' })),
             (m.tasks ?? []).length > 0
-              ? h('div', { style: { fontSize: 10, marginTop: 3 } },
+              ? h('div', { style: { fontSize: TYPE.meta, marginTop: 3 } },
                   m.tasks.map((t) => h('div', { key: t.taskId },
                     h('span', { style: { color: STATUS_COLOR[t.status] ?? MUTED, fontWeight: 600 } }, STATUS_LABEL[t.status] ?? t.status),
                     ` — ${t.name} (${t.taskId})`)))
@@ -447,7 +462,7 @@
           y: L.padding + (n.row ?? 0) * L.rowHeight,
         })
         const nodeFill = (n) => {
-          if (n.type === 'worker') return `color-mix(in srgb, ${STATUS_COLOR[n.status] ?? '#57606a'} 10%, transparent)`
+          if (n.type === 'worker') return `color-mix(in srgb, ${STATUS_COLOR[n.status] ?? MUTED} 10%, transparent)`
           if (n.type === 'goal') return 'color-mix(in srgb, #0969da 10%, transparent)'
           if (n.type === 'planner') return 'color-mix(in srgb, #8250df 10%, transparent)'
           if (n.type === 'reviewer') return 'color-mix(in srgb, #9a6700 10%, transparent)'
@@ -456,18 +471,18 @@
         }
         // SVG không hiểu color-mix trong mọi trường hợp — dùng fill đậm nhạt qua opacity.
         const fillFor = (n) => {
-          if (n.type === 'worker') return STATUS_COLOR[n.status] ?? '#57606a'
-          if (n.type === 'goal') return '#0969da'
-          if (n.type === 'planner') return '#8250df'
-          if (n.type === 'reviewer') return '#9a6700'
-          if (n.type === 'artifact') return '#57606a'
-          return '#cf222e'
+          if (n.type === 'worker') return STATUS_COLOR[n.status] ?? MUTED
+          if (n.type === 'goal') return ACCENT
+          if (n.type === 'planner') return WARN
+          if (n.type === 'reviewer') return WARN
+          if (n.type === 'artifact') return MUTED
+          return BAD
         }
         const byId = new Map(nodes.map((n) => [n.id, n]))
         return h('div', { 'data-axio-view': 'graph' },
-          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 4 } },
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 4 } },
             `graph ${graph?.counts?.nodes ?? 0} node · ${graph?.counts?.edges ?? 0} edge — kinds: ${Object.entries(graph?.counts?.byKind ?? {}).map(([k, v]) => `${k}×${v}`).join(' · ') || UNKNOWN}`),
-          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } },
             'edge: ', Object.entries(EDGE_STYLE).map(([k, s]) => h('span', { key: k, style: { marginRight: 8 } },
               h('span', { style: { display: 'inline-block', width: 16, height: 0, borderTop: `2px ${s.dash ? 'dashed' : 'solid'} ${s.stroke}`, verticalAlign: 'middle', marginRight: 3 } }), k))),
           nodes.length === 0 ? h('div', { style: { color: MUTED, fontSize: 12 } }, 'chưa có node nào') : null,
@@ -493,7 +508,7 @@
                 const p = pos(n)
                 const isWorker = n.type === 'worker'
                 const clickable = isWorker && typeof onOpenNode === 'function'
-                const label = h('text', { x: L.nodeWidth / 2, y: isWorker ? 17 : 22, textAnchor: 'middle', fontSize: 10, fontWeight: 600, fill: 'currentColor' },
+                const label = h('text', { x: L.nodeWidth / 2, y: isWorker ? 17 : 22, textAnchor: 'middle', fontSize: TYPE.meta, fontWeight: 600, fill: 'currentColor' },
                   String(n.label ?? n.id).slice(0, 20))
                 const sub = isWorker
                   ? h('text', { x: L.nodeWidth / 2, y: 32, textAnchor: 'middle', fontSize: 9, fill: STATUS_COLOR[n.status] ?? MUTED },
@@ -512,7 +527,7 @@
                   h('rect', {
                     width: L.nodeWidth, height: L.nodeHeight, rx: 8,
                     fill: fillFor(n), fillOpacity: n.type === 'unknown' ? 0.08 : 0.12,
-                    stroke: n.type === 'worker' && n.taskId === detailTask ? '#0969da' : fillFor(n),
+                    stroke: n.type === 'worker' && n.taskId === detailTask ? ACCENT : fillFor(n),
                     strokeOpacity: 0.8, strokeWidth: n.type === 'worker' && n.taskId === detailTask ? 2 : 1,
                     strokeDasharray: n.type === 'unknown' ? '4,3' : undefined,
                   }),
@@ -533,13 +548,13 @@
         // tasks nằm trong goals[].tasks (board view shape) — flatten để snapshot hiển thị.
         const snapTasks = (board?.goals ?? []).flatMap((g) => g.tasks ?? [])
         return h('div', { 'data-axio-view': 'replay' },
-          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } },
             `Graph Replay — dựng lại trạng thái TẠI eventSeq bằng foldEvents (đọc-thuần, KHÔNG thực thi lại side effect). head = ${headSeq}`),
           h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 } },
             h('button', { type: 'button', 'data-axio-replay-live': 'true', onClick: () => setReplaySeq(null), style: stepperBtn(replaySeq == null) }, '● LIVE'),
             h('button', { type: 'button', 'data-axio-replay-first': 'true', onClick: () => setReplaySeq(0), style: stepperBtn(false) }, '|◀'),
             h('button', { type: 'button', 'data-axio-replay-prev': 'true', onClick: () => setReplaySeq((s) => Math.max(0, (s ?? headSeq) - 1)), style: stepperBtn(false) }, '◀'),
-            h('span', { 'data-axio-replay-seq': 'current', style: { fontSize: 11, fontWeight: 700, padding: '2px 8px', border: `1px solid ${BORDER}`, borderRadius: 6, minWidth: 84, textAlign: 'center' } },
+            h('span', { 'data-axio-replay-seq': 'current', style: { fontSize: TYPE.meta, fontWeight: 700, padding: '2px 8px', border: `1px solid ${BORDER}`, borderRadius: 6, minWidth: 84, textAlign: 'center' } },
               replaySeq == null ? `live @ ${headSeq}` : `seq ${replaySeq}/${headSeq}`),
             h('button', { type: 'button', 'data-axio-replay-next': 'true', onClick: () => setReplaySeq((s) => Math.min(headSeq, (s ?? 0) + 1)), style: stepperBtn(false) }, '▶'),
             h('button', { type: 'button', 'data-axio-replay-head': 'true', onClick: () => setReplaySeq(headSeq), style: stepperBtn(false) }, '▶|'),
@@ -548,32 +563,32 @@
                   h('button', { type: 'button', key: 'bc', 'data-axio-replay-marker': 'before-crash', onClick: () => setReplaySeq(Math.max(0, crashSeq - 1)), style: stepperBtn(false) }, 'TRƯỚC crash'),
                   h('button', { type: 'button', key: 'ar', 'data-axio-replay-marker': 'after-recovery', onClick: () => setReplaySeq(headSeq), style: stepperBtn(false) }, 'SAU recovery'),
                 ]
-              : h('span', { style: { fontSize: 10, color: MUTED } }, '(không có event crash trong lịch sử — marker tắt)')),
+              : h('span', { style: { fontSize: TYPE.meta, color: MUTED } }, '(không có event crash trong lịch sử — marker tắt)')),
           h('div', { 'data-axio-replay-snapshot': 'true', style: { border: `1px solid ${BORDER}`, borderRadius: 8, padding: '6px 8px', marginBottom: 6 } },
-            h('div', { style: { fontSize: 10, color: MUTED } },
+            h('div', { style: { fontSize: TYPE.meta, color: MUTED } },
               replayLoading ? 'đang dựng lại…' : replaySeq == null ? 'đang xem TRỰC TIẾP (live)' : `snapshot @ seq ${replaySeq}${shown?.replay?.known === false ? ' — seq NGOÀI head: dữ liệu hiển thị UNKNOWN' : ''}`),
-            h('div', { style: { fontSize: 11, marginTop: 4 } },
+            h('div', { style: { fontSize: TYPE.meta, marginTop: 4 } },
               'trạng thái: ',
               snapTasks.length === 0
                 ? h('span', { style: { color: MUTED } }, 'chưa có task (events rỗng tại seq này)')
                 : snapTasks.map((t) => h('span', { key: t.taskId, 'data-axio-replay-task-status': `${t.name}:${t.status}`, style: { marginRight: 8 } },
                     h('span', { style: { color: STATUS_COLOR[t.status] ?? MUTED, fontWeight: 600 } }, STATUS_LABEL[t.status] ?? t.status),
                     ` ${t.name}`))),
-            h('div', { style: { fontSize: 11, marginTop: 4 } },
+            h('div', { style: { fontSize: TYPE.meta, marginTop: 4 } },
               'goal verdict: ',
               (board?.goals ?? []).map((g) => g.verdict).filter(Boolean).length
-                ? (board?.goals ?? []).map((g) => h('span', { key: g.goalId, 'data-axio-replay-goal-verdict': g.verdict ?? UNKNOWN, style: { marginRight: 8, fontWeight: 700, color: g.verdict === 'verified' ? '#1a7f37' : g.verdict ? '#cf222e' : MUTED } }, g.verdict ?? UNKNOWN))
+                ? (board?.goals ?? []).map((g) => h('span', { key: g.goalId, 'data-axio-replay-goal-verdict': g.verdict ?? UNKNOWN, style: { marginRight: 8, fontWeight: 700, color: g.verdict === 'verified' ? OK : g.verdict ? BAD : MUTED } }, g.verdict ?? UNKNOWN))
                 : h('span', { style: { color: MUTED } }, 'chưa có verdict')),
-            h('div', { style: { fontSize: 10, color: MUTED, marginTop: 4 } },
+            h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 4 } },
               `graph: ${shown?.views?.graph?.counts?.nodes ?? 0} node · ${shown?.views?.graph?.counts?.edges ?? 0} edge · agents exchange: ${shown?.views?.agents?.exchanges?.length ?? 0}`)),
           h('div', { 'data-axio-replay-timeline': 'true', style: { maxHeight: 170, overflow: 'auto', border: `1px solid ${BORDER}`, borderRadius: 8 } },
-            timeline.length === 0 ? h('div', { style: { padding: 6, fontSize: 11, color: MUTED } }, 'chưa có event') : null,
+            timeline.length === 0 ? h('div', { style: { padding: 6, fontSize: TYPE.meta, color: MUTED } }, 'chưa có event') : null,
             [...timeline].reverse().map((e) => h('div', {
               key: e.seq,
               'data-axio-timeline-row': e.seq,
               onClick: () => setReplaySeq(e.seq),
               style: {
-                display: 'flex', gap: 6, fontSize: 10, padding: '2px 6px', cursor: 'pointer',
+                display: 'flex', gap: 6, fontSize: TYPE.meta, padding: '2px 6px', cursor: 'pointer',
                 background: replaySeq === e.seq ? 'color-mix(in srgb, #0969da 10%, transparent)' : 'transparent',
                 borderBottom: `1px solid color-mix(in srgb, ${MUTED} 10%, transparent)`,
               },
@@ -585,8 +600,8 @@
 
       function stepperBtn(active) {
         return {
-          border: `1px solid ${active ? '#0969da' : BORDER}`, background: active ? 'color-mix(in srgb, #0969da 10%, transparent)' : 'transparent',
-          borderRadius: 6, cursor: 'pointer', fontSize: 10, padding: '2px 7px',
+          border: `1px solid ${active ? ACCENT : BORDER}`, background: active ? 'color-mix(in srgb, #0969da 10%, transparent)' : 'transparent',
+          borderRadius: 6, cursor: 'pointer', fontSize: TYPE.meta, padding: '2px 7px',
           // kế thừa màu chữ host — fallback #1f2328 gần-đen sẽ vô hình trên dark (observed)
           color: 'inherit',
         }
@@ -597,19 +612,19 @@
       function AgentsView({ data }) {
         const agents = data?.views?.agents
         const rows = agents?.exchanges ?? []
-        const kindColor = { review: '#9a6700', repair: '#cf222e', recovery: '#9a3412', reconcile: '#0969da', verdict: '#1a7f37' }
+        const kindColor = { review: WARN, repair: BAD, recovery: WARN, reconcile: ACCENT, verdict: OK }
         return h('div', { 'data-axio-view': 'agents' },
-          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } },
             `${rows.length} exchange — nguồn: ${agents?.source ?? UNKNOWN}. ${agents?.note ?? ''}`),
           rows.length === 0 ? h('div', { style: { color: MUTED, fontSize: 12 } }, 'chưa có trao đổi nào trong events') : null,
           rows.map((x) => h('div', { key: x.seq, 'data-axio-agent-row': x.kind, 'data-axio-agent-seq': x.seq, style: { border: `1px solid ${BORDER}`, borderLeft: `3px solid ${kindColor[x.kind] ?? MUTED}`, borderRadius: 6, padding: '4px 8px', marginBottom: 4 } },
-            h('div', { style: { fontSize: 10, color: MUTED, display: 'flex', gap: 6 } },
+            h('div', { style: { fontSize: TYPE.meta, color: MUTED, display: 'flex', gap: 6 } },
               h('span', { style: { fontWeight: 700 } }, `#${x.seq}`),
               h('span', { style: { fontWeight: 700, color: kindColor[x.kind] ?? MUTED } }, x.kind),
               h('span', null, new Date(x.at).toLocaleTimeString())),
-            h('div', { style: { fontSize: 11, marginTop: 1 } },
+            h('div', { style: { fontSize: TYPE.meta, marginTop: 1 } },
               h('span', { style: { fontWeight: 600 } }, x.from), ' → ', h('span', { style: { fontWeight: 600 } }, x.to ?? UNKNOWN)),
-            h('div', { style: { fontSize: 11, color: MUTED, marginTop: 1 } }, x.summary))))
+            h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 1 } }, x.summary))))
       }
 
       /* ---------------- GOAL CENTER (tạo goal từ UI — cùng permissions Peer) ---------------- */
@@ -632,7 +647,7 @@
         const needsArtifact = complexity === 'focused'
         const canCreate = text.trim().length > 0 && !busy && (!needsArtifact || artifactPath.trim().length > 0)
         return h('div', { 'data-axio-view': 'goal' },
-          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } },
             'Tạo goal qua POST /goal (same-origin, Peer auth). Executor do routing contract quyết — UI không tự chọn executor.'),
           h('textarea', {
             'data-axio-goal-text': 'true',
@@ -643,26 +658,26 @@
             style: { width: '100%', fontSize: 12, padding: '6px 8px', borderRadius: 6, border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit', resize: 'vertical' },
           }),
           h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' } },
-            h('label', { style: { fontSize: 11, color: MUTED } }, 'complexity:',
+            h('label', { style: { fontSize: TYPE.meta, color: MUTED } }, 'complexity:',
               h('select', {
                 'data-axio-goal-complexity': 'true',
                 value: complexity,
                 onChange: (e) => setComplexity(e.target.value),
-                style: { marginLeft: 4, fontSize: 11, padding: '1px 4px', borderRadius: 4, border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit' },
+                style: { marginLeft: 4, fontSize: TYPE.meta, padding: '1px 4px', borderRadius: 4, border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit' },
               },
                 h('option', { value: 'multi-step' }, 'multi-step'),
                 h('option', { value: 'focused' }, 'focused'))),
             complexity === 'multi-step'
-              ? h('label', { style: { fontSize: 11, color: MUTED, display: 'flex', alignItems: 'center', gap: 3 } },
+              ? h('label', { style: { fontSize: TYPE.meta, color: MUTED, display: 'flex', alignItems: 'center', gap: 3 } },
                   h('input', { type: 'checkbox', 'data-axio-goal-verify': 'true', checked: independent, onChange: (e) => setIndependent(e.target.checked) }), 'verify độc lập')
-              : h('label', { style: { fontSize: 11, color: MUTED, display: 'flex', alignItems: 'center', gap: 3 } }, 'artifact:',
+              : h('label', { style: { fontSize: TYPE.meta, color: MUTED, display: 'flex', alignItems: 'center', gap: 3 } }, 'artifact:',
                   h('input', {
                     type: 'text',
                     'data-axio-goal-artifact': 'true',
                     value: artifactPath,
                     placeholder: 'notes/out.md',
                     onChange: (e) => setArtifactPath(e.target.value),
-                    style: { marginLeft: 4, width: 140, fontSize: 11, padding: '1px 5px', borderRadius: 4, border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit' },
+                    style: { marginLeft: 4, width: 140, fontSize: TYPE.meta, padding: '1px 5px', borderRadius: 4, border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit' },
                   })),
             h('button', {
               type: 'button',
@@ -670,18 +685,18 @@
               disabled: !canCreate,
               onClick: () => onCreateGoal({ text: text.trim(), artifactPath: artifactPath.trim(), complexity, needsIndependentVerify: complexity === 'multi-step' ? independent : undefined }),
               style: {
-                fontSize: 11, padding: '3px 10px', borderRadius: 5, cursor: canCreate ? 'pointer' : 'not-allowed',
-                border: '1px solid #0969da', color: canCreate ? '#ffffff' : MUTED, background: canCreate ? '#0969da' : 'transparent', opacity: canCreate ? 1 : 0.5,
+                fontSize: TYPE.meta, padding: '3px 10px', borderRadius: 5, cursor: canCreate ? 'pointer' : 'not-allowed',
+                border: `1px solid ${ACCENT}`, color: canCreate ? '#ffffff' : MUTED, background: canCreate ? ACCENT : 'transparent', opacity: canCreate ? 1 : 0.5,
               },
             }, busy ? 'đang gửi…' : 'Tạo goal')),
-          h('div', { style: { fontSize: 10, color: MUTED, marginTop: 4 } }, routeHint),
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 4 } }, routeHint),
           lastAck
             ? h('div', {
                 'data-axio-goal-ack': lastAck.ok ? 'ok' : 'error',
                 style: {
-                  fontSize: 11, marginTop: 6, padding: '5px 8px', borderRadius: 6,
-                  border: `1px solid ${lastAck.ok ? '#1a7f37' : '#cf222e'}`,
-                  color: lastAck.ok ? '#1a7f37' : '#cf222e',
+                  fontSize: TYPE.meta, marginTop: 6, padding: '5px 8px', borderRadius: 6,
+                  border: `1px solid ${lastAck.ok ? OK : BAD}`,
+                  color: lastAck.ok ? OK : BAD,
                 },
               },
               lastAck.text)
@@ -849,7 +864,7 @@
             h('span', null, `AXIOREN workspace (${data?.views?.board?.summary?.tasks ?? 0} task)`),
             h('span', null, activeCount > 0 ? `${activeCount} đang chạy` : snapshot.error ? 'mất nối' : 'rảnh')),
           open && h('div', { 'data-axio-panel-body': true, style: { marginTop: 6, maxHeight: 460, overflow: 'auto', fontSize: 12 } },
-            snapshot.error ? h('div', { role: 'alert', style: { color: '#cf222e' } }, `bridge không đọc được: ${snapshot.error}`) : null,
+            snapshot.error ? h('div', { role: 'alert', style: { color: BAD } }, `bridge không đọc được: ${snapshot.error}`) : null,
             replaySeq != null
               ? h('div', { 'data-axio-replay-banner': 'true', style: { background: 'color-mix(in srgb, #8250df 10%, transparent)', border: `1px solid #8250df`, borderRadius: 6, padding: '3px 8px', marginBottom: 6, fontSize: 11 } },
                   `REPLAY @ seq ${replaySeq}/${data?.headSeq ?? '?'} — trạng thái dựng lại từ events, KHÔNG thực thi lại side effect`,
@@ -871,14 +886,14 @@
                   'data-axio-command-feedback': commandFeedback.pending ? 'pending' : commandFeedback.ok ? 'ok' : 'error',
                   role: 'status',
                   style: {
-                    fontSize: 11, padding: '4px 8px', borderRadius: 6, marginBottom: 6,
-                    border: `1px solid ${commandFeedback.pending ? BORDER : commandFeedback.ok ? '#1a7f37' : '#cf222e'}`,
-                    color: commandFeedback.pending ? MUTED : commandFeedback.ok ? '#1a7f37' : '#cf222e',
+                    fontSize: TYPE.meta, padding: '4px 8px', borderRadius: 6, marginBottom: 6,
+                    border: `1px solid ${commandFeedback.pending ? BORDER : commandFeedback.ok ? OK : BAD}`,
+                    color: commandFeedback.pending ? MUTED : commandFeedback.ok ? OK : BAD,
                   },
                 }, commandFeedback.text)
               : null,
             commandWriter == null
-              ? h('div', { 'data-axio-command-unavailable': 'true', style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
+              ? h('div', { 'data-axio-command-unavailable': 'true', style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } },
                   'command plane chưa khả dụng cho trang này (surface lỗi hoặc writer khác đang giữ journal) — các nút can thiệp bị vô hiệu hoá, không có lệnh nào được gửi.')
               : null,
             tab === 'board' ? h(BoardView, { data, onOpen: openTask, detailTask, replaySeq, commands, stoppable, onCommand: runCommand, busy: commandBusy }) : null,
@@ -992,14 +1007,32 @@
         // Direct is the single-session assistant path, which the shell already
         // owns under the Conversation panel; Orchestrate is this workspace.
         // The switch states that split rather than duplicating a chat surface.
-        const modeRow = h('div', { 'data-axio-mode-switch': 'true', role: 'tablist', 'aria-label': 'Chế độ', style: { display: 'inline-flex', border: `1px solid ${BORDER}`, borderRadius: 6, overflow: 'hidden' } },
+        // The switch is a self-consistent island: the host header keeps a light
+        // surface in dark mode, so the unselected label inherited dark tokens
+        // (white) over it and measured 1.05:1. Both states therefore state a
+        // color that contrasts with this component's own surface, and the
+        // container paints that surface from the same pair.
+        const modeRow = h('div', {
+          'data-axio-mode-switch': 'true', role: 'tablist', 'aria-label': 'Chế độ',
+          style: {
+            display: 'inline-flex', border: `1px solid ${BORDER}`, borderRadius: 6, overflow: 'hidden',
+            background: 'var(--dsw-alias-bg-base, transparent)',
+          },
+        },
           [['direct', 'Direct'], ['orchestrate', 'Orchestrate']].map(([id, label]) => h('button', {
             type: 'button', key: id, role: 'tab', 'data-axio-mode': id, 'aria-selected': mode === id,
             onClick: () => setMode(id),
             style: {
-              border: 'none', background: mode === id ? '#0969da' : 'transparent',
-              color: mode === id ? '#ffffff' : MUTED, cursor: 'pointer',
-              padding: '4px 12px', fontSize: 12, fontWeight: mode === id ? 600 : 400,
+              // A resolved, theme-neutral pill: the token pairs this control
+              // previously used resolved white-on-white inside the host header
+              // in dark mode (measured 1.05:1), so the unselected state now
+              // carries a literal foreground on its own literal surface that is
+              // legible in both schemes.
+              border: 'none',
+              background: mode === id ? ACCENT : '#eef1f5',
+              color: mode === id ? '#ffffff' : '#1f2328',
+              cursor: 'pointer',
+              padding: '4px 12px', fontSize: TYPE.meta, fontWeight: mode === id ? 600 : 400,
             },
           }, label)))
         const tabsRow = h('div', { 'data-axio-ws-tabs': 'true', role: 'tablist', style: { display: 'flex', gap: 2, borderBottom: `1px solid ${BORDER}`, padding: '0 16px' } },
@@ -1007,7 +1040,7 @@
             type: 'button', key: id, role: 'tab', 'data-axio-ws-tab': id, 'aria-selected': tab === id,
             onClick: () => setTab(id),
             style: {
-              border: 'none', borderBottom: `2px solid ${tab === id ? '#0969da' : 'transparent'}`,
+              border: 'none', borderBottom: `2px solid ${tab === id ? ACCENT : 'transparent'}`,
               background: 'transparent', color: tab === id ? 'inherit' : MUTED, cursor: 'pointer',
               padding: '8px 12px', fontSize: 13, fontWeight: tab === id ? 600 : 400,
             },
@@ -1021,7 +1054,7 @@
                 modeRow),
               h('div', { 'data-axio-ws-summary': 'true', style: { fontSize: 12, color: MUTED } },
                 `goals ${summary?.goals ?? 0} · tasks ${summary?.tasks ?? 0} · running ${summary?.active ?? 0} · done ${summary?.done ?? 0} · blocked ${summary?.blocked ?? 0}`)),
-            snapshot.error ? h('div', { role: 'alert', style: { color: '#cf222e', fontSize: 12, marginTop: 6 } }, `bridge không đọc được: ${snapshot.error}`) : null),
+            snapshot.error ? h('div', { role: 'alert', style: { color: BAD, fontSize: 12, marginTop: 6 } }, `bridge không đọc được: ${snapshot.error}`) : null),
           // Direct has no tab row of its own: the assistant surface is the
           // shell's Conversation panel, which the mode panel links to.
           mode === 'orchestrate' ? tabsRow : null,
@@ -1030,7 +1063,7 @@
               feedback ? h('div', {
                 'data-axio-command-feedback': feedback.pending ? 'pending' : feedback.ok ? 'ok' : 'error',
                 role: 'status',
-                style: { fontSize: 12, padding: '6px 10px', borderRadius: 6, marginBottom: 12, border: `1px solid ${feedback.pending ? BORDER : feedback.ok ? '#1a7f37' : '#cf222e'}`, color: feedback.pending ? MUTED : feedback.ok ? '#1a7f37' : '#cf222e' },
+                style: { fontSize: 12, padding: '6px 10px', borderRadius: 6, marginBottom: 12, border: `1px solid ${feedback.pending ? BORDER : feedback.ok ? OK : BAD}`, color: feedback.pending ? MUTED : feedback.ok ? OK : BAD },
               }, feedback.text) : null,
               mode === 'direct' ? h(DirectModePanel, { onBackToConversation: openConversation }) : null,
               mode === 'orchestrate' && tab === 'work' ? h(GoalView, { busy, onCreateGoal: createGoal, lastAck: feedback }) : null,
@@ -1064,7 +1097,7 @@
             onClick: onBackToConversation,
             style: {
               fontSize: 13, padding: '7px 14px', borderRadius: 6, cursor: 'pointer',
-              border: '1px solid #0969da', background: '#0969da', color: '#ffffff',
+              border: `1px solid ${ACCENT}`, background: ACCENT, color: '#ffffff',
             },
           }, 'Mở Conversation'))
       }
@@ -1084,22 +1117,22 @@
             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 } },
               h('span', { style: { fontSize: 13, fontWeight: 600 } }, String(goal.text ?? goal.goalId).slice(0, 80)),
               goal.verdict
-                ? h('span', { 'data-axio-review-verdict': goal.verdict, style: { fontSize: 11, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? '#1a7f37' : '#cf222e' } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
-                : h('span', { style: { fontSize: 11, color: MUTED } }, 'chưa có verdict')),
-            h('div', { style: { fontSize: 11, color: MUTED, marginTop: 4 } }, goal.goalId),
+                ? h('span', { 'data-axio-review-verdict': goal.verdict, style: { fontSize: TYPE.meta, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? OK : BAD } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
+                : h('span', { style: { fontSize: TYPE.meta, color: MUTED } }, 'chưa có verdict')),
+            h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 4 } }, goal.goalId),
             (goal.tasks ?? []).map((task) => h('button', {
               type: 'button', key: task.taskId, 'data-axio-review-task': task.taskId,
               onClick: () => onOpen(task.taskId),
               style: {
                 display: 'block', width: '100%', textAlign: 'left', marginTop: 6, cursor: 'pointer',
-                border: `1px solid ${task.taskId === detailTask ? '#0969da' : BORDER}`, borderRadius: 6,
+                border: `1px solid ${task.taskId === detailTask ? ACCENT : BORDER}`, borderRadius: 6,
                 background: 'transparent', color: 'inherit', padding: '6px 8px', fontSize: 12,
               },
             },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8 } },
                 h('span', null, task.name ?? task.taskId),
                 h('span', { style: { color: STATUS_COLOR[task.status] ?? MUTED, fontWeight: 600 } }, STATUS_LABEL[task.status] ?? task.status)),
-              h('div', { style: { fontSize: 11, color: MUTED, marginTop: 2 } },
+              h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } },
                 `verify: ${task.verify?.source ?? UNKNOWN} → ${task.verify?.passed === true ? 'PASS' : task.verify?.passed === false ? 'FAIL' : UNKNOWN}`
                 + (task.review?.verdict ? ` · review: ${task.review.verdict}` : ''))))))
         )
@@ -1120,7 +1153,7 @@
         },
           h('span', {
             'aria-hidden': 'true',
-            style: { width: 7, height: 7, borderRadius: '50%', background: snapshot.error ? '#cf222e' : running > 0 ? '#0969da' : blocked > 0 ? '#cf222e' : '#1a7f37' },
+            style: { width: 7, height: 7, borderRadius: '50%', background: snapshot.error ? BAD : running > 0 ? ACCENT : blocked > 0 ? BAD : OK },
           }),
           h('span', null, `AXIOREN · ${state}`),
           h('span', { style: { marginLeft: 'auto', color: MUTED } }, `${summary?.tasks ?? 0} task`))
@@ -1134,7 +1167,7 @@
           style: {
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
             width: size, height: size, fontSize: Math.round(size * 0.72), fontWeight: 700,
-            letterSpacing: -0.5, color: active ? '#0969da' : 'inherit',
+            letterSpacing: -0.5, color: active ? ACCENT : 'inherit',
           },
         }, 'A')
       }
