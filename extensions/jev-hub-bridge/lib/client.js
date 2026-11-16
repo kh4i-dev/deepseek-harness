@@ -889,7 +889,202 @@
         )
       }
 
+      /* ---------------- WORKSPACE (main area — full width) ---------------- */
+
+      // The orchestration surfaces belong in the main workspace, not squeezed
+      // into the sidebar: `main` is a root-scoped keyed slot, so registering a
+      // key gives a full-width panel the sidebar navigates to. The sidebar keeps
+      // a compact summary entry so the workspace is one click away.
+      const WORKSPACE_TABS = [
+        ['work', 'Work'], ['board', 'Board'], ['graph', 'Graph'], ['review', 'Review'], ['agents', 'Agents'],
+      ]
+
+      function WorkspacePanel({ useOrchestration }) {
+        const snapshot = useOrchestration((s) => s)
+        const [tab, setTab] = useState('board')
+        const [detailTask, setDetailTask] = useState(null)
+        const [commands, setCommands] = useState(() => new Set())
+        const [stoppable, setStoppable] = useState([])
+        const [busy, setBusy] = useState(false)
+        const [feedback, setFeedback] = useState(null)
+
+        const refreshSurface = useCallback(() => {
+          commandApi.surface().then((s) => {
+            setCommands(new Set(s.available ? s.commands : []))
+            setStoppable(s.available ? (s.stoppable ?? []) : [])
+          })
+        }, [])
+        useEffect(() => {
+          refreshSurface()
+          const timer = setInterval(() => { refreshSurface() }, 2000)
+          return () => { clearInterval(timer) }
+        }, [refreshSurface])
+        useEffect(() => { orchestration.start(); return () => orchestration.stop() }, [])
+
+        const data = snapshot.data
+        const goals = data?.views?.board?.goals ?? []
+        const detailTaskObj = useMemo(() => {
+          for (const goal of goals) for (const task of goal.tasks ?? []) if (task.taskId === detailTask) return task
+          return null
+        }, [goals, detailTask])
+
+        const runCommand = useCallback(async (command, payload) => {
+          setBusy(true)
+          setFeedback({ pending: true, text: `đang gửi ${command}…` })
+          try {
+            const out = await commandApi.send(command, payload)
+            const ok = out.body?.ok === true
+            const code = out.body?.code ?? (ok ? 'OK' : `HTTP ${out.status}`)
+            setFeedback({
+              ok,
+              text: `${ok ? '✓' : '✗'} ${command} [${code}] · requestId ${out.requestId}`
+                + (ok && out.body?.duplicate ? ' (DUPLICATE)' : '')
+                + (ok ? '' : ` — ${out.body?.reason ?? 'không có lý do từ server'}`),
+            })
+          } finally {
+            setBusy(false)
+            refreshSurface()
+            void orchestration.refresh()
+          }
+        }, [refreshSurface])
+
+        const createGoal = useCallback(async ({ text, artifactPath, complexity, needsIndependentVerify }) => {
+          setBusy(true)
+          setFeedback({ pending: true, text: 'đang tạo goal…' })
+          try {
+            const writes = artifactPath ? [{ path: artifactPath, content: text.slice(0, 4000) }] : undefined
+            const res = await fetch('/axio-bridge/goal', {
+              method: 'POST', cache: 'no-store', credentials: 'same-origin',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                text,
+                parts: [{
+                  name: `step-${Date.now().toString(36)}`, kind: 'analysis-dag', complexity,
+                  ...(needsIndependentVerify ? { needsIndependentVerify: true } : {}),
+                  spec: {
+                    description: text.slice(0, 200),
+                    ...(writes ? { writes } : {}),
+                    ...(writes ? { verifyChecks: [{ type: 'file-exists', path: artifactPath }, { type: 'contains', path: artifactPath, text: text.slice(0, 60) }] } : {}),
+                  },
+                }],
+              }),
+            })
+            const body = await res.json().catch(() => null)
+            const ok = res.status === 202 && body?.ok === true
+            setFeedback({
+              ok,
+              text: ok
+                ? `✓ goal ${body.goalId} — ${body.tasks.length} task: ${body.tasks.map((t) => `${t.taskId}(${t.executor}, ${t.status})`).join(', ')}`
+                : `✗ tạo goal thất bại HTTP ${res.status} — ${body?.error ?? 'không có lỗi trả về'}`,
+            })
+          } finally {
+            setBusy(false)
+            void orchestration.refresh()
+          }
+        }, [])
+
+        const summary = data?.views?.board?.summary
+        const tabsRow = h('div', { 'data-axio-ws-tabs': 'true', role: 'tablist', style: { display: 'flex', gap: 2, borderBottom: `1px solid ${BORDER}`, padding: '0 16px' } },
+          WORKSPACE_TABS.map(([id, label]) => h('button', {
+            type: 'button', key: id, role: 'tab', 'data-axio-ws-tab': id, 'aria-selected': tab === id,
+            onClick: () => setTab(id),
+            style: {
+              border: 'none', borderBottom: `2px solid ${tab === id ? '#0969da' : 'transparent'}`,
+              background: 'transparent', color: tab === id ? 'inherit' : MUTED, cursor: 'pointer',
+              padding: '8px 12px', fontSize: 13, fontWeight: tab === id ? 600 : 400,
+            },
+          }, label)))
+
+        return h('div', { 'data-axio-workspace': 'true', style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: 'inherit' } },
+          h('header', { style: { padding: '16px 20px 10px' } },
+            h('div', { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' } },
+              h('h1', { style: { fontSize: 20, fontWeight: 600, margin: 0 } }, 'AXIOREN'),
+              h('div', { 'data-axio-ws-summary': 'true', style: { fontSize: 12, color: MUTED } },
+                `goals ${summary?.goals ?? 0} · tasks ${summary?.tasks ?? 0} · running ${summary?.active ?? 0} · done ${summary?.done ?? 0} · blocked ${summary?.blocked ?? 0}`)),
+            snapshot.error ? h('div', { role: 'alert', style: { color: '#cf222e', fontSize: 12, marginTop: 6 } }, `bridge không đọc được: ${snapshot.error}`) : null),
+          tabsRow,
+          h('div', { style: { flex: 1, minHeight: 0, display: 'flex' } },
+            h('div', { 'data-axio-ws-main': 'true', style: { flex: 1, minWidth: 0, overflow: 'auto', padding: '16px 20px 24px' } },
+              feedback ? h('div', {
+                'data-axio-command-feedback': feedback.pending ? 'pending' : feedback.ok ? 'ok' : 'error',
+                role: 'status',
+                style: { fontSize: 12, padding: '6px 10px', borderRadius: 6, marginBottom: 12, border: `1px solid ${feedback.pending ? BORDER : feedback.ok ? '#1a7f37' : '#cf222e'}`, color: feedback.pending ? MUTED : feedback.ok ? '#1a7f37' : '#cf222e' },
+              }, feedback.text) : null,
+              tab === 'work' ? h(GoalView, { busy, onCreateGoal: createGoal, lastAck: feedback }) : null,
+              tab === 'board' ? h(BoardView, { data, onOpen: (id) => setDetailTask((prev) => prev === id ? null : id), detailTask, replaySeq: null, commands, stoppable, onCommand: runCommand, busy }) : null,
+              tab === 'graph' ? h(GraphView, { data, onOpenNode: setDetailTask, detailTask, replaySeq: null }) : null,
+              tab === 'review' ? h(ReviewWorkspace, { data, onOpen: setDetailTask, detailTask }) : null,
+              tab === 'agents' ? h(MembersView, { data }) : null),
+            h('aside', { 'data-axio-ws-inspector': 'true', style: { width: 380, flexShrink: 0, borderLeft: `1px solid ${BORDER}`, overflow: 'auto', padding: '16px' } },
+              detailTaskObj
+                ? h(TaskDetail, { task: detailTaskObj, replaySeq: null, onClose: () => setDetailTask(null) })
+                : h('div', { style: { fontSize: 12, color: MUTED } }, 'Chọn một task để xem bằng chứng, verify, review và diff.'))),
+        )
+      }
+
+      /** Review workspace: verdicts and evidence across every goal, at a glance. */
+      function ReviewWorkspace({ data, onOpen, detailTask }) {
+        const goals = data?.views?.board?.goals ?? []
+        const decided = goals.filter((goal) => goal.verdict)
+        return h('div', { 'data-axio-review': 'true' },
+          h('div', { style: { fontSize: 12, color: MUTED, marginBottom: 10 } },
+            `${decided.length}/${goals.length} goal có verdict · nguồn: ${data?.views?.board?.source ?? UNKNOWN}`),
+          goals.length === 0 ? h('div', { style: { color: MUTED, fontSize: 13 } }, 'chưa có goal nào để review') : null,
+          goals.map((goal) => h('div', {
+            key: goal.goalId, 'data-axio-review-goal': goal.goalId,
+            style: { border: `1px solid ${BORDER}`, borderRadius: 8, padding: '10px 12px', marginBottom: 8 },
+          },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 } },
+              h('span', { style: { fontSize: 13, fontWeight: 600 } }, String(goal.text ?? goal.goalId).slice(0, 80)),
+              goal.verdict
+                ? h('span', { 'data-axio-review-verdict': goal.verdict, style: { fontSize: 11, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? '#1a7f37' : '#cf222e' } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
+                : h('span', { style: { fontSize: 11, color: MUTED } }, 'chưa có verdict')),
+            h('div', { style: { fontSize: 11, color: MUTED, marginTop: 4 } }, goal.goalId),
+            (goal.tasks ?? []).map((task) => h('button', {
+              type: 'button', key: task.taskId, 'data-axio-review-task': task.taskId,
+              onClick: () => onOpen(task.taskId),
+              style: {
+                display: 'block', width: '100%', textAlign: 'left', marginTop: 6, cursor: 'pointer',
+                border: `1px solid ${task.taskId === detailTask ? '#0969da' : BORDER}`, borderRadius: 6,
+                background: 'transparent', color: 'inherit', padding: '6px 8px', fontSize: 12,
+              },
+            },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8 } },
+                h('span', null, task.name ?? task.taskId),
+                h('span', { style: { color: STATUS_COLOR[task.status] ?? MUTED, fontWeight: 600 } }, STATUS_LABEL[task.status] ?? task.status)),
+              h('div', { style: { fontSize: 11, color: MUTED, marginTop: 2 } },
+                `verify: ${task.verify?.source ?? UNKNOWN} → ${task.verify?.passed === true ? 'PASS' : task.verify?.passed === false ? 'FAIL' : UNKNOWN}`
+                + (task.review?.verdict ? ` · review: ${task.review.verdict}` : ''))))))
+        )
+      }
+
+      /** Sidebar panel icon: the AXIOREN mark in the panel list. */
+      function WorkspacePanelIcon({ size, active }) {
+        return h('span', {
+          'data-axio-panel-icon': 'true',
+          'aria-hidden': 'true',
+          style: {
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            width: size, height: size, fontSize: Math.round(size * 0.72), fontWeight: 700,
+            letterSpacing: -0.5, color: active ? '#0969da' : 'inherit',
+          },
+        }, 'A')
+      }
+
       function apply(ctx) {
+        // Full-width workspace in the main area: `main` is a root-scoped keyed
+        // slot, so this key owns the whole central column instead of a sidebar
+        // corner. Navigation is a separate registration in `sidebar.panellist`
+        // whose list id must equal this main panel key.
+        ctx.slots.inject('main', () => ctx.slots.register(
+          { name: 'main', key: 'axio-workspace', inject: () => ({ hooks: { orchestration } }) },
+          WorkspacePanel,
+        ))
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
+          { name: 'sidebar.panellist', id: 'axio-workspace', order: 20, label: 'AXIOREN' },
+          WorkspacePanelIcon,
+        ))
+        // The sidebar keeps a compact launcher/status entry for the workspace.
         ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
           name: 'sidebar.footer.action',
           id: 'axio-goal-panel',
