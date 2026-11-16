@@ -93,12 +93,55 @@
         return {
           getSnapshot: store.getSnapshot,
           subscribe: store.subscribe,
+          refresh() { return poll() },
           start() { if (timer === null) { void poll(); timer = setInterval(() => { void poll() }, 2000) } },
           stop() { if (timer !== null) { clearInterval(timer); timer = null } },
         }
       }
 
       const orchestration = createOrchestrationStore()
+
+      /* ---------------- command API (narrow command path — SAME-ORIGIN POST) ---------------- */
+
+      // ChatGPT REVIEW-3 Q3: UI KHÔNG BAO GIỜ append events.jsonl. Mọi mutation
+      // đi qua POST /axio-bridge/command (Peer cookie + fences của host) —
+      // requestId sinh phía UI, plane ghi receipt durable ⇒ replay sau disconnect
+      // trả lại kết quả cũ, không side-effect trùng. Surface gọi trước để enable
+      // nút theo đúng những gì backend thực sự hỗ trợ — không fake button.
+      function createCommandApi() {
+        const newRequestId = () => `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+        async function surface() {
+          try {
+            const res = await fetch('/axio-bridge/command/surface', { cache: 'no-store', credentials: 'same-origin' })
+            if (res.status === 401 || res.status === 403) return { available: false, reason: `peer auth ${res.status} — cần phiên DSH đã xác thực`, commands: [] }
+            if (!res.ok) return { available: false, reason: `surface HTTP ${res.status}`, commands: [] }
+            const body = await res.json()
+            if (body.ok !== true) return { available: false, reason: body.reason ?? 'surface unavailable', commands: [] }
+            return { available: true, commands: body.surface?.commands ?? [], writer: body.writer ?? null, eventSeq: body.eventSeq ?? null }
+          } catch (error) {
+            return { available: false, reason: String(error), commands: [] }
+          }
+        }
+        async function send(command, payload = {}) {
+          const requestId = newRequestId()
+          try {
+            const res = await fetch('/axio-bridge/command', {
+              method: 'POST',
+              cache: 'no-store',
+              credentials: 'same-origin',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ command, payload: { requestId, ...payload } }),
+            })
+            const body = await res.json().catch(() => null)
+            return { status: res.status, requestId, body }
+          } catch (error) {
+            return { status: 0, requestId, body: { ok: false, code: 'NETWORK', reason: String(error) } }
+          }
+        }
+        return { surface, send }
+      }
+
+      const commandApi = createCommandApi()
 
       /* ---------------- primitives ---------------- */
 
@@ -136,7 +179,30 @@
 
       /* ---------------- BOARD ---------------- */
 
-      function TaskCard({ task, onOpen, selected }) {
+      // Nút command của task: chỉ hiện khi backend surface xác nhận command tồn tại,
+      // và chỉ enable cho trạng thái plane thật sự nhận (accepted → assign/cancel).
+      function TaskCommandRow({ task, commands, onCommand, busy }) {
+        if (!commands || commands.size === 0) return null
+        const canAssign = commands.has('task.assign') && task.status === 'accepted'
+        const canCancel = commands.has('task.cancel') && task.status === 'accepted'
+        if (!canAssign && !canCancel) return null
+        const btn = (label, command, enabled, title) => h('button', {
+          type: 'button',
+          'data-axio-task-cmd': `${task.taskId}:${command}`,
+          disabled: !enabled || busy,
+          title,
+          onClick: (e) => { e.stopPropagation(); onCommand(command, { taskId: task.taskId }) },
+          style: {
+            fontSize: 10, padding: '1px 7px', borderRadius: 5, cursor: enabled && !busy ? 'pointer' : 'not-allowed',
+            border: `1px solid ${BORDER}`, background: 'transparent', color: MUTED, opacity: enabled && !busy ? 1 : 0.45,
+          },
+        }, label)
+        return h('div', { style: { display: 'flex', gap: 4, marginTop: 4 } },
+          canAssign ? btn('Assign', 'task.assign', true, 'Giao task này cho executor qua command plane (lease + fence)') : null,
+          canCancel ? btn('Cancel', 'task.cancel', true, 'Huỷ task chưa chạy (accepted) qua command plane') : null)
+      }
+
+      function TaskCard({ task, onOpen, selected, commands, onCommand, busy }) {
         const deps = task.dependencies ?? []
         const identity = task.executor?.identity
         const identityText = !identity
@@ -204,6 +270,7 @@
                   : h('span', null, `${usage.usedTokens ?? 0} tokens`))
             : null,
           task.verdict ? h('div', { style: { fontSize: 11, marginTop: 2, fontWeight: 600 } }, `verdict: ${VERDICT_LABEL[task.verdict] ?? task.verdict}`) : null,
+          h(TaskCommandRow, { task, commands, onCommand, busy }),
         )
       }
 
@@ -266,13 +333,30 @@
         )
       }
 
-      function BoardView({ data, onOpen, detailTask, replaySeq }) {
+      function BoardView({ data, onOpen, detailTask, replaySeq, commands, onCommand, busy }) {
         const board = data?.views?.board
         const census = data?.views?.census
         const goals = board?.goals ?? []
+        const canPause = commands?.has?.('dispatch.pause') === true
+        const canResume = commands?.has?.('dispatch.resume') === true
+        const gateBtn = (label, command, enabled, title) => h('button', {
+          type: 'button',
+          'data-axio-dispatch-cmd': command,
+          disabled: !enabled || busy,
+          title,
+          onClick: () => onCommand(command, {}),
+          style: {
+            fontSize: 10, padding: '2px 8px', borderRadius: 5, cursor: enabled && !busy ? 'pointer' : 'not-allowed',
+            border: `1px solid ${BORDER}`, background: 'transparent', color: MUTED, opacity: enabled && !busy ? 1 : 0.45,
+          },
+        }, label)
         return h('div', { 'data-axio-view': 'board' },
-          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
-            `goals ${board?.summary?.goals ?? 0} · tasks ${board?.summary?.tasks ?? 0} · đang chạy ${board?.summary?.active ?? 0} · done ${board?.summary?.done ?? 0} · blocked ${board?.summary?.blocked ?? 0} · failed ${board?.summary?.failed ?? 0} — nguồn: ${board?.source ?? UNKNOWN}`),
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 6 } },
+            h('div', { style: { fontSize: 10, color: MUTED } },
+              `goals ${board?.summary?.goals ?? 0} · tasks ${board?.summary?.tasks ?? 0} · đang chạy ${board?.summary?.active ?? 0} · done ${board?.summary?.done ?? 0} · blocked ${board?.summary?.blocked ?? 0} · failed ${board?.summary?.failed ?? 0} — nguồn: ${board?.source ?? UNKNOWN}`),
+            h('div', { style: { display: 'flex', gap: 4 } },
+              gateBtn('⏸ Pause dispatch', 'dispatch.pause', canPause, 'Đóng admission: không task mới được dispatch (task đang chạy không bị đụng tới)'),
+              gateBtn('▶ Resume dispatch', 'dispatch.resume', canResume, 'Mở lại admission: engine tự schedule lại task sẵn sàng'))),
           // GATE 3.5 mục 9 (census): quan hệ số lượng giữa card/task/member tự giải thích —
           // dựng sẵn server-side (buildCensusView); UI chỉ hiển thị.
           h('div', { 'data-axio-census': 'true', style: { fontSize: 10, color: MUTED, marginBottom: 6, padding: '4px 6px', border: `1px dashed ${BORDER}`, borderRadius: 6 } },
@@ -294,7 +378,7 @@
                   ? h('span', { 'data-axio-verdict': goal.verdict, style: { fontSize: 10, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? '#1a7f37' : '#cf222e' } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
                   : null)),
             h('div', { style: { fontSize: 10, color: MUTED } }, goal.goalId),
-            goal.tasks.map((t) => h(TaskCard, { key: t.taskId, task: t, onOpen, selected: t.taskId === detailTask })))))
+            goal.tasks.map((t) => h(TaskCard, { key: t.taskId, task: t, onOpen, selected: t.taskId === detailTask, commands, onCommand, busy })))))
       }
 
       /* ---------------- MEMBERS ---------------- */
@@ -519,10 +603,73 @@
             h('div', { style: { fontSize: 11, color: MUTED, marginTop: 1 } }, x.summary))))
       }
 
+      /* ---------------- GOAL CENTER (tạo goal từ UI — cùng permissions Peer) ---------------- */
+
+      // Routing contract quyết executor (R1/R2) — composer chỉ khai nghiệp vụ:
+      // multi-step + verify độc lập ⇒ Hub orchestrator; trivial/focused ⇒ DSH
+      // agent-loop (dispatch DSH bị host này từ chối vì sẽ spawn model-backed CLI —
+      // hiển thị đúng lý do, không giả vờ gửi được).
+      function GoalView({ busy, onCreateGoal, lastAck }) {
+        const [text, setText] = useState('')
+        const [complexity, setComplexity] = useState('multi-step')
+        const [independent, setIndependent] = useState(true)
+        const routeHint = complexity === 'multi-step'
+          ? (independent ? 'R1 → Hub orchestrator (verify/review độc lập theo run)' : 'multi-step không khai verify → vẫn R1 khi needsIndependentVerify')
+          : 'R2 → DSH agent-loop (host panel này KHÔNG dispatch DSH — sẽ hiện lỗi 501, không fake)'
+        const canCreate = text.trim().length > 0 && !busy
+        return h('div', { 'data-axio-view': 'goal' },
+          h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
+            'Tạo goal qua POST /goal (same-origin, Peer auth). Executor do routing contract quyết — UI không tự chọn executor.'),
+          h('textarea', {
+            'data-axio-goal-text': 'true',
+            value: text,
+            placeholder: 'Mô tả goal cần orchestrate…',
+            onChange: (e) => setText(e.target.value),
+            rows: 3,
+            style: { width: '100%', fontSize: 12, padding: '6px 8px', borderRadius: 6, border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit', resize: 'vertical' },
+          }),
+          h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' } },
+            h('label', { style: { fontSize: 11, color: MUTED } }, 'complexity:',
+              h('select', {
+                'data-axio-goal-complexity': 'true',
+                value: complexity,
+                onChange: (e) => setComplexity(e.target.value),
+                style: { marginLeft: 4, fontSize: 11, padding: '1px 4px', borderRadius: 4, border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit' },
+              },
+                h('option', { value: 'multi-step' }, 'multi-step'),
+                h('option', { value: 'focused' }, 'focused'))),
+            complexity === 'multi-step'
+              ? h('label', { style: { fontSize: 11, color: MUTED, display: 'flex', alignItems: 'center', gap: 3 } },
+                  h('input', { type: 'checkbox', 'data-axio-goal-verify': 'true', checked: independent, onChange: (e) => setIndependent(e.target.checked) }), 'verify độc lập')
+              : null,
+            h('button', {
+              type: 'button',
+              'data-axio-goal-create': 'true',
+              disabled: !canCreate,
+              onClick: () => onCreateGoal({ text: text.trim(), complexity, needsIndependentVerify: complexity === 'multi-step' ? independent : undefined }),
+              style: {
+                fontSize: 11, padding: '3px 10px', borderRadius: 5, cursor: canCreate ? 'pointer' : 'not-allowed',
+                border: '1px solid #0969da', color: canCreate ? '#ffffff' : MUTED, background: canCreate ? '#0969da' : 'transparent', opacity: canCreate ? 1 : 0.5,
+              },
+            }, busy ? 'đang gửi…' : 'Tạo goal')),
+          h('div', { style: { fontSize: 10, color: MUTED, marginTop: 4 } }, routeHint),
+          lastAck
+            ? h('div', {
+                'data-axio-goal-ack': lastAck.ok ? 'ok' : 'error',
+                style: {
+                  fontSize: 11, marginTop: 6, padding: '5px 8px', borderRadius: 6,
+                  border: `1px solid ${lastAck.ok ? '#1a7f37' : '#cf222e'}`,
+                  color: lastAck.ok ? '#1a7f37' : '#cf222e',
+                },
+              },
+              lastAck.text)
+            : null)
+      }
+
       /* ---------------- PANEL ---------------- */
 
       const TABS = [
-        ['board', 'Board'], ['members', 'Members'], ['graph', 'Graph'], ['replay', 'Replay'], ['agents', 'Agents'],
+        ['board', 'Board'], ['goal', 'Goal'], ['members', 'Members'], ['graph', 'Graph'], ['replay', 'Replay'], ['agents', 'Agents'],
       ]
 
       function AxioPanel({ wide, useOrchestration }) {
@@ -535,6 +682,71 @@
         const [replaySeq, setReplaySeqState] = useState(null)
         const [replayData, setReplayData] = useState(null)
         const [replayLoading, setReplayLoading] = useState(false)
+        // Command layer state: surface quyết nút nào enable; feedback hiển thị
+        // đúng code + reason của plane (OK/DUPLICATE/ refusal) — không tự bịa.
+        const [commands, setCommands] = useState(() => new Set())
+        const [commandWriter, setCommandWriter] = useState(null)
+        const [commandBusy, setCommandBusy] = useState(false)
+        const [commandFeedback, setCommandFeedback] = useState(null)
+
+        const refreshSurface = useCallback(() => {
+          commandApi.surface().then((s) => {
+            setCommands(new Set(s.available ? s.commands : []))
+            setCommandWriter(s.available ? (s.writer ?? 'bridge-host') : null)
+          })
+        }, [])
+
+        useEffect(() => { refreshSurface() }, [refreshSurface])
+
+        // Một nguồn gửi: hiện kết quả thật (kể cả refusal), refresh surface +
+        // projection sau ack. requestId luôn hiển thị để đối chiếu với journal.
+        const runCommand = useCallback(async (command, payload) => {
+          setCommandBusy(true)
+          setCommandFeedback({ pending: true, text: `đang gửi ${command}…` })
+          try {
+            const out = await commandApi.send(command, payload)
+            const ok = out.body?.ok === true
+            const code = out.body?.code ?? (ok ? 'OK' : `HTTP ${out.status}`)
+            setCommandFeedback({
+              ok,
+              text: `${ok ? '✓' : '✗'} ${command} [${code}] · requestId ${out.requestId}`
+                + (ok && out.body?.duplicate ? ' (DUPLICATE — trả lại kết quả đã ghi)' : '')
+                + (ok ? '' : ` — ${out.body?.reason ?? 'không có lý do từ server'}`),
+            })
+          } finally {
+            setCommandBusy(false)
+            refreshSurface()
+            void orchestration.refresh()
+          }
+        }, [refreshSurface])
+
+        const createGoal = useCallback(async ({ text, complexity, needsIndependentVerify }) => {
+          setCommandBusy(true)
+          setCommandFeedback({ pending: true, text: 'đang tạo goal…' })
+          try {
+            const res = await fetch('/axio-bridge/goal', {
+              method: 'POST',
+              cache: 'no-store',
+              credentials: 'same-origin',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                text,
+                parts: [{ name: `step-${Date.now().toString(36)}`, kind: 'analysis-dag', complexity, ...(needsIndependentVerify ? { needsIndependentVerify: true } : {}), spec: { description: text.slice(0, 200) } }],
+              }),
+            })
+            const body = await res.json().catch(() => null)
+            const ok = res.status === 202 && body?.ok === true
+            setCommandFeedback({
+              ok,
+              text: ok
+                ? `✓ goal ${body.goalId} — ${body.tasks.length} task: ${body.tasks.map((t) => `${t.taskId}(${t.executor}, ${t.status})`).join(', ')}`
+                : `✗ tạo goal thất bại HTTP ${res.status} — ${body?.error ?? 'không có lỗi trả về'}`,
+            })
+          } finally {
+            setCommandBusy(false)
+            void orchestration.refresh()
+          }
+        }, [])
 
         const setReplaySeq = useCallback((next) => {
           setReplaySeqState((prev) => {
@@ -606,13 +818,29 @@
             detailTaskObj
               ? h(TaskDetail, { task: detailTaskObj, replaySeq, onClose: () => setDetailTask(null) })
               : null,
-            tab === 'board' ? h(BoardView, { data, onOpen: openTask, detailTask, replaySeq }) : null,
+            commandFeedback
+              ? h('div', {
+                  'data-axio-command-feedback': commandFeedback.pending ? 'pending' : commandFeedback.ok ? 'ok' : 'error',
+                  role: 'status',
+                  style: {
+                    fontSize: 11, padding: '4px 8px', borderRadius: 6, marginBottom: 6,
+                    border: `1px solid ${commandFeedback.pending ? BORDER : commandFeedback.ok ? '#1a7f37' : '#cf222e'}`,
+                    color: commandFeedback.pending ? MUTED : commandFeedback.ok ? '#1a7f37' : '#cf222e',
+                  },
+                }, commandFeedback.text)
+              : null,
+            commandWriter == null
+              ? h('div', { 'data-axio-command-unavailable': 'true', style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
+                  'command plane chưa khả dụng cho trang này (surface lỗi hoặc writer khác đang giữ journal) — các nút can thiệp bị vô hiệu hoá, không có lệnh nào được gửi.')
+              : null,
+            tab === 'board' ? h(BoardView, { data, onOpen: openTask, detailTask, replaySeq, commands, onCommand: runCommand, busy: commandBusy }) : null,
+            tab === 'goal' ? h(GoalView, { busy: commandBusy, onCreateGoal: createGoal, lastAck: commandFeedback }) : null,
             tab === 'members' ? h(MembersView, { data }) : null,
             tab === 'graph' ? h(GraphView, { data, onOpenNode: openNode, detailTask, replaySeq }) : null,
             tab === 'replay' ? h(ReplayView, { data, replaySeq, setReplaySeq, replayData, replayLoading }) : null,
             tab === 'agents' ? h(AgentsView, { data }) : null,
             tasks.length === 0 && !snapshot.error && replaySeq == null
-              ? h('div', { style: { color: MUTED } }, 'chưa có goal nào — nhập qua POST /goal của bridge')
+              ? h('div', { style: { color: MUTED } }, 'chưa có goal nào — tạo ở tab Goal hoặc POST /goal của bridge')
               : null),
         )
       }
