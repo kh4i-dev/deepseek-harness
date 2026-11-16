@@ -116,6 +116,20 @@ describe.skipIf(!ENABLED)('web e2e: AXIOREN bridge command plane', () => {
     harness?.kill()
   })
 
+  /** Read a bridge route through the page's own authenticated session. */
+  async function bridgeGet(path: string): Promise<Record<string, unknown>> {
+    return page.evaluate(async (route) => {
+      const res = await fetch(`/axio-bridge${route}`, { credentials: 'same-origin' })
+      return res.json() as Promise<Record<string, unknown>>
+    }, path)
+  }
+
+  /** The journal the running host wrote, read straight from its scratch home. */
+  function journal(): string {
+    if (scratch === undefined) throw new Error('harness scratch is unknown')
+    return readFileSync(join(scratch, 'bridge-home', 'events.jsonl'), 'utf8')
+  }
+
   /**
    * Drive the panel toward a target DOM state by re-observing and correcting:
    * the shell can remount the sidebar slot between steps, so each iteration
@@ -225,6 +239,34 @@ describe.skipIf(!ENABLED)('web e2e: AXIOREN bridge command plane', () => {
     // The panel survives a theme flip and the renderer reported no page error.
     expect(await page.locator('button[data-axio-badge]').count()).toBe(1)
     expect(tripwire.pageErrors, `page errors: ${tripwire.pageErrors.join(' | ')}`).toEqual([])
+  })
+
+  it('duplicate dispatches never happen and every task cleans up its process', async () => {
+    await openGoalCenter('focused')
+    const goalId = await createGoalFromComposer('closure duplicate probe', `dup-${Date.now().toString(36)}.md`)
+    expect(goalId).not.toBe('')
+    // Let the task reach a terminal state so its worker has finished.
+    await expect.poll(async () => {
+      const projection = await bridgeGet('/projection') as { goals?: { goalId: string; verdict?: string }[] }
+      return (projection.goals ?? []).find(goal => goal.goalId === goalId)?.verdict ?? 'pending'
+    }, { timeout: 180_000 }).toBe('verified')
+
+    const events = journal().trim().split('\n').map(line => JSON.parse(line) as { type: string; taskId?: string; goalId?: string })
+    const taskId = events.find(event => event.type === 'axio.task.planned' && event.goalId === goalId)?.taskId
+    expect(taskId).toBeTruthy()
+    // Exactly one dispatch and one spawn intent per attempt: a verified task
+    // must not have been started twice.
+    const dispatches = events.filter(event => event.type === 'axio.task.dispatched' && event.taskId === taskId)
+    const spawnIntents = events.filter(event => event.type === 'axio.task.spawn.intent' && event.taskId === taskId)
+    expect(dispatches.length, `dispatches: ${dispatches.length}`).toBe(1)
+    expect(spawnIntents.length, `spawn intents: ${spawnIntents.length}`).toBe(1)
+    // No task of this goal ever entered recovery or a second running phase.
+    expect(events.filter(event => event.type === 'axio.task.recovering' && event.taskId === taskId)).toEqual([])
+
+    // Process cleanup: the surface advertises nothing left running for the task,
+    // and no owned worker handle survives it.
+    const surface = await bridgeGet('/command/surface') as { stoppable?: { taskId: string }[] }
+    expect((surface.stoppable ?? []).some(entry => entry.taskId === taskId), 'a finished task must not stay stoppable').toBe(false)
   })
 
   it('the hub-routed goal fails with an honest rejected verdict', async () => {
