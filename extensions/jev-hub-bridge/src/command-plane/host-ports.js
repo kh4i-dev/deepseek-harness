@@ -227,8 +227,8 @@ export function createBridgeRuntimePort({ store, dshExecutor }) {
       const child = dshExecutor.children.get(pid)
       if (!child) return { stopped: false, reason: `worker ${pid} has already exited` }
       const exit = await new Promise((resolve) => {
-        child.once('exit', resolve)
-        child.once('error', resolve)
+        child.once('exit', (code, signal) => resolve({ code, signal }))
+        child.once('error', (error) => resolve({ error: String(error) }))
         dshExecutor.kill(pid)
       })
       if (!exit || (exit.code === undefined && exit.error === undefined && exit.signal === undefined)) {
@@ -249,8 +249,8 @@ export function createBridgeRuntimePort({ store, dshExecutor }) {
         if (entry.alive !== true) { released.push(entry.handleId); continue }
         const child = dshExecutor.children.get(entry.pid)
         if (!child) { released.push(entry.handleId); continue }
-        const exit = await new Promise((resolve) => { child.once('exit', resolve); child.once('error', resolve); dshExecutor.kill(entry.pid) })
-        if (exit) released.push(entry.handleId)
+        const exit = await new Promise((resolve) => { child.once('exit', (code, signal) => resolve({ code, signal })); child.once('error', (error) => resolve({ error: String(error) })); dshExecutor.kill(entry.pid) })
+        if (exit && (exit.code !== undefined || exit.signal !== undefined || exit.error !== undefined)) released.push(entry.handleId)
         else failed.push({ handleId: entry.handleId, reason: 'no exit reported' })
       }
       return { released, failed }

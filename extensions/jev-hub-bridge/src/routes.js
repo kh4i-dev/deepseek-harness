@@ -13,7 +13,7 @@ import { HTTP_STATUS_BY_CODE, supervisorPrincipal } from './command-plane/host-m
  * @param {string} o.instanceId Identity của host instance (evidence/surface).
  * @returns {(ctx: { method: string, pathname: string, query: URLSearchParams, body: object, sameOrigin?: boolean }) => Promise<{ status: number, body: object }>} Route handler.
  */
-export function createBridgeHandler({ store, engine, commandPlane, instanceId }) {
+export function createBridgeHandler({ store, engine, commandPlane, instanceId, surfaceExtras = null }) {
   return async function handle({ method, pathname, query, body }) {
     const json = (code, obj) => ({ status: code, body: obj })
     if (method === 'OPTIONS') return json(204, { ok: true })
@@ -90,7 +90,10 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId })
     }
     if (method === 'GET' && pathname === '/command/surface') {
       // Surface = những gì plane này thực sự hỗ trợ; UI enable nút theo đây.
-      return json(200, { ok: true, surface: commandPlane.surface(), writer: instanceId, eventSeq: store.eventSeq })
+      // Q2 (REVIEW-7): surface PHỈ bày PID/handle — chỉ taskId + fence + state
+      // version để UI request stop, backend tự resolve worker thật.
+      const extras = typeof surfaceExtras === 'function' ? await surfaceExtras() : {}
+      return json(200, { ok: true, surface: commandPlane.surface(), writer: instanceId, eventSeq: store.eventSeq, ...extras })
     }
     if (method === 'POST' && pathname === '/command') {
       // Narrow command API — MỌI mutation của UI đi qua đây (loopback + token,

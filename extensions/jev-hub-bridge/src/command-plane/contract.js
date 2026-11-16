@@ -19,7 +19,7 @@ const SPECS = Object.freeze({
   'task.cancel': { allowed: [...COMMON, 'taskId', 'reason'], required: ['taskId'] },
   'dispatch.pause': { allowed: [...COMMON, 'expectedSeq', 'reason'], required: [] },
   'dispatch.resume': { allowed: [...COMMON, 'expectedSeq', 'reason'], required: [] },
-  'worker.stop': { allowed: [...COMMON, 'taskId', 'handleId', 'expectedFence', 'reason'], required: ['taskId', 'handleId', 'expectedFence'] },
+  'worker.stop': { allowed: [...COMMON, 'taskId', 'handleId', 'expectedFence', 'expectedStateVersion', 'reason'], required: ['taskId', 'expectedFence'] },
   'desktop.release': { allowed: [...COMMON, 'handleId', 'reason'], required: ['handleId'] },
   'runtime.emergencyStop': { allowed: [...COMMON, 'confirm', 'timeoutMs', 'reason'], required: ['confirm', 'reason'] },
 })
@@ -116,6 +116,11 @@ export function validateCommand(command, raw) {
     const seq = readInteger(raw, 'expectedSeq', { min: 0, max: Number.MAX_SAFE_INTEGER })
     if (!seq.ok) return invalid(seq.reason)
     payload.expectedSeq = seq.value
+  }
+  if (raw.expectedStateVersion !== undefined) {
+    const version = readInteger(raw, 'expectedStateVersion', { min: 0, max: Number.MAX_SAFE_INTEGER })
+    if (!version.ok) return invalid(version.reason)
+    payload.expectedStateVersion = version.value
   }
   if (raw.executor !== undefined) {
     if (typeof raw.executor !== 'string' || !EXECUTORS.has(raw.executor)) return invalid(`executor must be one of ${[...EXECUTORS].join(', ')}`)

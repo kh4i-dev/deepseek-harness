@@ -112,6 +112,8 @@ export function createBridgeStorePorts(store, { logger = () => {}, maxEvents = 1
     },
     leases: {
       get: async (taskId) => foldLeases().get(taskId) ?? { taskId, fence: 0, lease: null },
+      /** Current command-plane leases for every task the journal knows. */
+      all: async () => [...foldLeases().values()],
       put: async ({ taskId, lease }) => {
         store.append(LEASE_CLAIMED, { taskId, payload: { ...lease } })
       },

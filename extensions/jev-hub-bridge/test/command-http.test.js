@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import { spawn } from 'node:child_process'
 import { BridgeStore } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
 import { HubExecutor } from '../src/hub-executor.js'
@@ -100,8 +101,9 @@ async function bootBridge(existingHome = null) {
   const hubExecutor = new HubExecutor({ hubUrl: hub.url })
   const dshExecutor = new DshExecutor({ cliEntry: path.join(home, 'no-bin.ts'), isolation: null, log: () => {} })
   const engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dirs, maxWorkers: 2, log: () => {} })
+  const storePorts = createBridgeStorePorts(store, { logger: () => {} })
   const commandPlane = createCommandPlane({
-    ...createBridgeStorePorts(store, { logger: () => {} }),
+    ...storePorts,
     ...createBridgeEnginePorts({ engine, store, hubExecutor }),
     admission: createAdmissionPort(engine, store),
     runtime: createBridgeRuntimePort({ store, dshExecutor }),
@@ -111,7 +113,15 @@ async function bootBridge(existingHome = null) {
     logger: () => {},
   })
   const instanceId = 'bridge-ui-test'
-  const handle = createBridgeHandler({ store, engine, commandPlane, instanceId })
+  const surfaceExtras = async () => {
+    const stoppable = []
+    for (const running of store.state.tasks.filter((t) => t.status === 'running')) {
+      const record = await storePorts.leases.get(running.taskId)
+      if (record?.lease) stoppable.push({ taskId: running.taskId, expectedFence: record.lease.fence, expectedStateVersion: store.eventSeq })
+    }
+    return { stoppable }
+  }
+  const handle = createBridgeHandler({ store, engine, commandPlane, instanceId, surfaceExtras })
   const server = createBridgeHttpServer({
     port: 0,
     log: () => {},
@@ -125,7 +135,7 @@ async function bootBridge(existingHome = null) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}`
   return {
-    base, home, dirs, store, engine, hub, server, handle,
+    base, home, dirs, store, engine, hub, server, handle, dshExecutor,
     /** Stop this host exactly like the plugin disposer does. */
     stop: () => new Promise((resolve) => server.close(resolve)),
     cleanup: async () => { await new Promise((r) => server.close(r)); hub.server.close(); store.close() },
@@ -208,6 +218,46 @@ test('cancel removes an accepted task; running tasks refuse with an honest reaso
     assert.equal(runningRefusal.status, 409)
     assert.match(runningRefusal.body.reason, /running; only an accepted task/)
   } finally { await host.cleanup() }
+})
+
+test('worker.stop from the UI resolves the worker itself and exposes no process ids', async () => {
+  const host = await bootBridge()
+  let child = null
+  try {
+    // Give the task a REAL live child process owned by the executor.
+    child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+    host.dshExecutor.children.set(child.pid, child)
+    const task = host.store.getTask('t-hub')
+    task.dsh = { ...(task.dsh ?? {}), pid: child.pid }
+    host.store.upsertTask(task)
+    const assigned = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'task.assign', payload: { requestId: 'ui-stop-assign-01', taskId: 't-hub' } } })
+    assert.equal(assigned.status, 200, JSON.stringify(assigned.body))
+    // Surface lists the task as stoppable WITHOUT any pid or handle field.
+    const surface = await request(host.base, 'GET', '/command/surface', { headers: authed })
+    assert.equal(surface.status, 200, `surface must answer 200: ${JSON.stringify(surface.body)}`)
+    const entry = (surface.body.stoppable ?? []).find((s) => s.taskId === 't-hub')
+    assert.ok(entry, `t-hub must be stoppable: ${JSON.stringify(surface.body.stoppable)}`)
+    assert.deepEqual(Object.keys(entry).sort(), ['expectedFence', 'expectedStateVersion', 'taskId'], 'the surface must not expose process ids or handles')
+    assert.equal(entry.expectedFence, 1)
+    // Stop WITHOUT a handle: the backend resolves the single live worker itself.
+    const stopped = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'worker.stop', payload: { requestId: 'ui-stop-0001', taskId: 't-hub', expectedFence: entry.expectedFence, expectedStateVersion: entry.expectedStateVersion, reason: 'stop from UI' } } })
+    assert.equal(stopped.status, 200, JSON.stringify(stopped.body))
+    // A SIGKILL stop reports the signal, never a fabricated exit code.
+    assert.equal(stopped.body.data.evidence.exitCode, null)
+    assert.ok(stopped.body.data.evidence.signal, 'the stop must carry the observed termination signal')
+    assert.equal(child.killed || child.exitCode !== null || child.signalCode !== null, true, 'the child process really exited')
+    // A stale state version is refused before any effect.
+    const staleVersion = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'worker.stop', payload: { requestId: 'ui-stop-stale-01', taskId: 't-hub', expectedFence: 1, expectedStateVersion: 999999 } } })
+    assert.equal(staleVersion.status, 409)
+    assert.match(staleVersion.body.reason, /expected state version/)
+    // A stale fence is refused by the lease manager.
+    const staleFence = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'worker.stop', payload: { requestId: 'ui-stop-stale-02', taskId: 't-hub', expectedFence: 99 } } })
+    assert.equal(staleFence.status, 409)
+    assert.equal(staleFence.body.code, 'STALE_FENCE')
+  } finally {
+    if (child && child.exitCode === null && child.signalCode === null) { try { child.kill('SIGKILL') } catch { /* already gone */ } }
+    await host.cleanup()
+  }
 })
 
 test('unauthenticated and forged-origin commands never reach the plane', async () => {

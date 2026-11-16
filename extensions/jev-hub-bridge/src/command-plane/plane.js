@@ -99,6 +99,17 @@ export function createCommandPlane(options = {}) {
     // Journal head before this command's own receipt: the reference an expectedSeq
     // is checked against, so the command never trips over its own bookkeeping.
     const journalHead = typeof receipts.head === 'function' ? await receipts.head() : null
+    // Expected state version (ChatGPT REVIEW-7 Q2): a caller that saw a different
+    // journal must reload before writing; checked before the receipt so a stale
+    // caller records nothing and cannot replay its way past the check.
+    if (Number.isInteger(normalized.expectedStateVersion)) {
+      if (!Number.isInteger(journalHead)) {
+        return { ...fail(CommandCode.CONFLICT, 'expectedStateVersion cannot be verified because this deployment exposes no journal head; nothing was written'), command, requestId: normalized.requestId, at: at() }
+      }
+      if (normalized.expectedStateVersion !== journalHead) {
+        return { ...fail(CommandCode.CONFLICT, `expected state version ${normalized.expectedStateVersion} but the journal head is ${journalHead}; reload state before writing`), command, requestId: normalized.requestId, at: at() }
+      }
+    }
     let claim
     try {
       claim = await receipts.claim({
@@ -300,12 +311,22 @@ async function handleWorkerStop(ctx, payload) {
   if (!hasFunction(ctx.runtime, 'handles')) return fail(CommandCode.UNSUPPORTED, 'worker.stop needs runtime.handles, which this deployment does not expose; no process was signalled')
   const handles = await ctx.runtime.handles(payload.taskId)
   if (!Array.isArray(handles)) return fail(CommandCode.BLOCKED, 'runtime did not return the handles it owns for this task')
-  const handle = handles.find((entry) => entry && entry.handleId === payload.handleId && entry.owned !== false)
-  if (!handle) return fail(CommandCode.BLOCKED, `handle ${payload.handleId} is not owned by this runtime; refusing to signal an arbitrary process`, { known: handles.map((entry) => entry?.handleId ?? null).slice(0, 20) })
+  // Q2 (REVIEW-7): the UI never names processes. When no handle id is given, the
+  // backend resolves the live worker itself and only proceeds when exactly one
+  // owned live handle exists — ambiguity and absence both refuse honestly.
+  let handleId = payload.handleId ?? null
+  if (handleId === null) {
+    const live = handles.filter((entry) => entry && entry.owned !== false && entry.alive !== false)
+    if (live.length === 0) return fail(CommandCode.BLOCKED, `task ${payload.taskId} has no live owned worker to stop`, { known: handles.map((entry) => entry?.handleId ?? null).slice(0, 20) })
+    if (live.length > 1) return fail(CommandCode.CONFLICT, `task ${payload.taskId} has ${live.length} live owned workers; refusing to guess which one to stop`, { live: live.map((entry) => entry.handleId) })
+    handleId = live[0].handleId
+  }
+  const handle = handles.find((entry) => entry && entry.handleId === handleId && entry.owned !== false)
+  if (!handle) return fail(CommandCode.BLOCKED, `handle ${handleId} is not owned by this runtime; refusing to signal an arbitrary process`, { known: handles.map((entry) => entry?.handleId ?? null).slice(0, 20) })
   if (!hasFunction(ctx.runtime, 'stop')) return fail(CommandCode.UNSUPPORTED, 'worker.stop needs runtime.stop, which this deployment does not expose; no process was signalled')
-  const out = await ctx.runtime.stop({ handleId: payload.handleId, taskId: payload.taskId, fence: verified.lease.fence, reason: payload.reason })
+  const out = await ctx.runtime.stop({ handleId, taskId: payload.taskId, fence: verified.lease.fence, reason: payload.reason })
   if (out?.stopped !== true || !out.evidence) return fail(CommandCode.BLOCKED, 'runtime did not prove the worker stopped; no success is reported', { runtime: out ?? null })
-  return ok({ handleId: payload.handleId, fence: verified.lease.fence, evidence: out.evidence })
+  return ok({ handleId, fence: verified.lease.fence, evidence: out.evidence })
 }
 
 async function handleDesktopRelease(ctx, payload) {

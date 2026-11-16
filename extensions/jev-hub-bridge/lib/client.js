@@ -117,7 +117,7 @@
             if (!res.ok) return { available: false, reason: `surface HTTP ${res.status}`, commands: [] }
             const body = await res.json()
             if (body.ok !== true) return { available: false, reason: body.reason ?? 'surface unavailable', commands: [] }
-            return { available: true, commands: body.surface?.commands ?? [], writer: body.writer ?? null, eventSeq: body.eventSeq ?? null }
+            return { available: true, commands: body.surface?.commands ?? [], writer: body.writer ?? null, eventSeq: body.eventSeq ?? null, stoppable: body.stoppable ?? [] }
           } catch (error) {
             return { available: false, reason: String(error), commands: [] }
           }
@@ -180,18 +180,22 @@
       /* ---------------- BOARD ---------------- */
 
       // Nút command của task: chỉ hiện khi backend surface xác nhận command tồn tại,
-      // và chỉ enable cho trạng thái plane thật sự nhận (accepted → assign/cancel).
-      function TaskCommandRow({ task, commands, onCommand, busy }) {
+      // và chỉ enable cho trạng thái plane thật sự nhận (accepted → assign/cancel;
+      // running + có fence trong stoppable → stop worker). Q2 REVIEW-7: UI KHÔNG
+      // bao giờ thấy PID/handle — chỉ gửi taskId + fence + state version.
+      function TaskCommandRow({ task, commands, stoppable, onCommand, busy }) {
         if (!commands || commands.size === 0) return null
         const canAssign = commands.has('task.assign') && task.status === 'accepted'
         const canCancel = commands.has('task.cancel') && task.status === 'accepted'
-        if (!canAssign && !canCancel) return null
-        const btn = (label, command, enabled, title) => h('button', {
+        const stopInfo = (stoppable ?? []).find((s) => s.taskId === task.taskId) ?? null
+        const canStop = commands.has('worker.stop') && task.status === 'running' && stopInfo != null
+        if (!canAssign && !canCancel && !canStop) return null
+        const btn = (label, command, enabled, title, extraPayload) => h('button', {
           type: 'button',
           'data-axio-task-cmd': `${task.taskId}:${command}`,
           disabled: !enabled || busy,
           title,
-          onClick: (e) => { e.stopPropagation(); onCommand(command, { taskId: task.taskId }) },
+          onClick: (e) => { e.stopPropagation(); onCommand(command, { taskId: task.taskId, ...(extraPayload ?? {}) }) },
           style: {
             fontSize: 10, padding: '1px 7px', borderRadius: 5, cursor: enabled && !busy ? 'pointer' : 'not-allowed',
             border: `1px solid ${BORDER}`, background: 'transparent', color: MUTED, opacity: enabled && !busy ? 1 : 0.45,
@@ -199,10 +203,11 @@
         }, label)
         return h('div', { style: { display: 'flex', gap: 4, marginTop: 4 } },
           canAssign ? btn('Assign', 'task.assign', true, 'Giao task này cho executor qua command plane (lease + fence)') : null,
-          canCancel ? btn('Cancel', 'task.cancel', true, 'Huỷ task chưa chạy (accepted) qua command plane') : null)
+          canCancel ? btn('Cancel', 'task.cancel', true, 'Huỷ task chưa chạy (accepted) qua command plane') : null,
+          canStop ? btn('Stop worker', 'worker.stop', true, 'Dừng worker thật của task này — backend tự resolve process, chỉ báo hoàn tất khi exit được quan sát', { expectedFence: stopInfo.expectedFence, expectedStateVersion: stopInfo.expectedStateVersion }) : null)
       }
 
-      function TaskCard({ task, onOpen, selected, commands, onCommand, busy }) {
+      function TaskCard({ task, onOpen, selected, commands, stoppable, onCommand, busy }) {
         const deps = task.dependencies ?? []
         const identity = task.executor?.identity
         const identityText = !identity
@@ -270,7 +275,7 @@
                   : h('span', null, `${usage.usedTokens ?? 0} tokens`))
             : null,
           task.verdict ? h('div', { style: { fontSize: 11, marginTop: 2, fontWeight: 600 } }, `verdict: ${VERDICT_LABEL[task.verdict] ?? task.verdict}`) : null,
-          h(TaskCommandRow, { task, commands, onCommand, busy }),
+          h(TaskCommandRow, { task, commands, stoppable, onCommand, busy }),
         )
       }
 
@@ -378,7 +383,7 @@
                   ? h('span', { 'data-axio-verdict': goal.verdict, style: { fontSize: 10, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? '#1a7f37' : '#cf222e' } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
                   : null)),
             h('div', { style: { fontSize: 10, color: MUTED } }, goal.goalId),
-            goal.tasks.map((t) => h(TaskCard, { key: t.taskId, task: t, onOpen, selected: t.taskId === detailTask, commands, onCommand, busy })))))
+            goal.tasks.map((t) => h(TaskCard, { key: t.taskId, task: t, onOpen, selected: t.taskId === detailTask, commands, stoppable, onCommand, busy })))))
       }
 
       /* ---------------- MEMBERS ---------------- */
@@ -685,6 +690,7 @@
         // Command layer state: surface quyết nút nào enable; feedback hiển thị
         // đúng code + reason của plane (OK/DUPLICATE/ refusal) — không tự bịa.
         const [commands, setCommands] = useState(() => new Set())
+        const [stoppable, setStoppable] = useState([])
         const [commandWriter, setCommandWriter] = useState(null)
         const [commandBusy, setCommandBusy] = useState(false)
         const [commandFeedback, setCommandFeedback] = useState(null)
@@ -692,6 +698,7 @@
         const refreshSurface = useCallback(() => {
           commandApi.surface().then((s) => {
             setCommands(new Set(s.available ? s.commands : []))
+            setStoppable(s.available ? (s.stoppable ?? []) : [])
             setCommandWriter(s.available ? (s.writer ?? 'bridge-host') : null)
           })
         }, [])

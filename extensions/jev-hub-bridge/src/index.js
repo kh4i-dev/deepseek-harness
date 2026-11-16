@@ -136,6 +136,19 @@ export function apply(ctx) {
   })
   log(`command plane mounted (writer=${`bridge-host-${instanceId}`})`)
 
+  // Q2 (REVIEW-7): surface cho UI "stoppable" không PHỈ PID/handle — chỉ taskId +
+  // fence + state version; backend tự resolve worker thật khi UI yêu cầu stop.
+  const surfaceExtras = async () => {
+    const stoppable = []
+    for (const task of store.state.tasks.filter(t => t.status === 'running')) {
+      const record = await storePorts.leases.get(task.taskId)
+      if (record?.lease) {
+        stoppable.push({ taskId: task.taskId, expectedFence: record.lease.fence, expectedStateVersion: store.eventSeq })
+      }
+    }
+    return { stoppable }
+  }
+
   // Bridge HTTP server (127.0.0.1) — CHỈ cho driver/automation (command path).
   // GATE 3.5: (a) auth BẮT BUỘC — Bearer token sinh theo profile (AXIO_HOME,
   // file bridge-auth.json; env AXIO_BRIDGE_TOKEN ghi đè theo session); (b) KHÔNG
@@ -235,7 +248,7 @@ export function apply(ctx) {
     res.end(method === 'HEAD' ? undefined : payload)
   }
 
-  const handle = createBridgeHandler({ store, engine, commandPlane, instanceId })
+  const handle = createBridgeHandler({ store, engine, commandPlane, instanceId, surfaceExtras })
 
   // Mount server NGAY. ctx.effect(fn) gọi fn NGAY để LẤY disposer (hợp đồng
   // cordis — observed 15/11: disposer chạy ngay nếu viết nhầm () => {cleanup};
