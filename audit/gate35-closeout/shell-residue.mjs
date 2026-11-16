@@ -63,6 +63,10 @@ const inventory = await page.evaluate(() => {
     hits,
     sidebarText: (sidebar?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 300),
     title: document.title,
+    titleSource: (() => { const t = document.querySelector('title'); return t ? t.textContent : null })(),
+    brandName: document.querySelector('[data-axio-brand-name]')?.textContent ?? null,
+    scriptSrcs: [...document.querySelectorAll('script[src]')].map(s => s.getAttribute('src')).slice(0, 4),
+    axioTitle: (window.__DSH_BOOT__?.title) ?? null,
   }
 })
 console.log(JSON.stringify(inventory, null, 2))

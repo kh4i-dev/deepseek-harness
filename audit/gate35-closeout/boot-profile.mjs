@@ -130,6 +130,9 @@ const webEnv = {
   DSH_HOME: path.join(root, 'dsh-home'),
   DSH_AGENTS_HOME: path.join(root, 'agents-home'),
   DSH_TELEMETRY_DISABLED: '1',
+  // The client frame reads this at runtime for the browser title; the built
+  // index.html default names the DSH build, which is the runtime, not AXIOREN.
+  DSH_CLIENT_TITLE: process.env.DSH_CLIENT_TITLE ?? 'AXIOREN',
   AXIO_HOME: path.join(root, 'bridge-home'),
   AXIO_WORK_ROOT: path.join(root, 'work'),
   AXIO_DSH_WORK: path.join(root, 'work/dsh'),
