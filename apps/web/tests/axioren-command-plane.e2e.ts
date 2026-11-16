@@ -15,13 +15,14 @@
 // hub-routed goal failing with an honest rejected verdict while the scaffold
 // runs no model provider (the deterministic VERIFIED flow needs that fixture).
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { watchConsole } from './scaffold.ts'
 
 const REPO = fileURLToPath(new URL('../../..', import.meta.url))
 const BOOT_SCRIPT = fileURLToPath(new URL('../../../audit/gate35-closeout/boot-profile.mjs', import.meta.url))
@@ -33,6 +34,8 @@ describe.skipIf(!ENABLED)('web e2e: AXIOREN bridge command plane', () => {
   let webUrl = ''
   let browser: Browser
   let page: Page
+  let tripwire: ReturnType<typeof watchConsole>
+  const screenshotDir = fileURLToPath(new URL('../../../audit/gate35-closeout/screenshots', import.meta.url))
 
   beforeAll(async () => {
     // The boot script creates its own scratch root and writes web.log there;
@@ -84,6 +87,8 @@ describe.skipIf(!ENABLED)('web e2e: AXIOREN bridge command plane', () => {
       window.addEventListener('error', (event) => { errors.push(`error: ${String(event.message).slice(0, 200)}`) })
       window.addEventListener('unhandledrejection', (event) => { errors.push(`rejection: ${String(event.reason).slice(0, 200)}`) })
     })
+    tripwire = watchConsole(page)
+    mkdirSync(screenshotDir, { recursive: true })
     await page.goto(webUrl, { waitUntil: 'load' })
     // The bridge plugin's same-origin surface answers once its loopback server
     // and the command plane are up. expect.poll is test-scoped; manual loop here.
@@ -209,6 +214,17 @@ describe.skipIf(!ENABLED)('web e2e: AXIOREN bridge command plane', () => {
     // reopens admission through the same buttons.
     await page.locator('[data-axio-dispatch-cmd="dispatch.resume"]').click()
     await page.locator('[data-axio-command-feedback="ok"]').waitFor({ timeout: 15_000 })
+  })
+
+  it('keeps Light and Dark themes intact and reports no page errors', async () => {
+    await openPanel()
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.screenshot({ path: join(screenshotDir, 'axio-panel-light.png') })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.screenshot({ path: join(screenshotDir, 'axio-panel-dark.png') })
+    // The panel survives a theme flip and the renderer reported no page error.
+    expect(await page.locator('button[data-axio-badge]').count()).toBe(1)
+    expect(tripwire.pageErrors, `page errors: ${tripwire.pageErrors.join(' | ')}`).toEqual([])
   })
 
   it('the hub-routed goal fails with an honest rejected verdict', async () => {
