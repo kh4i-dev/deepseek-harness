@@ -61,6 +61,7 @@ const read = async () => page.evaluate(() => ({
   directPanel: document.querySelectorAll('[data-axio-direct]').length,
   inspector: document.querySelectorAll('[data-axio-ws-inspector]').length,
   overview: document.querySelectorAll('[data-axio-inspector-overview]').length,
+  summaryPills: [...document.querySelectorAll('[data-axio-summary-pill]')].map(e => e.textContent),
   recentGoalsHint: (document.querySelector('[data-axio-inspector-overview]')?.textContent ?? '').slice(0, 90),
 }))
 console.log('INITIAL:', JSON.stringify(await read()))

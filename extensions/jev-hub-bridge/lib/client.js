@@ -1097,8 +1097,26 @@
               h('div', { style: { display: 'flex', alignItems: 'center', gap: 14 } },
                 h('h1', { style: { fontSize: 20, fontWeight: 600, margin: 0 } }, 'AXIOREN'),
                 modeRow),
-              h('div', { 'data-axio-ws-summary': 'true', style: { fontSize: 12, color: MUTED } },
-                `goals ${summary?.goals ?? 0} · tasks ${summary?.tasks ?? 0} · running ${summary?.active ?? 0} · done ${summary?.done ?? 0} · blocked ${summary?.blocked ?? 0}`)),
+              // Status pills rather than a run-on line: the same counts, but each
+              // one is scannable and only the ones that carry signal are shown.
+              h('div', { 'data-axio-ws-summary': 'true', style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                [
+                  ['goal', summary?.goals ?? 0, MUTED],
+                  ['task', summary?.tasks ?? 0, MUTED],
+                  ['đang chạy', summary?.active ?? 0, summary?.active ? OK : MUTED],
+                  ['done', summary?.done ?? 0, summary?.done ? OK : MUTED],
+                  ['blocked', summary?.blocked ?? 0, summary?.blocked ? BAD : MUTED],
+                  ['failed', summary?.failed ?? 0, summary?.failed ? BAD : MUTED],
+                ]
+                  .filter(([, value, tone]) => value > 0 || tone === MUTED)
+                  .map(([label, value, tone]) => h('span', {
+                    key: label,
+                    'data-axio-summary-pill': label,
+                    style: {
+                      fontSize: TYPE.meta, padding: '2px 9px', borderRadius: 999,
+                      border: `1px solid ${BORDER}`, color: tone, whiteSpace: 'nowrap',
+                    },
+                  }, `${label} ${value}`)))),
             snapshot.error ? h('div', { role: 'alert', style: { color: BAD, fontSize: 12, marginTop: 6 } }, `bridge không đọc được: ${snapshot.error}`) : null),
           // Direct has no tab row of its own: the assistant surface is the
           // shell's Conversation panel, which the mode panel links to.
