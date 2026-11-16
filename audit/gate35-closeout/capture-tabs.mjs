@@ -56,7 +56,7 @@ const capture = async (label, scheme) => {
   await page.screenshot({ path: join(OUT, `workspace-${label}-${scheme}.png`) })
   console.log('captured', `workspace-${label}-${scheme}.png`)
 }
-for (const tab of ['work', 'board', 'graph', 'review', 'agents']) {
+for (const tab of ['work', 'board', 'graph', 'review', 'agents', 'replay']) {
   await page.locator(`[data-axio-ws-tab="${tab}"]`).click().catch(() => undefined)
   await page.waitForTimeout(900)
   await capture(tab, 'light')

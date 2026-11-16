@@ -939,7 +939,8 @@
       // key gives a full-width panel the sidebar navigates to. The sidebar keeps
       // a compact summary entry so the workspace is one click away.
       const WORKSPACE_TABS = [
-        ['work', 'Work'], ['board', 'Board'], ['graph', 'Graph'], ['review', 'Review'], ['agents', 'Agents'],
+        ['work', 'Work'], ['board', 'Board'], ['graph', 'Graph'], ['review', 'Review'],
+        ['agents', 'Agents'], ['replay', 'Replay'],
       ]
 
       function WorkspacePanel({ useOrchestration, openConversation }) {
@@ -951,6 +952,10 @@
         const [stoppable, setStoppable] = useState([])
         const [busy, setBusy] = useState(false)
         const [feedback, setFeedback] = useState(null)
+
+        const [replaySeq, setReplaySeq] = useState(null)
+        const [replayData, setReplayData] = useState(null)
+        const [replayLoading, setReplayLoading] = useState(false)
 
         const refreshSurface = useCallback(() => {
           commandApi.surface().then((s) => {
@@ -964,6 +969,19 @@
           return () => { clearInterval(timer) }
         }, [refreshSurface])
         useEffect(() => { orchestration.start(); return () => orchestration.stop() }, [])
+        // Replay reads the same endpoint with ?seq= so the workspace shows a fold
+        // of recorded events; it never re-executes a side effect.
+        useEffect(() => {
+          if (replaySeq == null) { setReplayData(null); return undefined }
+          let cancelled = false
+          setReplayLoading(true)
+          fetch(`/axio-bridge/orchestration?seq=${replaySeq}`, { cache: 'no-store', credentials: 'same-origin' })
+            .then((r) => r.json())
+            .then((body) => { if (!cancelled) setReplayData(body) })
+            .catch(() => { if (!cancelled) setReplayData(null) })
+            .finally(() => { if (!cancelled) setReplayLoading(false) })
+          return () => { cancelled = true }
+        }, [replaySeq])
 
         const data = snapshot.data
         const goals = data?.views?.board?.goals ?? []
@@ -1102,6 +1120,9 @@
                     h(AgentsView, { data }),
                     h('div', { style: { marginTop: 18, paddingTop: 14, borderTop: `1px solid ${BORDER}` } },
                       h(MembersView, { data })))
+                : null,
+              mode === 'orchestrate' && tab === 'replay'
+                ? h(ReplayView, { data, replaySeq, setReplaySeq, replayData, replayLoading })
                 : null),
             h('aside', { 'data-axio-ws-inspector': 'true', style: { width: 380, flexShrink: 0, borderLeft: `1px solid ${BORDER}`, overflow: 'auto', padding: '16px' } },
               detailTaskObj
