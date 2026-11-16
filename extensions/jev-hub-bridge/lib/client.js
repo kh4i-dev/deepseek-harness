@@ -1159,6 +1159,33 @@
           h('span', { style: { marginLeft: 'auto', color: MUTED } }, `${summary?.tasks ?? 0} task`))
       }
 
+      /** The AXIOREN mark: the shell's brand slot occupant. */
+      function AxioBrandMark({ size }) {
+        return h('span', {
+          'data-axio-brand-mark': 'true',
+          'aria-hidden': 'true',
+          style: {
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            width: size, height: size, borderRadius: Math.round(size * 0.28),
+            background: '#0b5cad', color: '#ffffff',
+            fontSize: Math.round(size * 0.62), fontWeight: 700, lineHeight: 1,
+          },
+        }, 'A')
+      }
+
+      /**
+       * The AXIOREN brand name. The shell's default names the DSH build, which
+       * is the runtime this deployment uses rather than the product, so the
+       * product claims its own name here through the slot the shell declares for
+       * exactly this replacement.
+       */
+      function AxioBrandName() {
+        return h('span', {
+          'data-axio-brand-name': 'true',
+          style: { fontSize: 13, fontWeight: 600, letterSpacing: 0.2 },
+        }, 'AXIOREN')
+      }
+
       /** Sidebar panel icon: the AXIOREN mark in the panel list. */
       function WorkspacePanelIcon({ size, active }) {
         return h('span', {
@@ -1191,6 +1218,16 @@
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
           { name: 'sidebar.panellist', id: 'axio-workspace', order: 20, label: 'AXIOREN' },
           WorkspacePanelIcon,
+        ))
+        // Product branding through the slots the shell declares for replacement:
+        // the default names the DSH build, which is the runtime, not the product.
+        ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register(
+          { name: 'sidebar.brand.mark' },
+          AxioBrandMark,
+        ))
+        ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register(
+          { name: 'sidebar.brand.name' },
+          AxioBrandName,
         ))
         // The sidebar keeps only a compact status strip: the workspace itself
         // lives in the main area, and the panel list already navigates there, so
