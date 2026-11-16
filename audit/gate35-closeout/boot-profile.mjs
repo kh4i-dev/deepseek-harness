@@ -6,42 +6,105 @@ import path from 'node:path'
 import { spawn, execFileSync } from 'node:child_process'
 import os from 'node:os'
 
-const repo = 'E:/Workspace/Projects/Axioren'
-const seedProfiles = 'C:/Users/My PC/AppData/Local/Temp/lealia-hub-scratch/axioren-gate3/dsh-home/profiles'
+// Repo-relative so the harness runs from any checkout, and profiles are
+// GENERATED rather than copied from a machine-local scratch directory: the
+// suite must not depend on residue from an earlier session.
+const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:)/u, '')), '../..')
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-gate35-'))
 for (const d of ['dsh-home/profiles', 'agents-home', 'bridge-home', 'work/dsh', 'work/hub', 'hub-home', 'tmp']) fs.mkdirSync(path.join(root, d), { recursive: true })
 
-// Seed the jev + headless profiles and junction the bridge plugin.
-for (const profile of ['jev', 'headless']) {
-  const dest = path.join(root, 'dsh-home/profiles', profile)
-  fs.mkdirSync(path.join(dest, 'node_modules'), { recursive: true })
-  for (const f of ['package.json', 'cordis.yml', 'cordis.patch.yml']) {
-    const src = path.join(seedProfiles, profile, f)
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dest, f))
-  }
-  if (!fs.existsSync(path.join(dest, 'node_modules/jev-hub-bridge'))) {
-    fs.symlinkSync(path.join(repo, 'extensions/jev-hub-bridge'), path.join(dest, 'node_modules/jev-hub-bridge'), 'junction')
-  }
+// Materialize the shipped profile templates through the launcher itself: a
+// hand-written cordis.yml cannot reproduce the real composed profile, and
+// copying a machine-local scratch directory would make the suite depend on
+// residue from an earlier session.
+const dshHome = path.join(root, 'dsh-home')
+const cli = path.join(repo, 'apps/cli/lib/bin.js')
+const seedEnv = { ...process.env, DSH_HOME: dshHome, DSH_TELEMETRY_DISABLED: '1' }
+// `headless` is itself a shipped profile the launcher resolves by name, so only
+// the local `jev` profile is materialized from a template (`web`). Materializing
+// the shipped one is rejected: it cannot also be a custom profile target.
+try {
+  execFileSync(process.execPath, [
+    cli, '--profile', 'jev', '--from-default-profile', 'web', '--dump-config',
+  ], { cwd: repo, env: seedEnv, stdio: 'pipe', timeout: 60_000 })
+} catch (error) {
+  const detail = String(error?.stdout ?? error?.stderr ?? error?.message ?? error)
+  console.log(`could not materialize profile jev: ${detail.slice(0, 200)}`)
 }
+if (!fs.existsSync(path.join(dshHome, 'profiles', 'jev', 'cordis.yml'))) {
+  console.log('profile jev did not materialize; the harness cannot boot the web host')
+}
+// A materialized profile starts with an empty patch layer and no bridge
+// dependency, so the plugin is installed the way the launcher does it: a
+// `file:` dependency in the profile manifest, a junction under its
+// node_modules, and the plugin's bundle patch spliced into the patch layer.
+const bridgePackage = path.join(repo, 'extensions/jev-hub-bridge')
+const jevProfile = path.join(dshHome, 'profiles', 'jev')
+const manifestPath = path.join(jevProfile, 'package.json')
+const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+manifest.dependencies = { ...(manifest.dependencies ?? {}), 'jev-hub-bridge': `file:${bridgePackage}` }
+manifest.dsh = {
+  ...(manifest.dsh ?? {}),
+  profile: { ...(manifest.dsh?.profile ?? {}), bundles: [...(manifest.dsh?.profile?.bundles ?? []), 'jev-hub-bridge'] },
+}
+fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+fs.mkdirSync(path.join(jevProfile, 'node_modules'), { recursive: true })
+const bridgeLink = path.join(jevProfile, 'node_modules', 'jev-hub-bridge')
+if (!fs.existsSync(bridgeLink)) fs.symlinkSync(bridgePackage, bridgeLink, 'junction')
+fs.writeFileSync(path.join(jevProfile, 'cordis.patch.yml'), [
+  '# Installed by audit/gate35-closeout/boot-profile.mjs for the closure suite.',
+  '- insert:',
+  '    - id: jev-hub-bridge',
+  "      name: 'jev-hub-bridge'",
+  '',
+].join('\n'))
 
-const PORTS = { web: 31811, hub: 19791, mock: 19792 }
+// The headless profile the workers boot only needs the plugin resolvable.
+const headlessProfile = path.join(dshHome, 'profiles', 'headless')
+fs.mkdirSync(path.join(headlessProfile, 'node_modules'), { recursive: true })
+const headlessLink = path.join(headlessProfile, 'node_modules', 'jev-hub-bridge')
+if (!fs.existsSync(headlessLink)) fs.symlinkSync(bridgePackage, headlessLink, 'junction')
+
+// Allocate free ports instead of fixed ones: a leftover host from an earlier
+// run would otherwise make this harness fail to bind and look like an
+// application failure. Each port is released before the harness claims it.
+import { createServer } from 'node:net'
+const freePort = () => new Promise((resolve, reject) => {
+  const probe = createServer()
+  probe.unref()
+  probe.on('error', reject)
+  probe.listen(0, '127.0.0.1', () => {
+    const { port } = probe.address()
+    probe.close(() => resolve(port))
+  })
+})
+const PORTS = { web: await freePort(), hub: await freePort(), mock: await freePort() }
 const baseEnv = { ...process.env, TEMP: path.join(root, 'tmp'), TMP: path.join(root, 'tmp') }
 for (const k of Object.keys(baseEnv)) if (/API_KEY|NENE_KEY|NVIDIA_KEY|NIM_KEY/i.test(k)) delete baseEnv[k]
 
 // --- Hub daemon (Lealia-HUB, isolated home, mock provider) ---
-const hub = 'E:/Tools/Lealia-HUB/hub/bin/hub.js'
+// Lealia-HUB is an external service this repository does not vendor. When it is
+// absent the harness still boots the web host and the bridge, and hub-routed
+// tasks fail with an honest verdict — the hub is a prerequisite for the hub
+// cases only, never a reason to hide an application failure.
+const hub = process.env.AXIO_HUB_ENTRY ?? 'E:/Tools/Lealia-HUB/hub/bin/hub.js'
+const hubAvailable = fs.existsSync(hub)
 const hubCwd = path.join(root, 'work/hub')
 const hubEnv = { ...baseEnv, LEALIA_HOME: path.join(root, 'hub-home'), HUB_MCP_CONFIG: path.join(root, 'mcp-empty.json'), AXIO_MOCK_KEY: 'dummy-gate35-only' }
 fs.writeFileSync(hubEnv.HUB_MCP_CONFIG, '{"mcpServers":{}}')
-for (const args of [
-  ['init'],
-  ['config', 'set', 'providerBaseURLs', `{"axio-mock":"http://127.0.0.1:${PORTS.mock}"}`],
-  ['config', 'set', 'providerKeys', '{"axio-mock":"dummy-gate35-only"}'],
-  ['config', 'set', 'model', 'axio-mock/planner'],
-  ['config', 'set', 'mode', 'proceed'],
-  ['projects', 'add', '--name', 'gate35-closeout', '--root', hubCwd, '--model', 'axio-mock/planner', '--key-env', 'AXIO_MOCK_KEY'],
-]) {
-  execFileSync(process.execPath, [hub, ...args], { cwd: hubCwd, env: hubEnv, stdio: 'pipe', timeout: 30000 })
+if (hubAvailable) {
+  for (const args of [
+    ['init'],
+    ['config', 'set', 'providerBaseURLs', `{"axio-mock":"http://127.0.0.1:${PORTS.mock}"}`],
+    ['config', 'set', 'providerKeys', '{"axio-mock":"dummy-gate35-only"}'],
+    ['config', 'set', 'model', 'axio-mock/planner'],
+    ['config', 'set', 'mode', 'proceed'],
+    ['projects', 'add', '--name', 'gate35-closeout', '--root', hubCwd, '--model', 'axio-mock/planner', '--key-env', 'AXIO_MOCK_KEY'],
+  ]) {
+    execFileSync(process.execPath, [hub, ...args], { cwd: hubCwd, env: hubEnv, stdio: 'pipe', timeout: 30000 })
+  }
+} else {
+  console.log(`hub entry not found at ${hub}; booting without a hub daemon`)
 }
 execFileSync('git', ['init'], { cwd: hubCwd, stdio: 'pipe' })
 execFileSync('git', ['-c', 'user.name=Gate35', '-c', 'user.email=gate35@local.invalid', 'commit', '--allow-empty', '-m', 'scratch baseline'], { cwd: hubCwd, stdio: 'pipe' })

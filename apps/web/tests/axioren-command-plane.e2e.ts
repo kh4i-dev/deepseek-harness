@@ -26,9 +26,22 @@ import { watchConsole } from './scaffold.ts'
 
 const REPO = fileURLToPath(new URL('../../..', import.meta.url))
 const BOOT_SCRIPT = fileURLToPath(new URL('../../../audit/gate35-closeout/boot-profile.mjs', import.meta.url))
-const ENABLED = process.env.AXIOREN_E2E_COMMAND_PLANE === '1'
 
-describe.skipIf(!ENABLED)('web e2e: AXIOREN bridge command plane', () => {
+// Runs on the default ladder. It skips only when a genuine prerequisite is
+// missing on this machine — the harness script or the built CLI the workers
+// spawn — and never because the application failed: once the harness boots, a
+// timeout, a broken selector or a refused command FAILS the suite.
+// AXIOREN_E2E_COMMAND_PLANE=0 opts out deliberately.
+const CLI_ENTRY = join(REPO, 'apps/cli/lib/bin.js')
+const prerequisite = ((): string | null => {
+  if (process.env.AXIOREN_E2E_COMMAND_PLANE === '0') return 'AXIOREN_E2E_COMMAND_PLANE=0 opted this environment out'
+  if (!existsSync(BOOT_SCRIPT)) return `harness script is missing: ${BOOT_SCRIPT}`
+  if (!existsSync(CLI_ENTRY)) return `built CLI entry is missing: ${CLI_ENTRY} (run pnpm run build)`
+  return null
+})()
+if (prerequisite !== null) console.warn(`[axioren-command-plane] skipping: ${prerequisite}`)
+
+describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', () => {
   let harness: ChildProcess | undefined
   let scratch: string | undefined
   let webUrl = ''
@@ -100,6 +113,24 @@ describe.skipIf(!ENABLED)('web e2e: AXIOREN bridge command plane', () => {
       if (!surfaceReady) await new Promise(resolve => setTimeout(resolve, 750))
     }
     expect(surfaceReady).toBe(true)
+
+    // A fresh profile opens the product's preview notice, whose mask intercepts
+    // pointer events until acknowledged. It is a real notice, so the suite
+    // acknowledges it the way a user would instead of suppressing it.
+    for (let i = 0; i < 20; i += 1) {
+      const notice = page.getByRole('dialog', { name: 'Preview Notice' })
+      if (await notice.count() === 0) break
+      const acknowledge = notice.getByRole('button').last()
+      if (await acknowledge.count() === 0) break
+      await acknowledge.click({ timeout: 5_000 }).catch(() => undefined)
+      await page.waitForTimeout(500)
+    }
+    let maskGone = false
+    for (let i = 0; i < 20 && !maskGone; i += 1) {
+      maskGone = await page.locator('[class*="_mask"]').count() === 0
+      if (!maskGone) await page.waitForTimeout(500)
+    }
+    expect(maskGone, 'the preview notice mask never cleared').toBe(true)
   }, 240_000)
 
   afterAll(async () => {
