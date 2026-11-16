@@ -76,6 +76,11 @@ describe.skipIf(!ENABLED)('web e2e: AXIOREN bridge command plane', () => {
     await page.addInitScript(() => {
       const errors: string[] = []
       ;(window as unknown as { __axioConsoleErrors: string[] }).__axioConsoleErrors = errors
+      const originalError = console.error.bind(console)
+      console.error = (...args: unknown[]) => {
+        errors.push(`console.error: ${args.map(a => String(a)).join(' ').slice(0, 260)}`)
+        originalError(...args)
+      }
       window.addEventListener('error', (event) => { errors.push(`error: ${String(event.message).slice(0, 200)}`) })
       window.addEventListener('unhandledrejection', (event) => { errors.push(`rejection: ${String(event.reason).slice(0, 200)}`) })
     })
@@ -151,7 +156,8 @@ describe.skipIf(!ENABLED)('web e2e: AXIOREN bridge command plane', () => {
     // A vanished slot after live events smells like a client render error; the
     // page console names it.
     const consoleErrors = await page.evaluate('(() => (window.__axioConsoleErrors ?? []).slice(-4))()')
-    throw new Error(`the AXIOREN panel never reached the ${target} state: ${JSON.stringify({ diagnostics, consoleErrors })}`)
+    const slotLog = await page.evaluate('(() => (window.__axioSlotLog ?? []).slice(-8))()')
+    throw new Error(`the AXIOREN panel never reached the ${target} state: ${JSON.stringify({ diagnostics, consoleErrors, slotLog })}`)
   }
 
   /** Open the workspace panel on its Board tab; tests share the panel state. */
@@ -166,25 +172,30 @@ describe.skipIf(!ENABLED)('web e2e: AXIOREN bridge command plane', () => {
   }
 
   /** Create one goal through the composer and return the goal id from the ack. */
-  async function createGoalFromComposer(text: string): Promise<string> {
+  async function createGoalFromComposer(text: string, artifactPath?: string): Promise<string> {
     await page.locator('[data-axio-goal-text]').fill(text)
+    // A focused task must declare the artifact it writes, or the reviewer
+    // rejects it for a missing diff; the composer field carries that path.
+    if (artifactPath !== undefined) {
+      await page.locator('[data-axio-goal-artifact]').fill(artifactPath)
+    }
     await page.locator('[data-axio-goal-create]').click()
     await page.locator('[data-axio-goal-ack="ok"]').waitFor({ timeout: 20_000 })
     const ack = await page.locator('[data-axio-goal-ack="ok"]').textContent() ?? ''
     return /goal (\S+)/.exec(ack)?.[1] ?? ''
   }
 
-  it('creates a focused goal from the composer and the engine dispatches the DSH worker', async () => {
+  it('creates a focused goal from the composer and the engine verifies it done', async () => {
     await openGoalCenter('focused')
-    const goalId = await createGoalFromComposer('gate closure dsh goal')
+    const goalId = await createGoalFromComposer('gate closure dsh goal', `gate-closure-${Date.now().toString(36)}.md`)
     expect(goalId).not.toBe('')
-    // The projection serves the state the journal holds: the engine leaves
-    // accepted on the way through running/verifying to done.
+    // The projection serves the state the journal holds: the faux-model worker
+    // writes the artifact, the verifier checks it, and the goal settles VERIFIED.
     await expect.poll(async () => page.evaluate(async (id) => {
       const projection = await (await fetch('/axio-bridge/projection', { credentials: 'same-origin' })).json()
-      const task = (projection.tasks ?? []).find((t: { goalId: string }) => t.goalId === id)
-      return task?.status ?? 'absent'
-    }, goalId), { timeout: 120_000 }).toBe('running')
+      const goal = (projection.goals ?? []).find((g: { goalId: string }) => g.goalId === id)
+      return goal?.verdict ?? 'pending'
+    }, goalId), { timeout: 180_000 }).toBe('verified')
   })
 
   it('pause and resume through real buttons work across a reload', async () => {

@@ -616,12 +616,17 @@
       // hiển thị đúng lý do, không giả vờ gửi được).
       function GoalView({ busy, onCreateGoal, lastAck }) {
         const [text, setText] = useState('')
+        const [artifactPath, setArtifactPath] = useState('')
         const [complexity, setComplexity] = useState('multi-step')
         const [independent, setIndependent] = useState(true)
         const routeHint = complexity === 'multi-step'
           ? (independent ? 'R1 → Hub orchestrator (verify/review độc lập theo run)' : 'multi-step không khai verify → vẫn R1 khi needsIndependentVerify')
-          : 'R2 → DSH agent-loop (host panel này KHÔNG dispatch DSH — sẽ hiện lỗi 501, không fake)'
-        const canCreate = text.trim().length > 0 && !busy
+          : 'R2 → DSH agent-loop'
+        // A task can only verify an artifact it declared: without a write spec
+        // the reviewer rejects with diff-missing, so the composer states the
+        // artifact up front instead of guaranteeing a failed goal.
+        const needsArtifact = complexity === 'focused'
+        const canCreate = text.trim().length > 0 && !busy && (!needsArtifact || artifactPath.trim().length > 0)
         return h('div', { 'data-axio-view': 'goal' },
           h('div', { style: { fontSize: 10, color: MUTED, marginBottom: 6 } },
             'Tạo goal qua POST /goal (same-origin, Peer auth). Executor do routing contract quyết — UI không tự chọn executor.'),
@@ -646,12 +651,20 @@
             complexity === 'multi-step'
               ? h('label', { style: { fontSize: 11, color: MUTED, display: 'flex', alignItems: 'center', gap: 3 } },
                   h('input', { type: 'checkbox', 'data-axio-goal-verify': 'true', checked: independent, onChange: (e) => setIndependent(e.target.checked) }), 'verify độc lập')
-              : null,
+              : h('label', { style: { fontSize: 11, color: MUTED, display: 'flex', alignItems: 'center', gap: 3 } }, 'artifact:',
+                  h('input', {
+                    type: 'text',
+                    'data-axio-goal-artifact': 'true',
+                    value: artifactPath,
+                    placeholder: 'notes/out.md',
+                    onChange: (e) => setArtifactPath(e.target.value),
+                    style: { marginLeft: 4, width: 140, fontSize: 11, padding: '1px 5px', borderRadius: 4, border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit' },
+                  })),
             h('button', {
               type: 'button',
               'data-axio-goal-create': 'true',
               disabled: !canCreate,
-              onClick: () => onCreateGoal({ text: text.trim(), complexity, needsIndependentVerify: complexity === 'multi-step' ? independent : undefined }),
+              onClick: () => onCreateGoal({ text: text.trim(), artifactPath: artifactPath.trim(), complexity, needsIndependentVerify: complexity === 'multi-step' ? independent : undefined }),
               style: {
                 fontSize: 11, padding: '3px 10px', borderRadius: 5, cursor: canCreate ? 'pointer' : 'not-allowed',
                 border: '1px solid #0969da', color: canCreate ? '#ffffff' : MUTED, background: canCreate ? '#0969da' : 'transparent', opacity: canCreate ? 1 : 0.5,
@@ -727,10 +740,15 @@
           }
         }, [refreshSurface])
 
-        const createGoal = useCallback(async ({ text, complexity, needsIndependentVerify }) => {
+        const createGoal = useCallback(async ({ text, artifactPath, complexity, needsIndependentVerify }) => {
           setCommandBusy(true)
           setCommandFeedback({ pending: true, text: 'đang tạo goal…' })
           try {
+            // A declared write is what the verifier and reviewer can check; the
+            // content doubles as the worker's instruction for a focused task.
+            const writes = artifactPath
+              ? [{ path: artifactPath, content: text.slice(0, 4000) }]
+              : undefined
             const res = await fetch('/axio-bridge/goal', {
               method: 'POST',
               cache: 'no-store',
@@ -738,7 +756,17 @@
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify({
                 text,
-                parts: [{ name: `step-${Date.now().toString(36)}`, kind: 'analysis-dag', complexity, ...(needsIndependentVerify ? { needsIndependentVerify: true } : {}), spec: { description: text.slice(0, 200) } }],
+                parts: [{
+                  name: `step-${Date.now().toString(36)}`,
+                  kind: 'analysis-dag',
+                  complexity,
+                  ...(needsIndependentVerify ? { needsIndependentVerify: true } : {}),
+                  spec: {
+                    description: text.slice(0, 200),
+                    ...(writes ? { writes } : {}),
+                    ...(writes ? { verifyChecks: [{ type: 'file-exists', path: artifactPath }, { type: 'contains', path: artifactPath, text: text.slice(0, 60) }] } : {}),
+                  },
+                }],
               }),
             })
             const body = await res.json().catch(() => null)
