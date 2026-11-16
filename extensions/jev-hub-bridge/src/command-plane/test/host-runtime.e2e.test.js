@@ -204,6 +204,37 @@ test('AC3 — a lost-heartbeat worker blocks handoff until it is proven stopped'
   } finally { host.cleanup() }
 })
 
+test('AC4 — a supervised stop is terminal: the engine never retries the stopped worker', async () => {
+  const host = await buildHost()
+  try {
+    const assigned = await host.planes['plane-a'].execute({ command: 'task.assign', payload: { requestId: 'ac4-assign-01', taskId: 't1' }, principal: SUPERVISOR })
+    assert.equal(assigned.code, 'OK', assigned.reason ?? '')
+    const fence = assigned.data.lease.fence
+    host.handles.set('worker:t1', { handleId: 'worker:t1', taskId: 't1', kind: 'worker', owned: true, alive: true, pid: 4242 })
+    const stopped = await host.planes['plane-a'].execute({ command: 'worker.stop', payload: { requestId: 'ac4-stop-01', taskId: 't1', handleId: 'worker:t1', expectedFence: fence }, principal: SUPERVISOR })
+    assert.equal(stopped.code, 'OK', stopped.reason ?? '')
+    // The real bridge runtime port records the supervised stop on the task
+    // before signalling (bridge-runtime.test.js covers that half); this case
+    // owns the engine's decision, so it sets the same marker the port would.
+    const engine = host.engine
+    const task = host.store.getTask('t1')
+    // The worker exits while the task is still running, which is the only state
+    // onDshExit handles; the supervised marker is what makes it terminal.
+    assert.equal(task.status, 'running', `the task must be running before the exit, saw ${task.status}`)
+    task.supervisedStop = true
+    task.workerExited = true
+    task.dsh = { ...(task.dsh ?? {}), exitCode: null, signal: 'SIGKILL' }
+    await engine.onDshExit(task, { code: null, signal: 'SIGKILL', killed: true, stdoutTail: '', stderrTail: '' })
+    const settled = host.store.getTask('t1')
+    assert.equal(settled.status, 'blocked', `a stopped worker must settle blocked, saw ${settled.status}`)
+    assert.match(String(settled.statusReason), /stopped by supervisor/)
+    // Exactly one dispatch ever happened: no retry spawned another worker.
+    const dispatches = host.store.eventsSince(0, 10000).filter((event) => event.type === 'axio.task.dispatched' && event.taskId === 't1')
+    assert.equal(dispatches.length, 1, 'a supervised stop must not dispatch a second worker')
+    assert.equal(host.store.eventsSince(0, 10000).some((event) => event.type === 'axio.task.recovering' && event.taskId === 't1'), false, 'a supervised stop must not enter recovery')
+  } finally { host.cleanup() }
+})
+
 test('admission gate closes and reopens dispatch, and the gate survives restart', async () => {
   const host = await buildHost({ }, ['t1', 't2'])
   try {

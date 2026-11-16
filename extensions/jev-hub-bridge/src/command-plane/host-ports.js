@@ -226,6 +226,10 @@ export function createBridgeRuntimePort({ store, dshExecutor }) {
       if (!owned) return { stopped: false, reason: `worker ${pid} was not spawned by this host` }
       const child = dshExecutor.children.get(pid)
       if (!child) return { stopped: false, reason: `worker ${pid} has already exited` }
+      // Mark the task before signalling: the exit handler must see a supervised
+      // stop and make it terminal instead of treating it as a crash to retry.
+      const task = store.getTask(taskId)
+      if (task) { task.supervisedStop = true; store.upsertTask(task) }
       const exit = await new Promise((resolve) => {
         child.once('exit', (code, signal) => resolve({ code, signal }))
         child.once('error', (error) => resolve({ error: String(error) }))

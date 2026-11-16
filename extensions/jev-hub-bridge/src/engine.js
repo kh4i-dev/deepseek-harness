@@ -449,6 +449,14 @@ export class BridgeEngine {
       await this.ackWritesFromDisk(task, 'worker-exit')
       this.store.upsertTask(task)
       await this.verifyTask(task)
+    } else if (task.supervisedStop === true) {
+      // An operator stopped this worker through the command plane. That is a
+      // deliberate terminal decision, not a crash: retrying would restart work
+      // the operator just stopped and burn a retry for it.
+      this.setTask(task, 'interrupted', `worker stopped by supervisor (signal=${exit.signal ?? null})`)
+      this.store.upsertTask(task)
+      this.setTask(task, 'blocked', 'stopped by supervisor: task will not be retried automatically')
+      this.finishTask(task)
     } else {
       this.setTask(task, 'interrupted', `worker exit code=${exit.code} killed=${exit.killed} signal=${exit.signal ?? null}`)
       this.store.upsertTask(task)

@@ -104,6 +104,10 @@ export class DshExecutor {
     env.DSH_AGENTS_HOME = this.isolation.agentsHome
     env.DSH_TELEMETRY_DISABLED = '1'
     delete env.ELECTRON_RUN_AS_NODE
+    // Deployment may hold the faux worker open after its first turn: the crash
+    // and stop tests need a live worker to act on, and the window is explicit
+    // configuration rather than a hidden constant.
+    if (env.AXIO_FAUX_SLOW_FINISH_MS) env.AXIO_FAUX_SLOW_FINISH_MS = String(env.AXIO_FAUX_SLOW_FINISH_MS)
     // Faux-nim (Task B) đọc write spec từ env của process con — mỗi run một bộ.
     if (fauxWrite) {
       env.AXIO_FAUX_WRITE_PATH = fauxWrite.path
