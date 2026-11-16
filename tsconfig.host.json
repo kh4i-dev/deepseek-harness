@@ -10,6 +10,7 @@
   "include": [
     "snapshots/session/headless.snapshot.ts",
     "apps/web/tests/axioren-command-plane.e2e.ts",
+    "apps/web/tests/axioren-direct-mode.e2e.ts",
     "apps/web/tests/home-whale.e2e.ts",
     "apps/web/tests/sidebar-drawer.e2e.ts",
     "apps/web/tests/creation-recommendations.e2e.ts",
