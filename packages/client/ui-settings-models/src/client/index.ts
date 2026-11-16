@@ -150,7 +150,10 @@ export function apply(ctx: ClientContext): void {
     order: -100,
     inject: welcomeInjected,
   }, WelcomeNotice))
-  ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
+  // The web client must not wall the app behind a DeepSeek sign-in: AXIOREN web
+  // runs its own providers, and sign-in stays reachable from the account menu.
+  // Desktop keeps the step because its welcome flow owns a native credential path.
+  if ('dshDesktop' in globalThis) ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
     name: 'settings.onboarding',
     id: 'deepseek-official',
     children: { 'settings.models.sign-in': { kind: 'single', scope: 'root' } },
