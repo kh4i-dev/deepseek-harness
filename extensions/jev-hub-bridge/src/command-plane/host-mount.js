@@ -60,6 +60,7 @@ export function supervisorPrincipal(role = DEFAULT_SUPERVISOR_ROLE) {
  * @param {object|null} [options.adapters] Adapter capability source; defaults to none available.
  * @param {object|null} [options.sessions] Session state port used by handoff proof.
  * @param {object|null} [options.checkpoints] Checkpoint state port used by handoff proof.
+ * @param {boolean} [options.serviceOwner] Explicit marker that this host IS the AXIOREN service owner; required to acquire the journal when no engine is passed.
  * @param {null|Function} [options.policy] Authorization policy; defaults to the supervisor allowlist.
  * @returns {{plane: object|null, store: object|null, reason: string|null, close: Function}} Mounted plane or a closed reason.
  */
@@ -72,10 +73,19 @@ export function mountCommandPlane({
   adapters = null,
   sessions = null,
   checkpoints = null,
+  serviceOwner = false,
   policy = null,
 } = {}) {
   if (typeof journalPath !== 'string' || !path.isAbsolute(journalPath)) {
     return { plane: null, store: null, reason: 'AXIO_MC_JOURNAL must be an absolute path to the canonical events.jsonl', close: () => {} }
+  }
+  // Q1 amendment (ChatGPT REVIEW-7): a standalone panel with no AXIOREN service
+  // owner connected must NOT acquire journal ownership to mutate orchestration
+  // state — it reports HOST_UNAVAILABLE and keeps serving observation only.
+  if (!engine && !serviceOwner) {
+    const reason = 'HOST_UNAVAILABLE: no AXIOREN service owner (engine) is connected; this panel must not acquire journal ownership'
+    logger(reason)
+    return { plane: null, store: null, reason, close: () => {} }
   }
   const home = path.dirname(journalPath)
   const store = new BridgeStore(home)

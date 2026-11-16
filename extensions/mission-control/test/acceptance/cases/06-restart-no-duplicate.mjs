@@ -31,10 +31,13 @@ export async function run(t) {
   const first = await startHost({ scratch })
   let firstObservation
   try {
-    // Gieo một command THẬT trước khi quan sát, để receipt nằm trong journal rồi
-    // được kiểm lại sau restart. Command này không tạo task nên số task vẫn là 3.
+    // Q1 amendment (REVIEW-7): panel standalone không có service owner ⇒ command
+    // bị từ chối 503 và KHÔNG ghi gì vào journal. Bằng chứng "không trùng" ở đây:
+    // mọi lần từ chối phải bỏ lại journal nguyên vẹn; dedupe XUYÊN RESTART thật
+    // (DUPLICATE) được nghiệm thu ở bridge host (command-http.test.js).
     const seeded = await request({ port: first.port, path: '/api/command', method: 'POST', headers: { ...bearer(first.token), 'content-type': 'application/json' }, body: JSON.stringify(DUP_COMMAND) })
-    t.ok('lần chạy đầu nhận command thật (không còn 405)', seeded.status !== 405, { status: seeded.status, code: seeded.json?.code })
+    t.eqStrict('lần chạy đầu: command fail-closed 503 (HOST_UNAVAILABLE, không giành journal)', seeded.status, 503)
+    t.eqStrict('mã lỗi là REGISTRY_UNAVAILABLE', seeded.json?.code, 'REGISTRY_UNAVAILABLE')
     t.record('seededCommand', { status: seeded.status, code: seeded.json?.code ?? null })
 
     const response = await request({ port: first.port, path: '/api/observe', headers: bearer(first.token) })
@@ -76,17 +79,15 @@ export async function run(t) {
     t.eqStrict('sau restart vẫn không có đường dispatch', commandAttempt.status, 405)
     t.record('postAfterRestart', { status: commandAttempt.status, error: commandAttempt.json?.error })
 
-    // Dedupe XUYÊN RESTART: receipt bền vững trong journal canonical, nên lần chạy
-    // sau phải nhận ra requestId cũ và KHÔNG ghi thêm gì. Đây là bằng chứng runtime,
-    // không phải mock: hai process host khác nhau trên cùng một scratch.
+    // Q1 amendment: replay trên host standalone sau restart VẪN fail-closed 503
+    // và vẫn không ghi thêm gì — không side effect trùng, không ownership grab.
     const journalBeforeReplay = await scratch.readJournal()
     const replay = await request({ port: second.port, path: '/api/command', method: 'POST', headers: { ...bearer(second.token), 'content-type': 'application/json' }, body: JSON.stringify(DUP_COMMAND) })
     const journalAfterReplay = await scratch.readJournal()
-    t.record('replayAfterRestart', { status: replay.status, code: replay.json?.code ?? null, duplicate: replay.json?.duplicate ?? null })
-    t.eqStrict('cùng requestId sau restart => DUPLICATE', replay.json?.code, 'DUPLICATE')
-    t.eqStrict('bản lặp tự khai là bản lặp', replay.json?.duplicate, true)
-    t.eqStrict('bản lặp KHÔNG ghi thêm event nào vào journal', sha256(journalAfterReplay), sha256(journalBeforeReplay))
-    t.ok('requestId không dispatch lần hai sau restart', replay.json?.duplicate === true && replay.json?.ok !== null)
+    t.record('replayAfterRestart', { status: replay.status, code: replay.json?.code ?? null })
+    t.eqStrict('replay sau restart vẫn fail-closed 503', replay.status, 503)
+    t.eqStrict('replay không ghi thêm event nào vào journal', sha256(journalAfterReplay), sha256(journalBeforeReplay))
+    t.eqStrict('journal sau hai lần chạy trùng khít lần đầu', sha256(journalAfterReplay), sha256(await scratch.readJournal()))
   } finally {
     await second.dispose()
   }
