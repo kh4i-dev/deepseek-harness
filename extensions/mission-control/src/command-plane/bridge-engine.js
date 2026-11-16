@@ -12,6 +12,51 @@ export function createBridgeEnginePorts({ engine, store, hubExecutor = null, max
   if (!hubExecutor || typeof hubExecutor.health !== 'function') throw new Error('bridge engine adapter requires the existing HubExecutor')
   const events = () => store.eventsSince(0, maxEvents)
 
+  /** Shared dispatch body: only accepts when the engine really emitted the event.
+   * @param {object} options Dispatch inputs.
+   * @returns {Promise<object>} Acknowledgement carrying engine evidence.
+   */
+  async function dispatch({ task, executor, requestId, lease, previousFence = null, resumed = false, requeue = false }) {
+    if (executor !== 'hub-orchestrator') return { accepted: false, reason: `bridge adapter does not implement ${executor} dispatch` }
+    // A handoff or resume takes over a task whose previous worker is gone. The
+    // engine dispatches from `accepted` or from the recovery path, so the task is
+    // walked along legal transitions only. `blocked`, `done`, `failed` and
+    // `cancelled` are terminal: no command may revive them.
+    if (requeue && task.status !== 'accepted') {
+      const from = task.status
+      if (from === 'running') engine.setTask(task, 'interrupted', 'command plane took ownership; previous worker no longer holds the task')
+      else if (from !== 'interrupted' && from !== 'recovering') {
+        return { accepted: false, reason: `task ${task.taskId} is ${from}; only running, interrupted or recovering tasks can be handed off` }
+      }
+      if (task.status === 'interrupted') engine.setTask(task, 'recovering', 'command plane resume after handoff')
+    }
+    if (!['accepted', 'recovering'].includes(task.status)) return { accepted: false, reason: `task ${task.taskId} is ${task.status}, which is not a dispatchable state` }
+    const before = store.eventSeq
+    await engine.dispatchTask(task)
+    const dispatched = events().filter((event) => event.type === 'axio.task.dispatched' && event.taskId === task.taskId && event.seq > before).at(-1) ?? null
+    if (!dispatched) {
+      return { accepted: false, reason: task.statusReason ?? `dispatch produced no axio.task.dispatched evidence (status ${task.status})`, task: { status: task.status, reason: task.statusReason ?? null } }
+    }
+    return {
+      accepted: true,
+      evidence: {
+        executor,
+        taskId: task.taskId,
+        requestId,
+        status: task.status,
+        attempt: task.attempts,
+        eventSeq: dispatched.seq,
+        eventType: dispatched.type,
+        previousFence,
+        resumed,
+        hubTaskId: task.hub?.hubTaskId ?? null,
+        runId: task.hub?.runId ?? null,
+        engineLease: task.lease ?? null,
+        commandLeaseFence: lease?.fence ?? null,
+      },
+    }
+  }
+
   return {
     adapters: {
       /** Probe the executor itself; unavailable executors never dispatch. */
@@ -32,32 +77,13 @@ export function createBridgeEnginePorts({ engine, store, hubExecutor = null, max
     },
     engine: {
       /** Dispatch through BridgeEngine.dispatchTask and report its evidence. */
-      async assign({ task, executor, lease, requestId }) {
-        if (task.status !== 'accepted') return { accepted: false, reason: `task ${task.taskId} is ${task.status}, not accepted` }
-        if (executor !== 'hub-orchestrator') return { accepted: false, reason: `bridge adapter does not implement ${executor} dispatch` }
-        const before = store.eventSeq
-        await engine.dispatchTask(task)
-        const dispatched = events().filter((event) => event.type === 'axio.task.dispatched' && event.taskId === task.taskId && event.seq > before).at(-1) ?? null
-        if (!dispatched) {
-          return { accepted: false, reason: task.statusReason ?? `dispatch produced no axio.task.dispatched evidence (status ${task.status})`, task: { status: task.status, reason: task.statusReason ?? null } }
-        }
-        return {
-          accepted: true,
-          evidence: {
-            executor,
-            taskId: task.taskId,
-            requestId,
-            status: task.status,
-            attempt: task.attempts,
-            eventSeq: dispatched.seq,
-            eventType: dispatched.type,
-            hubTaskId: task.hub?.hubTaskId ?? null,
-            runId: task.hub?.runId ?? null,
-            engineLease: task.lease ?? null,
-            commandLeaseFence: lease?.fence ?? null,
-          },
-        }
-      },
+      assign: ({ task, executor, lease, requestId }) => dispatch({ task, executor, lease, requestId }),
+      /** Supersede the previous writer, which the plane already proved stopped. */
+      reassign: ({ task, lease, previous, executor, requestId }) => dispatch({ task, executor: executor ?? task.executor, lease, requestId, previousFence: previous?.fence ?? null, requeue: true }),
+      /** Restart an interrupted task from its recorded checkpoint. */
+      resume: ({ task, lease, requestId }) => dispatch({ task, executor: task.executor, lease, requestId, requeue: true }),
+      /** Stop admitting new work; Mission Control owns admission through the gate. */
+      stop: async ({ reason }) => ({ evidence: { source: 'bridge-engine.stop', stopped: engine.stopped === true, reason: reason ?? null, at: new Date().toISOString() } }),
     },
   }
 }

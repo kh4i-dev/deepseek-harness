@@ -45,6 +45,48 @@ export class BridgeEngine {
     // (roots chuẩn theo dirs + scratch root của run — một nguồn với isolation);
     // mode từ AXIO_POLICY_MODE (deny | ask, mặc định deny).
     this.policy = resolvePolicyConfig({ dirs, scratchRoot: scratchRoot ?? (isolation?.ok === true ? isolation.scratchRoot : null) })
+    // DISPATCH GATE: the single admission switch every dispatch path consults.
+    // Closed means no new task starts; already-running workers are untouched so an
+    // operator can stop them individually. State changes are journalled, so the
+    // gate survives restart and a supervisor reads it from canonical events only.
+    const resumedAt = store.eventsSince(0, 1000000).filter(e => e.type === 'axio.dispatch.resumed').at(-1) ?? null
+    const pausedAt = store.eventsSince(0, 1000000).filter(e => e.type === 'axio.dispatch.paused').at(-1) ?? null
+    const open = !pausedAt || (resumedAt !== null && resumedAt.seq > pausedAt.seq)
+    this.dispatchGate = { open, changedAt: (open ? resumedAt : pausedAt)?.at ?? null, reason: open ? null : pausedAt?.payload?.reason ?? null }
+  }
+
+  /** Number of tasks this engine currently runs, used by admission evidence. */
+  inFlightCount() {
+    return this.store.state.tasks.filter(t => ['running', 'verifying', 'recovering', 'interrupted'].includes(t.status)).length
+  }
+
+  /** Close dispatch admission. Running workers are not signalled here.
+   * @param {object} [options] Pause options.
+   * @param {string} [options.reason] Operator reason recorded in the journal.
+   * @param {string} [options.requestId] Command request that asked for the pause.
+   * @param {boolean} [options.emergency] Marks an emergency stop.
+   * @returns {{paused: boolean, reason?: string}} Pause outcome.
+   */
+  pauseDispatch({ reason = null, requestId = null, emergency = false } = {}) {
+    if (this.dispatchGate.open === false) return { paused: true }
+    const inFlight = this.inFlightCount()
+    this.ev('axio.dispatch.paused', { payload: { reason, requestId, emergency, inFlight, by: 'command-plane' } })
+    this.dispatchGate = { open: false, changedAt: new Date().toISOString(), reason }
+    return { paused: true }
+  }
+
+  /** Reopen dispatch admission so ready tasks can be scheduled again.
+   * @param {object} [options] Resume options.
+   * @param {string} [options.reason] Operator reason recorded in the journal.
+   * @param {string} [options.requestId] Command request that asked for the resume.
+   * @returns {{open: boolean}} Resume outcome.
+   */
+  resumeDispatch({ reason = null, requestId = null } = {}) {
+    if (this.dispatchGate.open === true) return { open: true }
+    this.ev('axio.dispatch.resumed', { payload: { reason, requestId, by: 'command-plane' } })
+    this.dispatchGate = { open: true, changedAt: new Date().toISOString(), reason: null }
+    this.scheduleReady()
+    return { open: true }
   }
 
   ev(type, { goalId, taskId, payload } = {}) {
@@ -123,6 +165,9 @@ export class BridgeEngine {
   /** Dispatch ready tasks once; shared DSH workspaces have one active writer. */
   scheduleReady() {
     if (this.scheduling || this.stopped) return
+    // Admission gate: a closed gate stops new dispatch but never rewrites the
+    // status of accepted tasks, so resuming continues exactly where it stopped.
+    if (this.dispatchGate.open !== true) return
     this.scheduling = true
     try {
       for (const task of this.store.state.tasks) {
@@ -185,7 +230,11 @@ export class BridgeEngine {
   }
 
   async dispatchTask(task) {
-    if (this.stopped || task.status !== 'accepted') return
+    // `recovering` is a legal dispatch entry: a task whose previous worker is gone
+    // and whose ownership was handed to a new writer is restarted from here.
+    if (this.stopped || !['accepted', 'recovering'].includes(task.status)) return
+    // Defence in depth: a direct dispatchTask call cannot bypass a closed gate.
+    if (this.dispatchGate.open !== true) return
     if (task.executor === null) {
       // Router đã chặn (availability) — blocked ngay, verdict rõ.
       this.setTask(task, 'blocked', task.statusReason ?? 'khong executor kha dung')
@@ -769,6 +818,9 @@ export class BridgeEngine {
     const rawReview = reviewTaskBDiff({ task, spec: task.spec, verify: task.verify, artifact: task.artifact })
     const review = parseReviewerVerdict(rawReview)
     const maxRepairs = Number.isFinite(task.spec?.maxReviewerRepairs) ? task.spec.maxReviewerRepairs : 1
+    // History is derived state owned by the journal fold, which records this
+    // review when the event below is appended. Building it here as well would
+    // double-count every review.
     task.review = {
       reviewer: review.reviewer,
       verdict: review.verdict,
@@ -777,7 +829,7 @@ export class BridgeEngine {
       reviewedAt: review.reviewedAt,
       repairs: task.review?.repairs ?? 0,
       maxRepairs,
-      history: [...(task.review?.history ?? []), { at: review.reviewedAt, verdict: review.verdict, blockers: review.blockers }],
+      history: task.review?.history ?? [],
     }
     this.ev('axio.task.review', {
       goalId: task.goalId, taskId: task.taskId,

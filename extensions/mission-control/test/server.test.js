@@ -8,7 +8,7 @@ test('observation server denies unauthenticated, cross-site and mutation request
   Object.assign(process.env, { AXIO_MC_PORT: '0', AXIO_MC_TOKEN: 'test-token-only-01234567890123456789', AXIO_MC_REPO: process.cwd(), AXIO_MC_GIT: process.execPath, AXIO_MC_POWERSHELL: process.execPath })
   let dispose
   let base
-  await apply({ logger: { info: message => { base = message.match(/http:\/\/127\.0\.0\.1:\d+$/)[0] } }, effect: factory => { dispose = factory() } })
+  await apply({ logger: { info: message => { const match = message.match(/http:\/\/127\.0\.0\.1:\d+$/); if (match) base = match[0] }, warn: () => {} }, effect: factory => { dispose = factory() } })
   try {
     const headers = { Authorization: `Bearer ${process.env.AXIO_MC_TOKEN}` }
     const unauthenticated = await fetch(base + '/api/observe')

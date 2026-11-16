@@ -58,6 +58,8 @@ export function supervisorPrincipal(role = DEFAULT_SUPERVISOR_ROLE) {
  * @param {object|null} [options.admission] Dispatch admission port.
  * @param {object|null} [options.runtime] Runtime-owned worker and desktop handles.
  * @param {object|null} [options.adapters] Adapter capability source; defaults to none available.
+ * @param {object|null} [options.sessions] Session state port used by handoff proof.
+ * @param {object|null} [options.checkpoints] Checkpoint state port used by handoff proof.
  * @param {null|Function} [options.policy] Authorization policy; defaults to the supervisor allowlist.
  * @returns {{plane: object|null, store: object|null, reason: string|null, close: Function}} Mounted plane or a closed reason.
  */
@@ -68,6 +70,8 @@ export function mountCommandPlane({
   admission = null,
   runtime = null,
   adapters = null,
+  sessions = null,
+  checkpoints = null,
   policy = null,
 } = {}) {
   if (typeof journalPath !== 'string' || !path.isAbsolute(journalPath)) {
@@ -98,6 +102,8 @@ export function mountCommandPlane({
     engine,
     admission,
     runtime,
+    sessions,
+    checkpoints,
     policy: policy ?? createRolePolicy({ roles: [DEFAULT_SUPERVISOR_ROLE] }),
     logger,
   })

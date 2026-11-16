@@ -142,7 +142,10 @@ function applyEventToState(state, e) {
       if (!task) break
       task.attempts = Math.max(task.attempts, typeof p.attempt === 'number' ? p.attempt : 0)
       if (p.executor === 'dsh-agent-loop') {
-        task.dsh = { ...(task.dsh ?? {}), pid: p.pid ?? task.dsh?.pid ?? null, attempt: p.attempt ?? null, spawnCount: (task.dsh?.spawnCount ?? 0) + 1, exitCode: task.dsh?.exitCode ?? null }
+        // Derived from the event's attempt, never incremented: folding the same
+        // dispatch event twice (append then load) must not double-count a spawn.
+        const attempt = Number.isInteger(p.attempt) ? p.attempt : (task.dsh?.attempt ?? 0) + 1
+        task.dsh = { ...(task.dsh ?? {}), pid: p.pid ?? task.dsh?.pid ?? null, attempt, spawnCount: Math.max(task.dsh?.spawnCount ?? 0, attempt), exitCode: task.dsh?.exitCode ?? null }
       } else if (p.executor === 'hub-orchestrator') {
         task.hub = { ...(task.hub ?? {}), hubTaskId: p.hubTaskId ?? task.hub?.hubTaskId ?? null, runId: p.runId ?? task.hub?.runId ?? null, admissionKey: task.idempotencyKey }
       }
@@ -235,7 +238,10 @@ function applyEventToState(state, e) {
     case 'axio.task.review': {
       // GATE 2.1 P1: review độc lập — fold lịch sử (REJECT → repair → APPROVED).
       if (task) {
-        const history = [...(task.review?.history ?? []), { at: e.at, verdict: p.verdict ?? null, blockers: p.blockers ?? [] }]
+        // Keyed by event sequence so folding the same review twice (append then
+        // load) records one entry rather than duplicating the history.
+        const prior = task.review?.history ?? []
+        const history = prior.some((entry) => entry.seq === e.seq) ? prior : [...prior, { seq: e.seq, at: e.at, verdict: p.verdict ?? null, blockers: p.blockers ?? [] }]
         task.review = {
           reviewer: p.reviewer ?? task.review?.reviewer ?? null,
           verdict: p.verdict ?? task.review?.verdict ?? null,
@@ -360,6 +366,10 @@ export class BridgeStore {
       const prefix = fs.existsSync(this.eventsPath) && fs.statSync(this.eventsPath).size && !fs.readFileSync(this.eventsPath, 'utf8').endsWith('\n') ? '\n' : ''
       const fd = fs.openSync(this.eventsPath, 'a')
       try { fs.writeFileSync(fd, `${prefix}${JSON.stringify(event)}\n`, 'utf8'); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+      // Fold the appended event into memory so a live host reads the same state a
+      // restart would rebuild from the journal; without this, a task stays absent
+      // from the registry until the next load().
+      applyEventToState(this.state, event)
       this.state.eventSeq = event.seq
       this.flush()
       for (const fn of this.listeners) fn(event)

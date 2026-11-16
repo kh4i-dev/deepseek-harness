@@ -185,8 +185,11 @@ async function handleAssign(ctx, payload) {
   const now = ctx.clock()
   let handoff = null
   if (existing?.lease) {
-    if (existing.lease.expiresAt > now && existing.lease.owner === ctx.ownerId) {
-      return fail(CommandCode.LEASE_HELD, `task ${payload.taskId} already has a live lease owned by this command plane (fence ${existing.lease.fence})`, { fence: existing.lease.fence })
+    // A live lease is an ownership conflict, not a handoff question: reporting it
+    // as LEASE_HELD tells the caller to wait, while a handoff proof would wrongly
+    // imply the previous writer merely needs proving stopped.
+    if (existing.lease.expiresAt > now) {
+      return fail(CommandCode.LEASE_HELD, `task ${payload.taskId} already has a live write lease held by ${existing.lease.owner} (fence ${existing.lease.fence})`, { fence: existing.lease.fence, owner: existing.lease.owner })
     }
     handoff = await proveHandoff({ taskId: payload.taskId, task, runtime: ctx.runtime, sessions: ctx.sessions, checkpoints: ctx.checkpoints })
     if (!handoff.ok) return handoff
