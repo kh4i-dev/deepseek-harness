@@ -124,8 +124,9 @@ export function apply(ctx) {
   // đã do store instance này giữ). UI không bao giờ append events.jsonl; mọi
   // mutation đi qua plane này (validate → authorize → receipt durable → handler
   // có fence/lease/handoff proof). Disabled plane = mọi command fail-closed.
+  const storePorts = createBridgeStorePorts(store, { logger: (m) => log(`command-plane: ${m}`) })
   const commandPlane = createCommandPlane({
-    ...createBridgeStorePorts(store, { logger: (m) => log(`command-plane: ${m}`) }),
+    ...storePorts,
     ...createBridgeEnginePorts({ engine, store, hubExecutor }),
     admission: createAdmissionPort(engine, store),
     runtime: createBridgeRuntimePort({ store, dshExecutor }),
@@ -138,12 +139,16 @@ export function apply(ctx) {
 
   // Q2 (REVIEW-7): surface cho UI "stoppable" không PHỈ PID/handle — chỉ taskId +
   // fence + state version; backend tự resolve worker thật khi UI yêu cầu stop.
+  // Hai authority: command-plane lease (fence từ journal) hoặc engine auto-dispatch
+  // (fence = số attempt của dispatch).
   const surfaceExtras = async () => {
     const stoppable = []
     for (const task of store.state.tasks.filter(t => t.status === 'running')) {
       const record = await storePorts.leases.get(task.taskId)
       if (record?.lease) {
-        stoppable.push({ taskId: task.taskId, expectedFence: record.lease.fence, expectedStateVersion: store.eventSeq })
+        stoppable.push({ taskId: task.taskId, expectedFence: record.lease.fence, expectedStateVersion: store.eventSeq, source: 'command-plane' })
+      } else if (Number(task.attempts ?? 0) >= 1) {
+        stoppable.push({ taskId: task.taskId, expectedFence: Number(task.attempts), expectedStateVersion: store.eventSeq, source: 'engine' })
       }
     }
     return { stoppable }

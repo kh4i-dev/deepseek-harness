@@ -117,7 +117,8 @@ async function bootBridge(existingHome = null) {
     const stoppable = []
     for (const running of store.state.tasks.filter((t) => t.status === 'running')) {
       const record = await storePorts.leases.get(running.taskId)
-      if (record?.lease) stoppable.push({ taskId: running.taskId, expectedFence: record.lease.fence, expectedStateVersion: store.eventSeq })
+      if (record?.lease) stoppable.push({ taskId: running.taskId, expectedFence: record.lease.fence, expectedStateVersion: store.eventSeq, source: 'command-plane' })
+      else if (Number(running.attempts ?? 0) >= 1) stoppable.push({ taskId: running.taskId, expectedFence: Number(running.attempts), expectedStateVersion: store.eventSeq, source: 'engine' })
     }
     return { stoppable }
   }
@@ -237,7 +238,7 @@ test('worker.stop from the UI resolves the worker itself and exposes no process 
     assert.equal(surface.status, 200, `surface must answer 200: ${JSON.stringify(surface.body)}`)
     const entry = (surface.body.stoppable ?? []).find((s) => s.taskId === 't-hub')
     assert.ok(entry, `t-hub must be stoppable: ${JSON.stringify(surface.body.stoppable)}`)
-    assert.deepEqual(Object.keys(entry).sort(), ['expectedFence', 'expectedStateVersion', 'taskId'], 'the surface must not expose process ids or handles')
+    assert.deepEqual(Object.keys(entry).sort(), ['expectedFence', 'expectedStateVersion', 'source', 'taskId'], 'the surface must not expose process ids or handles')
     assert.equal(entry.expectedFence, 1)
     // Stop WITHOUT a handle: the backend resolves the single live worker itself.
     const stopped = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'worker.stop', payload: { requestId: 'ui-stop-0001', taskId: 't-hub', expectedFence: entry.expectedFence, expectedStateVersion: entry.expectedStateVersion, reason: 'stop from UI' } } })

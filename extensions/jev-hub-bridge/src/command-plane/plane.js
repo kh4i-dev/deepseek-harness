@@ -306,8 +306,24 @@ async function handleResumeDispatch(ctx, payload) {
 }
 
 async function handleWorkerStop(ctx, payload) {
-  const verified = await ctx.leaseManager.verify({ taskId: payload.taskId, fence: payload.expectedFence })
-  if (!verified.ok) return verified
+  // Two authorities can hold a running worker: the command plane (lease with a
+  // fence from axio.task.lease.claimed) and the engine's own auto-dispatch (the
+  // dispatch attempt is the natural fence). A stop is only honoured when the
+  // caller's fence matches the authority that actually owns the worker.
+  const loaded = await loadTask(ctx, payload.taskId)
+  if (!loaded.ok) return loaded.result
+  const task = loaded.task
+  const leaseRecord = await ctx.leases.get(payload.taskId)
+  const engineAttempt = Number(task.attempts ?? 0)
+  let verified
+  if (leaseRecord?.lease) {
+    verified = await ctx.leaseManager.verify({ taskId: payload.taskId, fence: payload.expectedFence })
+    if (!verified.ok) return verified
+  } else if (task.status === 'running' && Number.isInteger(payload.expectedFence) && engineAttempt >= 1 && payload.expectedFence === engineAttempt) {
+    verified = { ok: true, lease: null, engineAuthority: { taskId: payload.taskId, attempt: engineAttempt } }
+  } else {
+    return fail(CommandCode.STALE_FENCE, `task ${payload.taskId} holds no command-plane lease and expectedFence ${payload.expectedFence} does not match the engine dispatch attempt ${engineAttempt}`, { attempt: engineAttempt, status: task.status })
+  }
   if (!hasFunction(ctx.runtime, 'handles')) return fail(CommandCode.UNSUPPORTED, 'worker.stop needs runtime.handles, which this deployment does not expose; no process was signalled')
   const handles = await ctx.runtime.handles(payload.taskId)
   if (!Array.isArray(handles)) return fail(CommandCode.BLOCKED, 'runtime did not return the handles it owns for this task')
@@ -324,9 +340,10 @@ async function handleWorkerStop(ctx, payload) {
   const handle = handles.find((entry) => entry && entry.handleId === handleId && entry.owned !== false)
   if (!handle) return fail(CommandCode.BLOCKED, `handle ${handleId} is not owned by this runtime; refusing to signal an arbitrary process`, { known: handles.map((entry) => entry?.handleId ?? null).slice(0, 20) })
   if (!hasFunction(ctx.runtime, 'stop')) return fail(CommandCode.UNSUPPORTED, 'worker.stop needs runtime.stop, which this deployment does not expose; no process was signalled')
-  const out = await ctx.runtime.stop({ handleId, taskId: payload.taskId, fence: verified.lease.fence, reason: payload.reason })
+  const stopFence = verified.lease?.fence ?? verified.engineAuthority?.attempt ?? null
+  const out = await ctx.runtime.stop({ handleId, taskId: payload.taskId, fence: stopFence, reason: payload.reason })
   if (out?.stopped !== true || !out.evidence) return fail(CommandCode.BLOCKED, 'runtime did not prove the worker stopped; no success is reported', { runtime: out ?? null })
-  return ok({ handleId, fence: verified.lease.fence, evidence: out.evidence })
+  return ok({ handleId, fence: stopFence, authority: verified.engineAuthority ? 'engine' : 'command-plane', evidence: out.evidence })
 }
 
 async function handleDesktopRelease(ctx, payload) {
