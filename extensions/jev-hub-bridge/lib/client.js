@@ -452,7 +452,9 @@
         const graph = data?.views?.graph
         const nodes = graph?.nodes ?? []
         const edges = graph?.edges ?? []
-        const L = graph?.layout ?? { rowHeight: 74, nodeWidth: 118, nodeHeight: 44, colWidth: 132, padding: 18 }
+        // Wider columns and rows than the sidebar-era defaults: the graph now
+        // owns a full-width column, and 132px columns left most of it empty.
+        const L = graph?.layout ?? { rowHeight: 92, nodeWidth: 168, nodeHeight: 52, colWidth: 216, padding: 24 }
         const maxRow = nodes.reduce((m, n) => Math.max(m, n.row ?? 0), 0)
         const maxCol = nodes.reduce((m, n) => Math.max(m, n.col ?? 0), 0)
         const width = L.padding * 2 + (maxCol + 1) * L.colWidth
@@ -491,7 +493,9 @@
                 hint: 'Graph dựng từ chính events của journal: goal, task, worker, reviewer và artifact xuất hiện ở đây khi có công việc chạy.',
               })
             : null,
-          h('div', { 'data-axio-graph-scroll': 'true', style: { overflow: 'auto', maxHeight: 300, border: `1px solid ${BORDER}`, borderRadius: 8 } },
+          // The canvas takes the height the workspace gives it; a fixed 300px cap
+          // forced scrolling inside a column that had room to spare.
+          h('div', { 'data-axio-graph-scroll': 'true', style: { overflow: 'auto', minHeight: 260, height: 'calc(100% - 96px)', border: `1px solid ${BORDER}`, borderRadius: 8 } },
             h('svg', { 'data-axio-graph': 'true', width, height, style: { display: 'block' } },
               h('defs', null,
                 Object.entries(EDGE_STYLE).map(([k, s]) => h('marker', { key: k, id: `axio-arrow-${k}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' },

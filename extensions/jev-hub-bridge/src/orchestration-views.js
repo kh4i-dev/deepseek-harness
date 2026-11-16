@@ -375,7 +375,10 @@ export function buildGraphView(projection, events, { uptoSeq = null } = {}) {
     uptoSeq,
     nodes,
     edges,
-    layout: { rowHeight: 74, nodeWidth: 118, nodeHeight: 44, colWidth: 132, padding: 18 },
+    // Sized for the full-width workspace column the graph now occupies; the
+    // sidebar-era 132px columns and 74px rows left most of it empty. The server
+    // owns this because the client renders exactly what it is given.
+    layout: { rowHeight: 92, nodeWidth: 168, nodeHeight: 52, colWidth: 216, padding: 24 },
     counts: { nodes: nodes.length, edges: edges.length, byKind: edges.reduce((m, e) => ({ ...m, [e.kind]: (m[e.kind] ?? 0) + 1 }), {}) },
   }
 }
