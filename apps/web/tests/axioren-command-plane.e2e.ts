@@ -269,6 +269,62 @@ describe.skipIf(!ENABLED)('web e2e: AXIOREN bridge command plane', () => {
     expect((surface.stoppable ?? []).some(entry => entry.taskId === taskId), 'a finished task must not stay stoppable').toBe(false)
   })
 
+  it('Stop Worker on a live worker is clicked through the real button and the process really exits', async () => {
+    // The harness holds each faux worker open for this suite, so a running task
+    // still has a live child when the operator presses Stop.
+    await openGoalCenter('focused')
+    const goalId = await createGoalFromComposer('closure live stop probe', `stop-${Date.now().toString(36)}.md`)
+    expect(goalId).not.toBe('')
+
+    // Wait for the engine to report the task running with a live stoppable worker.
+    const stoppableTask = await expect.poll(async () => {
+      const surface = await bridgeGet('/command/surface') as { stoppable?: { taskId: string; expectedFence: number; source?: string }[] }
+      const projection = await bridgeGet('/projection') as { tasks?: { taskId: string; goalId: string; status: string }[] }
+      const task = (projection.tasks ?? []).find(candidate => candidate.goalId === goalId)
+      if (task === undefined || task.status !== 'running') return null
+      return (surface.stoppable ?? []).find(entry => entry.taskId === task.taskId) ?? null
+    }, { timeout: 120_000 }).not.toBeNull().then(async () => {
+      const projection = await bridgeGet('/projection') as { tasks?: { taskId: string; goalId: string }[] }
+      return (projection.tasks ?? []).find(candidate => candidate.goalId === goalId)?.taskId ?? ''
+    })
+    expect(stoppableTask).not.toBe('')
+
+    // Click the panel's own Stop button — a real user gesture, not a fetch.
+    // The panel polls the surface, so the button appears once the projection
+    // delivers the stoppable entry; re-open the board across that window.
+    const stopSelector = `[data-axio-task-cmd="${stoppableTask}:worker.stop"]`
+    let stopVisible = false
+    for (let attempt = 0; attempt < 20 && !stopVisible; attempt += 1) {
+      await openPanel()
+      stopVisible = await page.locator(stopSelector).count() > 0
+      if (!stopVisible) await page.waitForTimeout(1500)
+    }
+    expect(stopVisible, 'the panel never offered a Stop button for the running worker').toBe(true)
+    await page.locator(stopSelector).click()
+    await expect.poll(async () => {
+      const feedback = await page.locator('[data-axio-command-feedback]').textContent().catch(() => null)
+      return String(feedback ?? '')
+    }, { timeout: 30_000 }).toContain('worker.stop')
+
+    // The journal proves the stop was supervised and terminal: one dispatch,
+    // no retry, and a blocked outcome stating the supervisor stopped it.
+    // Each poll re-reads the file — the host appends while this runs.
+    type JournalEvent = { type: string; taskId?: string; payload?: Record<string, unknown> }
+    const readEvents = (): JournalEvent[] => journal().trim().split('\n').filter(Boolean)
+      .map(line => JSON.parse(line) as JournalEvent)
+    await expect.poll(() => {
+      const blocked = readEvents().find(event => event.type === 'axio.task.blocked' && event.taskId === stoppableTask)
+      return String(blocked?.payload?.reason ?? '')
+    }, { timeout: 90_000 }).toContain('stopped by supervisor')
+
+    const settled = readEvents().filter(event => event.taskId === stoppableTask)
+    const dispatches = settled.filter(event => event.type === 'axio.task.dispatched')
+    expect(dispatches.length, 'a supervised stop must never dispatch a second worker').toBe(1)
+    expect(settled.filter(event => event.type === 'axio.task.recovering')).toEqual([])
+    const stopEvent = settled.find(event => event.type === 'axio.task.interrupted')
+    expect(String(stopEvent?.payload?.reason ?? ''), 'the exit must be attributed to the supervisor').toContain('stopped by supervisor')
+  })
+
   it('the hub-routed goal fails with an honest rejected verdict', async () => {
     await openGoalCenter('multi-step')
     const goalId = await createGoalFromComposer('gate closure hub goal')

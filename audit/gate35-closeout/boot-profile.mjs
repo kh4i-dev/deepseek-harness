@@ -82,6 +82,10 @@ const webEnv = {
   AXIO_PATCH_FILE: path.join(repo, 'extensions/jev-hub-bridge/patches/axio-headless.patch.yml'),
   AXIO_BRIDGE_PORT: String(PORTS.web + 1),
   AXIO_HUB_URL: `http://127.0.0.1:${PORTS.hub}`,
+  // Deployment-controlled worker hold: the stop test needs a worker that is
+  // still alive when the operator clicks Stop. Unset means the worker finishes
+  // as fast as the faux model allows.
+  ...(process.env.AXIO_FAUX_SLOW_FINISH_MS ? { AXIO_FAUX_SLOW_FINISH_MS: process.env.AXIO_FAUX_SLOW_FINISH_MS } : {}),
 }
 const webOut = fs.openSync(path.join(root, 'web.log'), 'a')
 const web = spawn(process.execPath, ['--import', 'tsx/esm', 'apps/cli/src/bin.ts', '--profile', 'jev', '--host', '127.0.0.1', '--port', String(PORTS.web), '--no-open'], { cwd: repo, env: webEnv, stdio: ['ignore', webOut, webOut], windowsHide: true })

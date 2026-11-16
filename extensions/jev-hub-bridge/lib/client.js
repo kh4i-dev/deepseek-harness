@@ -716,7 +716,16 @@
           })
         }, [])
 
-        useEffect(() => { refreshSurface() }, [refreshSurface])
+        // The surface is the authority for which controls may act, and it changes
+        // as work starts and finishes (a task becomes stoppable only once it is
+        // running). Refreshing it once on mount left the panel permanently unable
+        // to offer Stop for a worker the operator could see running, so it
+        // follows the same cadence as the projection the panel displays.
+        useEffect(() => {
+          refreshSurface()
+          const timer = setInterval(() => { refreshSurface() }, 2000)
+          return () => { clearInterval(timer) }
+        }, [refreshSurface])
 
         // Một nguồn gửi: hiện kết quả thật (kể cả refusal), refresh surface +
         // projection sau ack. requestId luôn hiển thị để đối chiếu với journal.
