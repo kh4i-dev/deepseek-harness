@@ -362,18 +362,22 @@
             h('div', { style: { display: 'flex', gap: 4 } },
               gateBtn('⏸ Pause dispatch', 'dispatch.pause', canPause, 'Đóng admission: không task mới được dispatch (task đang chạy không bị đụng tới)'),
               gateBtn('▶ Resume dispatch', 'dispatch.resume', canResume, 'Mở lại admission: engine tự schedule lại task sẵn sàng'))),
-          // GATE 3.5 mục 9 (census): quan hệ số lượng giữa card/task/member tự giải thích —
-          // dựng sẵn server-side (buildCensusView); UI chỉ hiển thị.
-          h('div', { 'data-axio-census': 'true', style: { fontSize: 10, color: MUTED, marginBottom: 6, padding: '4px 6px', border: `1px dashed ${BORDER}`, borderRadius: 6 } },
-            h('div', null,
-              `census: ${census?.boardCards ?? UNKNOWN} board cards (= goals) · ${census?.tasks ?? UNKNOWN} tasks (trong card) · ${census?.members ?? UNKNOWN} members (= nhóm executor)`,
+          // The census is diagnostic detail, not primary content: it collapses
+          // into a disclosure so the board reads as goals and tasks first.
+          h('details', { 'data-axio-census': 'true', style: { fontSize: 12, color: MUTED, marginBottom: 10 } },
+            h('summary', { style: { cursor: 'pointer' } },
+              `${census?.boardCards ?? UNKNOWN} goal · ${census?.tasks ?? UNKNOWN} task · ${census?.members ?? UNKNOWN} executor`,
               census?.reconcile
-                ? (census.reconcile.consistent
-                  ? ' ✓ mọi task nằm trong đúng 1 card và đúng 1 member'
-                  : ' ⚠ MẤT KHỚP đếm — kiểm tra projection')
+                ? (census.reconcile.consistent ? ' ✓ khớp' : ' ⚠ mất khớp đếm')
                 : ''),
-            h('div', { style: { marginTop: 2 } }, census?.relationNote ?? h(Unknown, { what: 'census relationNote' }))),
-          goals.length === 0 ? h('div', { style: { color: MUTED, fontSize: 12 } }, 'chưa có goal nào') : null,
+            h('div', { style: { marginTop: 4, lineHeight: 1.5 } },
+              'Board card = goal · member = nhóm executor · Hub subtask là run nội bộ bên trong Hub, không phải bridge task.',
+              h('div', { style: { marginTop: 2 } }, census?.relationNote ?? h(Unknown, { what: 'census relationNote' })))),
+          goals.length === 0
+            ? h('div', { 'data-axio-empty': 'true', style: { border: `1px dashed ${BORDER}`, borderRadius: 8, padding: '28px 20px', textAlign: 'center', color: MUTED } },
+                h('div', { style: { fontSize: 14, marginBottom: 6 } }, 'Chưa có goal nào'),
+                h('div', { style: { fontSize: 12 } }, 'Mở tab Work để tạo goal đầu tiên — engine sẽ route và chạy nó.'))
+            : null,
           goals.map((goal) => h('div', { key: goal.goalId, 'data-axio-goal': goal.goalId, style: { marginBottom: 10 } },
             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 } },
               h('span', { style: { fontWeight: 600, fontSize: 12 } }, String(goal.text ?? goal.goalId).slice(0, 52)),
@@ -1058,6 +1062,27 @@
         )
       }
 
+      /** Compact sidebar status: what the workspace is doing, nothing more. */
+      function WorkspaceStatusStrip({ useOrchestration }) {
+        const snapshot = useOrchestration((s) => s)
+        useEffect(() => { orchestration.start(); return () => orchestration.stop() }, [])
+        const summary = snapshot.data?.views?.board?.summary
+        const running = summary?.active ?? 0
+        const blocked = summary?.blocked ?? 0
+        const state = snapshot.error ? 'mất kết nối' : running > 0 ? `${running} đang chạy` : blocked > 0 ? `${blocked} blocked` : 'rảnh'
+        return h('div', {
+          'data-axio-status-strip': 'true',
+          title: 'AXIOREN workspace — mở từ thanh điều hướng bên trên',
+          style: { display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', fontSize: 12, color: MUTED },
+        },
+          h('span', {
+            'aria-hidden': 'true',
+            style: { width: 7, height: 7, borderRadius: '50%', background: snapshot.error ? '#cf222e' : running > 0 ? '#0969da' : blocked > 0 ? '#cf222e' : '#1a7f37' },
+          }),
+          h('span', null, `AXIOREN · ${state}`),
+          h('span', { style: { marginLeft: 'auto', color: MUTED } }, `${summary?.tasks ?? 0} task`))
+      }
+
       /** Sidebar panel icon: the AXIOREN mark in the panel list. */
       function WorkspacePanelIcon({ size, active }) {
         return h('span', {
@@ -1084,13 +1109,15 @@
           { name: 'sidebar.panellist', id: 'axio-workspace', order: 20, label: 'AXIOREN' },
           WorkspacePanelIcon,
         ))
-        // The sidebar keeps a compact launcher/status entry for the workspace.
+        // The sidebar keeps only a compact status strip: the workspace itself
+        // lives in the main area, and the panel list already navigates there, so
+        // a second full panel here would be a duplicate entry point.
         ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
           name: 'sidebar.footer.action',
-          id: 'axio-goal-panel',
+          id: 'axio-workspace-status',
           order: 50,
           inject: () => ({ hooks: { orchestration } }),
-        }, AxioPanel))
+        }, WorkspaceStatusStrip))
       }
 
       return { apply, inject: ['slots'] }
