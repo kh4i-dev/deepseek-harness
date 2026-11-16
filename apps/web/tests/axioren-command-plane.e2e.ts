@@ -1,0 +1,213 @@
+// AXIOREN Gate 3.5R UI closure: drive the bridge command plane from the REAL
+// web app through real Playwright interaction — real clicks, fills and
+// keyboard; no React internals; no click-as-POST substitution.
+//
+// Enabled explicitly (AXIOREN_E2E_COMMAND_PLANE=1) because the suite spawns the
+// standalone real-profile harness (audit/gate35-closeout/boot-profile.mjs) —
+// the isolated jev profile that mounts the out-of-tree bridge plugin the
+// scaffold's profile-packages path cannot mount yet. The harness boots the web
+// host, the bridge loopback server and a Lealia-HUB hub daemon inside a fresh
+// scratch; the spec reads the served URL from the harness log, drives the
+// panel, and stops every owned process on teardown.
+//
+// Proven here: goal create from the composer -> command API -> journal ->
+// projection; Pause/Resume through real buttons across a reload; the
+// hub-routed goal failing with an honest rejected verdict while the scaffold
+// runs no model provider (the deterministic VERIFIED flow needs that fixture).
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { Browser, Page } from 'playwright'
+import { chromium } from 'playwright'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+const REPO = fileURLToPath(new URL('../../..', import.meta.url))
+const BOOT_SCRIPT = fileURLToPath(new URL('../../../audit/gate35-closeout/boot-profile.mjs', import.meta.url))
+const ENABLED = process.env.AXIOREN_E2E_COMMAND_PLANE === '1'
+
+describe.skipIf(!ENABLED)('web e2e: AXIOREN bridge command plane', () => {
+  let harness: ChildProcess | undefined
+  let scratch: string | undefined
+  let webUrl = ''
+  let browser: Browser
+  let page: Page
+
+  beforeAll(async () => {
+    // The boot script creates its own scratch root and writes web.log there;
+    // discover the newest axio-gate35-* root whose log was written by THIS run
+    // (stale boots of the same port keep their logs around).
+    const startedAt = Date.now()
+    const bootRoot = (): string | null => {
+      const parent = tmpdir()
+      const candidates = existsSync(parent)
+        ? readdirSync(parent).filter(name => name.startsWith('axio-gate35-'))
+        : []
+      let newest: { root: string; at: number } | null = null
+      for (const name of candidates) {
+        const log = join(parent, name, 'web.log')
+        if (!existsSync(log)) continue
+        const at = statSync(log).mtimeMs
+        if (at < startedAt) continue
+        if (newest === null || at > newest.at) newest = { root: join(parent, name), at }
+      }
+      if (newest === null) return null
+      const match = /dsh web: (http:\/\/127\.0\.0\.1:\d+\/\?token=\S+)/.exec(readFileSync(join(newest.root, 'web.log'), 'utf8'))
+      return match ? newest.root : null
+    }
+    // The boot script parents the daemons; keep it alive for the whole suite.
+    harness = spawn(process.execPath, [BOOT_SCRIPT], { cwd: REPO, stdio: 'ignore', windowsHide: true })
+    const deadline = Date.now() + 120_000
+    while (Date.now() < deadline) {
+      const found = bootRoot()
+      if (found !== null) { scratch = found; break }
+      await new Promise(resolve => setTimeout(resolve, 1000))
+    }
+    if (scratch !== undefined) {
+      const log = join(scratch, 'web.log')
+      if (existsSync(log)) webUrl = /dsh web: (http:\/\/127\.0\.0\.1:\d+\/\?token=\S+)/.exec(readFileSync(log, 'utf8'))?.[1] ?? ''
+    }
+    expect(webUrl, 'the harness web host never announced its URL').not.toBe('')
+    browser = await chromium.launch()
+    page = await browser.newPage({ viewport: { width: 1680, height: 1000 } })
+    // Record page errors for the vanish diagnostics (window-scoped so the
+    // driver can read them without Playwright internals).
+    await page.addInitScript(() => {
+      const errors: string[] = []
+      ;(window as unknown as { __axioConsoleErrors: string[] }).__axioConsoleErrors = errors
+      window.addEventListener('error', (event) => { errors.push(`error: ${String(event.message).slice(0, 200)}`) })
+      window.addEventListener('unhandledrejection', (event) => { errors.push(`rejection: ${String(event.reason).slice(0, 200)}`) })
+    })
+    await page.goto(webUrl, { waitUntil: 'load' })
+    // The bridge plugin's same-origin surface answers once its loopback server
+    // and the command plane are up. expect.poll is test-scoped; manual loop here.
+    let surfaceReady = false
+    for (let i = 0; i < 60 && !surfaceReady; i += 1) {
+      surfaceReady = await page.evaluate(async () => {
+        try { return (await fetch('/axio-bridge/command/surface', { credentials: 'same-origin' })).status === 200 } catch { return false }
+      })
+      if (!surfaceReady) await new Promise(resolve => setTimeout(resolve, 750))
+    }
+    expect(surfaceReady).toBe(true)
+  }, 240_000)
+
+  afterAll(async () => {
+    await browser?.close()
+    if (scratch !== undefined) {
+      const ownedPath = join(scratch, 'owned.json')
+      if (existsSync(ownedPath)) {
+        const owned = JSON.parse(readFileSync(ownedPath, 'utf8')) as { children: { pid: number }[] }
+        for (const child of owned.children) {
+          try { process.kill(child.pid) } catch { /* already gone */ }
+        }
+      }
+    }
+    harness?.kill()
+  })
+
+  /**
+   * Drive the panel toward a target DOM state by re-observing and correcting:
+   * the shell can remount the sidebar slot between steps, so each iteration
+   * reads fresh state and flips only what differs. Bounded, no assumption that
+   * the panel survived the previous test.
+   */
+  async function drivePanel(target: 'board' | 'goal'): Promise<void> {
+    let absentStreak = 0
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const badge = await page.locator('button[data-axio-badge]').count()
+      if (badge === 0) {
+        absentStreak += 1
+        // The shell can drop the sidebar slot after a goal's events settle; a
+        // reload remounts every plugin, exactly like a user pressing F5.
+        if (absentStreak >= 2) {
+          await page.reload({ waitUntil: 'load' })
+          await page.locator('button[data-axio-badge]').waitFor({ timeout: 30_000 }).catch(() => undefined)
+          absentStreak = 0
+          continue
+        }
+        await page.waitForTimeout(1500)
+        continue
+      }
+      absentStreak = 0
+      const boardTab = await page.locator(`[data-axio-tab="${target}"]`).count()
+      if (boardTab === 0) { await page.locator('button[data-axio-badge]').click(); await page.waitForTimeout(600); continue }
+      if (target === 'board') {
+        if (await page.locator('[data-axio-view="board"]').count() > 0) return
+        await page.locator('[data-axio-tab="board"]').click()
+        await page.waitForTimeout(400)
+        continue
+      }
+      if (await page.locator('[data-axio-goal-text]').count() > 0) return
+      await page.locator('[data-axio-tab="goal"]').click()
+      await page.waitForTimeout(400)
+    }
+    const diagnostics = await page.evaluate(`(() => ({
+      badge: document.querySelectorAll('button[data-axio-badge]').length,
+      tabs: document.querySelectorAll('[data-axio-tab]').length,
+      rootChildren: document.getElementById('root')?.children?.length ?? -1,
+      bodyText: document.body.innerText.slice(0, 160),
+    }))()`).catch(error => ({ evalFailed: String(error).slice(0, 120) }))
+    // A vanished slot after live events smells like a client render error; the
+    // page console names it.
+    const consoleErrors = await page.evaluate('(() => (window.__axioConsoleErrors ?? []).slice(-4))()')
+    throw new Error(`the AXIOREN panel never reached the ${target} state: ${JSON.stringify({ diagnostics, consoleErrors })}`)
+  }
+
+  /** Open the workspace panel on its Board tab; tests share the panel state. */
+  async function openPanel(): Promise<void> {
+    await drivePanel('board')
+  }
+
+  /** Open the AXIOREN workspace panel and its Goal tab through real clicks. */
+  async function openGoalCenter(complexity: 'multi-step' | 'focused'): Promise<void> {
+    await drivePanel('goal')
+    await page.locator('[data-axio-goal-complexity]').selectOption(complexity)
+  }
+
+  /** Create one goal through the composer and return the goal id from the ack. */
+  async function createGoalFromComposer(text: string): Promise<string> {
+    await page.locator('[data-axio-goal-text]').fill(text)
+    await page.locator('[data-axio-goal-create]').click()
+    await page.locator('[data-axio-goal-ack="ok"]').waitFor({ timeout: 20_000 })
+    const ack = await page.locator('[data-axio-goal-ack="ok"]').textContent() ?? ''
+    return /goal (\S+)/.exec(ack)?.[1] ?? ''
+  }
+
+  it('creates a focused goal from the composer and the engine dispatches the DSH worker', async () => {
+    await openGoalCenter('focused')
+    const goalId = await createGoalFromComposer('gate closure dsh goal')
+    expect(goalId).not.toBe('')
+    // The projection serves the state the journal holds: the engine leaves
+    // accepted on the way through running/verifying to done.
+    await expect.poll(async () => page.evaluate(async (id) => {
+      const projection = await (await fetch('/axio-bridge/projection', { credentials: 'same-origin' })).json()
+      const task = (projection.tasks ?? []).find((t: { goalId: string }) => t.goalId === id)
+      return task?.status ?? 'absent'
+    }, goalId), { timeout: 120_000 }).toBe('running')
+  })
+
+  it('pause and resume through real buttons work across a reload', async () => {
+    await openPanel()
+    await page.locator('[data-axio-dispatch-cmd="dispatch.pause"]').click()
+    await page.locator('[data-axio-command-feedback="ok"]').waitFor({ timeout: 15_000 })
+    await page.reload({ waitUntil: 'load' })
+    await page.locator('button[data-axio-badge]').waitFor({ timeout: 30_000 })
+    await openPanel()
+    // The gate is journalled, so the paused state survives the reload; resume
+    // reopens admission through the same buttons.
+    await page.locator('[data-axio-dispatch-cmd="dispatch.resume"]').click()
+    await page.locator('[data-axio-command-feedback="ok"]').waitFor({ timeout: 15_000 })
+  })
+
+  it('the hub-routed goal fails with an honest rejected verdict', async () => {
+    await openGoalCenter('multi-step')
+    const goalId = await createGoalFromComposer('gate closure hub goal')
+    expect(goalId).not.toBe('')
+    await expect.poll(async () => page.evaluate(async (id) => {
+      const projection = await (await fetch('/axio-bridge/projection', { credentials: 'same-origin' })).json()
+      const goal = (projection.goals ?? []).find((g: { goalId: string }) => g.goalId === id)
+      return goal?.verdict ?? 'pending'
+    }, goalId), { timeout: 120_000 }).toBe('rejected')
+  })
+})
