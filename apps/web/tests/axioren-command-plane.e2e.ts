@@ -2,16 +2,20 @@
 // web app through real Playwright interaction — real clicks, fills and
 // keyboard; no React internals; no click-as-POST substitution.
 //
-// Enabled explicitly (AXIOREN_E2E_COMMAND_PLANE=1) because the suite spawns the
-// standalone real-profile harness (audit/gate35-closeout/boot-profile.mjs) —
-// the isolated jev profile that mounts the out-of-tree bridge plugin the
-// scaffold's profile-packages path cannot mount yet. The harness boots the web
-// host, the bridge loopback server and a Lealia-HUB hub daemon inside a fresh
-// scratch; the spec reads the served URL from the harness log, drives the
-// panel, and stops every owned process on teardown.
+// The suite spawns the standalone real-profile harness
+// (audit/gate35-closeout/boot-profile.mjs) — the isolated jev profile that
+// mounts the out-of-tree bridge plugin the scaffold's profile-packages path
+// cannot mount yet. The harness boots the web host, the bridge loopback server
+// and a Lealia-HUB hub daemon inside a fresh scratch; the spec reads the
+// served URL from the harness log, drives the AXIOREN workspace, and stops
+// every owned process on teardown.
 //
-// Proven here: goal create from the composer -> command API -> journal ->
-// projection; Pause/Resume through real buttons across a reload; the
+// The sidebar panel was retired when the workspace took over the main column,
+// so every orchestration test drives the workspace through its sidebar entry.
+//
+// Proven here: goal create from the workspace composer -> command API ->
+// journal -> projection; Pause/Resume through real inspector buttons across a
+// reload; Stop Worker through the real board button on a live worker; the
 // hub-routed goal failing with an honest rejected verdict while the scaffold
 // runs no model provider (the deterministic VERIFIED flow needs that fixture).
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -114,24 +118,53 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     }
     expect(surfaceReady).toBe(true)
 
-    // A fresh profile opens the product's preview notice, whose mask intercepts
-    // pointer events until acknowledged. It is a real notice, so the suite
-    // acknowledges it the way a user would instead of suppressing it.
-    for (let i = 0; i < 20; i += 1) {
+    await dismissPreviewNotice()
+  }, 240_000)
+
+  /**
+   * A fresh profile opens the product's preview notice, whose mask intercepts
+   * pointer events until acknowledged. It is a real notice, so the suite
+   * acknowledges it the way a user would instead of suppressing it. A reload
+   * mounts it again, so every reload path calls this too.
+   */
+  async function dismissPreviewNotice(): Promise<void> {
+    // The notice is presented once per profile and its mask covers the viewport,
+    // so wait for it to render before dismissing: after a reload it appears a
+    // moment later than the load event.
+    for (let i = 0; i < 40; i += 1) {
       const notice = page.getByRole('dialog', { name: 'Preview Notice' })
-      if (await notice.count() === 0) break
-      const acknowledge = notice.getByRole('button').last()
-      if (await acknowledge.count() === 0) break
-      await acknowledge.click({ timeout: 5_000 }).catch(() => undefined)
+      if (await notice.count() === 0) {
+        // Either it never appears on this profile or it is already dismissed;
+        // the mask check below decides which.
+        if (i > 4) break
+        await page.waitForTimeout(500)
+        continue
+      }
+      const acknowledge = notice.getByRole('button', { name: 'Continue' })
+      const target = await acknowledge.count() > 0 ? acknowledge : notice.getByRole('button').last()
+      if (await target.count() === 0) break
+      await target.click({ timeout: 5_000 }).catch(() => undefined)
       await page.waitForTimeout(500)
     }
-    let maskGone = false
-    for (let i = 0; i < 20 && !maskGone; i += 1) {
-      maskGone = await page.locator('[class*="_mask"]').count() === 0
-      if (!maskGone) await page.waitForTimeout(500)
+    // The question is whether the notice still blocks input, not whether its
+    // mask node exists: an acknowledged notice leaves the node in place with
+    // aria-hidden, which is inert. A mask that still accepts pointer events is
+    // the failure.
+    let blocking = true
+    for (let i = 0; i < 20 && blocking; i += 1) {
+      blocking = await page.evaluate(() => {
+        const masks = [...document.querySelectorAll('[class*="_mask"]')]
+        return masks.some((mask) => {
+          const style = getComputedStyle(mask)
+          const rect = mask.getBoundingClientRect()
+          return style.display !== 'none' && style.visibility !== 'hidden' && style.pointerEvents !== 'none'
+            && Number.parseFloat(style.opacity || '1') > 0 && rect.width > 0 && rect.height > 0
+        })
+      })
+      if (blocking) await page.waitForTimeout(500)
     }
-    expect(maskGone, 'the preview notice mask never cleared').toBe(true)
-  }, 240_000)
+    expect(blocking, 'the preview notice still blocks pointer input').toBe(false)
+  }
 
   afterAll(async () => {
     await browser?.close()
@@ -161,63 +194,26 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     return readFileSync(join(scratch, 'bridge-home', 'events.jsonl'), 'utf8')
   }
 
-  /**
-   * Drive the panel toward a target DOM state by re-observing and correcting:
-   * the shell can remount the sidebar slot between steps, so each iteration
-   * reads fresh state and flips only what differs. Bounded, no assumption that
-   * the panel survived the previous test.
-   */
-  async function drivePanel(target: 'board' | 'goal'): Promise<void> {
-    let absentStreak = 0
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      const badge = await page.locator('button[data-axio-badge]').count()
-      if (badge === 0) {
-        absentStreak += 1
-        // The shell can drop the sidebar slot after a goal's events settle; a
-        // reload remounts every plugin, exactly like a user pressing F5.
-        if (absentStreak >= 2) {
-          await page.reload({ waitUntil: 'load' })
-          await page.locator('button[data-axio-badge]').waitFor({ timeout: 30_000 }).catch(() => undefined)
-          absentStreak = 0
-          continue
-        }
-        await page.waitForTimeout(1500)
-        continue
-      }
-      absentStreak = 0
-      const boardTab = await page.locator(`[data-axio-tab="${target}"]`).count()
-      if (boardTab === 0) { await page.locator('button[data-axio-badge]').click(); await page.waitForTimeout(600); continue }
-      if (target === 'board') {
-        if (await page.locator('[data-axio-view="board"]').count() > 0) return
-        await page.locator('[data-axio-tab="board"]').click()
-        await page.waitForTimeout(400)
-        continue
-      }
-      if (await page.locator('[data-axio-goal-text]').count() > 0) return
-      await page.locator('[data-axio-tab="goal"]').click()
-      await page.waitForTimeout(400)
-    }
-    const diagnostics = await page.evaluate(`(() => ({
-      badge: document.querySelectorAll('button[data-axio-badge]').length,
-      tabs: document.querySelectorAll('[data-axio-tab]').length,
-      rootChildren: document.getElementById('root')?.children?.length ?? -1,
-      bodyText: document.body.innerText.slice(0, 160),
-    }))()`).catch(error => ({ evalFailed: String(error).slice(0, 120) }))
+  /** Open the workspace on the given tab and wait for its view to render. */
+  async function openWorkspaceTab(tab: 'board' | 'work', view: string): Promise<void> {
+    await openWorkspace()
+    await page.locator(`[data-axio-ws-tab="${tab}"]`).click()
+    await page.locator(`[data-axio-view="${view}"]`).first().waitFor({ timeout: 15_000 }).catch(() => undefined)
+    if (await page.locator(`[data-axio-view="${view}"]`).count() > 0) return
     // A vanished slot after live events smells like a client render error; the
     // page console names it.
     const consoleErrors = await page.evaluate('(() => (window.__axioConsoleErrors ?? []).slice(-4))()')
-    const slotLog = await page.evaluate('(() => (window.__axioSlotLog ?? []).slice(-8))()')
-    throw new Error(`the AXIOREN panel never reached the ${target} state: ${JSON.stringify({ diagnostics, consoleErrors, slotLog })}`)
+    throw new Error(`the AXIOREN workspace never reached the ${view} view; console: ${JSON.stringify(consoleErrors)}`)
   }
 
   /** Open the workspace panel on its Board tab; tests share the panel state. */
   async function openPanel(): Promise<void> {
-    await drivePanel('board')
+    await openWorkspaceTab('board', 'board')
   }
 
-  /** Open the AXIOREN workspace panel and its Goal tab through real clicks. */
+  /** Open the AXIOREN workspace Work tab and set the composer's complexity. */
   async function openGoalCenter(complexity: 'multi-step' | 'focused'): Promise<void> {
-    await drivePanel('goal')
+    await openWorkspaceTab('work', 'goal')
     await page.locator('[data-axio-goal-complexity]').selectOption(complexity)
   }
 
@@ -250,25 +246,27 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
 
   it('pause and resume through real buttons work across a reload', async () => {
     await openPanel()
-    await page.locator('[data-axio-dispatch-cmd="dispatch.pause"]').click()
+    await page.locator('[data-axio-inspector-cmd="dispatch.pause"]').click()
     await page.locator('[data-axio-command-feedback="ok"]').waitFor({ timeout: 15_000 })
     await page.reload({ waitUntil: 'load' })
-    await page.locator('button[data-axio-badge]').waitFor({ timeout: 30_000 })
+    // The reload remounts the product notice, whose mask would swallow the
+    // next click, and resets the main column back to the conversation.
+    await dismissPreviewNotice()
     await openPanel()
     // The gate is journalled, so the paused state survives the reload; resume
     // reopens admission through the same buttons.
-    await page.locator('[data-axio-dispatch-cmd="dispatch.resume"]').click()
+    await page.locator('[data-axio-inspector-cmd="dispatch.resume"]').click()
     await page.locator('[data-axio-command-feedback="ok"]').waitFor({ timeout: 15_000 })
   })
 
   it('keeps Light and Dark themes intact and reports no page errors', async () => {
     await openPanel()
     await page.emulateMedia({ colorScheme: 'light' })
-    await page.screenshot({ path: join(screenshotDir, 'axio-panel-light.png') })
+    await page.screenshot({ path: join(screenshotDir, 'axio-workspace-e2e-light.png') })
     await page.emulateMedia({ colorScheme: 'dark' })
-    await page.screenshot({ path: join(screenshotDir, 'axio-panel-dark.png') })
-    // The panel survives a theme flip and the renderer reported no page error.
-    expect(await page.locator('button[data-axio-badge]').count()).toBe(1)
+    await page.screenshot({ path: join(screenshotDir, 'axio-workspace-e2e-dark.png') })
+    // The workspace survives a theme flip and the renderer reported no page error.
+    expect(await page.locator('[data-axio-workspace]').count()).toBe(1)
     expect(tripwire.pageErrors, `page errors: ${tripwire.pageErrors.join(' | ')}`).toEqual([])
   })
 
@@ -354,6 +352,94 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     expect(settled.filter(event => event.type === 'axio.task.recovering')).toEqual([])
     const stopEvent = settled.find(event => event.type === 'axio.task.interrupted')
     expect(String(stopEvent?.payload?.reason ?? ''), 'the exit must be attributed to the supervisor').toContain('stopped by supervisor')
+  })
+
+  /** Open the full-width AXIOREN workspace panel through its sidebar entry. */
+  async function openWorkspace(): Promise<void> {
+    // Selecting the workspace replaces the main column; the sidebar panel was
+    // retired, so this entry is the only door into the orchestration UI.
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      if (await page.locator('[data-axio-workspace]').count() > 0) return
+      const entries = page.getByRole('button', { name: /AXIOREN/ })
+      let clicked = false
+      for (let i = 0; i < await entries.count(); i += 1) {
+        const text = (await entries.nth(i).textContent()) ?? ''
+        // The status strip reads "AXIOREN · rảnh · N task"; the panel row is bare.
+        if (!text.includes('·')) {
+          await entries.nth(i).click({ timeout: 10_000 }).catch(() => undefined)
+          clicked = true
+          break
+        }
+      }
+      if (clicked) {
+        const mounted = await page.locator('[data-axio-workspace]').waitFor({ timeout: 10_000 }).then(() => true).catch(() => false)
+        if (mounted) return
+      }
+      // A notice mask or a dropped slot can block the click; a reload remounts
+      // both the shell and the plugin.
+      await page.reload({ waitUntil: 'load' })
+      await dismissPreviewNotice()
+      await page.waitForTimeout(800)
+    }
+    throw new Error('the AXIOREN workspace panel never mounted')
+  }
+
+  it('the workspace owns the main area with six working tabs', async () => {
+    await openWorkspace()
+    const tabs = await page.locator('[data-axio-ws-tab]').evaluateAll(
+      nodes => nodes.map(node => ({ id: node.getAttribute('data-axio-ws-tab'), selected: node.getAttribute('aria-selected') })),
+    )
+    expect(tabs.map(tab => tab.id)).toEqual(['work', 'board', 'graph', 'review', 'agents', 'replay'])
+    // Each click must move the selection AND swap the rendered view: a tab that
+    // only moves the highlight is a dead control.
+    const expected: Record<string, string> = {
+      work: 'goal', board: 'board', graph: 'graph', agents: 'agents', replay: 'replay',
+    }
+    for (const [tab, view] of Object.entries(expected)) {
+      await page.locator(`[data-axio-ws-tab="${tab}"]`).click()
+      await expect.poll(async () => page.locator(`[data-axio-ws-tab="${tab}"]`).getAttribute('aria-selected'), { timeout: 15_000 }).toBe('true')
+      await expect.poll(async () => page.locator(`[data-axio-view="${view}"]`).count(), { timeout: 15_000 }).toBeGreaterThan(0)
+    }
+    // The header states counts, and the inspector keeps the gate controls and
+    // recent goals so the workspace is never an empty column.
+    expect(await page.locator('[data-axio-summary-pill]').count()).toBeGreaterThan(0)
+    expect(await page.locator('[data-axio-inspector-overview]').count()).toBe(1)
+    expect(await page.locator('[data-axio-inspector-cmd="dispatch.pause"]').count()).toBe(1)
+    expect(tripwire.pageErrors).toEqual([])
+  })
+
+  it('the graph draws labelled nodes from a goal created in the workspace', async () => {
+    await openWorkspace()
+    await page.locator('[data-axio-ws-tab="work"]').click()
+    await page.locator('[data-axio-goal-complexity]').selectOption('focused')
+    // A short, unique goal text: the graph truncates goal labels at 28 chars, and
+    // a distinctive value proves the drawn nodes belong to THIS goal.
+    const marker = `gph${Date.now().toString(36)}`
+    const goalId = await createGoalFromComposer(marker, `graph-${marker}.md`)
+    expect(goalId).not.toBe('')
+    // Settle the work so the graph has a terminal node to draw.
+    await expect.poll(async () => {
+      const projection = await bridgeGet('/projection') as { goals?: { goalId: string; verdict?: string }[] }
+      return (projection.goals ?? []).find(goal => goal.goalId === goalId)?.verdict ?? 'pending'
+    }, { timeout: 180_000 }).toBe('verified')
+
+    await page.locator('[data-axio-ws-tab="graph"]').click()
+    await expect.poll(async () => page.locator('[data-axio-graph] text').count(), { timeout: 30_000 }).toBeGreaterThan(0)
+    const drawn = await page.evaluate(() => {
+      const svg = document.querySelector('[data-axio-graph]')
+      if (svg === null) return { width: 0, height: 0, labels: [] as string[] }
+      const rect = svg.getBoundingClientRect()
+      return {
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        labels: [...svg.querySelectorAll('text')].map(node => (node.textContent ?? '').trim()),
+      }
+    })
+    // The canvas sizes for the workspace column, not the collapsed sidebar.
+    expect(drawn.width, `canvas width ${drawn.width}`).toBeGreaterThan(400)
+    expect(drawn.height, `canvas height ${drawn.height}`).toBeGreaterThan(300)
+    // The goal's own text reaches the graph, so these are its nodes.
+    expect(drawn.labels.some(label => label.includes(marker)), `labels: ${drawn.labels.slice(0, 8).join(' | ')}`).toBe(true)
   })
 
   it('the hub-routed goal fails with an honest rejected verdict', async () => {

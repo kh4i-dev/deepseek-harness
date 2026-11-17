@@ -37,7 +37,13 @@ const info = await page.evaluate(() => {
     cls: m.className,
     hidden: m.getAttribute('aria-hidden'),
     parentRole: m.parentElement?.getAttribute('role') ?? null,
-    parentText: (m.parentElement?.textContent ?? '').slice(0, 160),
+    parentText: (m.parentElement?.textContent ?? '').slice(0, 60),
+    display: getComputedStyle(m).display,
+    visibility: getComputedStyle(m).visibility,
+    pointerEvents: getComputedStyle(m).pointerEvents,
+    opacity: getComputedStyle(m).opacity,
+    w: Math.round(m.getBoundingClientRect().width),
+    h: Math.round(m.getBoundingClientRect().height),
   }))
   const dialogs = [...document.querySelectorAll('[role="dialog"], dialog')].map(d => ({
     label: d.getAttribute('aria-label'),
