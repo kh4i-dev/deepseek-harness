@@ -235,6 +235,19 @@ function applyEventToState(state, e) {
       }
       break
     }
+    case 'axio.task.budget.used': {
+      // REVIEW-11 P2: usage THẬT của vòng model (dispatcher) — chỉ fold khi
+      // usage signal là thật (tokensUnknown === false); rebuild không được suy
+      // usage từ số khác, và "used" không bao giờ nâng thành "enforced".
+      if (task && p.tokensUnknown === false && typeof p.usedTokens === 'number') {
+        task.budget = {
+          ...(task.budget ?? {}),
+          usedTokens: p.usedTokens,
+          tokensUnknown: false,
+        }
+      }
+      break
+    }
     case 'axio.task.review': {
       // GATE 2.1 P1: review độc lập — fold lịch sử (REJECT → repair → APPROVED).
       if (task) {

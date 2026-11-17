@@ -501,6 +501,12 @@ export class BridgeEngine {
     }
     if (this.stopped) return
     task.dispatcher = { stoppedBy: run.stoppedBy, usedTokens: run.usedTokens, turns: run.turns, toolCalls: run.toolCalls }
+    // Usage THẬT của vòng model đi vào journal + fold budget (replay giữ được
+    // số dùng; không có usage ⇒ tokensUnknown giữ nguyên, không bịa).
+    if (typeof run.usedTokens === 'number' && run.usedTokens > 0) {
+      this.ev('axio.task.budget.used', { goalId: task.goalId, taskId: task.taskId, payload: { usedTokens: run.usedTokens, tokensUnknown: false, stoppedBy: run.stoppedBy } })
+      task.budget = { ...(task.budget ?? {}), usedTokens: run.usedTokens, tokensUnknown: false }
+    }
     // Bằng chứng vòng model/tool rút gọn đủ đọc (m3 validate · m5 permission ·
     // m4 executed · m6 result) — KHÔNG nhét nguyên message của model vào journal.
     this.ev('axio.dispatcher.run', {
