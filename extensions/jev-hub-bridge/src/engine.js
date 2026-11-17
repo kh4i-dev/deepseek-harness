@@ -783,6 +783,15 @@ export class BridgeEngine {
     this.verifyingTasks.add(task.taskId)
     try {
     this.setTask(task, 'verifying', 'chay verify plan (bridge, code)')
+    // TEST WINDOW (R1 runtime): giữ verify đầu tiên của process này trong một
+    // khoảng chờ để harness kill được host giữa verifying rồi chứng minh boot
+    // recovery dùng lại baseline đã ghi. Mặc định 0 — deployment không bao giờ
+    // đặt biến này; one-shot, đối xứng với AXIO_FAUX_SLOW_FINISH_MS phía worker.
+    const slowVerify = Number(process.env.AXIO_FAUX_SLOW_VERIFY_MS ?? 0)
+    if (slowVerify > 0) {
+      delete process.env.AXIO_FAUX_SLOW_VERIFY_MS
+      await new Promise((resolve) => setTimeout(resolve, slowVerify))
+    }
     const results = []
     let passed = true
     for (const check of task.verify?.checks ?? []) {

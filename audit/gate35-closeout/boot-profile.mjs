@@ -78,7 +78,10 @@ const freePort = () => new Promise((resolve, reject) => {
     probe.close(() => resolve(port))
   })
 })
-const PORTS = { web: await freePort(), hub: await freePort(), mock: await freePort() }
+// The bridge loopback port gets its own probe: deriving it as web+1 raced the
+// hub daemon, which the OS hands the next sequential ephemeral port — the
+// bridge then died with EADDRINUSE and only the same-origin route survived.
+const PORTS = { web: await freePort(), bridge: await freePort(), hub: await freePort(), mock: await freePort() }
 const baseEnv = { ...process.env, TEMP: path.join(root, 'tmp'), TMP: path.join(root, 'tmp') }
 for (const k of Object.keys(baseEnv)) if (/API_KEY|NENE_KEY|NVIDIA_KEY|NIM_KEY/i.test(k)) delete baseEnv[k]
 
@@ -146,7 +149,7 @@ const webEnv = {
   // recipe always used the built bin.js for the same reason.
   AXIO_CLI_ENTRY: path.join(repo, 'apps/cli/lib/bin.js'),
   AXIO_PATCH_FILE: path.join(repo, 'extensions/jev-hub-bridge/patches/axio-headless.patch.yml'),
-  AXIO_BRIDGE_PORT: String(PORTS.web + 1),
+  AXIO_BRIDGE_PORT: String(PORTS.bridge),
   AXIO_HUB_URL: `http://127.0.0.1:${PORTS.hub}`,
   // Deployment-controlled worker hold: the stop test needs a worker that is
   // still alive when the operator clicks Stop. Unset means the worker finishes
