@@ -28,6 +28,14 @@ export const EXECUTORS = {
     contextCapacity: 'medium',
     costModel: 'session-tokens',
   },
+  'axio-dispatcher': {
+    id: 'axio-dispatcher',
+    title: 'Universal dispatcher (vong model/tool co policy trong workspace)',
+    toolSupport: ['single-file', 'fs-write', 'fs-read', 'tool-loop', 'budget-session'],
+    latency: 'low',
+    contextCapacity: 'medium',
+    costModel: 'session-tokens',
+  },
 }
 
 /** Trạng thái task — machine hop le duy nhất (RECOVERY §1: khong co trang thai khac). */
@@ -76,6 +84,12 @@ export function routeCriteria(input) {
  * caller chỉ khai NGHIỆP VỤ (kind); router quyết executor.
  */
 export const ROUTE_RULES = [
+  {
+    id: 'R0-dispatcher-tool-loop',
+    when: (part) => Boolean(part.spec?.dispatcher),
+    executor: 'axio-dispatcher',
+    reason: 'part khai spec.dispatcher ⇒ universal dispatcher chạy vòng model/tool có policy trong workspace (REVIEW-11 P2 vertical slice)',
+  },
   {
     id: 'R1-dag-multi-step-verify',
     when: (part) => part.complexity === 'multi-step'
@@ -134,6 +148,10 @@ export function routeGoal(goal, env = {}) {
     if (chosen === 'dsh-agent-loop' && !dshAvail) {
       chosen = null
       reason = 'dsh-agent-loop được chọn theo rule nhưng DSH CLI không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked'
+    }
+    if (chosen === 'axio-dispatcher' && env.dispatcherAvailable !== true) {
+      chosen = null
+      reason = 'axio-dispatcher được chọn theo rule nhưng không có model thật (thiếu NIM key) ⇒ KHÔNG fallback mù, task blocked'
     }
     const criteria = routeCriteria({
       complexity: part.complexity,

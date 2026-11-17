@@ -100,9 +100,9 @@ test('phân loại lỗi: crash/timeout/unknown theo dấu hiệu (ADAPTIVE_ROUT
   assert.equal(classifyFailure({ shaMismatch: true }), 'unknown')
 })
 
-test('executor catalog có 2 executor với toolSupport phân biệt', () => {
+test('executor catalog có 3 executor với toolSupport phân biệt', () => {
   assert.ok(EXECUTORS['hub-orchestrator'].toolSupport.includes('dag'))
   assert.ok(EXECUTORS['dsh-agent-loop'].toolSupport.includes('single-file'))
-  assert.equal(ROUTE_RULES.length, 2)
+  assert.equal(ROUTE_RULES.length, 3)
   assert.equal(STATUSES.length, 9)
 })

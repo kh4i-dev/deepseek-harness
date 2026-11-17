@@ -42,10 +42,12 @@ import path from 'node:path'
 import { BridgeStore } from './store.js'
 import { HubExecutor } from './hub-executor.js'
 import { DshExecutor } from './dsh-executor.js'
+import { buildDispatcherExecutor } from './axio-dispatcher.js'
 import { BridgeEngine } from './engine.js'
 import { createBridgeHttpServer } from './http-server.js'
 import { resolveBridgeToken } from './bridge-auth.js'
 import { resolveScratchRoot, resolveDshIsolation, isolationEvidence } from './isolation.js'
+import { resolvePolicyConfig } from './policy.js'
 import { createBridgeHandler } from './routes.js'
 import { createCommandPlane, createBridgeStorePorts, createBridgeEnginePorts, createAdmissionPort, createBridgeRuntimePort, createHandoffPorts, createRolePolicy } from './command-plane/index.js'
 
@@ -114,7 +116,17 @@ export function apply(ctx) {
     isolation: isolationEvidence(isolation),
     log,
   })
-  engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dirs, log, isolation: isolationEvidence(isolation), scratchRoot, maxWorkers: Number(env.AXIO_MAX_WORKERS ?? 2) })
+  // REVIEW-11 P2 vertical slice: universal dispatcher là executor thứ BA —
+  // vòng model/tool (schema → policy → filesystem) với model THẬT khi NIM key
+  // có mặt trong env (NENE_KEY_NVIDIA). Không key ⇒ null ⇒ router chặn, task
+  // blocked có verdict rõ. Policy CÙNG resolvePolicyConfig với engine (một nguồn).
+  const dispatcherExecutor = buildDispatcherExecutor({
+    policy: resolvePolicyConfig({ dirs, scratchRoot }),
+    workDir: dirs.dshWork,
+    env,
+    log,
+  })
+  engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dispatcherExecutor, dirs, log, isolation: isolationEvidence(isolation), scratchRoot, maxWorkers: Number(env.AXIO_MAX_WORKERS ?? 2) })
 
   void engine.track(engine.recoverOnBoot()).then(() => { if (!engine.stopped) engine.start(2000) }).catch(error => { log(`recovery blocked: ${String(error)}`); engine.stop() })
 

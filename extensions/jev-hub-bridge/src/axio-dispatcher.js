@@ -1,0 +1,172 @@
+// axio-dispatcher.js — EXECUTOR "axio-dispatcher": universal dispatcher vào
+// application path (ChatGPT REVIEW-11 Q3 — vertical slice P2).
+//
+// Một task do executor này chạy đi đúng pipeline BẮT BUỘC của dispatcher:
+//   Model (NIM thật khi có key; KHÔNG faux trong live) → tool_calls
+//   → Schema Validator → Policy Engine → Executor Adapter (filesystem THẬT)
+//   → Tool Result → Model (loop, bounded maxTurns + tokenBudget).
+//
+// KHÔNG fallback faux: thiếu model key ⇒ executor unavailable (router chặn,
+// task blocked có verdict rõ) — trung thực thay vì giả vờ chạy thật.
+// Ranh giới: policy là MỘT nguồn (policy.js qua engine); dispatcher policy gate
+// TRƯỚC + filesystem adapter gate LẠI (phòng thủ sâu, đúng khuôn GATE 2.1).
+// Usage: NIM trả usage từng call ⇒ usedTokens đếm THẬT; chạm tokenBudget ⇒
+// dừng TRƯỚC call tiếp theo (hard cap runtime, đóng đúng cam kết P2-08 Q1).
+
+import { ToolDispatcher } from './dispatcher/dispatcher.js'
+import { createDispatcherPolicy } from './dispatcher/policy-engine.js'
+import { createFilesystemAdapter } from './dispatcher/adapters.js'
+import { NimClient, nimCallModel } from './nim-client.js'
+
+const FS_TOOLS = [
+  {
+    name: 'fs_write',
+    description: 'Ghi một file văn bản vào workspace của task. Chỉ path tương đối trong workspace.',
+    parameters: {
+      type: 'object',
+      properties: {
+        file_path: { type: 'string', description: 'đường dẫn tương đối trong workspace' },
+        content: { type: 'string', description: 'nội dung văn bản đầy đủ của file' },
+      },
+      required: ['file_path', 'content'],
+    },
+    adapter: 'filesystem',
+  },
+  {
+    name: 'fs_read',
+    description: 'Đọc một file văn bản trong workspace.',
+    parameters: {
+      type: 'object',
+      properties: { file_path: { type: 'string', description: 'đường dẫn tương đối trong workspace' } },
+      required: ['file_path'],
+    },
+    adapter: 'filesystem',
+  },
+  {
+    name: 'fs_list',
+    description: 'Liệt kê file trong một thư mục của workspace.',
+    parameters: {
+      type: 'object',
+      properties: { path: { type: 'string', description: 'thư mục tương đối trong workspace (mặc định: workspace root)' } },
+    },
+    adapter: 'filesystem',
+  },
+]
+
+export class DispatcherExecutor {
+  /**
+   * @param {object} o
+   * @param {{mode:string, roots:Array<{kind:string,root:string}>, workspaceDir?:string}} o.policy — config từ resolvePolicyConfig (MỘT nguồn với engine).
+   * @param {string} o.workDir — workspace của task (cùng gốc verify/review đọc).
+   * @param {object|null} o.nim — NimClient đã cấu hình key; null ⇒ executor unavailable.
+   * @param {Function|null} [o.callModel] — seam test: thay NIM bằng callModel giả
+   *   (cùng shape { httpStatus, id, message, usage, elapsedMs }). Production
+   *   KHÔNG bao giờ truyền — chỉ unit test loop với model deterministic.
+   * @param {(line: string) => void} [o.log]
+   */
+  constructor({ policy, workDir, nim = null, callModel = null, log = () => {} }) {
+    this.policy = policy
+    this.workDir = workDir
+    this.nim = nim
+    this.callModel = callModel
+    this.log = log
+  }
+
+  /** Router chỉ chọn executor này khi có model thật; KHÔNG faux fallback. */
+  get available() {
+    return this.nim !== null || this.callModel !== null
+  }
+
+  /**
+   * P2-08 runtime: loop đếm usage từng call (NIM trả usage) và dừng TRƯỚC call
+   * tiếp theo khi chạm tokenBudget ⇒ hardCap có nghĩa; không có model ⇒ không
+   * usage ⇒ usageSignal false (trung thực, không quảng cáo enforce ảo).
+   */
+  get budgetCapability() {
+    return {
+      hardCap: this.nim !== null || this.callModel !== null,
+      usageSignal: this.nim !== null || this.callModel !== null,
+      reason: 'dispatcher loop stops before the next model call once usedTokens >= tokenBudget; usage comes from the live model response',
+    }
+  }
+
+  async dispose() { /* in-process executor: không có process con nào sở hữu */ }
+
+  /**
+   * Chạy vòng model/tool cho task. Caller (engine) đã gate permission theo
+   * spec.writes + snapshot inventory; executor chạy trong CÙNG workspace nên
+   * verify/review đọc được artifact.
+   * @returns {Promise<{ok: boolean, stoppedBy: string, usedTokens: number, turns: number, toolCalls: number, receipts: Array, finalText: string|null, error: string|null}>}
+   */
+  async execute(task) {
+    if (this.nim === null && this.callModel === null) return { ok: false, stoppedBy: 'unavailable', usedTokens: 0, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: 'axio-dispatcher không có model: thiếu NIM key (không fallback faux)' }
+    const dispatcher = new ToolDispatcher({
+      policyEngine: createDispatcherPolicy({ policy: this.policy, workspaceDir: this.workDir, writeApproval: 'allow' }),
+      adapters: new Map([['filesystem', createFilesystemAdapter({ policy: this.policy, workspaceDir: this.workDir })]]),
+      log: this.log,
+    })
+    for (const tool of FS_TOOLS) dispatcher.registerTool(tool)
+
+    const tokenBudget = typeof task.budget?.tokenBudget === 'number' ? task.budget.tokenBudget : null
+    let usedTokens = 0
+    let budgetStopped = false
+    const baseCallModel = this.callModel ?? nimCallModel(this.nim, { maxTokens: task.spec?.dispatcher?.maxTokens ?? 1024, temperature: 0.2 })
+    const callModel = async (input) => {
+      // P2-08 hard cap runtime: chặn TRƯỚC call khi đã chạm ngân sách — không
+      // úp mở "đã truyền xuống"; usage đã đo THẬT từ model response.
+      if (tokenBudget !== null && usedTokens >= tokenBudget) {
+        budgetStopped = true
+        return { httpStatus: null, id: null, message: {}, usage: null, elapsedMs: null, error: `token budget ${tokenBudget} reached — loop stops before the next model call` }
+      }
+      const call = await baseCallModel(input)
+      const total = (call.usage?.total_tokens ?? call.usage?.totalTokens ?? null)
+      if (typeof total === 'number') usedTokens += total
+      return call
+    }
+
+    const contractWrites = task.spec?.writes ?? []
+    const writeContract = contractWrites.length > 0
+      ? contractWrites.map((w) => `- ${w.path}: file PHẢI tồn tại và PHẢI chứa nguyên văn dòng: "${String(w.content ?? '').slice(0, 200)}"`).join('\n')
+      : '- (không có khai báo write cụ thể — hãy ghi artifact mô tả kết quả vào output.md)'
+    const messages = [
+      {
+        role: 'system',
+        content: [
+          'Bạn là executor tool-loop của AXIOREN. Workspace là thư mục hiện hành; mọi path tool là TƯƠNG ĐỐI trong workspace.',
+          'Hợp đồng write đã khai (bắt buộc tuân thủ):',
+          writeContract,
+          'Hãy hoàn thành bằng fs_write rồi kết thúc bằng câu trả lời không còn tool_call. KHÔNG ghi ra ngoài workspace.',
+        ].join('\n'),
+      },
+      { role: 'user', content: `${task.spec?.description ?? task.title ?? 'hoàn thành task'}` },
+    ]
+    try {
+      const run = await dispatcher.runLoop({ callModel, messages, maxTurns: task.spec?.dispatcher?.maxTurns ?? 6 })
+      const receipts = run.turns.flatMap((t) => t.receipts)
+      const toolCalls = receipts.length
+      const finalText = typeof run.finalMessage?.content === 'string' ? run.finalMessage.content : null
+      if (budgetStopped) {
+        return { ok: false, stoppedBy: 'budget', usedTokens, turns: run.turns.length, toolCalls, receipts, finalText, error: `token budget ${tokenBudget}: loop stopped before exceeding it` }
+      }
+      if (run.stoppedBy === 'model-call-error') {
+        const firstError = run.turns.find((t) => t.m1_api_accepted?.error)?.m1_api_accepted?.error ?? 'model call error'
+        return { ok: false, stoppedBy: run.stoppedBy, usedTokens, turns: run.turns.length, toolCalls, receipts, finalText, error: String(firstError).slice(0, 300) }
+      }
+      return { ok: true, stoppedBy: run.stoppedBy, usedTokens, turns: run.turns.length, toolCalls, receipts, finalText, error: null }
+    } catch (error) {
+      return { ok: false, stoppedBy: 'executor-error', usedTokens, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: String(error?.message ?? error).slice(0, 300) }
+    }
+  }
+}
+
+/**
+ * Dựng executor chỉ khi model key có mặt (caller đọc env; KHÔNG bao giờ log
+ * key — NimClient giữ key trong header). Không key ⇒ null ⇒ router chặn và
+ * task bị blocked với verdict rõ (không faux, không fallback).
+ */
+export function buildDispatcherExecutor({ policy, workDir, env = process.env, log }) {
+  const apiKey = typeof env.NENE_KEY_NVIDIA === 'string' && env.NENE_KEY_NVIDIA.length > 0 ? env.NENE_KEY_NVIDIA : null
+  if (apiKey === null) return null
+  const nim = new NimClient({ apiKey, model: env.AXIO_DISPATCHER_MODEL ?? 'z-ai/glm-5.3-flash', log })
+  return new DispatcherExecutor({ policy, workDir, nim, log })
+}

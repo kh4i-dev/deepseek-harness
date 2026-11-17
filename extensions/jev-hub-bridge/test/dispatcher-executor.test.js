@@ -1,0 +1,160 @@
+// dispatcher-executor.test.js — REVIEW-11 P2 vertical slice: universal
+// dispatcher là executor thứ BA của engine (application path wiring).
+// Kiểm chứng (callModel giả deterministic — KHÔNG network):
+//   E1  — routing theo spec.dispatcher + availability gate (không model ⇒ blocked).
+//   E2  — pipeline đầy đủ qua engine: model → tool_call → validate → policy →
+//         filesystem adapter → tool result → final → verify/review → VERIFIED.
+//   E3  — policy deny: model xin ghi NGOÀI ranh giới ⇒ không execute, file không tồn tại.
+//   E4  — budget runtime: tokenBudget chạm ngưỡng ⇒ dừng TRƯỚC call tiếp theo;
+//         budget 0 ⇒ 0 model call (budgetExhausted gate).
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { BridgeStore } from '../src/store.js'
+import { BridgeEngine } from '../src/engine.js'
+import { DispatcherExecutor } from '../src/axio-dispatcher.js'
+import { resolvePolicyConfig } from '../src/policy.js'
+
+function fixture({ callModel, withDispatcher = true }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-dispatcher-'))
+  const store = new BridgeStore(root)
+  store.load()
+  const dirs = { workRoot: path.join(root, 'work'), dshWork: path.join(root, 'work'), hubWork: root }
+  const policy = resolvePolicyConfig({ dirs, scratchRoot: root })
+  const dsh = { cliEntry: 'controlled', calls: 0, spawn() { this.calls++; return { pid: 800001, exitPromise: new Promise(() => {}) } }, isAlive: () => false, dispose() {} }
+  const dispatcherExecutor = withDispatcher
+    ? new DispatcherExecutor({ policy, workDir: dirs.dshWork, callModel })
+    : null
+  const engine = new BridgeEngine({
+    store, hubExecutor: {}, dshExecutor: dsh, dispatcherExecutor, dirs,
+    isolation: { ok: true, scratchRoot: root, dshHome: root, agentsHome: root }, scratchRoot: root,
+  })
+  return { root, store, engine, dirs, dsh }
+}
+
+const toolCall = (name, args, id = 'call_1') => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
+const toolTurn = (calls, tokens = 30) => ({ httpStatus: 200, id: `m-${calls.length}`, message: { content: null, tool_calls: calls }, usage: { total_tokens: tokens }, elapsedMs: 3 })
+const finalTurn = (text = 'xong', tokens = 10) => ({ httpStatus: 200, id: 'm-final', message: { content: text }, usage: { total_tokens: tokens }, elapsedMs: 3 })
+
+const DISPATCH_PART = {
+  name: 'loop',
+  kind: 'analysis-dag',
+  complexity: 'focused',
+  spec: {
+    description: 'dispatcher loop probe',
+    dispatcher: true,
+    writes: [{ path: 'note.md', content: 'dispatcher loop baseline' }],
+    verifyChecks: [{ type: 'contains', path: 'note.md', text: 'dispatcher loop baseline' }],
+  },
+}
+
+// scheduleReady fire-and-forgets dispatchTask qua engine.track — chờ TRẬN TẬT
+// operations (gồm chuỗi dispatch→verify) để test không đua với auto-dispatch.
+async function settle(engine) {
+  for (let i = 0; i < 100; i += 1) {
+    if (engine.operations.size === 0) return
+    await Promise.allSettled([...engine.operations])
+  }
+}
+
+test('E1 — spec.dispatcher route tới axio-dispatcher; thiếu model ⇒ blocked, không fallback', async () => {
+  const withModel = fixture({ callModel: () => finalTurn() })
+  const accepted = withModel.engine.acceptGoal({ goalId: 'disp-route', text: 'probe', parts: [structuredClone(DISPATCH_PART)] })
+  assert.equal(accepted.tasks[0].executor, 'axio-dispatcher')
+  await settle(withModel.engine)
+  // The fake never writes, so verify fails and the reviewer rejects with the
+  // repair budget exhausted — the honest terminal is failed, not verifying.
+  assert.equal(accepted.tasks[0].status, 'failed')
+  assert.equal(accepted.tasks[0].verdict, 'rejected')
+
+  const withoutModel = fixture({ callModel: () => finalTurn(), withDispatcher: false })
+  const rejected = withoutModel.engine.acceptGoal({ goalId: 'disp-nomodel', text: 'probe', parts: [structuredClone(DISPATCH_PART)] })
+  assert.equal(rejected.tasks[0].executor, null, 'availability gate: không model ⇒ router không chọn, không fallback mù')
+  await settle(withoutModel.engine)
+  assert.equal(rejected.tasks[0].status, 'blocked')
+  assert.match(String(rejected.tasks[0].statusReason), /axio-dispatcher.*không có model thật/)
+})
+
+test('E2 — pipeline đầy đủ qua engine: fs_write trong ranh giới → verify/review → VERIFIED', async () => {
+  let turn = 0
+  const calls = []
+  const f = fixture({ callModel: async () => {
+    turn += 1
+    if (turn === 1) { calls.push('fs_write'); return toolTurn([toolCall('fs_write', { file_path: 'note.md', content: 'dispatcher loop baseline' })]) }
+    calls.push('final')
+    return finalTurn('đã ghi note.md')
+  } })
+  const accepted = f.engine.acceptGoal({ goalId: 'disp-e2e', text: 'dispatcher loop probe', parts: [structuredClone(DISPATCH_PART)] })
+  const task = accepted.tasks[0]
+  await settle(f.engine)
+  assert.deepEqual(calls, ['fs_write', 'final'])
+  assert.equal(task.status, 'done', `task status: ${task.status} ${task.statusReason ?? ''}`)
+  assert.equal(f.store.state.goals[0].verdict, 'verified')
+  assert.equal(fs.readFileSync(path.join(f.dirs.dshWork, 'note.md'), 'utf8'), 'dispatcher loop baseline')
+  // Bằng chứng 8 mức trong journal: dispatched (executor mới) + run receipt với m3/m4/m5/m6.
+  const events = f.store.eventsSince(0, 100000)
+  const dispatched = events.find((e) => e.type === 'axio.task.dispatched' && e.taskId === task.taskId)
+  assert.equal(dispatched?.payload?.executor, 'axio-dispatcher')
+  const run = events.find((e) => e.type === 'axio.dispatcher.run' && e.taskId === task.taskId)
+  assert.equal(run?.payload?.stoppedBy, 'final')
+  assert.equal(run?.payload?.toolCalls, 1)
+  const receipt = run?.payload?.receipts?.[0]
+  assert.equal(receipt?.m3, true, 'args đã qua Schema Validator')
+  assert.equal(receipt?.m5, 'allow', 'policy allow trong ranh giới')
+  assert.equal(receipt?.m4, true, 'adapter đã thực thi')
+  assert.equal(receipt?.m6ok, true, 'tool result ok')
+  assert.equal(task.dispatcher?.usedTokens, 40, 'usage đếm THẬT từ model response (30+10)')
+})
+
+test('E3 — policy deny: model xin ghi NGOÀI ranh giới ⇒ không execute, file không tồn tại', async () => {
+  let turn = 0
+  const f = fixture({ callModel: async () => {
+    turn += 1
+    if (turn === 1) return toolTurn([toolCall('fs_write', { file_path: '../../escape.md', content: 'should never exist' }, 'call_esc')])
+    return finalTurn('thử ghi ngoài ranh giới')
+  } })
+  const accepted = f.engine.acceptGoal({ goalId: 'disp-escape', text: 'escape probe', parts: [structuredClone(DISPATCH_PART)] })
+  const task = accepted.tasks[0]
+  await settle(f.engine)
+  // The loop completes honestly: the denied write returns a tool error to the
+  // model, the declared artifact never appears, verify fails and the reviewer
+  // rejects — terminal failed, never a silent success.
+  assert.equal(task.status, 'failed')
+  assert.equal(task.verdict, 'rejected')
+  assert.equal(fs.existsSync(path.join(f.dirs.dshWork, 'escape.md')), false, 'file ngoài workspace KHÔNG được ghi')
+  assert.equal(fs.existsSync(path.resolve(f.dirs.dshWork, '../../escape.md')), false)
+  const run = f.store.eventsSince(0, 100000).find((e) => e.type === 'axio.dispatcher.run' && e.taskId === task.taskId)
+  const receipt = run?.payload?.receipts?.[0]
+  assert.equal(receipt?.m5, 'deny', 'policy chặn ghi ngoài ranh giới')
+  assert.equal(receipt?.m4, false, 'adapter KHÔNG thực thi khi denied')
+  assert.equal(task.status, 'failed', 'vòng kết thúc trung thực: tool result lỗi → verify fail → reviewer reject')
+})
+
+test('E4 — budget runtime: chạm ngưỡng ⇒ dừng TRƯỚC call tiếp theo; budget 0 ⇒ 0 call', async () => {
+  let modelCalls = 0
+  const f = fixture({ callModel: async () => {
+    modelCalls += 1
+    if (modelCalls === 1) return toolTurn([toolCall('fs_write', { file_path: 'note.md', content: 'dispatcher loop baseline' }, 'call_1')], 30)
+    return toolTurn([toolCall('fs_read', { file_path: 'note.md' }, 'call_2')], 30)
+  } })
+  const part = structuredClone(DISPATCH_PART)
+  part.spec.dispatcher = { maxTurns: 6 }
+  part.tokenBudget = 30
+  const accepted = f.engine.acceptGoal({ goalId: 'disp-budget', text: 'budget probe', parts: [part] })
+  const task = accepted.tasks[0]
+  await settle(f.engine)
+  assert.equal(modelCalls, 1, 'call 2 bị chặn TRƯỚC khi dùng (usedTokens 30 >= budget 30)')
+  assert.equal(task.status, 'blocked')
+  assert.match(String(task.statusReason), /token budget 30/)
+  assert.equal(task.dispatcher?.usedTokens, 30)
+
+  const f2 = fixture({ callModel: async () => { throw new Error('model must never be called') } })
+  const zeroPart = structuredClone(DISPATCH_PART)
+  zeroPart.tokenBudget = 0
+  const accepted2 = f2.engine.acceptGoal({ goalId: 'disp-budget0', text: 'budget zero probe', parts: [zeroPart] })
+  await settle(f2.engine)
+  assert.equal(accepted2.tasks[0].status, 'blocked')
+  assert.equal(modelCalls, 1, 'budget 0: zero model call toàn suite (callCount không tăng)')
+})

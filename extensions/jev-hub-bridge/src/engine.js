@@ -22,7 +22,7 @@ import { reviewTaskBDiff, parseReviewerVerdict } from './reviewer.js'
 const TRANSITION = 'transition'
 
 export class BridgeEngine {
-  constructor({ store, hubExecutor, dshExecutor, dirs, log = () => {}, isAlive = null, isolation = null, scratchRoot = null, maxWorkers = 2 }) {
+  constructor({ store, hubExecutor, dshExecutor, dispatcherExecutor = null, dirs, log = () => {}, isAlive = null, isolation = null, scratchRoot = null, maxWorkers = 2 }) {
     if (!Number.isInteger(maxWorkers) || maxWorkers < 1) throw new AdmissionError('maxWorkers must be a positive integer')
     this.maxWorkers = maxWorkers
     this.operations = new Set()
@@ -32,6 +32,10 @@ export class BridgeEngine {
     this.store = store
     this.hub = hubExecutor
     this.dsh = dshExecutor
+    // REVIEW-11 P2: universal dispatcher là executor thứ BA — in-process tool
+    // loop (schema validator → policy → filesystem adapter) với model THẬT khi
+    // có key; null ⇒ router chặn, task blocked có verdict (không faux fallback).
+    this.dispatcher = dispatcherExecutor
     this.dirs = dirs // { workRoot, dshWork, hubWork }
     this.log = log
     this.isAlive = isAlive ?? ((pid) => this.dsh?.isAlive(pid) ?? false)
@@ -126,6 +130,7 @@ export class BridgeEngine {
     const env = {
       hubAvailable: true, // dispatcher probe trước khi gọi — xem dispatchTask
       dshAvailable: Boolean(this.dsh && this.dsh.cliEntry),
+      dispatcherAvailable: Boolean(this.dispatcher?.available === true),
     }
     const { tasks, routeDecisions } = routeGoal({ goalId: id, text, parts }, env)
     const goal = {
@@ -279,6 +284,8 @@ export class BridgeEngine {
       this.dispatchDsh(task)
     } else if (task.executor === 'hub-orchestrator') {
       await this.dispatchHub(task)
+    } else if (task.executor === 'axio-dispatcher') {
+      await this.dispatchDispatcher(task)
     }
   }
 
@@ -433,6 +440,91 @@ export class BridgeEngine {
       payload: { executor: 'hub-orchestrator', hubTaskId: task.hub.hubTaskId, runId: task.hub.runId, admissionStatus: adm.status, attempt: task.attempts },
     })
     this.store.upsertTask(task)
+  }
+
+  /** REVIEW-11 P2: task của universal dispatcher — vòng model/tool in-process. */
+  async dispatchDispatcher(task) {
+    if (this.dispatcher?.available !== true) {
+      // Router đã chọn theo rule nhưng model chưa cấu hình ⇒ blocked có verdict
+      // rõ (không fallback mù sang executor khác, không faux).
+      this.setTask(task, 'blocked', 'axio-dispatcher được chọn nhưng không có model thật (thiếu NIM key) — không fallback faux')
+      this.finishTask(task)
+      return
+    }
+    if (this.stopped) return
+    const writes = task.spec?.writes ?? []
+    // Cùng ranh giới ghi với Task B (một nguồn policy): path ngoài workspace +
+    // platform-TEMP ⇒ blocked TRƯỚC khi model kịp gọi tool nào.
+    const gate = checkTaskWrites(task, this.policy, this.dirs.dshWork)
+    if (gate.decision !== 'allow') {
+      task.permission = { mode: this.policy.mode, decision: gate.decision, checked: gate.checked, violations: gate.violations, enforcedAt: new Date().toISOString(), sideEffectBlocked: true }
+      this.ev('axio.task.permission.blocked', { goalId: task.goalId, taskId: task.taskId, payload: { mode: this.policy.mode, decision: gate.decision, violations: gate.violations, checked: gate.checked, sideEffectBlocked: true } })
+      this.store.upsertTask(task)
+      this.setTask(task, 'blocked', `policy ${gate.decision}: ghi ngoài ranh giới (workspace + platform-TEMP) — side effect bị chặn trước dispatch`)
+      this.finishTask(task)
+      return
+    }
+    if (task.sideEffects.length === 0) {
+      task.sideEffects = writes.map((w, i) => ({
+        writeId: writeIdOf(task, i),
+        path: w.path,
+        content: w.content,
+        expectedSha256: sha256(w.content),
+        acknowledgedAt: null,
+        reconciledFrom: null,
+      }))
+      for (const w of task.sideEffects) {
+        this.ev('axio.task.side_effect.planned', { goalId: task.goalId, taskId: task.taskId, payload: { writeId: w.writeId, path: w.path, sha256: w.expectedSha256 } })
+      }
+      this.store.upsertTask(task)
+    }
+    if (!task.workspaceBefore) {
+      fs.mkdirSync(this.dirs.dshWork, { recursive: true })
+      task.workspaceBefore = inventoryWorkspace(this.dirs.dshWork)
+      this.ev('axio.task.workspace.before', { goalId: task.goalId, taskId: task.taskId, payload: task.workspaceBefore })
+      this.store.upsertTask(task)
+    }
+    if (!task.workspaceBefore.complete) {
+      this.setTask(task, 'blocked', 'workspace inventory incomplete; no model loop launched')
+      this.finishTask(task)
+      return
+    }
+    this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: 'axio-dispatcher', attempt: task.attempts } })
+    this.store.upsertTask(task)
+    let run
+    try {
+      run = await this.dispatcher.execute(task)
+    } catch (error) {
+      this.setTask(task, 'interrupted', `dispatcher executor loi: ${String(error).slice(0, 160)}`)
+      this.store.upsertTask(task)
+      return
+    }
+    if (this.stopped) return
+    task.dispatcher = { stoppedBy: run.stoppedBy, usedTokens: run.usedTokens, turns: run.turns, toolCalls: run.toolCalls }
+    // Bằng chứng vòng model/tool rút gọn đủ đọc (m3 validate · m5 permission ·
+    // m4 executed · m6 result) — KHÔNG nhét nguyên message của model vào journal.
+    this.ev('axio.dispatcher.run', {
+      goalId: task.goalId, taskId: task.taskId,
+      payload: {
+        executor: 'axio-dispatcher', stoppedBy: run.stoppedBy, usedTokens: run.usedTokens, turns: run.turns, toolCalls: run.toolCalls,
+        receipts: run.receipts.map((r) => ({ seq: r.seq, name: r.name, adapter: r.adapter, m3: r.m3_args_validated?.ok === true, m5: r.m5_permission?.decision ?? null, m4: r.m4_executed === true, m6ok: r.m6_tool_result?.ok === true, code: r.m6_tool_result?.code ?? null })),
+        error: run.error,
+      },
+    })
+    this.store.upsertTask(task)
+    if (run.ok !== true) {
+      this.setTask(task, 'blocked', run.stoppedBy === 'budget'
+        ? `token budget ${task.budget?.tokenBudget ?? '?'}: loop dừng TRƯỚC call vượt ngân sách (usedTokens=${run.usedTokens})`
+        : `dispatcher loop dừng (${run.stoppedBy}): ${String(run.error ?? 'unknown').slice(0, 160)}`)
+      this.finishTask(task)
+      return
+    }
+    // Vòng hoàn tất: ack journal theo đĩa rồi sang verifying — cùng đường với
+    // worker exit 0; verify/review đọc CÙNG workspace.
+    this.setTask(task, 'verifying', 'dispatcher loop finished')
+    await this.ackWritesFromDisk(task, 'dispatcher-exit')
+    this.store.upsertTask(task)
+    await this.verifyTask(task)
   }
 
   /** Exit của worker B (được gọi từ exitPromise) — xác định verifying/interrupted. */
@@ -873,7 +965,13 @@ export class BridgeEngine {
       task.attempts = nextAttempt
       this.store.upsertTask(task)
       this.setTask(task, 'running', `repair ${task.review.repairs}/${maxRepairs} sau reviewer REJECT`)
-      this.dispatchDsh(task)
+      if (task.executor === 'axio-dispatcher') {
+        // Repair của executor in-process: chạy lại vòng model/tool (tracked
+        // fire-and-forget — verifyTask này trả xong, vòng mới tự settle).
+        void this.track(this.dispatchDispatcher(task)).catch((error) => { this.log(`dispatcher repair dispatch failed: ${String(error)}`) })
+      } else {
+        this.dispatchDsh(task)
+      }
       return
     }
     task.verdict = 'rejected'
@@ -981,6 +1079,7 @@ export class BridgeEngine {
     for (const t of this.timers) clearInterval(t)
     this.timers = []
     await this.dsh?.dispose?.()
+    await this.dispatcher?.dispose?.()
     while (this.operations.size) await Promise.allSettled([...this.operations])
   }
 }

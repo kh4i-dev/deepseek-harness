@@ -694,7 +694,8 @@
                 style: { marginLeft: 4, fontSize: TYPE.meta, padding: '1px 4px', borderRadius: 4, border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit' },
               },
                 h('option', { value: 'multi-step' }, 'multi-step'),
-                h('option', { value: 'focused' }, 'focused'))),
+                h('option', { value: 'focused' }, 'focused'),
+                h('option', { value: 'dispatcher' }, 'dispatcher (model + tools)'))),
             complexity === 'multi-step'
               ? h('label', { style: { fontSize: TYPE.meta, color: MUTED, display: 'flex', alignItems: 'center', gap: 3 } },
                   h('input', { type: 'checkbox', 'data-axio-goal-verify': 'true', checked: independent, onChange: (e) => setIndependent(e.target.checked) }), 'verify độc lập')
@@ -815,10 +816,13 @@
                 parts: [{
                   name: `step-${Date.now().toString(36)}`,
                   kind: 'analysis-dag',
-                  complexity,
+                  complexity: complexity === 'dispatcher' ? 'focused' : complexity,
                   ...(needsIndependentVerify ? { needsIndependentVerify: true } : {}),
                   spec: {
                     description: text.slice(0, 200),
+                    // 'dispatcher' = universal dispatcher chạy vòng model/tool với
+                    // model thật (REVIEW-11 P2); thiếu key ⇒ task blocked có verdict.
+                    ...(complexity === 'dispatcher' ? { dispatcher: { maxTurns: 6 } } : {}),
                     ...(writes ? { writes } : {}),
                     ...(writes ? { verifyChecks: [{ type: 'file-exists', path: artifactPath }, { type: 'contains', path: artifactPath, text: text.slice(0, 60) }] } : {}),
                   },
