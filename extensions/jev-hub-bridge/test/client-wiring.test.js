@@ -98,7 +98,7 @@ test('every workspace tab renders its own view', () => {
   const tabRow = /const WORKSPACE_TABS = \[([\s\S]*?)\n\s*\]/.exec(source)
   assert.notEqual(tabRow, null, 'WORKSPACE_TABS is declared')
   const tabs = [...tabRow[1].matchAll(/\['([a-z]+)',/g)].map((match) => match[1])
-  assert.deepEqual(tabs, ['work', 'board', 'graph', 'review', 'agents', 'replay'])
+  assert.deepEqual(tabs, ['work', 'board', 'graph', 'review', 'agents', 'replay', 'apps'])
   for (const tab of tabs) {
     assert.match(source, new RegExp(`tab === '${tab}'`), `tab ${tab} has a render branch`)
   }

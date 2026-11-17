@@ -70,7 +70,7 @@ const geometry = await page.evaluate(() => {
 console.log('GEOMETRY', JSON.stringify(geometry, null, 2))
 
 // Click each tab and report whether the selection and the view change.
-for (const t of ['work', 'graph', 'review', 'agents', 'replay', 'board']) {
+for (const t of ['work', 'graph', 'review', 'agents', 'replay', 'apps', 'board']) {
   await page.locator('[data-axio-ws-tab="' + t + '"]').click({ timeout: 5000 }).catch((e) => console.log('  click failed', t, String(e).slice(0, 60)))
   await new Promise(r => setTimeout(r, 800))
   const after = await page.evaluate(() => ({

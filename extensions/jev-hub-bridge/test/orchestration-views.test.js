@@ -299,3 +299,38 @@ test('V9c (census) — replay tại seq: census nhất quán với projection t�
   assert.equal(c.reconcile.consistent, true)
   assert.equal(c.tasks, before.live.board.summary.tasks)
 })
+
+test('V9d (apps) — catalog + điều budget executor TỰ khai + system facts (một nguồn)', () => {
+  const events = syntheticEvents()
+  const G = 'axio-goal-test'
+  const declared = {
+    seq: events.length + 1, at: '2026-11-15T00:01:00Z', type: 'axio.task.budget.declared',
+    goalId: G, taskId: `${G}-note`,
+    payload: { tokenBudget: 12000, hardCap: false, usageSignal: false, runtimeEnforcement: 'BUDGET_ENFORCEMENT_UNSUPPORTED', source: 'dsh-agent-loop', reason: 'DSH passes the budget down but cannot stop mid-run' },
+  }
+  const all = [...events, declared]
+  const projection = buildOrchestrationProjection(all, { generatedAt: 'X' })
+  const views = buildOrchestrationViews(projection, all)
+  const apps = views.apps
+  assert.equal(apps.executors.length, 2, 'catalog đóng: hub + dsh')
+  const dsh = apps.executors.find((e) => e.id === 'dsh-agent-loop')
+  const hub = apps.executors.find((e) => e.id === 'hub-orchestrator')
+  assert.equal(dsh.declared.runtimeEnforcement, 'BUDGET_ENFORCEMENT_UNSUPPORTED', 'điều executor khai — passthrough, không nâng cấp')
+  assert.equal(dsh.declared.hardCap, false)
+  assert.equal(dsh.ownershipCount, 1)
+  assert.equal(hub.declared, null, 'executor chưa từng khai trong journal ⇒ UNKNOWN, không suy')
+  assert.equal(hub.ownershipCount, 1)
+  assert.equal(apps.system.eventCount, all.length)
+  assert.equal(apps.system.headSeq, all[all.length - 1].seq)
+  assert.equal(apps.system.goals, projection.goals.length)
+  assert.equal(apps.system.tasks, projection.tasks.length)
+  assert.equal(apps.system.dispatchPauseCount, 0)
+  assert.equal(apps.system.budgetDeclarations, 1)
+  // Deterministic: dựng 2 lần ⇒ deep-equal
+  assert.deepEqual(buildOrchestrationViews(buildOrchestrationProjection(all, { generatedAt: 'X' }), all).apps, apps)
+  // Replay TRƯỚC event khai budget ⇒ declared UNKNOWN (view không nhìn thấy sau seq)
+  const { replay } = buildOrchestrationViewsWithReplay(all, { uptoSeq: events.length })
+  const dshBefore = replay.views.apps.executors.find((e) => e.id === 'dsh-agent-loop')
+  assert.equal(dshBefore.declared, null, 'replay tại seq trước declared ⇒ UNKNOWN')
+  assert.equal(replay.views.apps.system.budgetDeclarations, 0)
+})

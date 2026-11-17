@@ -944,8 +944,75 @@
       // a compact summary entry so the workspace is one click away.
       const WORKSPACE_TABS = [
         ['work', 'Work'], ['board', 'Board'], ['graph', 'Graph'], ['review', 'Review'],
-        ['agents', 'Agents'], ['replay', 'Replay'],
+        ['agents', 'Agents'], ['replay', 'Replay'], ['apps', 'Apps'],
       ]
+
+      /* ---------------- APPS (executor registry + system) ---------------- */
+
+      // Một executor/app = catalog thiết kế (contract.js) + điều budget executor
+      // TỰ TUYÊN BỐ trong journal (axio.task.budget.declared) + ownership/health
+      // từ projection. Chưa từng chạy ⇒ budget UNKNOWN (luật §2 — không suy từ env).
+      function ExecutorCard({ ex }) {
+        const declared = ex.declared
+        return h('div', { 'data-axio-app': ex.id, style: { border: `1px solid ${BORDER}`, borderRadius: 8, padding: '10px 12px' } },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+            h('div', { style: { fontSize: TYPE.body, fontWeight: 600 } }, ex.title ?? ex.id),
+            h(StatusChip, { status: ex.health?.state })),
+          ex.app ? h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } }, ex.app) : null,
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 6 } },
+            'capabilities: ',
+            (ex.capabilities ?? []).length > 0 ? (ex.capabilities ?? []).join(', ') : h(Unknown, { what: 'capabilities' })),
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } },
+            declared
+              ? `budget: ${declared.runtimeEnforcement ?? UNKNOWN} — hardCap ${String(declared.hardCap)} · usageSignal ${String(declared.usageSignal)}`
+              : h('span', null, 'budget: ', h(Unknown, { what: 'budget capability (executor chưa từng chạy)' }))),
+          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } },
+            `tasks: ${ex.ownershipCount} · health: ${ex.health?.state ?? UNKNOWN}${ex.health?.basis ? ` — ${ex.health.basis}` : ''}`),
+        )
+      }
+
+      function AppsView({ data, commands, onCommand, busy, writer }) {
+        const apps = data?.views?.apps ?? null
+        const sys = apps?.system ?? null
+        const canPause = commands?.has?.('dispatch.pause') === true
+        const canResume = commands?.has?.('dispatch.resume') === true
+        const executors = apps?.executors ?? []
+        const fact = (label, value) => h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: TYPE.meta, marginTop: 3 } },
+          h('span', { style: { color: MUTED } }, label),
+          h('span', null, value))
+        return h('div', { 'data-axio-view': 'apps' },
+          h('div', { style: { fontSize: 12, color: MUTED, marginBottom: 10 } },
+            `${executors.length} executor · nguồn: ${apps?.source ?? UNKNOWN}`),
+          executors.length > 0
+            ? h('div', { style: { display: 'grid', gap: 10, maxWidth: 760 } }, executors.map((ex) => h(ExecutorCard, { key: ex.id, ex })))
+            : h(EmptyState, { what: 'executor registry', hint: 'Danh sách đến từ catalog + journal; chưa có executor nào xuất hiện.' }),
+          h('div', { 'data-axio-apps-system': 'true', style: { marginTop: 18, paddingTop: 14, borderTop: `1px solid ${BORDER}`, maxWidth: 760 } },
+            h('div', { style: { fontSize: TYPE.heading, fontWeight: 600, marginBottom: 6 } }, 'System'),
+            h('div', { style: { display: 'flex', gap: 6, marginBottom: 8 } },
+              h('button', {
+                type: 'button', 'data-axio-apps-cmd': 'dispatch.pause', disabled: !canPause || busy,
+                onClick: () => onCommand('dispatch.pause', {}),
+                title: 'Đóng admission: không task mới được dispatch (task đang chạy không bị đụng tới)',
+                style: { fontSize: TYPE.meta, padding: '4px 10px', borderRadius: 6, cursor: canPause && !busy ? 'pointer' : 'not-allowed', border: `1px solid ${BORDER}`, background: 'transparent', color: MUTED, opacity: canPause && !busy ? 1 : 0.45 },
+              }, '⏸ Pause dispatch'),
+              h('button', {
+                type: 'button', 'data-axio-apps-cmd': 'dispatch.resume', disabled: !canResume || busy,
+                onClick: () => onCommand('dispatch.resume', {}),
+                title: 'Mở lại admission: engine tự schedule lại task sẵn sàng',
+                style: { fontSize: TYPE.meta, padding: '4px 10px', borderRadius: 6, cursor: canResume && !busy ? 'pointer' : 'not-allowed', border: `1px solid ${BORDER}`, background: 'transparent', color: MUTED, opacity: canResume && !busy ? 1 : 0.45 },
+              }, '▶ Resume dispatch')),
+            sys ? [
+              fact('journal events', String(sys.eventCount ?? UNKNOWN)),
+              fact('journal headSeq', String(sys.headSeq ?? UNKNOWN)),
+              fact('projection eventSeq', String(sys.eventSeq ?? UNKNOWN)),
+              fact('goals / tasks', `${sys.goals ?? UNKNOWN} / ${sys.tasks ?? UNKNOWN}`),
+              fact('dispatch pauses / resumes', `${sys.dispatchPauseCount ?? UNKNOWN} / ${sys.dispatchResumeCount ?? UNKNOWN}`),
+              fact('budget declarations', String(sys.budgetDeclarations ?? UNKNOWN)),
+              fact('journal writer', writer ?? h(Unknown, { what: 'writer (surface)' })),
+              fact('generatedAt', sys.generatedAt ?? h(Unknown, { what: 'generatedAt' })),
+            ] : h(Unknown, { what: 'system facts (views.apps)' })),
+        )
+      }
 
       function WorkspacePanel({ useOrchestration, openConversation }) {
         const snapshot = useOrchestration((s) => s)
@@ -956,6 +1023,7 @@
         const [stoppable, setStoppable] = useState([])
         const [busy, setBusy] = useState(false)
         const [feedback, setFeedback] = useState(null)
+        const [commandWriter, setCommandWriter] = useState(null)
 
         const [replaySeq, setReplaySeq] = useState(null)
         const [replayData, setReplayData] = useState(null)
@@ -965,6 +1033,7 @@
           commandApi.surface().then((s) => {
             setCommands(new Set(s.available ? s.commands : []))
             setStoppable(s.available ? (s.stoppable ?? []) : [])
+            setCommandWriter(s.available ? (s.writer ?? 'bridge-host') : null)
           })
         }, [])
         useEffect(() => {
@@ -1145,6 +1214,9 @@
                 : null,
               mode === 'orchestrate' && tab === 'replay'
                 ? h(ReplayView, { data, replaySeq, setReplaySeq, replayData, replayLoading })
+                : null,
+              mode === 'orchestrate' && tab === 'apps'
+                ? h(AppsView, { data, commands, onCommand: runCommand, busy, writer: commandWriter })
                 : null),
             h('aside', { 'data-axio-ws-inspector': 'true', style: { width: 380, flexShrink: 0, borderLeft: `1px solid ${BORDER}`, overflow: 'auto', padding: '16px' } },
               detailTaskObj

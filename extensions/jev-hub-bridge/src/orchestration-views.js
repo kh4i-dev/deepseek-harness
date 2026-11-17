@@ -509,6 +509,87 @@ export function buildCensusView(projection, events, { uptoSeq = null } = {}) {
   }
 }
 
+/* ============================== APPS ============================== */
+
+/**
+ * Apps: registry executor/app của runtime. Bốn nguồn, mỗi cái đúng vai:
+ *   - catalog tĩnh EXECUTORS (contract.js) — capability thiết kế;
+ *   - điều budget executor TỰ TUYÊN BỐ trong journal (`axio.task.budget.declared`,
+ *     engine.budgetCapability — lần khai gần nhất theo seq; chưa từng chạy ⇒ null,
+ *     UI hiển thị UNKNOWN, luật §2);
+ *   - ownership + health từ projection (cùng luật nhóm với buildMembersView);
+ *   - system facts: eventCount/headSeq từ CHÍNH events được handler truyền vào
+ *     (đã cắt đúng seq khi replay — view không tự đọc đĩa).
+ */
+export function buildAppsView(projection, events, { uptoSeq = null } = {}) {
+  const tasksByExecutor = new Map()
+  for (const t of projection.tasks ?? []) {
+    const key = t.executor?.id ?? t.executor ?? 'unknown'
+    if (!tasksByExecutor.has(key)) tasksByExecutor.set(key, [])
+    tasksByExecutor.get(key).push(t)
+  }
+  const executorOfTask = new Map()
+  for (const t of projection.tasks ?? []) executorOfTask.set(t.taskId, t.executor?.id ?? t.executor ?? 'unknown')
+  const declaredByExecutor = new Map()
+  for (const e of events) {
+    if (e.type !== 'axio.task.budget.declared') continue
+    const id = e.payload?.source ?? executorOfTask.get(e.taskId ?? '') ?? 'unknown'
+    declaredByExecutor.set(id, {
+      tokenBudget: e.payload?.tokenBudget ?? null,
+      hardCap: e.payload?.hardCap ?? null,
+      usageSignal: e.payload?.usageSignal ?? null,
+      runtimeEnforcement: e.payload?.runtimeEnforcement ?? null,
+      reason: e.payload?.reason ?? null,
+      at: e.at ?? null,
+      seq: e.seq ?? null,
+    })
+  }
+  const ids = [...new Set([...Object.keys(EXECUTORS), ...tasksByExecutor.keys()])]
+  const executors = ids.map((id) => {
+    const catalog = EXECUTORS[id] ?? null
+    const tasks = tasksByExecutor.get(id) ?? []
+    return {
+      id,
+      title: catalog?.title ?? null,
+      app: id === 'hub-orchestrator'
+        ? 'Hub daemon (REST /v1/orchestrator, service ngoài)'
+        : id === 'dsh-agent-loop'
+          ? 'DSH CLI headless (process con, agent-loop thật)'
+          : null,
+      capabilities: catalog?.toolSupport ?? null,
+      costModel: catalog?.costModel ?? null,
+      latency: catalog?.latency ?? null,
+      contextCapacity: catalog?.contextCapacity ?? null,
+      declared: declaredByExecutor.get(id) ?? null,
+      ownershipCount: tasks.length,
+      health: memberHealth(tasks),
+    }
+  })
+  const headSeq = events.length > 0 ? (events[events.length - 1].seq ?? null) : null
+  const dispatchPauseCount = events.filter((e) => e.type === 'axio.dispatch.paused').length
+  const dispatchResumeCount = events.filter((e) => e.type === 'axio.dispatch.resumed').length
+  return {
+    version: VIEWS_VERSION,
+    source: 'projection-v1+events+EXECUTORS catalog (một nguồn — UI không tự tính)',
+    uptoSeq,
+    executors,
+    system: {
+      eventCount: events.length,
+      headSeq,
+      eventSeq: projection.eventSeq ?? null,
+      generatedAt: projection.generatedAt ?? null,
+      goals: (projection.goals ?? []).length,
+      tasks: (projection.tasks ?? []).length,
+      dispatchPauseCount,
+      dispatchResumeCount,
+      budgetDeclarations: [...declaredByExecutor.values()].length > 0
+        ? events.filter((e) => e.type === 'axio.task.budget.declared').length
+        : 0,
+    },
+    note: 'declared = điều executor khai trong journal (chưa từng chạy ⇒ UNKNOWN); writer/eventSeq sống trên /command/surface — UI ghép, không tự suy',
+  }
+}
+
 /* ============================ ENTRYPOINT ============================ */
 
 /**
@@ -523,6 +604,7 @@ export function buildOrchestrationViews(projection, events, { uptoSeq = null } =
     graph: buildGraphView(projection, events, { uptoSeq }),
     agents: buildAgentsView(events, { uptoSeq }),
     census: buildCensusView(projection, events, { uptoSeq }),
+    apps: buildAppsView(projection, events, { uptoSeq }),
   }
 }
 

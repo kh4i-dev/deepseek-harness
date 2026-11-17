@@ -384,22 +384,33 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     throw new Error('the AXIOREN workspace panel never mounted')
   }
 
-  it('the workspace owns the main area with six working tabs', async () => {
+  it('the workspace owns the main area with seven working tabs', async () => {
     await openWorkspace()
     const tabs = await page.locator('[data-axio-ws-tab]').evaluateAll(
       nodes => nodes.map(node => ({ id: node.getAttribute('data-axio-ws-tab'), selected: node.getAttribute('aria-selected') })),
     )
-    expect(tabs.map(tab => tab.id)).toEqual(['work', 'board', 'graph', 'review', 'agents', 'replay'])
+    expect(tabs.map(tab => tab.id)).toEqual(['work', 'board', 'graph', 'review', 'agents', 'replay', 'apps'])
     // Each click must move the selection AND swap the rendered view: a tab that
     // only moves the highlight is a dead control.
     const expected: Record<string, string> = {
-      work: 'goal', board: 'board', graph: 'graph', agents: 'agents', replay: 'replay',
+      work: 'goal', board: 'board', graph: 'graph', agents: 'agents', replay: 'replay', apps: 'apps',
     }
     for (const [tab, view] of Object.entries(expected)) {
       await page.locator(`[data-axio-ws-tab="${tab}"]`).click()
       await expect.poll(async () => page.locator(`[data-axio-ws-tab="${tab}"]`).getAttribute('aria-selected'), { timeout: 15_000 }).toBe('true')
       await expect.poll(async () => page.locator(`[data-axio-view="${view}"]`).count(), { timeout: 15_000 }).toBeGreaterThan(0)
     }
+    // The Apps tab is the executor registry plus system facts: the catalog lists
+    // both executors even on an empty journal, with UNKNOWN budget until an
+    // executor declares one, and the gate buttons follow the real surface.
+    await page.locator('[data-axio-ws-tab="apps"]').click()
+    await page.locator('[data-axio-view="apps"]').waitFor({ timeout: 15_000 })
+    const appsCards = await page.locator('[data-axio-app]').evaluateAll(
+      nodes => nodes.map(node => node.getAttribute('data-axio-app')),
+    )
+    expect(appsCards).toEqual(['hub-orchestrator', 'dsh-agent-loop'])
+    expect(await page.locator('[data-axio-apps-cmd="dispatch.pause"]').count()).toBe(1)
+    expect(await page.locator('[data-axio-apps-cmd="dispatch.resume"]').count()).toBe(1)
     // The header states counts, and the inspector keeps the gate controls and
     // recent goals so the workspace is never an empty column.
     expect(await page.locator('[data-axio-summary-pill]').count()).toBeGreaterThan(0)
