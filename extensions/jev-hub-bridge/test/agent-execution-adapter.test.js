@@ -96,12 +96,13 @@ test('A2 — single loop owner: start lần hai khi vòng đang chạy ⇒ LoopO
   })
   // start() set ownership ĐỒNG BỘ trước await đầu tiên ⇒ vòng #1 là owner hiện hành.
   assert.equal(execution.loopActive, true)
-  assert.throws(
-    () => execution.start({ callModel: async () => finalTurn(), messages: [{ role: 'user', content: 'x' }] }),
+  let blockedLoopCalls = 0
+  await assert.rejects(
+    () => execution.start({ callModel: async () => { blockedLoopCalls += 1; return finalTurn() }, messages: [{ role: 'user', content: 'x' }] }),
     (e) => e instanceof LoopOwnerError && e.code === 'loop-owner-conflict' && /MỘT loop owner/.test(e.message),
     'vòng thứ hai trên cùng attempt phải bị chặn ở cấu trúc (G1-A01)',
   )
-  assert.equal(started, 0, 'vòng bị chặn KHÔNG được gọi model')
+  assert.equal(blockedLoopCalls, 0, 'vòng bị chặn KHÔNG được gọi model')
   releaseFirst()
   const run = await first
   assert.equal(execution.loopActive, false)

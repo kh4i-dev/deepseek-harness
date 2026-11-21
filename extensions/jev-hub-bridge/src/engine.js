@@ -18,6 +18,8 @@ import { resolvePolicyConfig, checkTaskWrites } from './policy.js'
 import { gitDiffForFile, diffEvidence } from './artifact-diff.js'
 import { isolationEvidence } from './isolation.js'
 import { reviewTaskBDiff, parseReviewerVerdict } from './reviewer.js'
+import { newRunId } from './dispatcher/agent-execution-adapter.js'
+import { ADAPTER_IDS, UnknownAdapterError, adapterDisabledState, describeAdapter, probeAdapter } from './adapter-registry.js'
 
 const TRANSITION = 'transition'
 
@@ -57,6 +59,50 @@ export class BridgeEngine {
     const pausedAt = store.eventsSince(0, 1000000).filter(e => e.type === 'axio.dispatch.paused').at(-1) ?? null
     const open = !pausedAt || (resumedAt !== null && resumedAt.seq > pausedAt.seq)
     this.dispatchGate = { open, changedAt: (open ? resumedAt : pausedAt)?.at ?? null, reason: open ? null : pausedAt?.payload?.reason ?? null }
+    // G2 adapter registry: trạng thái enable/disable per adapter sống trong
+    // journal (một writer) và được replay ở boot — cùng khuôn dispatchGate.
+    const bootEvents = store.eventsSince(0, 1000000)
+    this.adapterState = new Map()
+    for (const [id, meta] of adapterDisabledState(bootEvents)) this.adapterState.set(id, meta)
+  }
+
+  /** G2: adapter có bị operator disable không (journal replay, sống sót restart). */
+  adapterDisabled(id) {
+    return this.adapterState.get(id)?.disabled === true
+  }
+
+  /** G2: describe mọi adapter — metadata trung thực cho Apps Center. */
+  describeAdapters() {
+    return ADAPTER_IDS.map((id) => {
+      const executor = id === 'dsh-agent-loop' ? this.dsh
+        : id === 'hub-orchestrator' ? this.hub
+          : id === 'axio-dispatcher' ? this.dispatcher : null
+      const meta = this.adapterState.get(id) ?? null
+      return describeAdapter({ id, executor, disabled: meta?.disabled === true, disabledMeta: meta })
+    })
+  }
+
+  /** G2: probe runtime THẬT của một adapter — không ném; lỗi là kết quả trung thực. */
+  async adapterProbe(id) {
+    if (!ADAPTER_IDS.includes(id)) throw new UnknownAdapterError(`adapter lạ: ${String(id)} — danh mục: ${ADAPTER_IDS.join(', ')}`)
+    return probeAdapter(this, id)
+  }
+
+  /**
+   * G2: enable/disable một adapter — sự kiện journal (một writer), sống sót
+   * restart. Disable chỉ chặn ADMISSION MỚI (routing + dispatchTask gate);
+   * task đang chạy không bị ngắt — operator dùng worker.stop riêng.
+   */
+  setAdapterEnabled(id, { disabled, reason = null, requestId = null } = {}) {
+    if (!ADAPTER_IDS.includes(id)) throw new UnknownAdapterError(`adapter lạ: ${String(id)} — danh mục: ${ADAPTER_IDS.join(', ')}`)
+    const current = this.adapterDisabled(id)
+    if (disabled === current) return { adapterId: id, disabled: current, unchanged: true }
+    this.ev(disabled ? 'axio.adapter.disabled' : 'axio.adapter.enabled', {
+      payload: { adapterId: id, reason, requestId, by: 'apps-center' },
+    })
+    this.adapterState.set(id, { disabled, at: new Date().toISOString(), seq: null, reason: disabled ? reason ?? null : null, requestId })
+    if (!disabled) this.scheduleReady()
+    return { adapterId: id, disabled, unchanged: false }
   }
 
   /** Number of tasks this engine currently runs, used by admission evidence. */
@@ -131,6 +177,9 @@ export class BridgeEngine {
       hubAvailable: true, // dispatcher probe trước khi gọi — xem dispatchTask
       dshAvailable: Boolean(this.dsh && this.dsh.cliEntry),
       dispatcherAvailable: Boolean(this.dispatcher?.available === true),
+      // G2: adapter bị operator disable ⇒ router từ chối với lý do đúng, không
+      // fallback mù sang executor khác (cùng khuôn availability).
+      disabledAdapters: new Set(ADAPTER_IDS.filter((id) => this.adapterDisabled(id))),
     }
     const { tasks, routeDecisions } = routeGoal({ goalId: id, text, parts }, env)
     const goal = {
@@ -243,8 +292,15 @@ export class BridgeEngine {
     // Defence in depth: a direct dispatchTask call cannot bypass a closed gate.
     if (this.dispatchGate.open !== true) return
     if (task.executor === null) {
-      // Router đã chặn (availability) — blocked ngay, verdict rõ.
+      // Router đã chặn (availability / disabled) — blocked ngay, verdict rõ.
       this.setTask(task, 'blocked', task.statusReason ?? 'khong executor kha dung')
+      this.refreshGoalVerdict(task.goalId)
+      return
+    }
+    // G2 defence in depth: đường gọi trực tiếp cũng không vượt qua được adapter
+    // disabled — chặn bằng lý do đúng thay vì để executor tự thất bại.
+    if (this.adapterDisabled(task.executor)) {
+      this.setTask(task, 'blocked', `adapter ${task.executor} đang bị operator disable (Apps Center): không nhận task mới`)
       this.refreshGoalVerdict(task.goalId)
       return
     }
@@ -493,16 +549,36 @@ export class BridgeEngine {
     }
     this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: 'axio-dispatcher', attempt: task.attempts } })
     this.store.upsertTask(task)
+    // G1.2/G1.3 (REVIEW-12): một attempt có ĐÚNG MỘT authoritative loop owner —
+    // engine cấp runId và ghi owner vào canonical journal (trace cho G1-A01);
+    // executor chỉ chạy vòng dưới runId đó. Không writer thứ hai: dùng ev() hiện có.
+    if (task.loopOwner?.open === true) {
+      this.setTask(task, 'blocked', `loop owner ${task.loopOwner.runId} (attempt ${task.loopOwner.attemptId}) chưa đóng — không dispatch vòng song song`)
+      this.finishTask(task)
+      return
+    }
+    const runId = newRunId()
+    const attemptId = task.attempts
+    task.loopOwner = { runId, attemptId, executorId: 'axio-dispatcher', owner: 'axio-dispatcher/ToolDispatcher.runLoop', open: true, openedAt: new Date().toISOString() }
+    this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
+    this.store.upsertTask(task)
     let run
     try {
-      run = await this.dispatcher.execute(task)
+      run = await this.dispatcher.execute(task, { runId })
     } catch (error) {
+      task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: 'executor-error' }
+      this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
       this.setTask(task, 'interrupted', `dispatcher executor loi: ${String(error).slice(0, 160)}`)
       this.store.upsertTask(task)
       return
     }
     if (this.stopped) return
+    task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: run.stoppedBy }
+    // Event ĐÓNG vòng — cặp open/close trong canonical events là trace G1-A01;
+    // fold lấy event cuối làm bản ghi owner hiện hành (rebuild giữ được trace).
+    this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
     task.dispatcher = {
+      runId, attemptId,
       stoppedBy: run.stoppedBy, usedTokens: run.usedTokens, turns: run.turns, toolCalls: run.toolCalls,
       model: run.model ?? this.dispatcher.modelIdentity?.model ?? null,
       provider: this.dispatcher.modelIdentity?.provider ?? null,
@@ -520,7 +596,7 @@ export class BridgeEngine {
       goalId: task.goalId, taskId: task.taskId,
       payload: {
         executor: 'axio-dispatcher', ...task.dispatcher,
-        receipts: run.receipts.map((r) => ({ seq: r.seq, name: r.name, adapter: r.adapter, m3: r.m3_args_validated?.ok === true, m5: r.m5_permission?.decision ?? null, m4: r.m4_executed === true, m6ok: r.m6_tool_result?.ok === true, code: r.m6_tool_result?.code ?? null })),
+        receipts: run.receipts.map((r) => ({ runId: r.runId ?? null, attemptId: r.attemptId ?? null, seq: r.seq, name: r.name, adapter: r.adapter, m3: r.m3_args_validated?.ok === true, m5: r.m5_permission?.decision ?? null, m4: r.m4_executed === true, m6ok: r.m6_tool_result?.ok === true, code: r.m6_tool_result?.code ?? null })),
         error: run.error,
       },
     })

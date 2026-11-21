@@ -248,6 +248,15 @@ function applyEventToState(state, e) {
       }
       break
     }
+    case 'axio.task.loop.owner': {
+      // G1 (REVIEW-12): trace loop ownership — event CUỐI cùng của task là bản
+      // ghi owner hiện hành (mở khi dispatch, đóng khi vòng kết thúc/lỗi), nên
+      // rebuild state.json từ events vẫn giữ được bằng chứng G1-A01.
+      if (task && p && typeof p === 'object' && typeof p.runId === 'string') {
+        task.loopOwner = { ...p }
+      }
+      break
+    }
     case 'axio.task.review': {
       // GATE 2.1 P1: review độc lập — fold lịch sử (REJECT → repair → APPROVED).
       if (task) {

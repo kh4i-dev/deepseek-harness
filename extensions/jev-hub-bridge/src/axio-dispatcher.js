@@ -16,7 +16,23 @@
 import { ToolDispatcher } from './dispatcher/dispatcher.js'
 import { createDispatcherPolicy } from './dispatcher/policy-engine.js'
 import { createFilesystemAdapter } from './dispatcher/adapters.js'
+import { createDispatcherExecutionAdapter } from './dispatcher/agent-execution-adapter.js'
 import { NimClient, nimCallModel } from './nim-client.js'
+
+// G1 capability metadata (REVIEW-12) cho đường axio-dispatcher: khai ĐỦ 8
+// capability; unsupported phải khai thật — không quảng cáo streaming/cancel/
+// session persistence mà runtime không có. declareCapabilities fail loud khi
+// thiếu/lạ nên declaration này là bắt buộc, không trang trí.
+export const DISPATCHER_EXECUTION_CAPABILITIES = {
+  nativeToolCalling: { supported: true, reason: 'model phát OpenAI tool_calls; pipeline validate → policy → adapter thực thi trong tiến trình bridge' },
+  streaming: { supported: false, reason: 'NimClient là request/response, không streaming' },
+  usageSignals: { supported: true, reason: 'NIM trả usage mỗi call; budget dừng TRƯỚC call tiếp theo khi chạm ngưỡng' },
+  permissionInterception: { supported: true, reason: 'Policy Engine gate TRƯỚC adapter execute; model không tự cấp quyền' },
+  cancellation: { supported: false, reason: 'loop chạy tới maxTurns/stop condition; chưa có cancel signal tới vòng đang chạy' },
+  sessionPersistence: { supported: false, reason: 'transcript chỉ tồn tại trong bộ nhớ của vòng; receipts vào journal qua engine (một writer)' },
+  modelProviderSelection: { supported: true, reason: 'NimClient cấu hình model qua env AXIO_DISPATCHER_MODEL' },
+  structuredExecutionEvents: { supported: true, reason: 'receipts m1–m6 + axio.dispatcher.run qua engine.ev() — không writer thứ hai' },
+}
 
 const FS_TOOLS = [
   {
@@ -102,16 +118,28 @@ export class DispatcherExecutor {
    * Chạy vòng model/tool cho task. Caller (engine) đã gate permission theo
    * spec.writes + snapshot inventory; executor chạy trong CÙNG workspace nên
    * verify/review đọc được artifact.
-   * @returns {Promise<{ok: boolean, stoppedBy: string, usedTokens: number|null, turns: number, toolCalls: number, receipts: Array, finalText: string|null, error: string|null}>}
+   * G1.2: vòng chạy DƯỚI AgentExecutionAdapter — một attempt chỉ một loop owner
+   * (start lần hai khi vòng đang chạy ⇒ LoopOwnerError); runId do engine cấp để
+   * correlation khớp canonical journal (G1.3).
+   * @param {object} task
+   * @param {{runId?: string|null}} [ids] — correlation do engine cấp.
+   * @returns {Promise<{ok: boolean, runId: string|null, stoppedBy: string, usedTokens: number|null, turns: number, toolCalls: number, receipts: Array, finalText: string|null, error: string|null}>}
    */
-  async execute(task) {
-    if (this.nim === null && this.callModel === null) return { ok: false, stoppedBy: 'unavailable', usedTokens: 0, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: 'axio-dispatcher không có model: thiếu NIM key (không fallback faux)' }
-    const dispatcher = new ToolDispatcher({
-      policyEngine: createDispatcherPolicy({ policy: this.policy, workspaceDir: this.workDir, writeApproval: 'allow' }),
-      adapters: new Map([['filesystem', createFilesystemAdapter({ policy: this.policy, workspaceDir: this.workDir })]]),
+  async execute(task, { runId = null } = {}) {
+    if (this.nim === null && this.callModel === null) return { ok: false, runId: null, stoppedBy: 'unavailable', usedTokens: 0, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: 'axio-dispatcher không có model: thiếu NIM key (không fallback faux)' }
+    const execution = createDispatcherExecutionAdapter({
+      createDispatcher: () => {
+        const dispatcher = new ToolDispatcher({
+          policyEngine: createDispatcherPolicy({ policy: this.policy, workspaceDir: this.workDir, writeApproval: 'allow' }),
+          adapters: new Map([['filesystem', createFilesystemAdapter({ policy: this.policy, workspaceDir: this.workDir })]]),
+          log: this.log,
+        })
+        for (const tool of FS_TOOLS) dispatcher.registerTool(tool)
+        return dispatcher
+      },
+      capabilities: DISPATCHER_EXECUTION_CAPABILITIES,
       log: this.log,
     })
-    for (const tool of FS_TOOLS) dispatcher.registerTool(tool)
 
     const tokenBudget = typeof task.budget?.tokenBudget === 'number' ? task.budget.tokenBudget : null
     let usedTokens = 0
@@ -151,20 +179,20 @@ export class DispatcherExecutor {
       { role: 'user', content: `${task.spec?.description ?? task.title ?? 'hoàn thành task'}` },
     ]
     try {
-      const run = await dispatcher.runLoop({ callModel, messages, maxTurns: task.spec?.dispatcher?.maxTurns ?? 6 })
+      const run = await execution.start({ callModel, messages, maxTurns: task.spec?.dispatcher?.maxTurns ?? 6, runId, attemptId: task.attempts })
       const receipts = run.turns.flatMap((t) => t.receipts)
       const toolCalls = receipts.length
       const finalText = typeof run.finalMessage?.content === 'string' ? run.finalMessage.content : null
       if (budgetStopped) {
-        return { ok: false, model: returnedModel, stoppedBy: 'budget', usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: `token budget ${tokenBudget}: no further model calls admitted` }
+        return { ok: false, runId: run.loopId, model: returnedModel, stoppedBy: 'budget', usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: `token budget ${tokenBudget}: no further model calls admitted` }
       }
       if (run.stoppedBy === 'model-call-error') {
         const firstError = run.turns.find((t) => t.m1_api_accepted?.error)?.m1_api_accepted?.error ?? 'model call error'
-        return { ok: false, model: returnedModel, stoppedBy: run.stoppedBy, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: String(firstError).slice(0, 300) }
+        return { ok: false, runId: run.loopId, model: returnedModel, stoppedBy: run.stoppedBy, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: String(firstError).slice(0, 300) }
       }
-      return { ok: true, model: returnedModel, stoppedBy: run.stoppedBy, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: null }
+      return { ok: true, runId: run.loopId, model: returnedModel, stoppedBy: run.stoppedBy, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: null }
     } catch (error) {
-      return { ok: false, stoppedBy: 'executor-error', usedTokens: usageKnown ? usedTokens : null, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: String(error?.message ?? error).slice(0, 300) }
+      return { ok: false, runId: execution.loopId, stoppedBy: 'executor-error', usedTokens: usageKnown ? usedTokens : null, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: String(error?.message ?? error).slice(0, 300) }
     }
   }
 }

@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BridgeStore } from '../src/store.js'
+import { BridgeStore, foldEvents, readEventsFile } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
 import { DispatcherExecutor } from '../src/axio-dispatcher.js'
 import { resolvePolicyConfig } from '../src/policy.js'
@@ -169,4 +169,44 @@ test('dispatcher does not publish zero consumption when model usage is absent', 
   const event = f.store.eventsSince(0, 100000).find(event => event.type === 'axio.dispatcher.run' && event.taskId === taskId)
   assert.equal(event.payload.usedTokens, null)
   assert.equal(accepted.tasks[0].budget.tokensUnknown, true)
+})
+
+test('E5 — G1 loop ownership: engine cấp runId, event axio.task.loop.owner, receipts stamp correlation (G1-A01/A1.3)', async () => {
+  let turn = 0
+  const f = fixture({ callModel: async () => {
+    turn += 1
+    if (turn === 1) return toolTurn([toolCall('fs_write', { file_path: 'note.md', content: 'dispatcher loop baseline' })])
+    return finalTurn('đã ghi note.md')
+  } })
+  const accepted = f.engine.acceptGoal({ goalId: 'disp-loop-owner', text: 'loop owner probe', parts: [structuredClone(DISPATCH_PART)] })
+  const task = accepted.tasks[0]
+  await settle(f.engine)
+  const events = f.store.eventsSince(0, 100000)
+  // Ownership trace: cặp event mở/đóng (open:true → open:false) trong canonical events —
+  // engine là nguồn cấp runId, executor chạy dưới runId đó.
+  const ownerEvents = events.filter((e) => e.type === 'axio.task.loop.owner' && e.taskId === task.taskId)
+  assert.equal(ownerEvents.length, 2, 'một attempt: đúng một cặp ownership mở/đóng')
+  const owner = ownerEvents[0].payload
+  assert.equal(owner.open, true)
+  assert.equal(ownerEvents[1].payload.open, false, 'event đóng sau khi vòng kết thúc')
+  assert.equal(ownerEvents[1].payload.stoppedBy, 'final')
+  assert.equal(ownerEvents[1].payload.runId, owner.runId)
+  assert.equal(owner.executorId, 'axio-dispatcher')
+  assert.equal(owner.owner, 'axio-dispatcher/ToolDispatcher.runLoop')
+  assert.equal(owner.attemptId, 1)
+  assert.match(owner.runId, /^axio-run-\d+-[a-z0-9]+$/)
+  // Canonical run event mang correlation khớp owner + receipts stamp từng receipt.
+  const run = events.find((e) => e.type === 'axio.dispatcher.run' && e.taskId === task.taskId)
+  assert.equal(run?.payload?.runId, owner.runId)
+  assert.equal(run?.payload?.attemptId, 1)
+  assert.equal(run?.payload?.receipts?.[0]?.runId, owner.runId, 'receipt stamp runId từ adapter (G1.3)')
+  assert.equal(run?.payload?.receipts?.[0]?.attemptId, 1)
+  // Owner đã đóng sau khi vòng kết thúc; trace rebuild được từ events (fold).
+  assert.equal(task.loopOwner.open, false)
+  assert.equal(task.loopOwner.stoppedBy, 'final')
+  assert.equal(task.loopOwner.runId, owner.runId)
+  const refolded = foldEvents(readEventsFile(f.store.eventsPath))
+  const foldedTask = refolded.tasks.find((t) => t.taskId === task.taskId)
+  assert.equal(foldedTask?.loopOwner?.runId, owner.runId, 'loop ownership trace sống qua rebuild từ events')
+  assert.equal(foldedTask?.loopOwner?.open, false)
 })
