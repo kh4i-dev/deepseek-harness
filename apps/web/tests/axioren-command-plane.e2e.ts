@@ -258,16 +258,18 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
   })
 
   it('pause and resume through real buttons work across a reload', async () => {
-    await openPanel()
-    await page.locator('[data-axio-inspector-cmd="dispatch.pause"]').click()
+    // A fresh journal shows the UNKNOWN diagnostic instead of a toggle, so the
+    // first pause goes through the Apps surface's always-present button.
+    await openWorkspaceTab('apps', 'apps')
+    await page.locator('[data-axio-apps-cmd="dispatch.pause"]').click()
     await page.locator('[data-axio-command-feedback="ok"]').waitFor({ timeout: 15_000 })
     await page.reload({ waitUntil: 'load' })
     // The reload remounts the product notice, whose mask would swallow the
     // next click, and resets the main column back to the conversation.
     await dismissPreviewNotice()
     await openPanel()
-    // The gate is journalled, so the paused state survives the reload; resume
-    // reopens admission through the same buttons.
+    // The gate is journalled, so the paused state survives the reload; the
+    // inspector toggle now offers resume and reopens admission.
     await page.locator('[data-axio-inspector-cmd="dispatch.resume"]').click()
     await page.locator('[data-axio-command-feedback="ok"]').waitFor({ timeout: 15_000 })
   })
@@ -468,15 +470,54 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     expect(appsCards).toEqual(view.views?.apps?.executors?.map(executor => executor.id))
     expect(appsCards.length).toBeGreaterThan(0)
     expect(await page.locator('[data-axio-apps-cmd="dispatch.pause"]').count()).toBe(1)
-    expect(await page.locator('[data-axio-apps-cmd="dispatch.resume"]').count()).toBe(1)
+    // Exactly-one toggle (P1): the Apps surface renders ONE valid action at a
+    // time — a paused state would swap this button to resume, never add one.
+    expect(await page.locator('[data-axio-apps-cmd="dispatch.resume"]').count()).toBe(0)
     // The header states counts, and the inspector keeps the gate controls and
     // recent goals so the workspace is never an empty column.
     expect(await page.locator('[data-axio-summary-pill]').count()).toBeGreaterThan(0)
     expect(await page.locator('[data-axio-inspector-overview]').count()).toBe(1)
-    expect(await page.locator('[data-axio-inspector-cmd="dispatch.pause"]').count()).toBe(1)
+    // The inspector toggle follows the P1 state table: UNKNOWN (no admission
+    // event journalled yet) renders the diagnostic instead of a button; a
+    // journalled state renders exactly one action for the current state.
+    const dispatchState = (await bridgeGet('/orchestration') as { views?: { apps?: { system?: { dispatchState?: string | null } } } }).views?.apps?.system?.dispatchState ?? null
+    expect(await page.locator('[data-axio-inspector-cmd]').count()).toBe(dispatchState === null ? 0 : 1)
     await page.locator('[data-axio-direct-open]').click()
     await page.locator('[data-axio-workspace]').waitFor({ state: 'hidden' })
     expect(tripwire.pageErrors).toEqual([])
+  })
+
+  it('the Apps tab drives adapter operations through the real command plane', async () => {
+    // G2-A09: real clicks on the Apps cards post through POST /command with
+    // UI-issued requestIds; the projection is the readback, not the click.
+    await openWorkspace()
+    await page.locator('[data-axio-ws-tab="apps"]').click()
+    await page.locator('[data-axio-view="apps"]').waitFor({ timeout: 15_000 })
+    const card = page.locator('[data-axio-app="hub-orchestrator"]')
+    await card.waitFor({ timeout: 15_000 })
+    // Test connection probes the real hub daemon through the command plane.
+    const testButton = card.getByRole('button', { name: 'Test connection' })
+    await expect.poll(async () => testButton.count(), { timeout: 15_000 }).toBe(1)
+    await testButton.click()
+    await page.locator('[data-axio-command-feedback="ok"]').waitFor({ timeout: 15_000 })
+    // Disable: the badge flips to DISABLED and the projection reports
+    // enabled:false — new admission through this adapter is now refused.
+    await card.getByRole('button', { name: 'Disable' }).click()
+    await page.locator('[data-axio-command-feedback="ok"]').waitFor({ timeout: 15_000 })
+    await expect.poll(async () => card.textContent(), { timeout: 15_000 }).toContain('DISABLED')
+    await expect.poll(async () => {
+      const view = await bridgeGet('/orchestration') as { views?: { apps?: { executors?: { id: string; enabled?: boolean }[] } } }
+      return view.views?.apps?.executors?.find(executor => executor.id === 'hub-orchestrator')?.enabled
+    }, { timeout: 15_000 }).toBe(false)
+    // Re-enable restores admission; the DISABLED badge disappears and the
+    // projection agrees.
+    await card.getByRole('button', { name: 'Enable' }).click()
+    await page.locator('[data-axio-command-feedback="ok"]').waitFor({ timeout: 15_000 })
+    await expect.poll(async () => card.textContent(), { timeout: 15_000 }).not.toContain('DISABLED')
+    await expect.poll(async () => {
+      const view = await bridgeGet('/orchestration') as { views?: { apps?: { executors?: { id: string; enabled?: boolean }[] } } }
+      return view.views?.apps?.executors?.find(executor => executor.id === 'hub-orchestrator')?.enabled
+    }, { timeout: 15_000 }).toBe(true)
   })
 
   it('the graph draws labelled nodes from a goal created in the workspace', async () => {
