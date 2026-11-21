@@ -41,13 +41,21 @@ cadence and clears the dedup window.
 
 The browser half registers an Observability page in the right sidebar. Span
 data reaches the client by polling the host's `/axioren-observability` rpc
-channel (`spans.list`) with a sequence cursor; the dashboard store keeps one
-session-scoped span list.
+channel (`spans.list`) with a sequence cursor on a bounded cadence (10s while
+healthy, exponential backoff capped at 60s on failures); the dashboard store
+keeps one session-scoped span list. The trace tab renders the real
+parent/child hierarchy — a turn span contains the step and tool spans
+recorded inside it; events outside an observed turn stay unlinked rather
+than gaining a guessed parent.
 
 ## Known Limitations and Deferred Work
 
 - Cost and performance tabs aggregate over span payloads that no current
   producer fills yet (`usage`, `duration`); they render empty states until a
   dedicated producer records token usage and span durations.
-- Spans are flat: parent/child nesting over turn/step structure is deferred.
+- Correlation is turn-scoped: spans carry goal/task/executor identity only
+  once the producing pipeline stamps them; goal-level nesting over multiple
+  turns is deferred.
 - OTLP export is deferred; the local SQLite store is the only durable sink.
+- The rpc channel is served only when the host runs a connection service;
+  composition without one still collects and stores spans.
