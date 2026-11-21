@@ -8,6 +8,13 @@
 // supported/unsupported tường minh kèm lý do; khai thiếu/lạ là lỗi lúc dựng
 // adapter (fail loud), không âm thầm bỏ qua. cancel() khai thật theo declaration
 // — unsupported thì KHÔNG giả vờ hủy.
+// Cancellation (G1.4): cơ chế DỪNG HỢP TÁC có sẵn ở đây — requestCancel() yêu
+// cầu vòng dừng tại ranh giới kế tiếp: KHÔNG bắt đầu model call/tool mới sau
+// khi yêu cầu; call đang giữa chừng hoàn tất tự nhiên; tool_call đã phát mà
+// chưa chạy bị BỎ (không side effect sau cancel), stoppedBy='cancelled'.
+// NHƯNG đường operator→plane→engine→executor→adapter CHƯA có ⇒ capability
+// 'cancellation' của runtime vẫn do caller khai (production hiện khai
+// unsupported) — primitive không tự nâng khai báo.
 
 export const AGENT_CAPABILITIES = Object.freeze([
   'nativeToolCalling',
@@ -86,10 +93,10 @@ export function createDispatcherExecutionAdapter({ createDispatcher, capabilitie
       const loopId = typeof runId === 'string' && runId.length > 0 ? runId : newRunId()
       const dispatcher = createDispatcher()
       lastLoopId = loopId
-      active = { loopId, attemptId, startedAt: new Date().toISOString() }
+      active = { loopId, attemptId, startedAt: new Date().toISOString(), cancelRequested: false }
       log(`loop owner: ${loopId} attempt=${attemptId ?? 'null'}`)
       try {
-        const run = await dispatcher.runLoop({ callModel, messages, maxTurns })
+        const run = await dispatcher.runLoop({ callModel, messages, maxTurns, shouldStop: () => active?.cancelRequested === true })
         // Correlation G1.3: stamp bộ ID correlation vào từng receipt — runId/
         // attemptId (engine cấp), executorId (adapter sở hữu vòng), modelRequestId
         // (id model call phát ra tool_call, từ m1 của turn chứa receipt). Journal
@@ -127,6 +134,17 @@ export function createDispatcherExecutionAdapter({ createDispatcher, capabilitie
         provenance: 'model response usage per call (m1_api_accepted.id gắn turn)',
         turns: lastRun.turns.length,
       }
+    },
+    /**
+     * Yêu cầu dừng hợp tác vòng đang chạy (G1.4) — hiệu lực tại ranh giới kế
+     * tiếp (trước model call/tool execute); đơn vị đang chạy hoàn tất. Đây là
+     * primitive nội bộ; capability 'cancellation' hướng operator vẫn theo
+     * declaration của caller cho tới khi đường wiring tồn tại.
+     */
+    requestCancel() {
+      if (active === null) return { requested: false, reason: 'không có vòng đang chạy' }
+      active.cancelRequested = true
+      return { requested: true, loopId: active.loopId }
     },
     /** cancel() phản ánh đúng declaration — unsupported thì trả lời supported:false. */
     async cancel() {

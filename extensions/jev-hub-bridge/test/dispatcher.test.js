@@ -259,3 +259,31 @@ test('D10: policy engine — evidence permission đầy đủ (rule/reason/inBou
   assert.equal(deny.m5_permission.rule, 'boundary-deny')
   assert.equal(deny.m5_permission.inBoundary, false)
 })
+
+test('D11: runLoop shouldStop hợp tác — dừng tại ranh giới kế tiếp, stoppedBy cancelled (không nhầm model-call-error)', async () => {
+  const { root, policyEngine, adapters } = buildWorkspace('deny', 'allow')
+  const d = buildDispatcher({ root, policyEngine, adapters })
+  let calls = 0
+  let stop = false
+  const out = await d.runLoop({
+    callModel: async () => {
+      calls += 1
+      if (calls === 1) {
+        stop = true
+        return { httpStatus: 200, id: 'm-c1', message: { content: null, tool_calls: [{ id: 'call_c1', type: 'function', function: { name: 'fs_write', arguments: JSON.stringify({ file_path: 'cancel.md', content: 'done-unit' }) } }] }, usage: { total_tokens: 20 }, elapsedMs: 3 }
+      }
+      return { httpStatus: 200, id: 'm-c2', message: { content: 'không bao giờ tới' }, usage: { total_tokens: 5 }, elapsedMs: 3 }
+    },
+    messages: [{ role: 'user', content: 'ghi cancel.md' }],
+    maxTurns: 4,
+    shouldStop: () => stop,
+  })
+  assert.equal(out.stoppedBy, 'cancelled')
+  assert.equal(calls, 1, 'cancel trước model call thứ hai — KHÔNG call model thêm')
+  assert.equal(out.turns.length, 1)
+  // Không side effect sau cancel: tool_call đã phát nhưng KHÔNG được thực thi
+  // (trace trung thực: m2 đếm 1, receipts rỗng — boundary giữa turn và tool).
+  assert.equal(out.turns[0].m2_tool_calls_emitted.count, 1)
+  assert.equal(out.turns[0].receipts.length, 0)
+  assert.equal(fs.existsSync(path.join(root, 'cancel.md')), false)
+})

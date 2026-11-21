@@ -119,13 +119,20 @@ export class ToolDispatcher {
 
   /**
    * Vòng hội thoại có tool. `callModel({messages, tools})` => { httpStatus, id, message, usage, elapsedMs }.
+   * `shouldStop` (G1.4, hợp tác): kiểm tra TRƯỚC mỗi model call VÀ mỗi tool execute —
+   * sau khi yêu cầu dừng, KHÔNG bắt đầu đơn vị mới (model call/tool); call đang
+   * chạy giữa chừng hoàn tất tự nhiên, tool_call đã phát mà chưa chạy bị BỎ
+   * (không side effect sau cancel). true ⇒ stoppedBy 'cancelled' — khớp riêng,
+   * KHÔNG nhầm model-call-error hay max-turns.
    * Trả { turns:[{model call evidence + receipts}], finalMessage, usage, stoppedBy }.
    */
-  async runLoop({ callModel, messages, maxTurns = 6 }) {
+  async runLoop({ callModel, messages, maxTurns = 6, shouldStop = null }) {
     const turns = []
     let stoppedBy = 'max-turns'
     let finalMessage = null
+    const stopRequested = () => typeof shouldStop === 'function' && shouldStop() === true
     for (let turn = 0; turn < maxTurns; turn += 1) {
+      if (stopRequested()) { stoppedBy = 'cancelled'; break }
       const call = await callModel({ messages, tools: this.toOpenAiTools() })
       const msg = call.message ?? {}
       const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : []
@@ -147,10 +154,12 @@ export class ToolDispatcher {
       // Đẩy assistant message (kèm tool_calls) vào hội thoại trước khi append tool results.
       messages.push({ role: 'assistant', content: msg.content ?? null, tool_calls: toolCalls })
       for (let i = 0; i < toolCalls.length; i += 1) {
+        if (stopRequested()) { stoppedBy = 'cancelled'; break }
         const receipt = await this.executeToolCall(toolCalls[i], { seq: i })
         turnRecord.receipts.push(receipt)
         messages.push(this.toolResultMessage(receipt.callId, receipt.name, receipt.m6_tool_result))
       }
+      if (stoppedBy === 'cancelled') break
     }
     return { turns, finalMessage, stoppedBy, messages }
   }

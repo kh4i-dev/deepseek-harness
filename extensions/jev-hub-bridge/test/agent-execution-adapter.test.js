@@ -192,3 +192,47 @@ test('A5b — declaration khai cancellation supported ⇒ cancel() trả support
   const execution = createDispatcherExecutionAdapter({ createDispatcher: () => buildDispatcher(root), capabilities: { ...FULL_DECLARATION, cancellation: { supported: true, reason: 'r' } } })
   assert.deepEqual(await execution.cancel(), { supported: true })
 })
+
+test('A6 — requestCancel hợp tác: không unit mới sau cancel (tool_call phát ra bị bỏ); stoppedBy cancelled', async () => {
+  const root = tmpRoot()
+  let calls = 0
+  let release
+  let markEntered
+  const entered = new Promise((resolve) => { markEntered = resolve }) // callModel #1 đã tới gate
+  const gate = new Promise((resolve) => { release = resolve })
+  const execution = createDispatcherExecutionAdapter({ createDispatcher: () => buildDispatcher(root), capabilities: FULL_DECLARATION })
+  const pending = execution.start({
+    callModel: async () => {
+      calls += 1
+      if (calls === 1) { markEntered(); await gate; return toolTurn([toolCall('fs_write', { file_path: 'cancel.md', content: 'done-unit' }, 'call_c1')], 20) }
+      return finalTurn('không bao giờ tới', 5)
+    },
+    messages: [{ role: 'user', content: 'ghi cancel.md' }],
+    maxTurns: 4,
+  })
+  await entered
+  const ack = execution.requestCancel()
+  assert.equal(ack.requested, true)
+  release()
+  const run = await pending
+  assert.equal(run.stoppedBy, 'cancelled', 'cancel là stoppedBy riêng — không nhầm model-call-error/max-turns')
+  assert.equal(calls, 1, 'KHÔNG model call thêm sau cancel')
+  assert.equal(run.turns.length, 1)
+  // Không side effect sau cancel: model call đang giữa chừng hoàn tất, nhưng
+  // tool_call phát ra KHÔNG được thực thi (receipts rỗng, file không tồn tại).
+  assert.equal(run.turns[0].m2_tool_calls_emitted.count, 1)
+  assert.equal(run.turns[0].receipts.length, 0)
+  assert.equal(fs.existsSync(path.join(root, 'cancel.md')), false)
+  assert.equal(execution.loopActive, false)
+  // usage của model call đã chạy vẫn provenance thật (một turn, 20 tokens) — không bịa, không mất.
+  assert.equal(execution.usage().known, true)
+  assert.equal(execution.usage().totalTokens, 20)
+})
+
+test('A7 — requestCancel khi không có vòng ⇒ requested:false; vòng xong requestCancel muộn vô hại', async () => {
+  const root = tmpRoot()
+  const execution = createDispatcherExecutionAdapter({ createDispatcher: () => buildDispatcher(root), capabilities: FULL_DECLARATION })
+  assert.deepEqual(execution.requestCancel(), { requested: false, reason: 'không có vòng đang chạy' })
+  await execution.start({ callModel: async () => finalTurn('xong'), messages: [{ role: 'user', content: 'x' }], maxTurns: 2 })
+  assert.equal(execution.requestCancel().requested, false)
+})
