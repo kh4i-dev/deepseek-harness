@@ -638,16 +638,29 @@ export class BridgeEngine {
   async onDshExit(task, exit) {
     if (!['running'].includes(task.status)) return // đã recovery xử lý
     task.workerExited = true
-    this.ev('axio.task.worker.exit', { goalId: task.goalId, taskId: task.taskId, payload: { attempt: task.attempts, code: exit.code, signal: exit.signal ?? null } })
+    // G1.3 (native → canonical): parse headless output TRƯỚC khi ghi event để
+    // sessionId/final summary của phiên DSH vào canonical journal (correlation
+    // list có `sessionId`; rebuild giữ được bằng chứng native).
+    const native = parseHeadless(exit.stdoutTail)
     task.dsh.exitCode = exit.code
     task.dsh.signal = exit.signal ?? null
-    task.dsh.final = parseHeadless(exit.stdoutTail)
+    task.dsh.final = native
+    this.ev('axio.task.worker.exit', {
+      goalId: task.goalId, taskId: task.taskId,
+      payload: {
+        attempt: task.attempts, code: exit.code, signal: exit.signal ?? null,
+        sessionId: native.sessionId ?? null,
+        finalText: typeof native.finalText === 'string' && native.finalText.length > 0 ? native.finalText.slice(0, 500) : null,
+        reason: native.reason ?? null,
+        toolCalls: native.toolCalls ?? null,
+      },
+    })
     // G1.3: đóng trace loop ownership của attempt này — stoppedBy phản ánh đúng
     // nguyên nhân (final / cancelled bởi supervised stop / crash). Không đóng khi
     // task đã rơi ra khỏi running (recovery đã xử lý) — trace giữ nguyên như lúc đó.
     const loopStoppedBy = exit.code === 0 && !exit.killed ? 'final' : task.supervisedStop === true ? 'cancelled' : `worker-exit-${exit.code ?? 'null'}`
     if (task.loopOwner?.open === true) {
-      task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: loopStoppedBy, exitCode: exit.code ?? null, signal: exit.signal ?? null }
+      task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: loopStoppedBy, exitCode: exit.code ?? null, signal: exit.signal ?? null, sessionId: native.sessionId ?? null }
       this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
     }
     if (exit.code === 0 && !exit.killed) {

@@ -287,3 +287,29 @@ test('D11: runLoop shouldStop hợp tác — dừng tại ranh giới kế tiế
   assert.equal(out.turns[0].receipts.length, 0)
   assert.equal(fs.existsSync(path.join(root, 'cancel.md')), false)
 })
+
+test('D12: G1.4 — approval KHÔNG tái sử dụng trái scope: channel duyệt per-call, call thứ hai khác path bị từ chối', async () => {
+  // Channel có scope ĐÚNG MỘT path: 'in.md'. Mọi ask khác từ chối — approval
+  // không cấp trước, không cache, KHÔNG tái sử dụng cho call khác (G1.4).
+  const asks = []
+  const { root, policyEngine, adapters } = buildWorkspace('deny', 'ask', async (ctx) => {
+    asks.push(ctx.args.file_path)
+    return ctx.args.file_path === 'in.md'
+      ? { decision: 'allow', by: 'operator', reason: 'duyệt đúng scope in.md' }
+      : { decision: 'deny', by: 'operator', reason: 'ngoài scope đã duyệt' }
+  })
+  const d = buildDispatcher({ root, policyEngine, adapters })
+  const first = await d.executeToolCall({ id: 's1', function: { name: 'fs_write', arguments: JSON.stringify({ file_path: 'in.md', content: 'duyệt đúng scope' }) } })
+  assert.equal(first.m5_permission.decision, 'allow', 'call trong scope được channel duyệt')
+  assert.equal(first.m5_permission.rule, 'approved-in-boundary')
+  assert.equal(first.m4_executed, true)
+  assert.equal(fs.existsSync(path.join(root, 'in.md')), true)
+  const second = await d.executeToolCall({ id: 's2', function: { name: 'fs_write', arguments: JSON.stringify({ file_path: 'other.md', content: 'ngoài scope đã duyệt' }) } })
+  assert.equal(second.m5_permission.decision, 'deny', 'call TRÁI scope bị từ chối — approval không tái sử dụng')
+  assert.equal(second.m5_permission.rule, 'denied-by-channel')
+  assert.equal(second.m4_executed, false, 'adapter KHÔNG chạy khi channel từ chối')
+  assert.equal(fs.existsSync(path.join(root, 'other.md')), false)
+  // Engine hỏi lại channel CHO TỪNG call (2 asks) — không có approval cache nào
+  // giữa hai call: quyết định thứ hai đến từ channel, không từ call đầu.
+  assert.deepEqual(asks, ['in.md', 'other.md'])
+})

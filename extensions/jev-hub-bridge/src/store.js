@@ -123,7 +123,16 @@ function applyEventToState(state, e) {
       break
     }
     case 'axio.task.worker.exit': {
-      if (task) { task.dsh ??= {}; task.dsh.exitCode = p.code; task.workerExited = true }
+      if (task) {
+        task.dsh ??= {}
+        task.dsh.exitCode = p.code
+        task.workerExited = true
+        // G1.3: native session evidence của phiên DSH — rebuild giữ được sessionId
+        // + final summary từ canonical journal (không chỉ snapshot runtime).
+        if (p.sessionId || p.finalText || p.reason) {
+          task.dsh.final = { sessionId: p.sessionId ?? null, finalText: p.finalText ?? null, reason: p.reason ?? null, toolCalls: p.toolCalls ?? null, lines: null }
+        }
+      }
       break
     }
     case 'axio.task.side_effect.planned': {

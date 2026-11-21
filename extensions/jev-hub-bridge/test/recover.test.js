@@ -272,6 +272,41 @@ test('G1.4 — loop-owner trace DSH: supervised stop ⇒ close stoppedBy cancell
   assert.equal(close?.payload?.signal, 'SIGTERM')
 })
 
+test('G1.3 — native session evidence vào canonical journal: sessionId/final trong worker.exit + loop-owner close; rebuild giữ được', async () => {
+  const home = tmpHome()
+  const content = 'noi dung native session'
+  fs.mkdirSync(path.join(home, 'dsh-work'), { recursive: true })
+  fs.writeFileSync(path.join(home, 'dsh-work', 'axio-task-b.md'), content, 'utf8')
+
+  const dsh = dshMock()
+  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const task = runningTaskB(store, { content })
+  store.append('axio.task.planned', { goalId: task.goalId, taskId: task.taskId, payload: { taskId: task.taskId, name: task.name, kind: task.kind, executor: task.executor, idempotencyKey: task.idempotencyKey, title: task.title, spec: task.spec, status: 'accepted' } })
+  task.loopOwner = { runId: 'axio-run-test-3', attemptId: 1, executorId: 'dsh-agent-loop', owner: 'dsh-headless-native-loop', open: true, openedAt: new Date().toISOString() }
+  store.upsertTask(task)
+  // Native runtime output thật của DSH headless (JSONL: session + final).
+  const stdoutTail = [
+    JSON.stringify({ type: 'session', sessionId: 'sess-native-77' }),
+    JSON.stringify({ type: 'final', text: 'đã ghi axio-task-b.md', reason: 'completed' }),
+  ].join('\n')
+
+  await engine.onDshExit(task, { code: 0, killed: false, stdoutTail })
+  await new Promise((r) => setTimeout(r, 30))
+
+  const events = store.eventsSince(0, 1000)
+  const workerExit = events.find((e) => e.type === 'axio.task.worker.exit' && e.taskId === task.taskId)
+  assert.equal(workerExit?.payload?.sessionId, 'sess-native-77', 'native sessionId vào canonical event (G1.3)')
+  assert.equal(workerExit?.payload?.finalText, 'đã ghi axio-task-b.md')
+  assert.equal(workerExit?.payload?.reason, 'completed')
+  const close = events.filter((e) => e.type === 'axio.task.loop.owner' && e.taskId === task.taskId).at(-1)
+  assert.equal(close?.payload?.sessionId, 'sess-native-77', 'correlation set đủ sessionId trên loop-owner close')
+  assert.equal(task.dsh.final?.sessionId, 'sess-native-77')
+  // Rebuild từ events giữ native evidence (không chỉ snapshot runtime).
+  const rebuilt = foldEvents(readEventsFile(store.eventsPath)).tasks.find((t) => t.taskId === task.taskId)
+  assert.equal(rebuilt?.dsh?.final?.sessionId, 'sess-native-77', 'sessionId sống qua rebuild')
+  assert.equal(rebuilt?.dsh?.final?.finalText, 'đã ghi axio-task-b.md')
+})
+
 test('worker CÒN SỐNG (lease hợp lệ) → tick không đụng task', async () => {
   const home = tmpHome()
   const dsh = dshMock()
