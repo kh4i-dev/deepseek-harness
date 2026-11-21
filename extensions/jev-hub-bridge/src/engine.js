@@ -448,7 +448,14 @@ export class BridgeEngine {
       return
     }
     task.dsh = { ...(task.dsh ?? {}), attempt: task.attempts, pid: run.pid, spawnCount: (task.dsh?.spawnCount ?? 0) + 1, exitCode: null, outPath: run.outPath, errPath: run.errPath }
-    this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: 'dsh-agent-loop', pid: run.pid, attempt: task.attempts } })
+    // G1.2/G1.3: trace loop ownership ĐỐI XỨNG với đường dispatcher — mỗi attempt
+    // DSH có ĐÚNG MỘT owner (vòng native trong process con); executorId/owner
+    // nói rõ ai thực thi, runId cấp một nguồn với dispatcher (newRunId). Close
+    // event do onDshExit ghi (exit/supervisedStop) — fold lấy event cuối.
+    const dshRunId = newRunId()
+    task.loopOwner = { runId: dshRunId, attemptId: task.attempts, executorId: 'dsh-agent-loop', owner: 'dsh-headless-native-loop', open: true, openedAt: new Date().toISOString() }
+    this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
+    this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: 'dsh-agent-loop', pid: run.pid, attempt: task.attempts, runId: dshRunId } })
     this.store.upsertTask(task)
     const launchedAttempt = task.attempts
     void this.track(run.exitPromise.then((exit) => this.stopped || task.dsh?.attempt !== launchedAttempt ? undefined : this.onDshExit(task, exit))).catch(error => { this.log(`worker settlement blocked: ${String(error)}`); this.stopped = true })
@@ -632,6 +639,14 @@ export class BridgeEngine {
     task.dsh.exitCode = exit.code
     task.dsh.signal = exit.signal ?? null
     task.dsh.final = parseHeadless(exit.stdoutTail)
+    // G1.3: đóng trace loop ownership của attempt này — stoppedBy phản ánh đúng
+    // nguyên nhân (final / cancelled bởi supervised stop / crash). Không đóng khi
+    // task đã rơi ra khỏi running (recovery đã xử lý) — trace giữ nguyên như lúc đó.
+    const loopStoppedBy = exit.code === 0 && !exit.killed ? 'final' : task.supervisedStop === true ? 'cancelled' : `worker-exit-${exit.code ?? 'null'}`
+    if (task.loopOwner?.open === true) {
+      task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: loopStoppedBy, exitCode: exit.code ?? null, signal: exit.signal ?? null }
+      this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
+    }
     if (exit.code === 0 && !exit.killed) {
       // Xong bình thường — ack journal theo đĩa rồi sang verifying.
       this.setTask(task, 'verifying', 'worker exit 0')

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BridgeStore, sha256 } from '../src/store.js'
+import { BridgeStore, foldEvents, readEventsFile, sha256 } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
 import { resolveDshIsolation, isolationEvidence } from '../src/isolation.js'
 
@@ -213,6 +213,63 @@ test('onDshExit: worker bị KILL khi bridge CÒN SỐNG → interrupted → rec
   const events = store.eventsSince(0, 1000)
   const types = events.map((e) => e.type)
   assert.ok(types.includes('axio.task.interrupted') && types.includes('axio.task.recovering') && types.includes('axio.task.verifying'), `chain đầy đủ: ${types.join(' → ')}`)
+})
+
+test('G1.3 — loop-owner trace đường DSH: exit 0 ⇒ close stoppedBy final; task done không repair', async () => {
+  const home = tmpHome()
+  const content = 'noi dung exit0'
+  fs.mkdirSync(path.join(home, 'dsh-work'), { recursive: true })
+  fs.writeFileSync(path.join(home, 'dsh-work', 'axio-task-b.md'), content, 'utf8')
+
+  const dsh = dshMock()
+  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const task = runningTaskB(store, { content })
+  // Seed planned event để rebuild từ events có task (fold create-if-absent —
+  // live state không đổi vì task đã tồn tại).
+  store.append('axio.task.planned', { goalId: task.goalId, taskId: task.taskId, payload: { taskId: task.taskId, name: task.name, kind: task.kind, executor: task.executor, idempotencyKey: task.idempotencyKey, title: task.title, spec: task.spec, status: 'accepted' } })
+  // dispatchDsh đã mở trace cho attempt này (mô phỏng đúng cấu trúc engine ghi).
+  task.loopOwner = { runId: 'axio-run-test-1', attemptId: 1, executorId: 'dsh-agent-loop', owner: 'dsh-headless-native-loop', open: true, openedAt: new Date().toISOString() }
+  store.upsertTask(task)
+
+  await engine.onDshExit(task, { code: 0, killed: false })
+  await new Promise((r) => setTimeout(r, 30))
+
+  assert.equal(task.status, 'done')
+  assert.equal(task.verdict, 'verified')
+  assert.equal(task.loopOwner.open, false, 'owner trace đóng sau khi vòng kết thúc')
+  assert.equal(task.loopOwner.stoppedBy, 'final')
+  assert.equal(task.loopOwner.runId, 'axio-run-test-1')
+  const close = store.eventsSince(0, 1000).filter((e) => e.type === 'axio.task.loop.owner' && e.taskId === task.taskId).at(-1)
+  assert.equal(close?.payload?.open, false)
+  assert.equal(close?.payload?.stoppedBy, 'final')
+  assert.equal(close?.payload?.executorId, 'dsh-agent-loop')
+  assert.equal(close?.payload?.owner, 'dsh-headless-native-loop')
+  // Trace sống qua rebuild từ events (fold lấy event cuối).
+  const rebuilt = foldEvents(readEventsFile(store.eventsPath))
+  const refolded = rebuilt.tasks.find((t) => t.taskId === task.taskId)
+  assert.equal(refolded?.loopOwner?.open, false)
+  assert.equal(refolded?.loopOwner?.stoppedBy, 'final')
+})
+
+test('G1.4 — loop-owner trace DSH: supervised stop ⇒ close stoppedBy cancelled; task blocked, không retry', async () => {
+  const home = tmpHome()
+  const dsh = dshMock()
+  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const task = runningTaskB(store, { content: 'chua ghi gi' })
+  task.loopOwner = { runId: 'axio-run-test-2', attemptId: 1, executorId: 'dsh-agent-loop', owner: 'dsh-headless-native-loop', open: true, openedAt: new Date().toISOString() }
+  store.upsertTask(task)
+  task.supervisedStop = true
+
+  await engine.onDshExit(task, { code: null, killed: true, signal: 'SIGTERM' })
+  await new Promise((r) => setTimeout(r, 30))
+
+  assert.equal(task.status, 'blocked', 'operator stop là terminal — không recovery/retry')
+  assert.equal(dsh.calls.length, 0, 'không spawn lại sau supervised stop')
+  assert.equal(task.loopOwner.open, false)
+  assert.equal(task.loopOwner.stoppedBy, 'cancelled')
+  const close = store.eventsSince(0, 1000).filter((e) => e.type === 'axio.task.loop.owner' && e.taskId === task.taskId).at(-1)
+  assert.equal(close?.payload?.stoppedBy, 'cancelled')
+  assert.equal(close?.payload?.signal, 'SIGTERM')
 })
 
 test('worker CÒN SỐNG (lease hợp lệ) → tick không đụng task', async () => {

@@ -18,6 +18,24 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { IsolationError, ISOLATION_CODES } from './isolation.js'
+import { declareCapabilities } from './dispatcher/agent-execution-adapter.js'
+
+// G1 capability metadata (REVIEW-12) cho đường dsh-agent-loop, khai từ GÓC NHÌN
+// CỦA BRIDGE: vòng agent native thuộc về process con DSH — bridge quan sát qua
+// exit/journal và KHÔNG can thiệp từng model call/tool call. Những gì bridge
+// làm được (permission gate trước spawn, supervised stop terminal) khai
+// supported; những gì không thấy (stream, usage, model selection) khai
+// unsupported — declaration không được vượt runtime.
+const DSH_EXECUTION_CAPABILITIES = {
+  nativeToolCalling: { supported: true, reason: 'vòng agent native của DSH tự xử lý tool calls trong process con; bridge không can thiệp từng call' },
+  streaming: { supported: false, reason: 'bridge quan sát qua exit + workspace inventory; không thấy stream từ process con' },
+  usageSignals: { supported: false, reason: 'dsh headless không phơi usage runtime cho bridge; usage stays UNKNOWN trên đường này' },
+  permissionInterception: { supported: true, reason: 'engine gate spec.writes TRƯỚC spawn (checkTaskWrites) — side effect ngoài ranh giới không bao giờ được spawn' },
+  cancellation: { supported: true, reason: 'supervised stop qua command plane là TERMINAL (không recovery); cancel tới đúng owner: process con DSH' },
+  sessionPersistence: { supported: true, reason: 'DSH sở hữu native session log của nó; bridge không sao chép vào orchestration journal (một nguồn mỗi bên)' },
+  modelProviderSelection: { supported: false, reason: 'provider/model do profile DSH sở hữu; bridge không chọn model cho vòng native' },
+  structuredExecutionEvents: { supported: true, reason: 'spawn intent/dispatched/worker exit/reconciled/loop-owner qua engine.ev() (một writer); không có receipt từng tool call — ranh giới native' },
+}
 
 export class DshExecutor {
   constructor({ cliEntry, dshHome, agentsHome, patchFile, tsxEsm, isolation = null, log = () => {} }) {
@@ -44,6 +62,15 @@ export class DshExecutor {
     this.tsxEsm = tsxEsm ?? process.env.AXIO_TSX_ESM
       ?? pathToFileURL(path.resolve(path.dirname(cliEntry), '..', '..', '..', 'node_modules', 'tsx', 'dist', 'esm', 'index.mjs')).href
     this.log = log
+  }
+
+  /**
+   * G1.2: capability descriptor cho đường dsh-agent-loop — declareCapabilities
+   * fail loud khi thiếu/lạ, nên descriptor này luôn ĐỦ 8 mục và trùng khớp
+   * danh mục đóng của AgentExecutionAdapter (một nguồn capability metadata).
+   */
+  describeCapabilities() {
+    return declareCapabilities(DSH_EXECUTION_CAPABILITIES)
   }
 
   /**
