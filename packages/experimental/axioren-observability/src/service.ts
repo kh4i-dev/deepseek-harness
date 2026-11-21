@@ -221,7 +221,7 @@ export default class AxiorenService extends Service {
       this.collector.start(config.dedupeFlushIntervalMs)
       ctx.effect(() => ctx.on('session/event', (session, event) => { this.observe(session, event) }), 'axioren: session events')
       ctx.effect(() => () => this.collector.flushNow(), 'axioren: flush pending spans')
-      ctx.inject(['connection'], (scope) => {
+      ctx.inject(['connection', 'webServer'], (scope) => {
         scope.connection.rpc.handle(AXIOREN_CHANNEL, async (method, payload, signal) => {
           if (method !== AXIOREN_SPANS) {
             return { ok: false, error: { code: 'axioren/method-not-found', message: `Unknown AXIOREN method: ${String(method)}`, details: {} } }
