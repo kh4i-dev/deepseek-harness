@@ -203,6 +203,13 @@ export default class AxiorenService extends Service {
   private readonly collector: Collector
   private readonly observing: boolean
   private storage: LocalStorage | null = null
+  /**
+   * G3.3 hierarchical correlation: the span of the currently open turn per
+   * `sessionId#turn`. Later events of that turn carry it as parentSpanId, so
+   * Goal -> Turn -> Step/Tool nesting reflects real lifecycle, never a guessed
+   * link: a tool event outside an observed turn keeps no parent (UNLINKED).
+   */
+  private readonly openTurnSpans = new Map<string, SpanId>()
 
   constructor(ctx: Context, input: PluginConfig) {
     super(ctx, 'axiorenObservability')
@@ -249,9 +256,18 @@ export default class AxiorenService extends Service {
     const meta = classifyEventType(event)
     if (meta === null) return
     const traceId = TraceId(`${session.id}#${meta.data.turn}`)
+    const turnKey = `${session.id}#${meta.data.turn}`
+    // G3.3: the turn/start span becomes the parent of everything inside its
+    // turn; the turn span itself has no parent, and turn/end closes the nest.
+    const parentSpanId = meta.data.eventType === 'turn/start'
+      ? undefined
+      : this.openTurnSpans.get(turnKey)
+    const spanId = SpanId(randomUUID())
+    if (meta.data.eventType === 'turn/start') this.openTurnSpans.set(turnKey, spanId)
+    if (meta.data.eventType === 'turn/end') this.openTurnSpans.delete(turnKey)
     this.collector.emit({
       traceId,
-      spanId: SpanId(randomUUID()),
+      spanId,
       eventId: EventId(randomUUID()),
       runId: RunId(randomUUID()),
       sequence: event.seq,
@@ -259,6 +275,7 @@ export default class AxiorenService extends Service {
       sessionId: session.id,
       status: meta.status,
       data: meta.data,
+      ...(parentSpanId === undefined ? {} : { parentSpanId }),
     })
   }
 
@@ -289,7 +306,9 @@ export default class AxiorenService extends Service {
         status: span.status,
         spanKind: spanKindOf(eventType),
         serviceName: '@deepseek-ai/dsh-axioren-observability',
-        dataJson: JSON.stringify(data),
+        // The full span is the durable artifact (ids + correlation round-trip);
+        // the columns above are the queryable projection of it.
+        dataJson: JSON.stringify(span),
       }
       storage.writeSpan(spanRow)
     }
@@ -324,5 +343,14 @@ export default class AxiorenService extends Service {
    */
   queryCountSpans(): number {
     return this.storage?.countSpans() ?? 0
+  }
+
+  /**
+   * Read the stored spans of one session in sequence order.
+   * @param sessionId - session whose spans are returned.
+   * @returns the stored spans, empty when no store is configured.
+   */
+  querySpans(sessionId: string): AxiorenSpan[] {
+    return this.storage?.readSpans(sessionId, -1) ?? []
   }
 }

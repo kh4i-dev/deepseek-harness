@@ -23,6 +23,11 @@ type PanelProps = PropsRuntime<'sidebar.right.pane.tab'> &
   PropsStore<ReturnType<typeof createDashboardStore>> &
   InjectFace<PanelInjected>
 
+/** G3.5 bounded refresh: healthy cadence and the failure backoff cap. The rpc
+ * reads the derived store, so polling never costs model tokens. */
+const POLL_INTERVAL_MS = 10_000
+const POLL_MAX_BACKOFF_MS = 60_000
+
 /** The five-tab observability panel rendered in the sidebar slot. */
 export function Panel({
   sessionId,
@@ -64,6 +69,39 @@ export function Panel({
         setError(cause instanceof Error ? cause.message : String(cause))
       })
   }
+  // G3.5 bounded polling: fixed cadence while healthy, exponential backoff
+  // (capped) on failures, cleared on unmount. Cursor-based, so each poll only
+  // carries spans the dashboard has not seen.
+  useEffect(() => {
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let delayMs = POLL_INTERVAL_MS
+    const tick = (): void => {
+      if (cancelled) return
+      const controller = new AbortController()
+      fetchSpans(cursorRef.current, controller.signal)
+        .then((response: SpansResponse) => {
+          if (cancelled) return
+          cursorRef.current = response.cursor
+          if (response.spans.length > 0) actions.addSpans([...response.spans])
+          setError(null)
+          delayMs = POLL_INTERVAL_MS
+        })
+        .catch((cause: unknown) => {
+          if (cancelled) return
+          setError(cause instanceof Error ? cause.message : String(cause))
+          delayMs = Math.min(delayMs * 2, POLL_MAX_BACKOFF_MS)
+        })
+        .finally(() => {
+          if (!cancelled) timer = setTimeout(tick, delayMs)
+        })
+    }
+    timer = setTimeout(tick, delayMs)
+    return () => {
+      cancelled = true
+      if (timer !== undefined) clearTimeout(timer)
+    }
+  }, [sessionId])
   const spans: readonly AxiorenSpan[] = state.spans
   return (
     <div className="axioren-dashboard">

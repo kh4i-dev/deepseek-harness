@@ -8,7 +8,7 @@
  * production code paths.
  */
 
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -105,6 +105,36 @@ describe('AXIOREN observability — real Loader composition', () => {
     await new Promise(resolve => setTimeout(resolve, FLUSH_MS * 2))
     expect(service.queryCountSpans()).toBe(0)
     expect(existsSync(storagePath)).toBe(false)
+    await teardown()
+  }, 30_000)
+
+  it('spans nest under their turn and stored payloads never carry message content', async () => {
+    const { ctx, storagePath, teardown } = await boot({ enabled: true })
+    const service = ctx.get('axiorenObservability')
+    expect(service).toBeInstanceOf(AxiorenService)
+    // A turn whose tool call carries sensitive-looking payload text: the span
+    // data is structural (event type + turn/step), never the message body.
+    const sensitive = 'SECRET-PROMPT-CONTENT-that-must-not-be-stored'
+    ctx.emit('session/event', session, realEvent(1, 'turn/start', { turn: 1 }))
+    ctx.emit('session/event', session, realEvent(2, 'tool/call', { turn: 1, step: 1, message: { content: sensitive } }))
+    ctx.emit('session/event', session, realEvent(3, 'turn/end', { turn: 1, reason: 'stop' }))
+    await new Promise(resolve => setTimeout(resolve, FLUSH_MS * 3))
+    const spans = service.querySpans(session.id)
+    expect(spans).toHaveLength(3)
+    const turn = spans.find(span => span.data.eventType === 'turn/start')
+    const tool = spans.find(span => span.data.eventType === 'tool/call')
+    // G3.3 hierarchical correlation: real lifecycle nesting, not a guess —
+    // the turn span is the parent, the turn itself has no parent.
+    expect(turn?.parentSpanId).toBeUndefined()
+    expect(tool?.parentSpanId).toBe(turn?.spanId)
+    expect(spans.every(span => span.traceId === `${session.id}#1`)).toBe(true)
+    // Redaction holds by construction AND in the durable bytes: the raw
+    // database file carries no trace of the sensitive payload.
+    const rawDb = readFileSync(storagePath, 'utf8')
+    expect(rawDb).not.toContain(sensitive)
+    for (const span of spans) {
+      expect(Object.keys(span.data).sort()).toEqual(['eventType', 'step', 'turn'])
+    }
     await teardown()
   }, 30_000)
 })
