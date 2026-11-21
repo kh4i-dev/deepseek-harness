@@ -1,0 +1,110 @@
+/**
+ * REAL Loader composition for the AXIOREN observability plugin: the plugin row
+ * boots from a test-only cordis.yml through the real Loader (no hand-built
+ * ctx.plugin), observes REAL canonical session events through the production
+ * dispatch path, and produces DURABLE output — rows in the configured SQLite
+ * store. Only the session object and the emitted envelopes are fixtures
+ * (deterministic inputs); the collector, flush loop, and storage are the
+ * production code paths.
+ */
+
+import { existsSync } from 'node:fs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { afterAll, describe, expect, it } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import Loader from '@deepseek-ai/cordis-plugin-loader'
+import Include from '@deepseek-ai/cordis-plugin-include'
+import AxiorenService from '../src/index.ts'
+
+const PLUGIN = '@deepseek-ai/dsh-axioren-observability'
+const FLUSH_MS = 100
+
+/** A minimal real-shaped session stand-in: the listener reads only `id`. */
+const session = { id: 'axioren-composition-session' } as { id: string }
+
+const realEvent = (seq: number, type: 'turn/start' | 'tool/call', data: Record<string, unknown>) => ({
+  type,
+  seq,
+  time: Date.now(),
+  data,
+})
+
+describe('AXIOREN observability — real Loader composition', () => {
+  const roots: string[] = []
+
+  afterAll(async () => {
+    for (const root of roots) await rm(root, { recursive: true, force: true })
+  })
+
+  async function boot(config: { enabled: boolean; dedupeFlushIntervalMs?: number }) {
+    const root = await mkdtemp(join(tmpdir(), 'axioren-composition-'))
+    roots.push(root)
+    const storagePath = join(root, 'axioren-telemetry.db')
+    await writeFile(join(root, 'cordis.yml'), [
+      `- name: 'cordis:${PLUGIN}'`,
+      '  config:',
+      `    enabled: ${config.enabled}`,
+      `    storagePath: ${JSON.stringify(storagePath)}`,
+      `    dedupeFlushIntervalMs: ${config.dedupeFlushIntervalMs ?? FLUSH_MS}`,
+    ].join('\n') + '\n')
+
+    const ctx = new Context()
+    ctx.baseUrl = pathToFileURL(root).href + '/'
+    await ctx.plugin(Loader)
+    ctx.loader.builtins.include = Include
+    // The builtin key is the bare specifier; the config row's `cordis:` prefix
+    // is the Loader's own namespace and is stripped before resolution.
+    ctx.loader.builtins[PLUGIN] = AxiorenService
+    await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(join(root, 'cordis.yml')).href } })
+    await ctx.loader.await()
+    for (const entry of ctx.loader.entries()) await entry.fiber?.await()
+    const teardown = async () => {
+      for (const entry of ctx.loader.entries()) await entry.fiber?.dispose()
+    }
+    return { ctx, root, storagePath, teardown }
+  }
+
+  it('the plugin row activates the service and derived spans reach the SQLite store', async () => {
+    const { ctx, root, storagePath, teardown } = await boot({ enabled: true })
+    // The property proxy is topology-sensitive; the global store read is the
+    // strict access (packages/AGENTS.md — optional services use ctx.get).
+    const service = ctx.get('axiorenObservability')
+    expect(service).toBeInstanceOf(AxiorenService)
+    expect(service.isActive).toBe(true)
+
+    // Real dispatch path: the same ctx.emit the Session class uses to publish
+    // canonical events. The classifier maps these to derived spans.
+    ctx.emit('session/event', session, realEvent(1, 'turn/start', { turn: 1 }))
+    ctx.emit('session/event', session, realEvent(2, 'tool/call', { turn: 1, step: 1 }))
+
+    // The flush loop drains on the configured interval; give it two cadences.
+    await new Promise(resolve => setTimeout(resolve, FLUSH_MS * 3))
+    expect(service.queryCountSpans()).toBe(2)
+    expect(service.queryCountEvents()).toBe(2)
+    expect(existsSync(storagePath)).toBe(true)
+
+    // Unknown event types are ignored, not fabricated.
+    ctx.emit('session/event', session, { type: 'user/message', seq: 3, time: Date.now(), data: { content: [] } })
+    await new Promise(resolve => setTimeout(resolve, FLUSH_MS * 2))
+    expect(service.queryCountSpans()).toBe(2)
+
+    // Teardown runs the service's own shutdown: flush pending, close storage.
+    await teardown()
+    expect(existsSync(root)).toBe(true)
+  }, 30_000)
+
+  it('enabled: false leaves the journal untouched and no store behind', async () => {
+    const { ctx, storagePath, teardown } = await boot({ enabled: false, dedupeFlushIntervalMs: FLUSH_MS })
+    const service = ctx.get('axiorenObservability')
+    expect(service).toBeInstanceOf(AxiorenService)
+    expect(service.isActive).toBe(false)
+    ctx.emit('session/event', session, realEvent(1, 'turn/start', { turn: 1 }))
+    await new Promise(resolve => setTimeout(resolve, FLUSH_MS * 2))
+    expect(service.queryCountSpans()).toBe(0)
+    expect(existsSync(storagePath)).toBe(false)
+    await teardown()
+  }, 30_000)
+})
