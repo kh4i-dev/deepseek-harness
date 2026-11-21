@@ -59,9 +59,11 @@ export function declareCapabilities(declarations) {
  * @param {() => object} o.createDispatcher — dựng ToolDispatcher cho MỘT vòng
  *   (policy + adapters theo task); mỗi vòng một instance, adapter sở hữu vòng đời đó.
  * @param {object} o.capabilities — declarations ĐỦ 8 capability (see declareCapabilities).
+ * @param {string} [o.executorId] — id executor sở hữu vòng (correlation G1.3);
+ *   mặc định 'axio-dispatcher' vì adapter này gắn với đường dispatcher.
  * @param {(line: string) => void} [o.log]
  */
-export function createDispatcherExecutionAdapter({ createDispatcher, capabilities, log = () => {} }) {
+export function createDispatcherExecutionAdapter({ createDispatcher, capabilities, executorId = 'axio-dispatcher', log = () => {} }) {
   const declared = declareCapabilities(capabilities)
   let active = null // { loopId, attemptId, startedAt } — null khi không vòng nào đang chạy
   let lastLoopId = null // loopId vòng gần nhất (giữ cả khi vòng lỗi giữa chừng)
@@ -88,12 +90,16 @@ export function createDispatcherExecutionAdapter({ createDispatcher, capabilitie
       log(`loop owner: ${loopId} attempt=${attemptId ?? 'null'}`)
       try {
         const run = await dispatcher.runLoop({ callModel, messages, maxTurns })
-        // Correlation G1.3: stamp runId/attemptId vào từng receipt. Journal qua
-        // engine.ev() là writer DUY NHẤT đưa chúng vào canonical events.
+        // Correlation G1.3: stamp bộ ID correlation vào từng receipt — runId/
+        // attemptId (engine cấp), executorId (adapter sở hữu vòng), modelRequestId
+        // (id model call phát ra tool_call, từ m1 của turn chứa receipt). Journal
+        // qua engine.ev() là writer DUY NHẤT đưa chúng vào canonical events.
         for (const turn of run.turns) {
           for (const receipt of turn.receipts) {
             receipt.runId = loopId
             receipt.attemptId = attemptId ?? null
+            receipt.executorId = executorId
+            receipt.modelRequestId = turn.m1_api_accepted?.id ?? null
           }
         }
         lastRun = { ...run, loopId, attemptId, capabilities: declared }

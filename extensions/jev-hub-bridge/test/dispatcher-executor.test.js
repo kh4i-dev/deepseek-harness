@@ -201,6 +201,8 @@ test('E5 — G1 loop ownership: engine cấp runId, event axio.task.loop.owner, 
   assert.equal(run?.payload?.attemptId, 1)
   assert.equal(run?.payload?.receipts?.[0]?.runId, owner.runId, 'receipt stamp runId từ adapter (G1.3)')
   assert.equal(run?.payload?.receipts?.[0]?.attemptId, 1)
+  assert.equal(run?.payload?.receipts?.[0]?.executorId, 'axio-dispatcher')
+  assert.equal(run?.payload?.receipts?.[0]?.modelRequestId, 'm-1', 'tool_call gắn đúng model request id phát ra nó (G1.3)')
   // Owner đã đóng sau khi vòng kết thúc; trace rebuild được từ events (fold).
   assert.equal(task.loopOwner.open, false)
   assert.equal(task.loopOwner.stoppedBy, 'final')

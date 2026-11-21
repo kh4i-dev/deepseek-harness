@@ -596,7 +596,7 @@ export class BridgeEngine {
       goalId: task.goalId, taskId: task.taskId,
       payload: {
         executor: 'axio-dispatcher', ...task.dispatcher,
-        receipts: run.receipts.map((r) => ({ runId: r.runId ?? null, attemptId: r.attemptId ?? null, seq: r.seq, name: r.name, adapter: r.adapter, m3: r.m3_args_validated?.ok === true, m5: r.m5_permission?.decision ?? null, m4: r.m4_executed === true, m6ok: r.m6_tool_result?.ok === true, code: r.m6_tool_result?.code ?? null })),
+        receipts: run.receipts.map((r) => ({ runId: r.runId ?? null, attemptId: r.attemptId ?? null, executorId: r.executorId ?? null, modelRequestId: r.modelRequestId ?? null, seq: r.seq, name: r.name, adapter: r.adapter, m3: r.m3_args_validated?.ok === true, m5: r.m5_permission?.decision ?? null, m4: r.m4_executed === true, m6ok: r.m6_tool_result?.ok === true, code: r.m6_tool_result?.code ?? null })),
         error: run.error,
       },
     })

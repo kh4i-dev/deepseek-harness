@@ -132,6 +132,8 @@ test('A3 — correlation: runId/attemptId do caller cấp được stamp vào re
   assert.equal(receipts.length, 1)
   assert.equal(receipts[0].runId, 'axio-run-fixed')
   assert.equal(receipts[0].attemptId, 3)
+  assert.equal(receipts[0].executorId, 'axio-dispatcher', 'correlation G1.3: executorId stamp')
+  assert.equal(receipts[0].modelRequestId, 'm-1', 'correlation G1.3: modelRequestId = id model call phát tool_call')
   assert.equal(execution.loopId, 'axio-run-fixed')
   assert.equal(fs.readFileSync(path.join(root, 'note.md'), 'utf8'), 'g1 correlation')
 })
