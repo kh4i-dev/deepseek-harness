@@ -1756,18 +1756,26 @@
       // từ projection. Chưa từng chạy ⇒ budget UNKNOWN (luật §2 — không suy từ env).
       // SHORT-NAMES rule: card head shows a compact name; adapter/runtime stays in
       // details so busy rows don't duplicate long strings across every card.
-      function ExecutorCard({ ex, onOpen }) {
+      function ExecutorCard({ ex, onOpen, commands, onCommand, busy }) {
         const declared = ex.declared
         const avail = ex.availability ?? null
         const tone = avail ? AVAILABILITY_TONE[avail.state] ?? 'muted' : 'muted'
         const availLabel = avail ? AVAILABILITY_LABEL[avail.state] ?? avail.state : UNKNOWN
+        // G2: operator enable/disable lives in the journal (axio.adapter.*), so
+        // ENABLED/DISABLED is a distinct fact from runtime health — a disabled
+        // adapter can still be HEALTHY, and an enabled one OFFLINE.
+        const disabled = ex.enabled === false
+        const canTest = commands?.has?.('adapter.test') === true
+        const canToggle = commands?.has?.(disabled ? 'adapter.enable' : 'adapter.disable') === true
+        const stop = (fn) => (event) => { event.stopPropagation(); fn?.(event) }
         return h('div', { 'data-axio-app': ex.id, className: 'ax-row', tabIndex: 0, role: 'button', 'aria-label': `Inspect executor ${ex.id}`, onClick: () => onOpen?.({ kind: 'executor', id: ex.id }) },
           h('div', { className: 'ax-row-head' },
             h('span', { className: 'ax-row-title' }, EX_SHORT_NAME[ex.id] ?? ex.title ?? ex.id),
             h('span', { style: { display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 } },
-              h('span', { className: 'ax-avail-badge', 'data-tone': tone }, availLabel),
+              h('span', { className: 'ax-avail-badge', 'data-tone': disabled ? 'danger' : tone }, disabled ? 'DISABLED' : availLabel),
               h(StatusChip, { status: ex.health?.state }))),
           ex.app ? h('div', { className: 'ax-row-meta' }, ex.app) : null,
+          disabled && ex.disabledReason ? h('div', { className: 'ax-row-meta' }, `disabled: ${ex.disabledReason}`) : null,
           h(KeyVal, {
             rows: [
               { key: 'capabilities', value: Array.isArray(ex.capabilities) && ex.capabilities.length > 0 ? ex.capabilities.join(', ') : h(Unknown, { what: 'capabilities' }) },
@@ -1780,7 +1788,24 @@
               { key: 'tasks', value: `${ex.ownershipCount} · health: ${ex.health?.state ?? UNKNOWN}${ex.health?.basis ? ` — ${ex.health.basis}` : ''}` },
               ...(avail?.basis ? [{ key: 'availability basis', value: avail.basis }] : []),
             ],
-          }))
+          }),
+          (canTest || canToggle) ? h('div', { className: 'ax-row-actions', style: { display: 'flex', gap: 8, marginBlockStart: 8 } },
+            canTest ? h(AxButton, {
+              label: 'Test connection',
+              disabled: busy,
+              title: 'Probe the real runtime for this adapter; the answer carries its source',
+              onClick: stop(() => onCommand?.('adapter.test', { adapterId: ex.id })),
+              attributes: { 'data-axio-adapter-cmd': `adapter.test:${ex.id}` },
+            }) : null,
+            canToggle ? h(AxButton, {
+              label: disabled ? 'Enable' : 'Disable',
+              disabled: busy,
+              title: disabled
+                ? 'Re-enable: the engine schedules ready tasks for this adapter again'
+                : 'Disable: no new task is admitted through this adapter (running tasks are untouched)',
+              onClick: stop(() => onCommand?.(disabled ? 'adapter.enable' : 'adapter.disable', { adapterId: ex.id })),
+              attributes: { 'data-axio-adapter-cmd': `${disabled ? 'adapter.enable' : 'adapter.disable'}:${ex.id}` },
+            }) : null) : null)
       }
 
       // Raw journal counters moved here per P4 — they're diagnostics about the
@@ -1814,7 +1839,7 @@
         return h('div', { 'data-axio-view': 'apps' },
           h(SectionHead, { title: 'Executors', caption: `${executors.length} executor · source: ${apps?.source ?? UNKNOWN}` }),
           executors.length > 0
-            ? h('div', { className: 'ax-list' }, executors.map((ex) => h(ExecutorCard, { key: ex.id, ex, onOpen })))
+            ? h('div', { className: 'ax-list' }, executors.map((ex) => h(ExecutorCard, { key: ex.id, ex, onOpen, commands, onCommand, busy })))
             : h(EmptyState, { what: 'No executors registered', hint: 'The list comes from the catalog plus the journal; no executor has appeared yet.' }),
           h('div', { 'data-axio-apps-system': 'true', className: 'ax-inspector-section', style: { marginBlockStart: '20px' } },
             h(SectionHead, { title: 'System' }),
