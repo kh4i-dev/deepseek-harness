@@ -17,3 +17,22 @@ export function OfficialBrandMark({ size }: SidebarBrandMarkOwnerProps) {
 export function OfficialBrandName() {
   return <BrandWordmark includeMark={false} />
 }
+
+const AXIOREN_MONOGRAM = 'A'
+
+/**
+ * Render the Axioren monogram at the size requested by the shell.
+ * @param props - Requested square dimensions.
+ * @returns the decorative monogram.
+ */
+export function AxiorenBrandMark({ size }: SidebarBrandMarkOwnerProps) {
+  return <span
+    aria-hidden="true"
+    data-axio-brand-mark
+    style={{
+      display: 'inline-grid', placeItems: 'center', flexShrink: 0, width: size, height: size,
+      borderRadius: '25%', fontSize: size * 0.62, lineHeight: 1, fontWeight: 500,
+      background: 'var(--dsw-alias-label-primary)', color: 'var(--dsw-alias-bg-base)',
+    }}
+  >{AXIOREN_MONOGRAM}</span>
+}

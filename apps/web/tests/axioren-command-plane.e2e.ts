@@ -52,7 +52,6 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
   let browser: Browser
   let page: Page
   let tripwire: ReturnType<typeof watchConsole>
-  const screenshotDir = fileURLToPath(new URL('../../../audit/gate35-closeout/screenshots', import.meta.url))
 
   beforeAll(async () => {
     // The boot script creates its own scratch root and writes web.log there;
@@ -77,7 +76,10 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
       return match ? newest.root : null
     }
     // The boot script parents the daemons; keep it alive for the whole suite.
-    harness = spawn(process.execPath, [BOOT_SCRIPT], { cwd: REPO, stdio: 'ignore', windowsHide: true })
+    harness = spawn(process.execPath, [BOOT_SCRIPT], {
+      cwd: REPO, stdio: 'ignore', windowsHide: true,
+      env: { ...process.env, AXIO_FAUX_SLOW_FINISH_MS: '8000' },
+    })
     const deadline = Date.now() + 120_000
     while (Date.now() < deadline) {
       const found = bootRoot()
@@ -105,7 +107,6 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
       window.addEventListener('unhandledrejection', (event) => { errors.push(`rejection: ${String(event.reason).slice(0, 200)}`) })
     })
     tripwire = watchConsole(page)
-    mkdirSync(screenshotDir, { recursive: true })
     await page.goto(webUrl, { waitUntil: 'load' })
     // The bridge plugin's same-origin surface answers once its loopback server
     // and the command plane are up. expect.poll is test-scoped; manual loop here.
@@ -233,7 +234,7 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
 
   it('creates a focused goal from the composer and the engine verifies it done', async () => {
     await openGoalCenter('focused')
-    const goalId = await createGoalFromComposer('gate closure dsh goal', `gate-closure-${Date.now().toString(36)}.md`)
+    const goalId = await createGoalFromComposer('Rà soát luồng tạo phiên và lưu kết quả kiểm tra định tuyến, khôi phục bản nháp và quyền truy cập dự án', `gate-closure-${Date.now().toString(36)}.md`)
     expect(goalId).not.toBe('')
     // The projection serves the state the journal holds: the faux-model worker
     // writes the artifact, the verifier checks it, and the goal settles VERIFIED.
@@ -242,6 +243,18 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
       const goal = (projection.goals ?? []).find((g: { goalId: string }) => g.goalId === id)
       return goal?.verdict ?? 'pending'
     }, goalId), { timeout: 180_000 }).toBe('verified')
+    await openPanel()
+    const taskButton = page.locator(`[data-axio-goal="${goalId}"] [data-axio-task-open]`)
+    await taskButton.press('Enter')
+    const detail = page.locator('[data-axio-ws-inspector] [data-axio-detail]')
+    await detail.waitFor()
+    expect(await taskButton.getAttribute('aria-expanded')).toBe('true')
+    if (scratch === undefined) throw new Error('harness scratch is unknown')
+    const screenshotDir = join(scratch, 'screenshots')
+    mkdirSync(screenshotDir, { recursive: true })
+    await page.screenshot({ path: join(screenshotDir, 'axioren-board-detail.png') })
+    await detail.locator('[data-axio-detail-close]').click()
+    await detail.waitFor({ state: 'hidden' })
   })
 
   it('pause and resume through real buttons work across a reload', async () => {
@@ -259,15 +272,53 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     await page.locator('[data-axio-command-feedback="ok"]').waitFor({ timeout: 15_000 })
   })
 
-  it('keeps Light and Dark themes intact and reports no page errors', async () => {
-    await openPanel()
+  it('switches between Direct and Orchestrate without losing a draft', async () => {
+    await openWorkspace()
+    await page.locator('[data-axio-direct-open]').click()
+    const composer = page.locator('[data-composer-input][contenteditable="true"]').first()
+    await composer.waitFor()
+    await composer.fill('Draft retained across modes')
+    const switcher = page.locator('[data-axio-open-orchestrate]')
+    await switcher.focus()
+    await page.keyboard.press('Enter')
+    await page.locator('[data-axio-workspace]').waitFor()
+    await page.locator('[data-axio-direct-open]').click()
+    await expect.poll(() => composer.textContent()).toContain('Draft retained across modes')
+    await composer.fill('')
+  })
+
+  it('keeps the goal composer accessible in both themes and at a narrow width', async () => {
+    await openWorkspaceTab('work', 'goal')
+    if (scratch === undefined) throw new Error('harness scratch is unknown')
+    const screenshotDir = join(scratch, 'screenshots')
+    mkdirSync(screenshotDir, { recursive: true })
     await page.emulateMedia({ colorScheme: 'light' })
-    await page.screenshot({ path: join(screenshotDir, 'axio-workspace-e2e-light.png') })
+    await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).toBeNull()
+    await page.screenshot({ path: join(screenshotDir, 'axioren-orchestrate-light.png') })
     await page.emulateMedia({ colorScheme: 'dark' })
-    await page.screenshot({ path: join(screenshotDir, 'axio-workspace-e2e-dark.png') })
-    // The workspace survives a theme flip and the renderer reported no page error.
-    expect(await page.locator('[data-axio-workspace]').count()).toBe(1)
-    expect(tripwire.pageErrors, `page errors: ${tripwire.pageErrors.join(' | ')}`).toEqual([])
+    await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).not.toBeNull()
+    await page.screenshot({ path: join(screenshotDir, 'axioren-orchestrate-dark.png') })
+    const viewport = page.viewportSize()
+    if (viewport === null) throw new Error('the browser viewport is not configured')
+    try {
+      await page.setViewportSize({ width: 450, height: 850 })
+      const drawer = page.getByRole('dialog', { name: 'Navigation', exact: true })
+      if (await drawer.isVisible()) {
+        await page.keyboard.press('Escape')
+        await drawer.waitFor({ state: 'hidden' })
+      }
+      await expect.poll(() => page.locator('[data-axio-ws-body]').evaluate((body) => {
+        const main = body.querySelector('[data-axio-ws-main]')?.getBoundingClientRect()
+        const inspector = body.querySelector('[data-axio-ws-inspector]')?.getBoundingClientRect()
+        return main !== undefined && inspector !== undefined && inspector.top >= main.bottom
+      })).toBe(true)
+      expect(await page.locator('[data-axio-ws-tabs]').evaluate(row => row.scrollWidth <= row.clientWidth)).toBe(true)
+      await page.screenshot({ path: join(screenshotDir, 'axioren-orchestrate-narrow.png'), animations: 'disabled' })
+    } finally {
+      await page.setViewportSize(viewport)
+      await page.emulateMedia({ colorScheme: 'light' })
+    }
+    expect(tripwire.pageErrors).toEqual([])
   })
 
   it('duplicate dispatches never happen and every task cleans up its process', async () => {
@@ -334,6 +385,7 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
       const feedback = await page.locator('[data-axio-command-feedback]').textContent().catch(() => null)
       return String(feedback ?? '')
     }, { timeout: 30_000 }).toContain('worker.stop')
+    await page.locator('[data-axio-command-feedback="ok"]').waitFor({ timeout: 15_000 })
 
     // The journal proves the stop was supervised and terminal: one dispatch,
     // no retry, and a blocked outcome stating the supervisor stopped it.
@@ -387,28 +439,34 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
   it('the workspace owns the main area with seven working tabs', async () => {
     await openWorkspace()
     const tabs = await page.locator('[data-axio-ws-tab]').evaluateAll(
-      nodes => nodes.map(node => ({ id: node.getAttribute('data-axio-ws-tab'), selected: node.getAttribute('aria-selected') })),
+      nodes => nodes.map(node => node.getAttribute('data-axio-ws-tab')),
     )
-    expect(tabs.map(tab => tab.id)).toEqual(['work', 'board', 'graph', 'review', 'agents', 'replay', 'apps'])
+    expect(tabs).toEqual(['work', 'board', 'graph', 'review', 'agents', 'replay', 'apps'])
+    await page.locator('[data-axio-ws-tab="work"]').click()
+    const draft = page.locator('[data-axio-goal-text]')
+    await draft.fill('draft retained across views')
+    await page.locator('[data-axio-ws-tab="board"]').click()
+    await page.locator('[data-axio-ws-tab="work"]').click()
+    expect(await draft.inputValue()).toBe('draft retained across views')
     // Each click must move the selection AND swap the rendered view: a tab that
     // only moves the highlight is a dead control.
     const expected: Record<string, string> = {
-      work: 'goal', board: 'board', graph: 'graph', agents: 'agents', replay: 'replay', apps: 'apps',
+      work: 'goal', board: 'board', graph: 'graph', review: 'review', agents: 'agents', replay: 'replay', apps: 'apps',
     }
     for (const [tab, view] of Object.entries(expected)) {
       await page.locator(`[data-axio-ws-tab="${tab}"]`).click()
-      await expect.poll(async () => page.locator(`[data-axio-ws-tab="${tab}"]`).getAttribute('aria-selected'), { timeout: 15_000 }).toBe('true')
-      await expect.poll(async () => page.locator(`[data-axio-view="${view}"]`).count(), { timeout: 15_000 }).toBeGreaterThan(0)
+      await expect.poll(async () => page.locator(`[data-axio-ws-tab="${tab}"]`).getAttribute('aria-current'), { timeout: 15_000 }).toBe('page')
+      await expect.poll(() => page.locator(`[data-axio-view="${view}"]`).isVisible(), { timeout: 15_000, message: `Expected ${view} to be visible` }).toBe(true)
     }
-    // The Apps tab is the executor registry plus system facts: the catalog lists
-    // both executors even on an empty journal, with UNKNOWN budget until an
-    // executor declares one, and the gate buttons follow the real surface.
+    // The Apps tab shows the Host's executor registry and available dispatch controls.
     await page.locator('[data-axio-ws-tab="apps"]').click()
     await page.locator('[data-axio-view="apps"]').waitFor({ timeout: 15_000 })
     const appsCards = await page.locator('[data-axio-app]').evaluateAll(
       nodes => nodes.map(node => node.getAttribute('data-axio-app')),
     )
-    expect(appsCards).toEqual(['hub-orchestrator', 'dsh-agent-loop'])
+    const view = await bridgeGet('/orchestration') as { views?: { apps?: { executors?: { id: string }[] } } }
+    expect(appsCards).toEqual(view.views?.apps?.executors?.map(executor => executor.id))
+    expect(appsCards.length).toBeGreaterThan(0)
     expect(await page.locator('[data-axio-apps-cmd="dispatch.pause"]').count()).toBe(1)
     expect(await page.locator('[data-axio-apps-cmd="dispatch.resume"]').count()).toBe(1)
     // The header states counts, and the inspector keeps the gate controls and
@@ -416,6 +474,8 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     expect(await page.locator('[data-axio-summary-pill]').count()).toBeGreaterThan(0)
     expect(await page.locator('[data-axio-inspector-overview]').count()).toBe(1)
     expect(await page.locator('[data-axio-inspector-cmd="dispatch.pause"]').count()).toBe(1)
+    await page.locator('[data-axio-direct-open]').click()
+    await page.locator('[data-axio-workspace]').waitFor({ state: 'hidden' })
     expect(tripwire.pageErrors).toEqual([])
   })
 
@@ -451,6 +511,44 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     expect(drawn.height, `canvas height ${drawn.height}`).toBeGreaterThan(300)
     // The goal's own text reaches the graph, so these are its nodes.
     expect(drawn.labels.some(label => label.includes(marker)), `labels: ${drawn.labels.slice(0, 8).join(' | ')}`).toBe(true)
+    const canvas = page.locator('[data-axio-graph]')
+    const pane = page.locator('[data-axio-graph-scroll]')
+    const zoomIn = page.getByRole('button', { name: 'Zoom in', exact: true })
+    await zoomIn.click()
+    await zoomIn.click()
+    await zoomIn.click()
+    expect(Number(await canvas.getAttribute('width'))).toBeGreaterThan(drawn.width)
+    const bounds = await pane.boundingBox()
+    if (bounds === null) throw new Error('graph viewport missing')
+    await page.mouse.move(bounds.x + 6, bounds.y + 18)
+    await page.mouse.down()
+    try {
+      await page.mouse.move(bounds.x + 6, bounds.y + 4, { steps: 3 })
+    } finally {
+      await page.mouse.up()
+    }
+    expect(await pane.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
+    await page.getByRole('button', { name: 'Fit', exact: true }).click()
+    expect(await pane.evaluate(node => node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+    await page.getByRole('button', { name: 'Reset zoom', exact: true }).click()
+    const worker = canvas.locator('[data-axio-node-type="worker"]').last()
+    await worker.press('Enter')
+    const inspector = page.locator('[data-axio-ws-inspector] [data-axio-detail]')
+    await inspector.waitFor()
+    expect(await worker.getAttribute('aria-expanded')).toBe('true')
+    if (scratch === undefined) throw new Error('harness scratch is unknown')
+    const screenshotDir = join(scratch, 'screenshots')
+    mkdirSync(screenshotDir, { recursive: true })
+    await page.getByRole('button', { name: 'Fit', exact: true }).click()
+    await page.screenshot({ path: join(screenshotDir, 'axioren-graph-light.png') })
+    try {
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).not.toBeNull()
+      await page.screenshot({ path: join(screenshotDir, 'axioren-graph-dark.png') })
+    } finally {
+      await page.emulateMedia({ colorScheme: 'light' })
+    }
+    await inspector.locator('[data-axio-detail-close]').click()
   })
 
   it('the hub-routed goal fails with an honest rejected verdict', async () => {

@@ -75,7 +75,9 @@
   box-sizing: border-box;
   border-radius: var(--dsw-radius-md);
   overflow: hidden;
-  color: var(--dsw-alias-label-tertiary);
+  /* AA: tertiary measured 3.5:1 for the section title; secondary clears
+     4.5:1 in both schemes while keeping the quiet header weight. */
+  color: var(--dsw-alias-label-secondary);
 }
 
 .root:not(.rail) .sectionHeader.searchSpacingMotion {

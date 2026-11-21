@@ -3,9 +3,10 @@ import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { apply, inject } from '../src/client/index.ts'
+import { apply, Config, inject } from '../src/client/index.ts'
 import { OfficialBrandMark, OfficialBrandName } from '../src/client/Brand.tsx'
 import { apply as hostApply } from '../src/index.ts'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 
 afterEach(() => {
   cleanup()
@@ -28,9 +29,9 @@ async function bench(declare = true) {
   const slots = ctx.get('slots') as SlotRegistry
   const declareHoles = () => slots.register({
     name: 'root',
-    children: Object.fromEntries([...HOLES, HERO_HOLE].map(name => [name, {
+    children: Object.fromEntries([...HOLES, HERO_HOLE, 'conversation.hero.brand.name', 'conversation.chat.running.mark', 'shell.document.title'].map(name => [name, {
       kind: name === 'conversation.hero.frame' ? 'hoc' : 'single',
-      scope: 'root',
+      scope: name === 'conversation.chat.running.mark' ? 'session' : 'root',
     }])),
   } as never, () => null)
   const disposeHoles = declare ? declareHoles() : undefined
@@ -38,21 +39,58 @@ async function bench(declare = true) {
 }
 
 describe('official browser-brand plugin', () => {
+  it('adopts Host settings and replaces the identity without leaving duplicate occupants', async () => {
+    const subject = await bench()
+    const form = createSnapshotStore({ status: 'ready', value: { productBrand: { title: 'Host product', monogram: 'H' } } })
+    subject.ctx.provide('configForms', { get: () => form } as never)
+    const fiber = subject.ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+    const identity = () => (subject.slots.entries('sidebar.brand.name')[0]!.inject as () => { brand: { title: string } })().brand.title
+    expect(identity()).toBe('Host product')
+    form.set({ status: 'ready', value: { productBrand: { title: 'Updated product', monogram: 'U' } } })
+    expect(identity()).toBe('Updated product')
+    expect(subject.slots.entries('sidebar.brand.mark')).toHaveLength(1)
+    await fiber.dispose()
+    expect(subject.slots.entries('sidebar.brand.name')).toHaveLength(0)
+  })
+  it('installs one configured identity across title, sidebar, and empty conversation and releases every seat', async () => {
+    const subject = await bench()
+    const brand = { title: 'Example product', monogram: 'EP' }
+    const fiber = subject.ctx.plugin({ inject: [...inject], Config, apply }, { productBrand: brand })
+    await fiber.await()
+    const holes = ['sidebar.brand.mark', 'sidebar.brand.name', HERO_HOLE, 'conversation.hero.brand.name', 'conversation.chat.running.mark', 'shell.document.title'] as const
+    for (const hole of holes) {
+      const [entry] = subject.slots.entries(hole)
+      expect(entry).toBeDefined()
+      expect((entry!.inject as () => { brand: object })().brand).toEqual(brand)
+    }
+    expect(subject.slots.entries('conversation.hero.frame')).toHaveLength(0)
+    await fiber.dispose()
+    for (const hole of holes) expect(subject.slots.entries(hole)).toHaveLength(0)
+  })
+
+  it('rejects an incomplete product identity', () => {
+    expect(() => Config({ productBrand: { title: '', monogram: 'A' } })).toThrow()
+  })
   it('keeps the host Loader entry inert', () => {
-    expect(hostApply).not.toThrow()
+    expect(() => hostApply(new Context())).not.toThrow()
   })
 
   it('declares only the slot service it uses', () => {
     expect(inject).toEqual(['slots'])
   })
 
-  it('keeps local sidebar branding and provides the same blank-home feedback', async () => {
+  it('registers Axioren sidebar and hero branding in local builds', async () => {
     vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'local')
     const subject = await bench()
-    await subject.ctx.plugin({ inject: [...inject], apply }).await()
-    expect(subject.slots.entries('sidebar.brand.mark')).toHaveLength(0)
+    const fiber = subject.ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+    const holes = ['sidebar.brand.mark', HERO_HOLE] as const
     expect(subject.slots.entries('sidebar.brand.name')).toHaveLength(0)
-    expect(subject.slots.entries('conversation.hero.frame')).toHaveLength(1)
+    for (const hole of holes) expect(subject.slots.entries(hole)).toHaveLength(1)
+    expect(subject.slots.entries('conversation.hero.frame')).toHaveLength(0)
+    await fiber.dispose()
+    for (const hole of holes) expect(subject.slots.entries(hole)).toHaveLength(0)
   })
 
   it('fills declarations before or after apply and removes every occupant on teardown', async () => {

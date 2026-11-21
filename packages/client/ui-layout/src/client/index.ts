@@ -52,6 +52,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 
   interface SlotMap {
+    /** Product-owned browser title presenter; the frame supplies its default when absent. */
+    'shell.document.title': { kind: 'single'; scope: 'root'; owner: Record<never, never> }
     // The 'root' entry itself is the runtime's built-in slot (declared
     // there); these are the frame's children, declared by the same
     // register() call that contributes AppFrame. Session owners never pass
@@ -199,6 +201,7 @@ export function apply(ctx: ClientContext): void {
         'shell.bottom': { kind: 'single', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
         'shell.leading': { kind: 'single', scope: 'root' },
+        'shell.document.title': { kind: 'single', scope: 'root' },
       },
       store,
       inject: (): AppFrameInjected => ({ hooks: { foldedLandscape } }),

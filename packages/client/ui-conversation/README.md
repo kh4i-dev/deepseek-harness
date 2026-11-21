@@ -26,6 +26,8 @@ Desktop product events use the optional [product analytics service](../product-a
 -----
 
 <a id="conversation-assembly"></a>
+The blank conversation shows localized guidance above the resident composer. A missing workspace or composer block replaces the general guidance with the actionable reason; model selection and submission use the existing controls.
+
 ## Conversation assembly
 
 `UiConversation.events` is the single registry for event Definitions, and `UiConversation.views` is the single registry for target snapshot builders. Both registries reject duplicate keys, preserve registration order, return idempotent disposers, and rebuild existing bindings when their contribution roster changes. `UiConversation.binding(bindingOrSessionId)` returns one identity-stable Conversation binding for the current Session Controller binding. It does not open another event source. A View Definition may declare `toolCallFocus` to translate a tool-call id into its focus identity. Conversation supplies an Inspect callback only while such a target has a visible View entry; Chat consumes this callback without selecting a target.

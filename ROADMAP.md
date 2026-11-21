@@ -35,7 +35,7 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 | G2 | Adaptive execution prototype | **PARTIAL** — scheduling/dependency có runtime proof; budget và role routing chưa tích hợp |
 | G3 | Crash recovery + verification | **PARTIAL** — recovery/inventory có nghiệm thu; kết quả chưa rõ bị BLOCKED |
 | G4 | Hub capability migration | PLANNED |
-| G5 | UI redesign (trên nền UI DSH) | PLANNED |
+| G5 | UI redesign (trên nền UI DSH) | **PARTIAL** — workspace Orchestrate đã redesign trọn hệ "Quiet Workspace" đo được (0 lỗi AA, ảnh light/dark 51 màn, E2E 9/9); còn hợp nhất quyền duyệt và nghiệm thu bản phân phối Desktop |
 | G6 | Full acceptance | PLANNED |
 
 ---
@@ -52,8 +52,8 @@ Báo cáo hiện hành: JEV-R-008 (`C:/Users/My PC/.codex/outputs/axioren-r008-2
 | Legacy Gate 3 | Observation UI của G5 | VERIFIED prototype event-fed views/replay; full UI redesign chưa làm |
 | Gate 3.5R | Remediation các điều kiện nền của G2/G3 | VERIFIED cho năm P1 / CONDITIONAL GO: 148 tests và 19 runtime checks; xem giới hạn R-008 |
 | Gate 3.6 | Một phần G4 migration | PLANNED: worktree/merge ownership, adapter registration |
-| Product Gate 4 | Phần product flows thuộc G2/G5/G6 | PLANNED: Direct/Orchestrate, goal composer, desktop lifecycle và benchmark |
-| Product Gate 5 | G5 UI/UX | PLANNED: layout rộng, theme tokens, extension/settings polish |
+| Product Gate 4 | Phần product flows thuộc G2/G5/G6 | PARTIAL: có Direct/Orchestrate và goal composer. Còn desktop lifecycle và benchmark |
+| Product Gate 5 | G5 UI/UX | PARTIAL: hệ thiết kế "Quiet Workspace" đã đo được trên Orchestrate + Direct (0 lỗi tương phản AA, font sàn 12px, focus ring đầy đủ — `audit/ui-redesign/`); còn desktop acceptance và dock quyền duyệt |
 
 GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. NIM dispatcher/reviewer helper có tests và saved MODEL-LIVE evidence nhưng chưa được host engine sử dụng như product flow; không gọi đây là integration hoàn thành. Gate tiếp theo chỉ mở khi Gate 3.5R có verdict theo đúng phạm vi nghiệm thu.
 
@@ -153,6 +153,8 @@ GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. NIM dispatcher/
 
 ## 7. G5 — UI redesign (trên nền UI DSH)
 
+[Kế hoạch giao diện Axioren](AXIOREN_UI_PLAN.md) mô tả thứ tự triển khai và nghiệm thu các luồng Direct và Orchestrate.
+
 **Mục tiêu**: trải nghiệm AXIOREN trên chính UI DSH (React 18) — redesign, không dựng framework thứ hai (matrix K9/C).
 
 **Tiêu chí PASS**:
@@ -164,6 +166,8 @@ GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. NIM dispatcher/
 **Điều kiện trước**: G2 PASS (có dữ liệu thật để hiển thị); có thể song song với G3-G4 ở phần không phụ thuộc run.
 
 **Bằng chứng cần**: ảnh + đo console + lint log.
+
+**Evidence 21/11 (Quiet Workspace redesign)**: hệ token `--dsw-*`-alias trọn vẹn trong bundle (`extensions/jev-hub-bridge/lib/client.js`), đo trên app thật — 51 màn light/dark × 1366/1600/1920 + Direct + narrow: 0 lỗi tương phản AA (worst 5.21:1), font sàn 12px, focus ring qua Tab thật, console 0 lỗi, HTTP 0 lỗi (`audit/ui-redesign/baseline-measured/` → `after-final/`); E2E command-plane 9/9, bridge units 174+30+5, build:check 2/2. Tiêu chí 2 (dock quyền duyệt hợp nhất) và nghiệm thu Desktop vẫn mở.
 
 **Status**: xem bảng current và R-008; các tiêu chí chưa có evidence vẫn PLANNED/PARTIAL.
 

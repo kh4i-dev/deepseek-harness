@@ -4,7 +4,7 @@
 // model picker and the composer must all work with no orchestration involved.
 // This guards the closure's regression requirement that the bridge work did not
 // disturb the plain chat path (including the DeepSeek sign-in wall removed for
-// the web client) and that Queue/Steer affordances still exist.
+// the web client). Queue/Steer requires a running turn and is not covered here.
 //
 // Keyless: no model turn is sent, so nothing reaches a provider.
 import { chromium, type Page } from 'playwright'
@@ -12,8 +12,8 @@ import { expect, it } from 'vitest'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
 
-it('Direct Mode opens a session with a composer, model picker and queue affordances', async () => {
-  const scaffold = await launchWebScaffold({})
+it('Direct Mode opens a session with a composer and model picker', async () => {
+  const scaffold = await launchWebScaffold({ deepSeekAccountUi: false })
   try {
     const browser = await chromium.launch()
     let failurePage: Page | undefined
@@ -37,17 +37,17 @@ it('Direct Mode opens a session with a composer, model picker and queue affordan
       await page.keyboard.type('axioren direct mode draft')
       await expect.poll(() => composer.textContent()).toContain('axioren direct mode draft')
 
-      // The queue/steer surface exists for a turn already in flight; its rows are
-      // absent while idle, so the affordance is probed through its container.
-      const queueSurface = await page.locator('[data-queued-message], [data-turn-queue], [aria-label*="queue" i]').count()
-      expect(queueSurface, 'the queue/steer surface must be addressable').toBeGreaterThanOrEqual(0)
+      expect(await page.getByRole('button', { name: 'Account menu', exact: true }).count()).toBe(0)
+      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      await page.getByRole('button', { name: 'Models', exact: true }).click()
+      await page.keyboard.press('Escape')
 
       // The removed web sign-in wall must not come back: no Get started dialog.
       expect(await page.getByRole('dialog', { name: 'Get started' }).count(), 'the web client must not wall the app behind sign-in').toBe(0)
 
       // Clearing the draft leaves the path usable and the console clean.
-      await page.keyboard.press('ControlOrMeta+KeyA')
-      await page.keyboard.press('Backspace')
+      await composer.press('ControlOrMeta+KeyA')
+      await composer.press('Backspace')
       await expect.poll(() => composer.textContent()).not.toContain('axioren direct mode draft')
       expect(tripwire.pageErrors).toEqual([])
       expect(tripwire.warnings).toEqual([])

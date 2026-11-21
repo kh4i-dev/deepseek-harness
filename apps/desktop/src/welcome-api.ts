@@ -66,10 +66,26 @@ export interface WelcomeAuthentication {
 }
 
 /**
- * Decide whether a startup or sign-out requires the welcome entry.
- * @param authentication - current account and independently stored API-key facts.
- * @returns true only when neither authentication route is configured.
+ * Read whether the Desktop Host included the account UI in its client graph.
+ * @param injections - index injections from the ready Host.
+ * @returns true when the profile enables the account UI package.
  */
-export function needsWelcome(authentication: WelcomeAuthentication): boolean {
-  return !authentication.loggedIn && !authentication.hasApiKey
+export function hasDesktopAccountUi(injections: readonly unknown[]): boolean {
+  return injections.some(row =>
+    typeof row === 'object' && row !== null && 'kind' in row && row.kind === 'global'
+    && 'name' in row && row.name === '__DSH_BOOT__' && 'value' in row
+    && typeof row.value === 'object' && row.value !== null && 'entries' in row.value
+    && Array.isArray(row.value.entries) && row.value.entries.some((entry: unknown) =>
+      typeof entry === 'object' && entry !== null && 'id' in entry
+      && entry.id === '@deepseek-ai/dsh-client-ui-settings-account'))
+}
+
+/**
+ * Decide whether a startup or sign-out displays the native welcome entry.
+ * @param authentication - current account and independently stored API-key facts.
+ * @param accountUiEnabled - whether the Host includes the optional account UI.
+ * @returns true when the account UI is enabled and neither credential is configured.
+ */
+export function needsWelcome(authentication: WelcomeAuthentication, accountUiEnabled: boolean): boolean {
+  return accountUiEnabled && !authentication.loggedIn && !authentication.hasApiKey
 }

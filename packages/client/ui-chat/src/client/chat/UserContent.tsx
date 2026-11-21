@@ -1,5 +1,5 @@
 /** Reusable user contents inside a caller-owned message row. */
-import { Fragment } from 'react'
+import { Fragment, useId, useState } from 'react'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { fileExtension, FileTypeIcon, fileSizeText, JsonBlock, UserMessageBubble } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './MessageItem.module.css'
@@ -15,9 +15,14 @@ const EMPTY_LABELS: readonly string[] = []
 export function UserContent({ content, loadImage, facts, interactive = false, ellipsis = false, renderSlot, renderFactorySlot, t }:
 FactoryComponentPropsOf<'conversation.chat.user.content'>) {
   const { text, attachments, extraBlocks, referenceLabels = EMPTY_LABELS } = content
+  const [expanded, setExpanded] = useState(false)
+  const fullTextId = useId()
   const compactImages = attachments.length > 1
   const truncated = (total: number): string => t('json.truncated', { total })
   const showBubble = text !== '' || extraBlocks.length > 0
+  const lines = text.split('\n')
+  const collapsible = !ellipsis && (text.length > 800 || lines.length > 10)
+  const preview = Array.from(lines.slice(0, 5).join('\n')).slice(0, 400).join('')
   return (
     <div className={css.userStack}>
       {attachments.length > 0 && (
@@ -45,7 +50,18 @@ FactoryComponentPropsOf<'conversation.chat.user.content'>) {
         </div>
       )}
       {showBubble && <UserMessageBubble data-message-bubble="" data-text-interaction-source="">
-        {renderFactorySlot('conversation.user.text', { text, facts, interactive, ellipsis })}
+        {collapsible ? (
+          <div className={css.longMessage}>
+            {!expanded && <span className={css.longMessagePreview}>{preview}…</span>}
+            <div id={fullTextId} hidden={!expanded}>
+              {renderFactorySlot('conversation.user.text', { text, facts, interactive, ellipsis })}
+            </div>
+            <button type="button" className={css.longMessageToggle} aria-expanded={expanded}
+              aria-controls={fullTextId} onClick={() => { setExpanded(open => !open) }}>
+              {t(expanded ? 'message.showLess' : 'message.showMore')}
+            </button>
+          </div>
+        ) : renderFactorySlot('conversation.user.text', { text, facts, interactive, ellipsis })}
         {extraBlocks.map((block, index) => (
           <JsonBlock key={index} label={t('message.extraBlock')} payload={block} truncatedLabel={truncated} />
         ))}

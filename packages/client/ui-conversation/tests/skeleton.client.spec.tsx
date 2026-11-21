@@ -207,6 +207,7 @@ function mount(
   const setPinned = vi.fn<(id: string, pinned: boolean) => void>()
   const renderSlot = ((key: string, owner: object, opts?: { only?: string; fallback?: ReactNode; children?: ReactNode }) => {
     slotCalls.push(key)
+    if (key === 'conversation.hero.brand.name') return opts?.fallback ?? null
     if (key === 'conversation.input.model' || key === 'conversation.input.plan') {
       seatOwners.push({ key, owner })
     }
@@ -423,11 +424,13 @@ function mount(
 
 describe('Hero chrome', () => {
   it('renders the English preview badge through the hero locale seat', () => {
-    const renderSlot = vi.fn<(key: string, owner: object, opts?: { fallback?: ReactNode }) => ReactNode>(() => null)
+    const renderSlot = vi.fn<(key: string, owner: object, opts?: { fallback?: ReactNode }) => ReactNode>((key, _owner, opts) =>
+      key === 'conversation.hero.brand.name' ? opts?.fallback : null)
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
     expect(view.getByText('Into the Unknown')).toBeTruthy()
     expect(view.getByText('Preview')).toBeTruthy()
-    expect(renderSlot).toHaveBeenCalledOnce()
+    expect(view.getByText('Describe your task to start a conversation.')).toBeTruthy()
+    expect(renderSlot).toHaveBeenCalledTimes(2)
     expect(renderSlot.mock.calls[0]?.[0]).toBe('conversation.hero.brand.mark')
     const brandMarkOwner = renderSlot.mock.calls[0]?.[1]
     if (brandMarkOwner === undefined || !('size' in brandMarkOwner) || !('className' in brandMarkOwner)) {
@@ -500,8 +503,18 @@ describe('ConversationRoot resident composer', () => {
     expect(box.getAttribute('contenteditable')).not.toBe('true')
     expect(box.getAttribute('aria-haspopup')).toBe('menu')
     expect(box.getAttribute('data-placeholder')).not.toBe('select a model first')
+    expect(b.view.getByText('选择一个工作区开始')).toBeTruthy()
     const modelSeat = b.seatOwners.filter(call => call.key === 'conversation.input.model').at(-1)?.owner
     expect(modelSeat).toEqual({ locked: true })
+  })
+
+  it('explains the model blocker in the blank conversation', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, {
+      summaryBlank: true,
+      composerBlock: { reason: 'select a model first' },
+    })
+    expect(b.view.getByText('select a model first').getAttribute('role')).toBe('status')
+    expect(b.view.getByRole('textbox').getAttribute('aria-disabled')).toBe('true')
   })
 
   it('keeps composer text in the machine, mirrors to the Conversation store, and submits through the sink', () => {

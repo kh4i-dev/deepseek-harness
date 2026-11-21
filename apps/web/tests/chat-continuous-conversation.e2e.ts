@@ -1,9 +1,9 @@
 // Web e2e contract for a conversation grown through the real composer rather
 // than pre-seeded history. Twelve deterministic replay turns exercise repeated
-// send/settle/render cycles, including two real bash executions and one long,
+// send/settle/render cycles, including two real platform shell executions and one long,
 // multi-chunk final turn. Assertions stay semantic: no host timing, heap, or
 // mounted-row cardinality is treated as a correctness contract.
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Browser, Page } from 'playwright'
@@ -26,7 +26,8 @@ import {
 const MODE = webSnapshotMode()
 const TURN_COUNT = 12
 const TOOL_TURNS = [4, 9] as const
-const STREAM_PACE_MS = 10
+const TOOL_NAME = process.platform === 'win32' ? 'pwsh' : 'bash'
+const STREAM_PACE_MS = 50
 
 interface TurnSpec {
   readonly index: number
@@ -111,7 +112,7 @@ function toolStream(spec: TurnSpec): StreamChunk[] {
     throw new Error(`turn ${String(spec.index)} has no tool identity`)
   }
   const args = JSON.stringify({
-    command: `printf '${spec.toolResultMarker}\\n'`,
+    command: process.platform === 'win32' ? `Write-Output '${spec.toolResultMarker}'` : `printf '${spec.toolResultMarker}\\n'`,
     description: spec.toolResultMarker,
   })
   return [
@@ -120,13 +121,13 @@ function toolStream(spec: TurnSpec): StreamChunk[] {
       type: 'tool-call-delta',
       index: 0,
       id: spec.callId,
-      name: 'bash',
+      name: TOOL_NAME,
       argumentsDelta: args,
     },
     {
       type: 'block-end',
       index: 0,
-      block: { type: 'tool-call', id: spec.callId, name: 'bash', arguments: args },
+      block: { type: 'tool-call', id: spec.callId, name: TOOL_NAME, arguments: args },
     },
     { type: 'usage', usage: { inputTokens: 256, outputTokens: 24 } },
     { type: 'finish', reason: { kind: 'tool-calls' } },
@@ -233,7 +234,7 @@ describe('web e2e: continuous conversation grown through the composer', () => {
 
       const settled = scaffold.whenTurnSettled(60_000)
       await page.getByRole('button', { name: 'Send message', exact: true }).click()
-      await page.getByText(spec.userMarker, { exact: false }).last().waitFor({ timeout: 15_000 })
+      await page.getByText(spec.userMarker, { exact: false }).first().waitFor({ timeout: 15_000 })
       await expect.poll(() => sessionEvents.slice(eventStart).some(event => (
         event.type === 'user/message'
         && event.data.source.kind === 'user'
@@ -251,7 +252,38 @@ describe('web e2e: continuous conversation grown through the composer', () => {
       await expect.poll(() => userRow.count(), { timeout: 10_000 }).toBe(1)
       expect(await userRow.getAttribute('data-chat-flow-kind')).toBe('user')
       expect(await userRow.textContent()).toContain(spec.userMarker)
+      if (spec.index === TURN_COUNT) {
+        const toggle = userRow.locator('button[aria-controls]')
+        expect(await toggle.getAttribute('aria-expanded')).toBe('false')
+        await toggle.focus()
+        await page.keyboard.press('Enter')
+        expect(await toggle.getAttribute('aria-expanded')).toBe('true')
+        await expect.poll(() => userRow.getByText('Return one continuous response and finish with the requested completion marker.', { exact: false }).isVisible()).toBe(true)
+        await page.keyboard.press('Enter')
+        expect(await toggle.getAttribute('aria-expanded')).toBe('false')
+      }
       await page.getByText(spec.firstMarker, { exact: false }).last().waitFor({ timeout: 15_000 })
+      if (spec.index === TURN_COUNT) {
+        // The long streamed turn keeps the active controls visible long enough
+        // to exercise the empty and drafted states without submitting a second turn.
+        const stop = page.getByRole('button', { name: 'Stop generating', exact: true })
+        await expect.poll(() => stop.isVisible(), { timeout: 5_000 }).toBe(true)
+        expect(await page.locator('[data-chat-running]').getByText('A', { exact: true }).count()).toBe(1)
+        if (process.env.AXIO_RUNNING_EVIDENCE_DIR !== undefined) {
+          await mkdir(process.env.AXIO_RUNNING_EVIDENCE_DIR, { recursive: true })
+          await page.screenshot({ path: join(process.env.AXIO_RUNNING_EVIDENCE_DIR, 'direct-running.png'), animations: 'disabled' })
+          await page.emulateMedia({ colorScheme: 'dark' })
+          await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).not.toBeNull()
+          await page.screenshot({ path: join(process.env.AXIO_RUNNING_EVIDENCE_DIR, 'direct-running-dark.png'), animations: 'disabled' })
+          await page.emulateMedia({ colorScheme: 'light' })
+        }
+        await composer.fill('Draft while the assistant is running')
+        const busySend = page.getByRole('button', { name: /^(Queue|Steer) message$/ })
+        await expect.poll(() => busySend.isVisible(), { timeout: 5_000 }).toBe(true)
+        await composer.press('ControlOrMeta+KeyA')
+        await composer.press('Backspace')
+        await expect.poll(() => stop.isVisible(), { timeout: 5_000 }).toBe(true)
+      }
       const settledSessionId = await settled
       if (sessionId === undefined) {
         sessionId = settledSessionId
@@ -313,18 +345,20 @@ describe('web e2e: continuous conversation grown through the composer', () => {
       expect(calls[0]?.data).toMatchObject({
         turn: spec.index,
         callId: spec.callId,
-        name: 'bash',
+        name: TOOL_NAME,
       })
       expect(results[0]?.data.turn).toBe(spec.index)
       expect(results[0]?.data.message.source.callId).toBe(spec.callId)
-      expect(results[0]?.data.message.isError).toBe(false)
-      expect(toolResultText(results[0]!)).toBe(`${spec.toolResultMarker}\n`)
+      expect(results[0]?.data.message.isError, toolResultText(results[0]!)).toBe(false)
+      expect(toolResultText(results[0]!)).toBe(`${spec.toolResultMarker}${process.platform === 'win32' ? '\r\n' : '\n'}`)
 
       const toolRow = page.locator(`[data-chat-call-id="${spec.callId}"]`)
       await expect.poll(() => toolRow.count(), { timeout: 10_000 }).toBe(1)
       expect(await toolRow.textContent()).toContain(spec.toolResultMarker)
       await expandOwningTurnProcess(page, toolRow)
-      const disclosure = toolRow.locator('[data-sample="bash"]')
+      const disclosure = TOOL_NAME === 'pwsh'
+        ? toolRow.locator('[data-tool="pwsh"] [aria-expanded]').first()
+        : toolRow.locator('[data-sample="bash"]')
       expect(await disclosure.getAttribute('aria-expanded')).toBe('false')
       await disclosure.click()
       await expect.poll(() => disclosure.getAttribute('aria-expanded'), { timeout: 10_000 }).toBe('true')
@@ -355,5 +389,17 @@ describe('web e2e: continuous conversation grown through the composer', () => {
     expect(consoleWarnings).toEqual([])
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
+    const evidenceDir = process.env.AXIO_DIRECT_EVIDENCE_DIR
+    if (evidenceDir !== undefined && evidenceDir !== '') {
+      await mkdir(evidenceDir, { recursive: true })
+      for (const scheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: scheme })
+        for (const [width, height] of [[1366, 768], [1600, 900], [1920, 1080]] as const) {
+          await page.setViewportSize({ width, height })
+          await page.locator('[data-chat-flow-kind="user"]').last().getByRole('button', { name: 'Show more' }).scrollIntoViewIfNeeded()
+          await page.screenshot({ path: join(evidenceDir, `direct-populated-${scheme}-${width}x${height}.png`), animations: 'disabled' })
+        }
+      }
+    }
   }, 180_000)
 })

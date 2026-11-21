@@ -5,7 +5,7 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { apply, inject } from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import { apply, Config, inject } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { SidebarRootInjected, SidebarSectionInjected, UseSectionScroller } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { TrackProductEvent } from '@deepseek-ai/dsh-client-product-analytics/client'
@@ -54,8 +54,32 @@ async function bench(declare = true) {
 }
 
 describe('ui-sidebar apply', () => {
+  it('customizes late panel contributions without unloading a hidden main panel', async () => {
+    const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], Config, apply }, {
+      navigation: [
+        { panelId: 'work', label: 'Work', order: -20 },
+        { panelId: 'hidden', hidden: true },
+      ],
+    }).await()
+    const injected = (b.slots.entries('sidebar')[0]!.inject as () => SidebarRootInjected)()
+    for (const id of ['hidden', 'other', 'work']) {
+      b.slots.register({ name: 'main', key: id }, () => null)
+      b.slots.register({ name: 'sidebar.panellist', id, order: 5, label: id }, () => null)
+    }
+    await vi.waitFor(() => expect(injected.hooks.panels.getSnapshot()).toEqual([
+      { id: 'work', label: 'Work', order: -20 },
+      { id: 'other', label: 'other', order: 5 },
+    ]))
+    expect(b.slots.entries('main')).toHaveLength(3)
+  })
+
+  it('rejects ambiguous duplicate navigation configuration', async () => {
+    const b = await bench()
+    expect(() => apply(b.ctx, { navigation: [{ panelId: 'work' }, { panelId: 'work' }] })).toThrow('Duplicate navigation contribution')
+  })
   it('keeps the host Loader entry inert', () => {
-    expect(hostApply).not.toThrow()
+    expect(() => hostApply(new Context())).not.toThrow()
   })
 
   it('declares only the services it uses', () => {

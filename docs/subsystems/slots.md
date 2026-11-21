@@ -16,6 +16,8 @@ The root-scoped lists `sidebar.panellist.actions`, `conversation.session.header.
 
 [ui-settings](../../packages/client/ui-settings/README.md#filling-the-settings-slots) documents the settings page and navigation-icon extension points.
 
+The root-scoped `shell.document.title` slot replaces the frame's default browser title presenter. `conversation.hero.brand.name` supplies the blank-conversation product name. The [brand plugin](../../packages/client/ui-brand-official/README.md#product-identity) reads `ProductBrand` through the Host settings projection and owns these positions alongside the sidebar and conversation marks. [Sidebar navigation contributions](../../packages/client/ui-sidebar/README.md#navigation-contributions) customize registered panel labels, order, and visibility while retaining their actions and services.
+
 ## Declaration and lifecycle
 
 `SlotMap` is the compile-time registry. A package declaration-merges the key, cardinality, scope, owner props, keyed props, and optional slot-level inject face. The runtime declaration is the matching `children` entry on the component that owns the render location.
@@ -159,6 +161,7 @@ Factory: conversation.content [ConversationContent]
 │     │  ├─ conversation.chat.text-interaction [list]
 │     │  ├─ conversation.chat.markdown.fence [hoc, keyed by fence language]
 │     │  └─ conversation.chat.flow [ChatFlow]
+│     │     ├─ conversation.chat.running.mark [single]
 │     │     └─ conversation.chat.node [ChatNodeSeat dispatch]
 │     │        ├─ key=user [UserMessageNodeView]
 │     │        │  ├─ conversation.chat.user.before [chain]
@@ -201,6 +204,7 @@ Factory: conversation.content [ConversationContent]
 ├─ conversation.hero.frame [hoc]
 │  └─ id=pixel-whale [PixelWhale]
 ├─ conversation.hero.brand.mark
+├─ conversation.hero.brand.name
 ├─ conversation.hero.workspace
 │  └─ conversation.hero.workspace.directoryFlow
 ├─ conversation.hero.agentPreset

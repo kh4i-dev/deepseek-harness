@@ -16,6 +16,10 @@ root 作用域的 list `sidebar.panellist.actions`、`conversation.session.heade
 
 [ui-settings](../../packages/client/ui-settings/README.zh.md#filling-the-settings-slots) 记录设置页面与导航图标扩展点。
 
+
+根作用域的 `shell.document.title` slot 可替换外壳默认的浏览器标题呈现器；`conversation.hero.brand.name` 提供空白会话产品名称。[品牌插件](../../packages/client/ui-brand-official/README.zh.md#product-identity) 通过 Host 设置投影读取 `ProductBrand`，统一这些位置与侧栏、会话图标。[侧栏导航贡献](../../packages/client/ui-sidebar/README.zh.md#navigation-contributions) 可定制已注册面板的名称、顺序和可见性，同时保留其操作与服务。
+
+
 ## 声明与生命周期
 
 `SlotMap` 是编译期注册表。包通过声明合并写入 key、cardinality（基数）、scope、owner props、keyed props 与可选的 slot 级 inject face。运行时声明则是拥有该渲染位置的组件在 `children` 中给出的对应条目。
@@ -161,6 +165,7 @@ Factory: conversation.content [ConversationContent]
 │     │  ├─ conversation.chat.text-interaction [list]
 │     │  ├─ conversation.chat.markdown.fence [hoc, keyed by fence language]
 │     │  └─ conversation.chat.flow [ChatFlow]
+│     │     ├─ conversation.chat.running.mark [single]
 │     │     └─ conversation.chat.node [ChatNodeSeat dispatch]
 │     │        ├─ key=user [UserMessageNodeView]
 │     │        │  ├─ conversation.chat.user.before [chain]
@@ -203,6 +208,7 @@ Factory: conversation.content [ConversationContent]
 ├─ conversation.hero.frame [hoc]
 │  └─ id=pixel-whale [PixelWhale]
 ├─ conversation.hero.brand.mark
+├─ conversation.hero.brand.name
 ├─ conversation.hero.workspace
 │  └─ conversation.hero.workspace.directoryFlow
 ├─ conversation.hero.agentPreset

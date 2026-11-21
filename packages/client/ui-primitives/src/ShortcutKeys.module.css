@@ -3,7 +3,9 @@
   flex: none;
   align-items: center;
   gap: 3px;
-  color: var(--dsw-alias-label-tertiary);
+  /* AA: tertiary measured 3.7:1 light on the composer footer; the secondary
+     label keeps the quiet weight and clears 4.5:1 in both schemes. */
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 16px;
   white-space: nowrap;

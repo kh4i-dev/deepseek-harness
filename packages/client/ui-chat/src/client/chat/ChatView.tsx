@@ -244,9 +244,9 @@ export function ChatView({
           <div ref={scroll.columnRef} className={css.column} data-chat-flow=""
             data-chat-motion={deferCompletedTurns && scroll.initialized
               && (running || motionTail || pendingInputs.length > 0) ? '' : undefined}>
-            {openState === 'loading' && <div className={css.hint}>{t('chat.loadingHistory')}</div>}
+            {openState === 'loading' && <div className={css.hint} role="status">{t('chat.loadingHistory')}</div>}
             {openState === 'error' && openError !== null && (
-              <div className={css.openError}>
+              <div className={css.openError} role="alert">
                 {t('chat.loadError', { message: openError.message, code: openError.code })}
               </div>
             )}

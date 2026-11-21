@@ -109,7 +109,13 @@ describe.each(MODE === 'record' ? ['button'] as const : ['button', 'keyboard'] a
     await input.press('Enter')
 
     const panel = page.locator('[data-approval-key]')
-    await panel.waitFor({ timeout: MODE === 'record' ? 180_000 : 60_000 })
+    const panelOrEnd = await Promise.race([
+      panel.waitFor({ timeout: MODE === 'record' ? 180_000 : 60_000 }).then(() => 'panel' as const),
+      settled.then(() => 'settled' as const),
+    ])
+    if (panelOrEnd === 'settled') {
+      throw new Error(`Turn ended before approval: ${JSON.stringify(sessionEvents.filter(event => event.type === 'tool/result'))}`)
+    }
     const scroll = panel.locator('[data-approval-scroll]')
     await expect.poll(() => scroll.getByText(/tok/).count(), { timeout: 15_000 }).toBeGreaterThan(0)
     const defaults = await panel.evaluate((root: HTMLElement) => {

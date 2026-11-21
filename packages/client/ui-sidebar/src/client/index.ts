@@ -8,6 +8,7 @@ import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 // Type-only: pulls the Session root standard-props merge.
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { SidebarPanelMetadata, SidebarRootInjected, SidebarSectionInjected } from './contract/slots.ts'
@@ -16,6 +17,12 @@ import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
 import { PanelIcon } from './PanelIcon.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type SidebarKey } from './locales.ts'
+import type { NavigationContribution } from './navigation.ts'
+
+export type { NavigationContribution } from './navigation.ts'
+
+export { Config } from '../config.ts'
+import { Config } from '../config.ts'
 
 export type {
   SidebarBrandMarkOwnerProps, SidebarBrandNameOwnerProps, SidebarFooterActionOwnerProps,
@@ -49,16 +56,23 @@ export const inject = ['slots', 'layout', 'uiWorkspace', 'locale', 'shortcuts']
 
 /** Registers the sidebar shell and its service callbacks.
  * @param ctx - Client root context.
+ * @param config - Validated navigation presentation.
  */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: ClientContext, config: Config = Config({})): void {
+  let navigation = resolveNavigation(config)
   const workspaceNavigation = ctx.get('uiWorkspace') as unknown as WorkspaceNavigation
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-sidebar: dictionaries')
   const panels = createSnapshotStore<readonly SidebarPanelMetadata[]>([])
   const syncPanels = (): void => {
-    const next = ctx.slots.entriesOfSlot('sidebar.panellist').map(({ options }) => {
+    const next = ctx.slots.entriesOfSlot('sidebar.panellist').flatMap(({ options }) => {
       // The list registration requires an id; StoredEntry erases the slot kind.
       const id = options.id as MainPanelId
-      return { id, order: options.order ?? 0, label: resolveSlotLabel(options.label) ?? id }
+      const contribution = navigation.get(id)
+      if (contribution?.hidden === true) return []
+      return [{
+        id, order: contribution?.order ?? options.order ?? 0,
+        label: contribution?.label ?? resolveSlotLabel(options.label) ?? id,
+      }]
     }).sort((a, b) => a.order - b.order)
     const previous = panels.getSnapshot()
     if (previous.length === next.length && previous.every((panel, index) => {
@@ -69,6 +83,17 @@ export function apply(ctx: ClientContext): void {
   }
   ctx.effect(() => ctx.slots.subscribe('sidebar.panellist', syncPanels), 'ui-sidebar: panel entries')
   ctx.effect(() => ctx.locale.subscribe(syncPanels), 'ui-sidebar: panel labels')
+  ctx.inject(['configForms'], (child) => {
+    const form = child.configForms.get<Config>('ui-sidebar')
+    const sync = (): void => {
+      const snapshot = form.getSnapshot()
+      if (snapshot.status !== 'ready' || snapshot.value === undefined) return
+      navigation = resolveNavigation(snapshot.value)
+      syncPanels()
+    }
+    child.effect(() => form.subscribe(sync))
+    sync()
+  })
   const panelPins = createPanelPins()
   const entryActions = {
     getSnapshot: () => ctx.slots.entriesOfSlot('sidebar.panellist.actions').length > 0,
@@ -116,4 +141,14 @@ export function apply(ctx: ClientContext): void {
     inject: injectProps,
   }, HeaderLeadingControls))
   syncPanels()
+}
+
+/** Resolve one unambiguous presentation override per panel id. */
+function resolveNavigation(config: Config): Map<string, NavigationContribution> {
+  const navigation = new Map<string, NavigationContribution>()
+  for (const entry of config.navigation ?? []) {
+    if (navigation.has(entry.panelId)) throw new Error(`Duplicate navigation contribution: ${entry.panelId}`)
+    navigation.set(entry.panelId, entry)
+  }
+  return navigation
 }

@@ -125,6 +125,22 @@ async function bench() {
 }
 
 describe('user Content Factory', () => {
+  it('offers a compact preview of a long message and keeps the full text available', async () => {
+    const b = await bench()
+    const text = Array.from({ length: 15 }, (_, i) => `Line ${i + 1}`).join('\n')
+    const view = b.render(b.factory({ content: { ...empty, text }, facts: {}, loadImage: b.loadImage }))
+    const toggle = view.getByRole('button', { name: 'Show more' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    const preview = toggle.parentElement!.querySelector('span')!
+    expect(preview.textContent).toContain('Line 5')
+    expect(preview.textContent).not.toContain('Line 15')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(toggle.parentElement!.textContent).toContain('Line 15')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  })
+
   it('renders prepared text directly without a row, admission markers, time, or copy controls', async () => {
     const b = await bench()
     const text = '**literal user text**\nsecond line'
