@@ -91,10 +91,25 @@ export function createBridgeEnginePorts({ engine, store, hubExecutor = null, max
       resume: ({ task, lease, requestId }) => dispatch({ task, executor: task.executor, lease, requestId, requeue: true }),
       /** Cancel a task that has not started writing, through the engine's own transition. */
       cancel: ({ task, reason, requestId }) => {
-        if (task.status !== 'accepted') return { accepted: false, reason: `task ${task.taskId} is ${task.status}, not accepted` }
-        engine.setTask(task, 'cancelled', reason ?? 'cancelled by supervisor command')
-        engine.finishTask(task)
-        return { accepted: true, evidence: { source: 'bridge-engine.cancel', taskId: task.taskId, status: task.status, requestId: requestId ?? null } }
+        if (task.status === 'accepted') {
+          engine.setTask(task, 'cancelled', reason ?? 'cancelled by supervisor command')
+          engine.finishTask(task)
+          return { accepted: true, evidence: { source: 'bridge-engine.cancel', taskId: task.taskId, status: task.status, requestId: requestId ?? null } }
+        }
+        // G1.4: một running task axio-dispatcher KHÔNG có worker process — loop
+        // owner là adapter in-process; cancel phải tới ĐÚNG owner đó (hợp tác:
+        // không unit mới sau yêu cầu). Task kết thúc bởi engine khi vòng trả
+        // stoppedBy 'cancelled' — blocked 'cancelled by operator', không tự retry.
+        if (task.status === 'running' && task.executor === 'axio-dispatcher' && typeof engine.dispatcher?.requestCancel === 'function') {
+          const ack = engine.dispatcher.requestCancel(task.taskId)
+          if (ack?.requested !== true) return { accepted: false, reason: ack?.reason ?? 'dispatcher has no active run for this task' }
+          engine.ev('axio.task.cancel.requested', {
+            goalId: task.goalId, taskId: task.taskId,
+            payload: { runId: task.loopOwner?.runId ?? null, attemptId: task.loopOwner?.attemptId ?? null, requestId: requestId ?? null, reason: reason ?? null, by: 'command-plane' },
+          })
+          return { accepted: true, evidence: { source: 'bridge-engine.cancel:dispatcher-loop', taskId: task.taskId, runId: ack.loopId ?? task.loopOwner?.runId ?? null, cooperative: true, requestId: requestId ?? null } }
+        }
+        return { accepted: false, reason: `task ${task.taskId} is ${task.status}, not accepted or a cancellable running dispatcher task` }
       },
       /** Stop admitting new work; Mission Control owns admission through the gate. */
       stop: async ({ reason }) => ({ evidence: { source: 'bridge-engine.stop', stopped: engine.stopped === true, reason: reason ?? null, at: new Date().toISOString() } }),

@@ -66,15 +66,17 @@ test('A1 — declareCapabilities: đủ 8 mục theo danh mục đóng; thiếu/
   assert.throws(() => declareCapabilities([FULL_DECLARATION]), CapabilityDeclarationError)
 })
 
-test('A1b — production declaration của axio-dispatcher khai đủ 8 và trung thực về unsupported', () => {
+test('A1b — production declaration của axio-dispatcher khai đủ 8 và trung thực về supported/unsupported', () => {
   const declared = declareCapabilities(DISPATCHER_EXECUTION_CAPABILITIES)
   assert.equal(declared.length, AGENT_CAPABILITIES.length)
   const byId = Object.fromEntries(declared.map((c) => [c.id, c]))
   assert.equal(byId.nativeToolCalling.supported, true)
   assert.equal(byId.usageSignals.supported, true)
   assert.equal(byId.permissionInterception.supported, true)
+  assert.equal(byId.cancellation.supported, true, 'cancel seam đã wired end-to-end (round 5) ⇒ khai supported')
+  assert.match(String(byId.cancellation.reason), /hợp tác/)
   // Trung thực: những gì runtime chưa có phải khai unsupported kèm lý do.
-  for (const id of ['streaming', 'cancellation', 'sessionPersistence']) {
+  for (const id of ['streaming', 'sessionPersistence']) {
     assert.equal(byId[id].supported, false, `${id} phải khai unsupported`)
     assert.equal(typeof byId[id].reason, 'string')
   }

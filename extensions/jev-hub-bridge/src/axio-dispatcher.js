@@ -28,7 +28,7 @@ export const DISPATCHER_EXECUTION_CAPABILITIES = {
   streaming: { supported: false, reason: 'NimClient là request/response, không streaming' },
   usageSignals: { supported: true, reason: 'NIM trả usage mỗi call; budget dừng TRƯỚC call tiếp theo khi chạm ngưỡng' },
   permissionInterception: { supported: true, reason: 'Policy Engine gate TRƯỚC adapter execute; model không tự cấp quyền' },
-  cancellation: { supported: false, reason: 'loop chạy tới maxTurns/stop condition; chưa có cancel signal tới vòng đang chạy' },
+  cancellation: { supported: true, reason: 'hợp tác (G1.4): sau yêu cầu cancel KHÔNG bắt đầu unit mới (model call/tool); call đang giữa chừng hoàn tất; vòng kết thúc stoppedBy cancelled ⇒ task blocked cancelled-by-operator' },
   sessionPersistence: { supported: false, reason: 'transcript chỉ tồn tại trong bộ nhớ của vòng; receipts vào journal qua engine (một writer)' },
   modelProviderSelection: { supported: true, reason: 'NimClient cấu hình model qua env AXIO_DISPATCHER_MODEL' },
   structuredExecutionEvents: { supported: true, reason: 'receipts m1–m6 + axio.dispatcher.run qua engine.ev() — không writer thứ hai' },
@@ -87,6 +87,7 @@ export class DispatcherExecutor {
     this.callModel = callModel
     this.maxTokens = maxTokens
     this.log = log
+    this.activeRuns = new Map() // taskId → execution adapter của vòng đang chạy (G1.4 cancel seam)
   }
 
   /** Router chỉ chọn executor này khi có model thật; KHÔNG faux fallback. */
@@ -121,6 +122,19 @@ export class DispatcherExecutor {
   }
 
   async dispose() { /* in-process executor: không có process con nào sở hữu */ }
+
+  /**
+   * G1.4 cancel seam: yêu cầu dừng hợp tác vòng ĐANG CHẠY của task — đường
+   * operator → command plane (`task.cancel`) → bridge-engine port → đây →
+   * adapter.requestCancel(). Vòng dừng tại ranh giới kế tiếp (KHÔNG unit mới);
+   * run trả stoppedBy 'cancelled' và engine kết thúc task blocked
+   * 'cancelled by operator'. Không vòng đang chạy ⇒ requested:false có lý do.
+   */
+  requestCancel(taskId) {
+    const execution = this.activeRuns.get(taskId)
+    if (!execution) return { requested: false, reason: `no active dispatcher run for task ${String(taskId)}` }
+    return execution.requestCancel()
+  }
 
   /**
    * Chạy vòng model/tool cho task. Caller (engine) đã gate permission theo
@@ -187,12 +201,19 @@ export class DispatcherExecutor {
       { role: 'user', content: `${task.spec?.description ?? task.title ?? 'hoàn thành task'}` },
     ]
     try {
+      this.activeRuns.set(task.taskId, execution)
       const run = await execution.start({ callModel, messages, maxTurns: task.spec?.dispatcher?.maxTurns ?? 6, runId, attemptId: task.attempts })
       const receipts = run.turns.flatMap((t) => t.receipts)
       const toolCalls = receipts.length
       const finalText = typeof run.finalMessage?.content === 'string' ? run.finalMessage.content : null
       if (budgetStopped) {
         return { ok: false, runId: run.loopId, model: returnedModel, stoppedBy: 'budget', usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: `token budget ${tokenBudget}: no further model calls admitted` }
+      }
+      if (run.stoppedBy === 'cancelled') {
+        // G1.4: cancel KHÔNG phải success — engine phải thấy ok:false + stoppedBy
+        // 'cancelled' để kết thúc task blocked cancelled-by-operator (không verify
+        // trên artifact dang dở, không repair, không tự retry).
+        return { ok: false, runId: run.loopId, model: returnedModel, stoppedBy: 'cancelled', usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: null }
       }
       if (run.stoppedBy === 'model-call-error') {
         const firstError = run.turns.find((t) => t.m1_api_accepted?.error)?.m1_api_accepted?.error ?? 'model call error'
@@ -201,6 +222,8 @@ export class DispatcherExecutor {
       return { ok: true, runId: run.loopId, model: returnedModel, stoppedBy: run.stoppedBy, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: null }
     } catch (error) {
       return { ok: false, runId: execution.loopId, stoppedBy: 'executor-error', usedTokens: usageKnown ? usedTokens : null, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: String(error?.message ?? error).slice(0, 300) }
+    } finally {
+      this.activeRuns.delete(task.taskId)
     }
   }
 }

@@ -291,7 +291,12 @@ async function handleCancel(ctx, payload) {
   if (!loaded.ok) return loaded.result
   const task = loaded.task
   if (task.status === 'cancelled') return ok({ taskId: task.taskId, status: 'cancelled', alreadyCancelled: true })
-  if (task.status !== 'accepted') {
+  // G1.4: một running task axio-dispatcher hủy được NGAY — loop owner là adapter
+  // in-process (không có worker process để "stop first"); engine.cancel sẽ đưa
+  // yêu cầu tới đúng adapter qua cancel seam. Running task executor khác vẫn
+  // phải stop worker trước (quy tắc cũ giữ nguyên).
+  const runningDispatcher = task.status === 'running' && task.executor === 'axio-dispatcher'
+  if (task.status !== 'accepted' && !runningDispatcher) {
     return fail(CommandCode.BLOCKED, `task ${task.taskId} is ${task.status}; only an accepted task can be cancelled — stop its worker first for a running task`, { status: task.status })
   }
   const blocked = requireEngine(ctx, 'cancel', 'task.cancel')

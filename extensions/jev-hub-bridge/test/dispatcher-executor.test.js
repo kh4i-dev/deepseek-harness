@@ -31,7 +31,7 @@ function fixture({ callModel, withDispatcher = true }) {
     store, hubExecutor: {}, dshExecutor: dsh, dispatcherExecutor, dirs,
     isolation: { ok: true, scratchRoot: root, dshHome: root, agentsHome: root }, scratchRoot: root,
   })
-  return { root, store, engine, dirs, dsh }
+  return { root, store, engine, dirs, dsh, dispatcherExecutor }
 }
 
 const toolCall = (name, args, id = 'call_1') => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
@@ -211,4 +211,37 @@ test('E5 — G1 loop ownership: engine cấp runId, event axio.task.loop.owner, 
   const foldedTask = refolded.tasks.find((t) => t.taskId === task.taskId)
   assert.equal(foldedTask?.loopOwner?.runId, owner.runId, 'loop ownership trace sống qua rebuild từ events')
   assert.equal(foldedTask?.loopOwner?.open, false)
+})
+
+test('E6 — G1.4 cancel seam: executor.requestCancel tới đúng loop owner; task blocked cancelled-by-operator', async () => {
+  let calls = 0
+  let release
+  let markEntered
+  const entered = new Promise((resolve) => { markEntered = resolve })
+  const gate = new Promise((resolve) => { release = resolve })
+  const f = fixture({ callModel: async () => {
+    calls += 1
+    if (calls === 1) { markEntered(); await gate; return toolTurn([toolCall('fs_write', { file_path: 'note.md', content: 'dispatcher loop baseline' }, 'call_c1')], 25) }
+    return finalTurn('không bao giờ tới', 5)
+  } })
+  const accepted = f.engine.acceptGoal({ goalId: 'disp-cancel', text: 'cancel probe', parts: [structuredClone(DISPATCH_PART)] })
+  const task = accepted.tasks[0]
+  // Deterministic: entered chỉ resolve khi callModel #1 đang giữ gate ⇒ vòng
+  // chắc chắn đang chạy và turn 0 đã qua điểm kiểm cancel đầu tiên.
+  await entered
+  const cancelled = f.dispatcherExecutor.requestCancel(task.taskId)
+  assert.equal(cancelled.requested, true, 'cancel tới đúng loop owner đang chạy')
+  release()
+  await settle(f.engine)
+  assert.equal(calls, 1, 'KHÔNG model call thêm sau cancel')
+  assert.equal(task.status, 'blocked')
+  assert.match(String(task.statusReason), /cancelled by operator/, 'operator cancel là terminal — không tự retry')
+  assert.equal(task.dispatcher?.stoppedBy, 'cancelled')
+  assert.equal(task.dispatcher?.usedTokens, 25, 'usage của model call đã chạy vẫn fold thật')
+  assert.equal(fs.existsSync(path.join(f.dirs.dshWork, 'note.md')), false, 'không side effect sau cancel')
+  const events = f.store.eventsSince(0, 100000)
+  const run = events.find((e) => e.type === 'axio.dispatcher.run' && e.taskId === task.taskId)
+  assert.equal(run?.payload?.stoppedBy, 'cancelled')
+  assert.equal(run?.payload?.receipts?.length, 0, 'tool_call phát ra bị bỏ — không receipt')
+  assert.equal(f.dispatcherExecutor.requestCancel(task.taskId).requested, false, 'cancel muộn khi không còn vòng ⇒ từ chối trung thực')
 })

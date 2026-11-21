@@ -602,6 +602,14 @@ export class BridgeEngine {
     })
     this.store.upsertTask(task)
     if (run.ok !== true) {
+      if (run.stoppedBy === 'cancelled') {
+        // G1.4: operator cancel qua command plane tới đúng loop owner — quyết
+        // định terminal của operator (đối xứng supervisedStop của DSH worker):
+        // blocked, KHÔNG tự retry. Usage đã chạy vẫn được fold thật ở trên.
+        this.setTask(task, 'blocked', 'cancelled by operator: loop stopped at the next boundary; task will not be retried automatically')
+        this.finishTask(task)
+        return
+      }
       this.setTask(task, 'blocked', run.stoppedBy === 'budget'
         ? `token budget ${task.budget?.tokenBudget ?? '?'}: loop dừng TRƯỚC call vượt ngân sách (usedTokens=${run.usedTokens})`
         : `dispatcher loop dừng (${run.stoppedBy}): ${String(run.error ?? 'unknown').slice(0, 160)}`)

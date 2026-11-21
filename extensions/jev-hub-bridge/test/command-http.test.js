@@ -16,6 +16,8 @@ import { BridgeStore } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
 import { HubExecutor } from '../src/hub-executor.js'
 import { DshExecutor } from '../src/dsh-executor.js'
+import { DispatcherExecutor } from '../src/axio-dispatcher.js'
+import { resolvePolicyConfig } from '../src/policy.js'
 import { createBridgeHttpServer } from '../src/http-server.js'
 import { createBridgeHandler } from '../src/routes.js'
 import { createCommandPlane, createBridgeStorePorts, createBridgeEnginePorts, createAdmissionPort, createBridgeRuntimePort, createHandoffPorts, createRolePolicy } from '../src/command-plane/index.js'
@@ -84,9 +86,11 @@ function seedStore(home) {
 }
 
 /** Boot the real bridge stack: store, engine, command plane, HTTP server, routes.
- * Pass an existing home to simulate a restart over the same journal.
+ * Pass an existing home to simulate a restart over the same journal. A
+ * dispatcherCallModel wires a real DispatcherExecutor (faux model) so G1
+ * dispatcher tasks can be exercised through the plane end to end.
  */
-async function bootBridge(existingHome = null) {
+async function bootBridge(existingHome = null, { dispatcherCallModel = null } = {}) {
   const home = existingHome ?? fs.mkdtempSync(path.join(os.tmpdir(), 'axio-cmd-http-'))
   const dirs = { workRoot: path.join(home, 'work'), dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') }
   for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true })
@@ -100,7 +104,10 @@ async function bootBridge(existingHome = null) {
   const hub = await startHub(dirs.hubWork)
   const hubExecutor = new HubExecutor({ hubUrl: hub.url })
   const dshExecutor = new DshExecutor({ cliEntry: path.join(home, 'no-bin.ts'), isolation: null, log: () => {} })
-  const engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dirs, maxWorkers: 2, log: () => {} })
+  const dispatcherExecutor = dispatcherCallModel
+    ? new DispatcherExecutor({ policy: resolvePolicyConfig({ dirs, scratchRoot: home }), workDir: dirs.dshWork, callModel: dispatcherCallModel })
+    : null
+  const engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dispatcherExecutor, dirs, maxWorkers: 2, log: () => {} })
   const storePorts = createBridgeStorePorts(store, { logger: () => {} })
   const commandPlane = createCommandPlane({
     ...storePorts,
@@ -218,6 +225,56 @@ test('cancel removes an accepted task; running tasks refuse with an honest reaso
     const runningRefusal = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'task.cancel', payload: { requestId: 'ui-cancel-0002', taskId: 't-hub' } } })
     assert.equal(runningRefusal.status, 409)
     assert.match(runningRefusal.body.reason, /running; only an accepted task/)
+  } finally { await host.cleanup() }
+})
+
+test('G1.4: task.cancel reaches the running dispatcher loop owner end to end', async () => {
+  let release
+  let markEntered
+  const entered = new Promise((resolve) => { markEntered = resolve })
+  const gate = new Promise((resolve) => { release = resolve })
+  let modelCalls = 0
+  const host = await bootBridge(null, { dispatcherCallModel: async () => {
+    modelCalls += 1
+    markEntered()
+    await gate
+    return { httpStatus: 200, id: 'm-c1', message: { content: null, tool_calls: [{ id: 'call_c1', type: 'function', function: { name: 'fs_write', arguments: JSON.stringify({ file_path: 'note.md', content: 'dispatcher loop baseline' }) } }] }, usage: { total_tokens: 25 }, elapsedMs: 3 }
+  } })
+  try {
+    // The seeded hub tasks are accepted and the host ticker auto-dispatches them,
+    // saturating maxWorkers=2. Operator flow: pause admission, cancel both seeds
+    // (also exercises the accepted-cancel path), post the goal, then resume.
+    const paused = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'dispatch.pause', payload: { requestId: 'ui-cancel-pause-01', reason: 'free workers for the cancel e2e' } } })
+    assert.equal(paused.status, 200, JSON.stringify(paused.body))
+    for (const [index, seeded] of ['t-hub', 't-later'].entries()) {
+      const drop = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'task.cancel', payload: { requestId: `ui-cancel-seed-${index}`, taskId: seeded, reason: 'free workers for the cancel e2e' } } })
+      assert.equal(drop.status, 200, JSON.stringify(drop.body))
+    }
+    const goal = await request(host.base, 'POST', '/goal', { headers: authed, body: { text: 'dispatcher cancel e2e', goalId: 'g-disp-cancel', parts: [{ name: 'loop', kind: 'analysis-dag', complexity: 'focused', spec: { description: 'cancel probe', dispatcher: true, writes: [{ path: 'note.md', content: 'dispatcher loop baseline' }], verifyChecks: [{ type: 'contains', path: 'note.md', text: 'dispatcher loop baseline' }] } }] } })
+    assert.equal(goal.status, 202, JSON.stringify(goal.body))
+    const taskId = goal.body.tasks[0].taskId
+    const resumed = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'dispatch.resume', payload: { requestId: 'ui-cancel-resume-01', reason: 'run the cancel e2e target' } } })
+    assert.equal(resumed.status, 200, JSON.stringify(resumed.body))
+    await waitUntil(() => host.store.getTask(taskId)?.status === 'running', { timeoutMs: 4000 })
+    await entered // loop is genuinely mid-flight on the gate
+    const cancel = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'task.cancel', payload: { requestId: 'ui-cancel-loop-01', taskId, reason: 'operator changed mind' } } })
+    assert.equal(cancel.status, 200, JSON.stringify(cancel.body))
+    assert.equal(cancel.body.data.evidence.source, 'bridge-engine.cancel:dispatcher-loop')
+    assert.equal(cancel.body.data.evidence.cooperative, true)
+    assert.ok(cancel.body.data.evidence.runId, 'evidence carries the runId of the loop asked to stop')
+    release()
+    await waitUntil(() => host.store.getTask(taskId)?.status === 'blocked', { timeoutMs: 4000 })
+    const task = host.store.getTask(taskId)
+    assert.match(String(task.statusReason), /cancelled by operator/, 'operator cancel is terminal — no automatic retry')
+    assert.equal(task.dispatcher?.stoppedBy, 'cancelled')
+    assert.equal(task.dispatcher?.usedTokens, 25, 'usage of the completed model call is still folded from the real response')
+    assert.equal(modelCalls, 1, 'no model call after the cancel request')
+    assert.equal(fs.existsSync(path.join(host.dirs.dshWork, 'note.md')), false, 'no side effect after the cancel request')
+    const events = host.store.eventsSince(0, 10000)
+    assert.equal(events.some((e) => e.type === 'axio.task.cancel.requested' && e.taskId === taskId), true, 'the cancel request is journalled')
+    const ownerClose = events.filter((e) => e.type === 'axio.task.loop.owner' && e.taskId === taskId).at(-1)
+    assert.equal(ownerClose?.payload?.open, false)
+    assert.equal(ownerClose?.payload?.stoppedBy, 'cancelled', 'loop-owner trace closes with the cancelled outcome')
   } finally { await host.cleanup() }
 })
 

@@ -8,13 +8,12 @@
 // supported/unsupported tường minh kèm lý do; khai thiếu/lạ là lỗi lúc dựng
 // adapter (fail loud), không âm thầm bỏ qua. cancel() khai thật theo declaration
 // — unsupported thì KHÔNG giả vờ hủy.
-// Cancellation (G1.4): cơ chế DỪNG HỢP TÁC có sẵn ở đây — requestCancel() yêu
-// cầu vòng dừng tại ranh giới kế tiếp: KHÔNG bắt đầu model call/tool mới sau
-// khi yêu cầu; call đang giữa chừng hoàn tất tự nhiên; tool_call đã phát mà
-// chưa chạy bị BỎ (không side effect sau cancel), stoppedBy='cancelled'.
-// NHƯNG đường operator→plane→engine→executor→adapter CHƯA có ⇒ capability
-// 'cancellation' của runtime vẫn do caller khai (production hiện khai
-// unsupported) — primitive không tự nâng khai báo.
+// Cancellation (G1.4): cơ chế DỪNG HỢP TÁC ở đây — requestCancel() yêu cầu vòng
+// dừng tại ranh giới kế tiếp: KHÔNG bắt đầu model call/tool mới sau khi yêu
+// cầu; call đang giữa chừng hoàn tất tự nhiên; tool_call đã phát mà chưa chạy
+// bị BỎ (không side effect sau cancel), stoppedBy='cancelled'. Đường operator
+// → plane (task.cancel) → bridge-engine → executor.requestCancel → đây ĐÃ
+// WIRED (round 5); production khai cancellation supported với lý do trung thực.
 
 export const AGENT_CAPABILITIES = Object.freeze([
   'nativeToolCalling',
