@@ -16,7 +16,7 @@
 import { ToolDispatcher } from './dispatcher/dispatcher.js'
 import { createDispatcherPolicy } from './dispatcher/policy-engine.js'
 import { createFilesystemAdapter } from './dispatcher/adapters.js'
-import { createDispatcherExecutionAdapter } from './dispatcher/agent-execution-adapter.js'
+import { createDispatcherExecutionAdapter, declareCapabilities } from './dispatcher/agent-execution-adapter.js'
 import { NimClient, nimCallModel } from './nim-client.js'
 
 // G1 capability metadata (REVIEW-12) cho đường axio-dispatcher: khai ĐỦ 8
@@ -97,6 +97,14 @@ export class DispatcherExecutor {
   /** Configured model identity for durable run evidence; injected test callers have no provider identity. */
   get modelIdentity() {
     return this.nim === null ? null : { provider: 'nvidia-nim', model: this.nim.model }
+  }
+
+  /**
+   * G2: capability metadata cho adapter registry — chuận hoá bảng khai báo tĩnh
+   * thành danh sách ĐỦ 8 mục (fail loud khi thiếu/lạ), cùng nguồn với adapter.
+   */
+  describeCapabilities() {
+    return declareCapabilities(DISPATCHER_EXECUTION_CAPABILITIES)
   }
 
   /**

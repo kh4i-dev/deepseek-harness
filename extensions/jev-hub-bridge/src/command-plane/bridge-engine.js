@@ -75,6 +75,13 @@ export function createBridgeEnginePorts({ engine, store, hubExecutor = null, max
         return { available: false, id: String(executor), reason: `executor ${executor} has no bridge adapter` }
       },
     },
+    // G2: Apps Center điều hành adapter qua port riêng — describe/probe/toggle
+    // đọc và ghi qua BridgeEngine (journal một writer), không lộ engine thô.
+    adapterRegistry: {
+      describe: () => engine.describeAdapters(),
+      probe: (adapterId) => engine.adapterProbe(adapterId),
+      setEnabled: (adapterId, opts = {}) => engine.setAdapterEnabled(adapterId, opts),
+    },
     engine: {
       /** Dispatch through BridgeEngine.dispatchTask and report its evidence. */
       assign: ({ task, executor, lease, requestId }) => dispatch({ task, executor, lease, requestId }),

@@ -9,6 +9,8 @@ const REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9:_-]{7,127}$/
 const TASK_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 const HANDLE_ID = /^[a-z][a-z0-9_-]*(?::[A-Za-z0-9._-]{2,})$/
 const EXECUTORS = new Set(['dsh-agent-loop', 'hub-orchestrator'])
+// G2: adapter id trùng executor id mà engine route — Apps Center điều hành.
+const ADAPTERS = new Set(['dsh-agent-loop', 'hub-orchestrator', 'axio-dispatcher'])
 
 const COMMON = ['requestId']
 
@@ -22,6 +24,10 @@ const SPECS = Object.freeze({
   'worker.stop': { allowed: [...COMMON, 'taskId', 'handleId', 'expectedFence', 'expectedStateVersion', 'reason'], required: ['taskId', 'expectedFence'] },
   'desktop.release': { allowed: [...COMMON, 'handleId', 'reason'], required: ['handleId'] },
   'runtime.emergencyStop': { allowed: [...COMMON, 'confirm', 'timeoutMs', 'reason'], required: ['confirm', 'reason'] },
+  'adapter.describe': { allowed: [...COMMON], required: [] },
+  'adapter.test': { allowed: [...COMMON, 'adapterId'], required: ['adapterId'] },
+  'adapter.disable': { allowed: [...COMMON, 'adapterId', 'reason'], required: ['adapterId'] },
+  'adapter.enable': { allowed: [...COMMON, 'adapterId', 'reason'], required: ['adapterId'] },
 })
 
 /** Commands implemented by this plane. Everything else is UNSUPPORTED. */
@@ -126,6 +132,10 @@ export function validateCommand(command, raw) {
     if (typeof raw.executor !== 'string' || !EXECUTORS.has(raw.executor)) return invalid(`executor must be one of ${[...EXECUTORS].join(', ')}`)
     payload.executor = raw.executor
   }
+  if (raw.adapterId !== undefined) {
+    if (typeof raw.adapterId !== 'string' || !ADAPTERS.has(raw.adapterId)) return invalid(`adapterId must be one of ${[...ADAPTERS].join(', ')}`)
+    payload.adapterId = raw.adapterId
+  }
   if (raw.ttlMs !== undefined) {
     const ttl = readInteger(raw, 'ttlMs', { min: 5000, max: 600000 })
     if (!ttl.ok) return invalid(ttl.reason)
@@ -149,5 +159,6 @@ export function validateCommand(command, raw) {
   if (command === 'worker.stop' || command === 'desktop.release') {
     if (payload.reason === undefined) payload.reason = command === 'worker.stop' ? 'supervisor stop request' : 'supervisor desktop release'
   }
+  if (command === 'adapter.disable' && payload.reason === undefined) payload.reason = 'supervisor adapter disable'
   return { ok: true, requestId: payload.requestId, payload }
 }

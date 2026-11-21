@@ -153,6 +153,14 @@ export function routeGoal(goal, env = {}) {
       chosen = null
       reason = 'axio-dispatcher được chọn theo rule nhưng không có model thật (thiếu NIM key) ⇒ KHÔNG fallback mù, task blocked'
     }
+    // G2: adapter bị operator disable (Apps Center) ⇒ không nhận task mới; lý do
+    // ghi rõ thay vì availability mù — không fallback sang executor khác.
+    const disabledAdapters = env.disabledAdapters instanceof Set ? env.disabledAdapters : new Set(env.disabledAdapters ?? [])
+    if (chosen !== null && disabledAdapters.has(chosen)) {
+      const disabledId = chosen
+      chosen = null
+      reason = `${disabledId} được rule chọn nhưng adapter đang bị operator disable (Apps Center) ⇒ KHÔNG fallback mù, task blocked`
+    }
     const criteria = routeCriteria({
       complexity: part.complexity,
       capabilities: chosen ? EXECUTORS[chosen]?.title : 'khong-chon',

@@ -16,6 +16,7 @@
 
 import { EXECUTORS } from './contract.js'
 import { buildOrchestrationProjection } from './projection.js'
+import { adapterDisabledState } from './adapter-registry.js'
 
 export const VIEWS_VERSION = 1
 
@@ -556,6 +557,7 @@ export function buildAppsView(projection, events, { uptoSeq = null } = {}) {
     })
   }
   const ids = [...new Set([...Object.keys(EXECUTORS), ...tasksByExecutor.keys()])]
+  const disabledState = adapterDisabledState(events)
   const executors = ids.map((id) => {
     const catalog = EXECUTORS[id] ?? null
     const tasks = tasksByExecutor.get(id) ?? []
@@ -567,6 +569,7 @@ export function buildAppsView(projection, events, { uptoSeq = null } = {}) {
         : id === 'axio-dispatcher'
           ? 'Universal dispatcher (in-workspace NIM model + tool loop)'
           : null
+    const disabledMeta = disabledState.get(id) ?? null
     return {
       id,
       title: catalog?.title ?? null,
@@ -579,6 +582,11 @@ export function buildAppsView(projection, events, { uptoSeq = null } = {}) {
       ownershipCount: tasks.length,
       health,
       availability: resolveAvailability(app, tasks, health),
+      // G2: trạng thái operator enable/disable từ journal (một nguồn sự kiện);
+      // enabled default true — chưa từng bị disable nghĩa là đang bật.
+      enabled: disabledMeta?.disabled !== true,
+      disabledReason: disabledMeta?.disabled === true ? disabledMeta.reason ?? null : null,
+      disabledAt: disabledMeta?.disabled === true ? disabledMeta.at ?? null : null,
     }
   })
   const headSeq = events.length > 0 ? (events[events.length - 1].seq ?? null) : null

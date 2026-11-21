@@ -51,7 +51,7 @@ function hasFunction(target, name) {
 export function createCommandPlane(options = {}) {
   const {
     registry, leases, receipts, adapters, engine = null, admission = null, runtime = null,
-    sessions = null, checkpoints = null, policy = null, clock = () => Date.now(),
+    adapterRegistry = null, sessions = null, checkpoints = null, policy = null, clock = () => Date.now(),
     ownerId = PLANE_ID, leaseTtlMs = DEFAULT_TTL_MS, logger = () => {},
   } = options
   const missing = []
@@ -70,8 +70,13 @@ export function createCommandPlane(options = {}) {
     return command.startsWith('task.') || command === 'worker.stop'
   }
 
+  /** G2: adapter commands cần registry port; thiếu ⇒ UNSUPPORTED (không crash). */
+  function needsEngine(command) {
+    return command.startsWith('adapter.')
+  }
+
   async function runHandler(command, payload, principal, journalHead = null) {
-    const ctx = { registry, leases, leaseManager, adapters, engine, admission, runtime, sessions, checkpoints, clock, principal, requestId: payload.requestId, journalHead }
+    const ctx = { registry, leases, leaseManager, adapters, engine, adapterRegistry, admission, runtime, sessions, checkpoints, clock, principal, requestId: payload.requestId, journalHead }
     switch (command) {
       case 'task.assign': return handleAssign(ctx, payload)
       case 'task.reassign': return handleReassign(ctx, payload)
@@ -82,6 +87,10 @@ export function createCommandPlane(options = {}) {
       case 'worker.stop': return handleWorkerStop(ctx, payload)
       case 'desktop.release': return handleDesktopRelease(ctx, payload)
       case 'runtime.emergencyStop': return handleEmergencyStop(ctx, payload)
+      case 'adapter.describe': return handleAdapterDescribe(ctx)
+      case 'adapter.test': return handleAdapterTest(ctx, payload)
+      case 'adapter.disable': return handleAdapterToggle(ctx, payload, true)
+      case 'adapter.enable': return handleAdapterToggle(ctx, payload, false)
       default: return fail(CommandCode.UNSUPPORTED, `command ${command} has no handler`)
     }
   }
@@ -94,6 +103,9 @@ export function createCommandPlane(options = {}) {
     if (!auth.allow) return { ...fail(auth.code, auth.reason), command, requestId: normalized.requestId, at: at() }
     if (needsRegistry(command) && registry.authoritative !== true) {
       return { ...fail(CommandCode.REGISTRY_UNAVAILABLE, 'no authoritative task registry is configured; the command fails closed without writing'), command, requestId: normalized.requestId, at: at() }
+    }
+    if (needsEngine(command) && !hasFunction(adapterRegistry, 'describe')) {
+      return { ...fail(CommandCode.UNSUPPORTED, 'adapter commands need an engine adapter registry, which this deployment does not expose'), command, requestId: normalized.requestId, at: at() }
     }
     const fingerprint = fingerprintOf(command, normalized)
     // Journal head before this command's own receipt: the reference an expectedSeq
@@ -289,6 +301,45 @@ async function handleCancel(ctx, payload) {
     return fail(CommandCode.BLOCKED, 'the engine did not confirm the cancellation with evidence', { engine: out ?? null })
   }
   return ok({ taskId: task.taskId, status: task.status, evidence: out.evidence })
+}
+
+async function handleAdapterDescribe(ctx) {
+  if (!hasFunction(ctx.adapterRegistry, 'describe')) return fail(CommandCode.UNSUPPORTED, 'adapter.describe needs an engine adapter registry')
+  const adapters = ctx.adapterRegistry.describe()
+  return ok({ adapters })
+}
+
+async function handleAdapterTest(ctx, payload) {
+  if (!hasFunction(ctx.adapterRegistry, 'probe')) return fail(CommandCode.UNSUPPORTED, 'adapter.test needs an engine adapter registry')
+  try {
+    const probe = await ctx.adapterRegistry.probe(payload.adapterId)
+    return ok({ adapterId: payload.adapterId, ...probe })
+  } catch (error) {
+    if (error?.code === 'adapter-unknown') return fail(CommandCode.INVALID_COMMAND, error.message)
+    return fail(CommandCode.INTERNAL, `adapter probe failed: ${String(error?.message ?? error).slice(0, 200)}`)
+  }
+}
+
+async function handleAdapterToggle(ctx, payload, disabled) {
+  if (!hasFunction(ctx.adapterRegistry, 'setEnabled')) return fail(CommandCode.UNSUPPORTED, 'adapter enable/disable needs an engine adapter registry')
+  try {
+    const out = ctx.adapterRegistry.setEnabled(payload.adapterId, { disabled, reason: payload.reason ?? null, requestId: payload.requestId })
+    const state = ctx.adapterRegistry.describe().find((a) => a.id === payload.adapterId) ?? null
+    return ok({
+      adapterId: payload.adapterId,
+      disabled: out.disabled,
+      unchanged: out.unchanged === true,
+      state,
+      evidence: {
+        event: disabled ? 'axio.adapter.disabled' : 'axio.adapter.enabled',
+        journalled: out.unchanged !== true,
+        admissionBlocked: disabled === true,
+      },
+    })
+  } catch (error) {
+    if (error?.code === 'adapter-unknown') return fail(CommandCode.INVALID_COMMAND, error.message)
+    return fail(CommandCode.INTERNAL, `adapter toggle failed: ${String(error?.message ?? error).slice(0, 200)}`)
+  }
 }
 
 async function handlePause(ctx, payload) {
