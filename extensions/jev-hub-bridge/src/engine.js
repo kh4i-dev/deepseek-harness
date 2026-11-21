@@ -566,7 +566,10 @@ export class BridgeEngine {
     }
     const runId = newRunId()
     const attemptId = task.attempts
-    task.loopOwner = { runId, attemptId, executorId: 'axio-dispatcher', owner: 'axio-dispatcher/ToolDispatcher.runLoop', open: true, openedAt: new Date().toISOString() }
+    // G1-A10: executor slot 'axio-dispatcher' là ổn định; IMPLEMENTATION phía sau
+    // thay thế được qua composition — executor có thể tự khai tên loop owner
+    // (loopOwnerName) để trace attribution trung thực, mặc định giữ tên hiện có.
+    task.loopOwner = { runId, attemptId, executorId: 'axio-dispatcher', owner: this.dispatcher.loopOwnerName ?? 'axio-dispatcher/ToolDispatcher.runLoop', open: true, openedAt: new Date().toISOString() }
     this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
     this.store.upsertTask(task)
     let run
