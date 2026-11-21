@@ -1,19 +1,27 @@
 /**
- * jev-hub-bridge client bundle — UI slot `sidebar.footer.action` (DSH web).
+ * jev-hub-bridge client bundle — the AXIOREN Orchestrate workspace (DSH web).
  *
  * GATE 3 (JEV-R-006) — AXIOREN Orchestration Workspace: tabs
- * Board · Members · Graph · Replay · Agents.
+ * Work · Board · Graph · Review · Agents · Replay · Apps.
  *
- * MỘT NGUỐN (AGENTS §5.1): panel poll MỘT endpoint `/orchestration` của bridge;
+ * MỘT NGUỒN (AGENTS §5.1): panel poll MỘT endpoint `/orchestration` của bridge;
  * toàn bộ view (board/members/graph/agents) dựng sẵn server-side trong
  * src/orchestration-views.js — UI CHỈ hiển thị, KHÔNG tự đếm/tự suy lại.
  * Graph Replay = `/orchestration?seq=N` — dựng lại trạng thái TẠI seq bằng
  * foldEvents (đọc-thuần), KHÔNG thực thi lại side effect.
  * Dữ liệu thiếu ⇒ hiển thị UNKNOWN (luật §2) — không suy diễn, không rỗng im lặng.
  *
- * Viết tay ở lazy-CJS factory format (window.__ModuleLoader__.load) theo hợp
+ * Ghi tay ở lazy-CJS factory format (window.__ModuleLoader__.load) theo hợp
  * đồng packages/client/modules — React 18 qua require, KHÔNG dependency mới,
- * KHÔNG framework thứ hai. Styling qua token --dsh-* có fallback (light/dark).
+ * KHÔNG framework thứ hai.
+ *
+ * DESIGN SYSTEM — "Modern Minimal Productivity Workspace" (see
+ * audit/ui-redesign/design-system.md). The workspace owns no color of its own:
+ * every value is a theme alias, and every state tone has a separate MARK color
+ * (graphics, 3:1) and INK color (text, 4.5:1) because the theme's state aliases
+ * are tuned for marks — green-500 on white measures 2.28:1 and fails AA as
+ * text. The ink tone mixes the state hue toward the theme's own primary ink,
+ * so light and dark stay correct without a second palette.
  */
 ;(function (global) {
   'use strict'
@@ -25,7 +33,7 @@
     id: 'jev-hub-bridge',
     factory: function (require) {
       const React = require('react')
-      const { createElement: h, useCallback, useEffect, useMemo, useState } = React
+      const { createElement: h, useCallback, useEffect, useMemo, useRef, useState } = React
       const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
 
       const UNKNOWN = 'UNKNOWN'
@@ -37,41 +45,54 @@
       // light-scheme values and only apply outside a themed host.
       const MUTED = 'var(--dsw-alias-label-secondary, var(--dsh-text-muted, #57606a))'
       const BORDER = 'var(--dsw-alias-border-l4, var(--dsh-border, #d0d7de))'
-      const ACCENT = 'var(--dsw-alias-brand-text, var(--dsw-alias-link, #0969da))'
+      const ACCENT = 'var(--dsw-alias-link, var(--dsw-alias-link, #0969da))'
       const OK = 'var(--dsw-alias-state-success-primary, #1a7f37)'
       const BAD = 'var(--dsw-alias-state-error-primary, #cf222e)'
       const WARN = 'var(--dsw-alias-state-warn-label, #9a6700)'
       // One type scale for every AXIOREN surface. The workspace is the primary
       // reading surface, so its smallest step is 12px: 10px body text was the
       // clearest complaint about the first render.
-      const TYPE = { title: 20, heading: 16, body: 13, meta: 12, micro: 11 }
+      const TYPE = { title: 20, heading: 16, body: 13, meta: 12, micro: 12 }
       const STATUS_ORDER = ['accepted', 'running', 'interrupted', 'recovering', 'verifying', 'done', 'blocked', 'failed', 'cancelled']
       const STATUS_LABEL = {
-        accepted: 'Accepted', running: 'Đang chạy', interrupted: 'Interrupted', recovering: 'Recovering',
+        accepted: 'Accepted', running: 'Running', interrupted: 'Interrupted', recovering: 'Recovering',
         verifying: 'Verifying', done: 'Done', blocked: 'Blocked', failed: 'Rejected', cancelled: 'Cancelled',
       }
       const DOT = {
         accepted: 'idle', running: 'ongoing', interrupted: 'error', recovering: 'warning',
         verifying: 'ongoing', done: 'done', blocked: 'error', failed: 'error', cancelled: 'idle',
       }
-      const STATUS_COLOR = {
-        done: OK, running: ACCENT, verifying: ACCENT, interrupted: WARN,
-        recovering: WARN, blocked: BAD, failed: BAD, accepted: MUTED, cancelled: MUTED,
+      // Tone is a design-system value, not a color: the stylesheet owns the
+      // mark/ink pair for every tone so no view can invent a color again.
+      const STATUS_TONE = {
+        done: 'ok', running: 'accent', verifying: 'accent', interrupted: 'warn',
+        recovering: 'warn', blocked: 'bad', failed: 'bad', accepted: 'muted', cancelled: 'muted',
       }
       const VERDICT_LABEL = { verified: 'VERIFIED', rejected: 'REJECTED', blocked: 'BLOCKED' }
+      const VERDICT_TONE = { verified: 'ok', rejected: 'bad', blocked: 'warn' }
       const EDGE_STYLE = {
-        delegation: { stroke: ACCENT, dash: null },
-        dependency: { stroke: WARN, dash: '5,4' },
-        review: { stroke: WARN, dash: '2,3' },
-        recovery: { stroke: BAD, dash: null },
-        artifact: { stroke: MUTED, dash: '1,3' },
+        delegation: { stroke: 'accent', dash: null },
+        dependency: { stroke: 'warn', dash: '5,4' },
+        review: { stroke: 'warn', dash: '2,3' },
+        recovery: { stroke: 'bad', dash: null },
+        artifact: { stroke: 'muted', dash: '1,3' },
       }
-
-
-      function statusRank(status) {
-        const i = STATUS_ORDER.indexOf(status)
-        return i < 0 ? 99 : i
+      const EXECUTOR_LABEL = {
+        'hub-orchestrator': 'Hub orchestrator',
+        'dsh-agent-loop': 'DSH agent-loop',
+        'axio-dispatcher': 'Universal dispatcher',
+        dispatcher: 'Dispatcher',
       }
+      // Short executor name shown in the card head; adapter/runtime is surfaced
+      // only in details so the row stays compact.
+      const EX_SHORT_NAME = {
+        'hub-orchestrator': 'Hub orchestrator',
+        'dsh-agent-loop': 'DSH loop',
+        'axio-dispatcher': 'Dispatcher',
+      }
+      // Availability derived by orchestration-views — single source of truth (§2 rule).
+      const AVAILABILITY_LABEL = { UNSUPPORTED: 'UNSUPPORTED', UNKNOWN: 'UNKNOWN', OFFLINE: 'OFFLINE', HEALTHY: 'HEALTHY' }
+      const AVAILABILITY_TONE = { UNSUPPORTED: 'bad', UNKNOWN: 'warn', OFFLINE: 'bad', HEALTHY: 'ok' }
 
       /* ---------------- store + polling (MỘT endpoint — SAME-ORIGIN) ---------------- */
 
@@ -87,6 +108,8 @@
       function createOrchestrationStore() {
         const store = createSnapshotStore({ ok: false, data: null, error: null, peerAuthRequired: false })
         let timer = null
+        let consumers = 0
+        let pending = null
         const poll = async () => {
           try {
             const res = await fetch('/axio-bridge/orchestration', { cache: 'no-store', credentials: 'same-origin' })
@@ -94,23 +117,34 @@
               store.update((draft) => {
                 draft.ok = false
                 draft.data = null
-                draft.error = `same-origin bridge ${res.status} — cần phiên DSH đã xác thực (Peer)`
+                draft.error = `same-origin bridge ${res.status} — an authenticated DSH session is required (Peer)`
                 draft.peerAuthRequired = true
               })
               return
             }
+            if (!res.ok) throw new Error(`HTTP ${res.status}`)
             const body = await res.json()
-            store.update((draft) => { draft.ok = body.ok === true; draft.data = body; draft.error = null; draft.peerAuthRequired = false })
+            if (body.ok !== true) throw new Error(body.error ?? 'Orchestration data is not ready yet')
+            store.update((draft) => { draft.ok = true; draft.data = body; draft.error = null; draft.peerAuthRequired = false })
           } catch (error) {
-            store.update((draft) => { draft.error = String(error); draft.peerAuthRequired = false })
+            store.update((draft) => { draft.ok = false; draft.error = String(error); draft.peerAuthRequired = false })
           }
         }
+        const refresh = () => pending ??= poll().finally(() => { pending = null })
         return {
           getSnapshot: store.getSnapshot,
           subscribe: store.subscribe,
-          refresh() { return poll() },
-          start() { if (timer === null) { void poll(); timer = setInterval(() => { void poll() }, 2000) } },
-          stop() { if (timer !== null) { clearInterval(timer); timer = null } },
+          refresh,
+          start() {
+            if (++consumers !== 1) return
+            void refresh()
+            timer = setInterval(refresh, 2000)
+          },
+          stop() {
+            if (--consumers !== 0) return
+            clearInterval(timer)
+            timer = null
+          },
         }
       }
 
@@ -128,7 +162,7 @@
         async function surface() {
           try {
             const res = await fetch('/axio-bridge/command/surface', { cache: 'no-store', credentials: 'same-origin' })
-            if (res.status === 401 || res.status === 403) return { available: false, reason: `peer auth ${res.status} — cần phiên DSH đã xác thực`, commands: [] }
+            if (res.status === 401 || res.status === 403) return { available: false, reason: `peer auth ${res.status} — an authenticated DSH session is required`, commands: [] }
             if (!res.ok) return { available: false, reason: `surface HTTP ${res.status}`, commands: [] }
             const body = await res.json()
             if (body.ok !== true) return { available: false, reason: body.reason ?? 'surface unavailable', commands: [] }
@@ -158,38 +192,859 @@
 
       const commandApi = createCommandApi()
 
+      /* ---------------- design system: stylesheet ---------------- */
+
+      // The whole workspace is one tokenized sheet. Views carry meaning through
+      // data attributes; the sheet owns every measurement, so no view can
+      // reintroduce a bespoke size, radius, or color.
+      const WORKSPACE_CSS = `
+/* AXIOREN workspace — "Quiet Workspace" design system.
+   Flat surfaces, hairline edges, DSW alias tokens only: the host theme owns
+   light/dark; this sheet owns layout, geometry, and the component set. */
+[data-axio-workspace] {
+  /* Theme aliases: the workspace never defines a color of its own. */
+  --axio-bg: var(--dsw-alias-bg-base);
+  --axio-card: var(--dsw-alias-bg-layer-1);
+  --axio-sunken: var(--dsw-alias-bg-layer-2);
+  --axio-ink: var(--dsw-alias-label-primary);
+  --axio-ink-2: var(--dsw-alias-label-secondary);
+  --axio-line: var(--dsw-alias-border-l2);
+  --axio-line-soft: var(--dsw-alias-border-l1);
+  --axio-line-strong: var(--dsw-alias-border-l4);
+  --axio-accent: var(--dsw-alias-link);
+  --axio-on-accent: var(--dsw-alias-label-primary-foreground);
+  --axio-wash: color-mix(in srgb, var(--axio-ink) 5%, transparent);
+  --axio-hover: var(--dsw-alias-interactive-bg-hover);
+
+  /* State tones: MARK paints graphics (3:1), INK paints text (4.5:1).
+     The theme's state aliases are mark colors — green-500 measures 2.28:1 on
+     white — so the ink tone mixes the hue toward the theme's own primary ink
+     and stays correct in both schemes without a second palette. */
+  --axio-ok-mark: var(--dsw-alias-state-success-primary);
+  --axio-ok-ink: color-mix(in srgb, var(--dsw-alias-state-success-primary) 60%, var(--dsw-alias-label-primary));
+  --axio-warn-mark: var(--dsw-alias-state-warn-label);
+  --axio-warn-ink: color-mix(in srgb, var(--dsw-alias-state-warn-label) 60%, var(--dsw-alias-label-primary));
+  --axio-bad-mark: var(--dsw-alias-state-error-primary);
+  --axio-bad-ink: color-mix(in srgb, var(--dsw-alias-state-error-primary) 72%, var(--dsw-alias-label-primary));
+  --axio-accent-mark: var(--dsw-alias-link);
+  --axio-accent-ink: color-mix(in srgb, var(--dsw-alias-link) 60%, var(--dsw-alias-label-primary));
+
+  --axio-r-ctl: var(--dsw-radius-sm);
+  --axio-r-field: var(--dsw-radius-md);
+  --axio-r-card: var(--dsw-radius-lg);
+  --axio-inset: clamp(16px, 4cqi, 40px);
+  --axio-measure: 68ch;
+
+  container-type: inline-size;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding-block-end: 56px;
+  padding-top: var(--dsh-frame-top-clearance, 0px);
+  background: var(--axio-bg);
+  color: var(--axio-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+[data-axio-workspace] *,
+[data-axio-workspace] *::before,
+[data-axio-workspace] *::after { box-sizing: border-box; }
+
+[data-axio-ws-header], [data-axio-ws-summary], [data-axio-ws-tabs],
+[data-axio-ws-body], [data-axio-runtime-error] {
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: var(--axio-inset);
+}
+
+/* Chrome: the toolbar, the metric rail, and the tab row travel together and
+   stay reachable while a long board scrolls under them. */
+[data-axio-ws-chrome] {
+  position: sticky;
+  top: var(--dsh-frame-top-clearance, 0px);
+  z-index: 3;
+  background: var(--axio-bg);
+  border-bottom: 1px solid var(--axio-line-soft);
+}
+
+/* Compact toolbar: title, runtime state, and the header actions. */
+[data-axio-ws-header] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-block: 16px 10px;
+}
+[data-axio-ws-header] > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+[data-axio-ws-header] h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+[data-axio-runtime-state] {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--axio-ink-2);
+}
+[data-axio-runtime-state]::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--axio-ink-2);
+}
+[data-axio-runtime-state='ready'] { color: var(--axio-ok-ink); }
+[data-axio-runtime-state='ready']::before { background: var(--axio-ok-mark); }
+[data-axio-runtime-state='offline'] { color: var(--axio-bad-ink); }
+[data-axio-runtime-state='offline']::before { background: var(--axio-bad-mark); }
+[data-sidebar-drawer] [data-axio-ws-header] {
+  padding-block-start: max(12px, calc(52px - var(--dsh-frame-top-clearance, 0px)));
+}
+
+/* Metric rail: six counts read as one run of numbers, separated by hairlines
+   instead of boxed pills. */
+[data-axio-ws-summary] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 0;
+  margin: 0;
+  padding-block: 0 8px;
+}
+[data-axio-summary-pill] {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 14px;
+  border-left: 1px solid var(--axio-line-soft);
+}
+[data-axio-summary-pill]:first-child { padding-inline-start: 0; border-left: none; }
+[data-axio-summary-pill] dt { font-size: 12px; color: var(--axio-ink-2); }
+[data-axio-summary-pill] dd { margin: 0; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+[data-axio-metric-tone='active'] dd { color: var(--axio-accent-ink); }
+[data-axio-metric-tone='done'] dd { color: var(--axio-ok-ink); }
+[data-axio-metric-tone='blocked'] dd { color: var(--axio-warn-ink); }
+[data-axio-metric-tone='failed'] dd { color: var(--axio-bad-ink); }
+
+/* Underline tabs. */
+[data-axio-ws-tabs] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+[data-axio-workspace] [data-axio-ws-tab] {
+  min-height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--axio-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-axio-workspace] [data-axio-ws-tab][aria-current='page'] {
+  border-bottom-color: var(--axio-accent);
+  color: var(--axio-ink);
+}
+
+/* Body: main column plus a sticky inspector. */
+[data-axio-ws-body] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 32%);
+  align-items: start;
+  gap: 24px;
+  padding-block: 20px 40px;
+}
+[data-axio-ws-main], [data-axio-ws-inspector] { min-width: 0; overflow-wrap: anywhere; }
+[data-axio-ws-inspector] {
+  position: sticky;
+  top: calc(var(--dsh-frame-top-clearance, 0px) + 132px);
+  max-height: calc(100vh - var(--dsh-frame-top-clearance, 0px) - 152px);
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-card);
+  background: var(--axio-card);
+}
+
+/* Section heads: the only header treatment inside a view. */
+.ax-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 10px;
+}
+.ax-section-head h2,
+.ax-section-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.ax-section-head .ax-caption {
+  font-size: 12px;
+  color: var(--axio-ink-2);
+}
+.ax-caption { font-size: 12px; color: var(--axio-ink-2); }
+.ax-body-text {
+  font-size: 13px;
+  color: var(--axio-ink-2);
+  max-width: var(--axio-measure);
+}
+
+/* Card: fill plus a hairline, never a shadow. */
+.ax-card {
+  padding: 14px 16px;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-card);
+  background: var(--axio-card);
+}
+
+/* Key/value rows: the single treatment for facts. */
+.ax-kv { display: grid; gap: 6px; }
+.ax-kv-row {
+  display: grid;
+  grid-template-columns: minmax(84px, 38%) minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  font-size: 12px;
+}
+.ax-kv-key { color: var(--axio-ink-2); }
+.ax-kv-value { color: var(--axio-ink); overflow-wrap: anywhere; }
+.ax-kv-value[data-tone='ok'] { color: var(--axio-ok-ink); }
+.ax-kv-value[data-tone='warn'] { color: var(--axio-warn-ink); }
+.ax-kv-value[data-tone='bad'] { color: var(--axio-bad-ink); }
+.ax-kv-value[data-tone='accent'] { color: var(--axio-accent-ink); }
+
+/* Chips. */
+.ax-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  color: var(--axio-ink-2);
+  background: var(--axio-wash);
+}
+.ax-chip[data-tone='ok'] { color: var(--axio-ok-ink); }
+.ax-chip[data-tone='warn'] { color: var(--axio-warn-ink); }
+.ax-chip[data-tone='bad'] { color: var(--axio-bad-ink); }
+.ax-chip[data-tone='accent'] { color: var(--axio-accent-ink); }
+.ax-chip--verdict { letter-spacing: 0.3px; }
+/* Availability badge — derived state surfaced by orchestration-views */
+.ax-avail-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; line-height: 18px; background: var(--axio-wash); color: var(--axio-ink-2); }
+.ax-avail-badge[data-tone='ok'] { color: var(--axio-ok-ink); }
+.ax-avail-badge[data-tone='warn'] { color: var(--axio-warn-ink); }
+.ax-avail-badge[data-tone='bad'] { color: var(--axio-bad-ink); }
+.ax-diagnostics-box { margin-block-start: 12px; padding: 8px 10px; border: 1px dashed var(--axio-line-strong); border-radius: var(--axio-r-field); font-size: 11px; color: var(--axio-ink-2); background: var(--axio-sunken); }
+.ax-diagnostics-box summary { cursor: pointer; font-weight: 500; color: var(--axio-ink-2); user-select: none; list-style: none; display: flex; align-items: center; gap: 6px; }
+.ax-diagnostics-box summary::-webkit-details-marker { display: none; }
+.ax-diagnostics-box summary::before { content: '▸'; display: inline-block; transition: transform 120ms; }
+.ax-diagnostics-box[open] summary::before { transform: rotate(90deg); }
+.ax-fact-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: var(--axio-r-ctl);
+  font-size: 12px;
+  color: var(--axio-ink-2);
+  background: var(--axio-wash);
+}
+.ax-fact-chip b { font-weight: 500; color: var(--axio-ink); }
+.ax-fact-chip[data-tone='ok'] b { color: var(--axio-ok-ink); }
+.ax-fact-chip[data-tone='bad'] b { color: var(--axio-bad-ink); }
+.ax-fact-chip[data-tone='warn'] b { color: var(--axio-warn-ink); }
+
+/* Unknown marker: missing data is stated, never guessed. */
+[data-axio-unknown] {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 0 5px;
+  border-radius: var(--axio-r-ctl);
+  color: var(--axio-warn-ink);
+  border: 1px dashed var(--axio-warn-mark);
+}
+
+/* Controls: one ghost baseline; the composer action is the only filled button. */
+[data-axio-workspace] button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--axio-line-strong);
+  border-radius: var(--axio-r-ctl);
+  background: transparent;
+  color: var(--axio-ink);
+}
+[data-axio-workspace] button:enabled { cursor: pointer; }
+[data-axio-workspace] button:disabled { opacity: 0.45; cursor: default; }
+[data-axio-workspace] .ax-btn-primary {
+  border-color: transparent;
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--axio-on-accent);
+}
+[data-axio-workspace] .ax-btn-ghost {
+  border-color: transparent;
+  color: var(--axio-ink-2);
+}
+[data-axio-workspace] .ax-btn-sm { min-height: 28px; padding: 0 9px; }
+[data-axio-workspace] :is(button, textarea, input, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--axio-accent);
+  outline-offset: 2px;
+}
+
+/* Runtime error and command feedback. */
+[data-axio-runtime-error] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-block: 12px 0;
+  font-size: 12px;
+  color: var(--axio-bad-ink);
+}
+[data-axio-command-feedback] {
+  --axio-notice-tone: var(--axio-accent);
+  margin-block-end: 14px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--axio-notice-tone) 32%, var(--axio-line));
+  border-radius: var(--axio-r-field);
+  background: color-mix(in srgb, var(--axio-notice-tone) 8%, transparent);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+[data-axio-command-feedback='ok'] { --axio-notice-tone: var(--axio-ok-mark); }
+[data-axio-command-feedback='error'] { --axio-notice-tone: var(--axio-bad-mark); }
+.ax-feedback-code {
+  font-family: var(--ds-font-family-code, ui-monospace, monospace);
+  font-size: 12px;
+  color: var(--axio-ink-2);
+}
+
+/* Goal composer. */
+[data-axio-workspace] [data-axio-view='goal'] {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-card);
+  background: var(--axio-card);
+  max-width: 760px;
+}
+[data-axio-goal-text], [data-axio-goal-options] select, [data-axio-goal-artifact],
+[data-axio-goal-options] input[type='number'] {
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--axio-line-strong);
+  border-radius: var(--axio-r-field);
+  background: var(--axio-bg);
+  color: var(--axio-ink);
+  font: inherit;
+  font-size: 13px;
+}
+[data-axio-goal-text] { width: 100%; min-height: 112px; padding: 10px 12px; resize: vertical; }
+[data-axio-goal-text]::placeholder { color: var(--axio-ink-2); }
+[data-axio-goal-options] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 16px;
+  padding-block-start: 14px;
+  border-top: 1px solid var(--axio-line-soft);
+}
+[data-axio-goal-options] label { display: grid; gap: 4px; font-size: 12px; color: var(--axio-ink-2); }
+[data-axio-goal-options] label:has(input[type='checkbox']) { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+[data-axio-goal-options] input[type='checkbox'] { accent-color: var(--dsw-alias-button-primary-fill); }
+[data-axio-goal-options] small { color: var(--axio-ink-2); font-size: 12px; max-width: 42ch; }
+[data-axio-workspace] [data-axio-goal-create] {
+  margin-inline-start: auto;
+  border-color: transparent;
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--axio-on-accent);
+}
+.ax-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--axio-r-field);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ax-ack[data-tone='ok'] {
+  border: 1px solid color-mix(in srgb, var(--axio-ok-mark) 32%, var(--axio-line));
+  background: color-mix(in srgb, var(--axio-ok-mark) 8%, transparent);
+  color: var(--axio-ok-ink);
+}
+.ax-ack[data-tone='bad'] {
+  border: 1px solid color-mix(in srgb, var(--axio-bad-mark) 32%, var(--axio-line));
+  background: color-mix(in srgb, var(--axio-bad-mark) 8%, transparent);
+  color: var(--axio-bad-ink);
+}
+
+/* Inspector content. */
+[data-axio-inspector-overview] h3, [data-axio-detail-title] {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+[data-axio-inspector-actions] { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+[data-axio-inspector-goal] {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  margin-block-start: 6px;
+  text-align: start;
+  font-size: 12px;
+  border-radius: var(--axio-r-field);
+}
+.ax-inspector-section { margin-block-end: 18px; }
+.ax-inspector-section:last-child { margin-block-end: 0; }
+.ax-inspector-section > h4 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--axio-ink-2);
+}
+.ax-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-block-end: 4px;
+}
+
+/* Board. */
+[data-axio-board-header] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+[data-axio-goal] {
+  padding: 16px;
+  margin-block-end: 12px;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-card);
+  background: var(--axio-card);
+}
+[data-axio-goal] > .ax-goal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 10px;
+}
+[data-axio-board-title] {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  max-width: var(--axio-measure);
+}
+.ax-goal-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block-start: 4px;
+  font-size: 12px;
+  color: var(--axio-ink-2);
+}
+[data-axio-task] {
+  display: block;
+  width: 100%;
+  text-align: start;
+  margin-block-start: 6px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: var(--axio-r-field);
+  background: var(--axio-sunken);
+}
+[data-axio-task] [data-axio-task-open] {
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: start;
+  color: var(--axio-ink);
+}
+[data-axio-task][data-axio-selected] {
+  box-shadow: inset 2px 0 0 var(--axio-accent);
+}
+.ax-task-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ax-task-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: 8px;
+}
+.ax-task-note {
+  margin-block-start: 6px;
+  font-size: 12px;
+  color: var(--axio-ink-2);
+  max-width: var(--axio-measure);
+}
+[data-axio-workspace] [data-axio-task-cmd] {
+  margin-block-start: 10px;
+  margin-inline-end: 6px;
+}
+
+/* Graph. */
+[data-axio-graph-header] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+[data-axio-graph-controls] { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+[data-axio-graph-controls] button { min-height: 28px; padding-inline: 10px; }
+[data-axio-graph-legend] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-block-end: 10px;
+  font-size: 12px;
+  color: var(--axio-ink-2);
+}
+.ax-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.ax-legend-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  border-top-width: 2px;
+  border-top-style: solid;
+  border-top-color: var(--axio-ink-2);
+}
+.ax-legend-swatch[data-tone='accent'] { border-top-color: var(--axio-accent-mark); }
+.ax-legend-swatch[data-tone='warn'] { border-top-color: var(--axio-warn-mark); }
+.ax-legend-swatch[data-tone='bad'] { border-top-color: var(--axio-bad-mark); }
+.ax-legend-swatch[data-tone='muted'] { border-top-color: var(--axio-ink-2); }
+[data-axio-graph-scroll] {
+  height: clamp(300px, 58vh, 660px);
+  overflow: auto;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-field);
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--axio-ink) 12%, transparent) 1px, transparent 1px) 0 0 / 18px 18px,
+    var(--axio-card);
+  cursor: grab;
+  user-select: none;
+}
+[data-axio-graph-scroll][data-panning] { cursor: grabbing; }
+[data-axio-graph] { display: block; }
+.ax-node { color: var(--axio-ink); }
+.ax-node[data-tone='ok'] { color: var(--axio-ok-ink); }
+.ax-node[data-tone='warn'] { color: var(--axio-warn-ink); }
+.ax-node[data-tone='bad'] { color: var(--axio-bad-ink); }
+.ax-node[data-tone='accent'] { color: var(--axio-accent-ink); }
+.ax-node[data-tone='muted'] { color: var(--axio-ink-2); }
+.ax-node rect {
+  fill: var(--axio-node-fill, var(--axio-wash));
+  stroke: var(--axio-node-stroke, var(--axio-line-strong));
+  stroke-width: 1;
+}
+.ax-node[data-tone='ok'] rect { --axio-node-fill: color-mix(in srgb, var(--axio-ok-mark) 14%, transparent); --axio-node-stroke: var(--axio-ok-mark); }
+.ax-node[data-tone='warn'] rect { --axio-node-fill: color-mix(in srgb, var(--axio-warn-mark) 14%, transparent); --axio-node-stroke: var(--axio-warn-mark); }
+.ax-node[data-tone='bad'] rect { --axio-node-fill: color-mix(in srgb, var(--axio-bad-mark) 14%, transparent); --axio-node-stroke: var(--axio-bad-mark); }
+.ax-node[data-tone='accent'] rect { --axio-node-fill: color-mix(in srgb, var(--axio-accent-mark) 14%, transparent); --axio-node-stroke: var(--axio-accent-mark); }
+.ax-node[data-tone='muted'] rect { --axio-node-fill: var(--axio-wash); --axio-node-stroke: var(--axio-line-strong); }
+.ax-node-label { fill: var(--axio-ink); font-weight: 500; }
+.ax-node-sub { fill: currentColor; }
+/* Edges and their arrowheads read the same ink tones as the legend, so a
+   color difference is never the only carrier of the edge kind (the dash
+   pattern and the legend label carry it too). */
+.ax-edge[data-tone='accent'] { stroke: var(--axio-accent-ink); }
+.ax-edge[data-tone='warn'] { stroke: var(--axio-warn-ink); }
+.ax-edge[data-tone='bad'] { stroke: var(--axio-bad-ink); }
+.ax-edge[data-tone='muted'] { stroke: var(--axio-ink-2); }
+.ax-edge-marker[data-tone='accent'] { fill: var(--axio-accent-ink); }
+.ax-edge-marker[data-tone='warn'] { fill: var(--axio-warn-ink); }
+.ax-edge-marker[data-tone='bad'] { fill: var(--axio-bad-ink); }
+.ax-edge-marker[data-tone='muted'] { fill: var(--axio-ink-2); }
+.ax-node-sub { fill: currentColor; }
+.ax-node[data-selected='true'] rect { stroke: var(--axio-accent); stroke-width: 2; }
+[data-axio-node][role='button'] { cursor: pointer; }
+[data-axio-node]:focus-visible rect { stroke: var(--axio-accent); stroke-width: 2; outline: none; }
+
+/* Replay. */
+.ax-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-block-end: 12px;
+}
+.ax-stepper button { min-height: 28px; padding: 0 10px; }
+.ax-stepper button[aria-pressed='true'] {
+  border-color: var(--axio-accent);
+  color: var(--axio-accent-ink);
+  background: color-mix(in srgb, var(--axio-accent-mark) 10%, transparent);
+}
+.ax-stepper-readout {
+  font-family: var(--ds-font-family-code, ui-monospace, monospace);
+  font-size: 12px;
+  padding: 2px 8px;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-ctl);
+  min-width: 96px;
+  text-align: center;
+}
+.ax-timeline {
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-field);
+}
+.ax-timeline-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 120px;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 10px;
+  border: none;
+  border-bottom: 1px solid var(--axio-line-soft);
+  background: transparent;
+  color: var(--axio-ink-2);
+  font-size: 12px;
+  text-align: start;
+  border-radius: 0;
+}
+.ax-timeline-row:last-child { border-bottom: none; }
+.ax-timeline-row[aria-current='true'] { background: color-mix(in srgb, var(--axio-accent-mark) 10%, transparent); color: var(--axio-ink); }
+.ax-timeline-seq { font-family: var(--ds-font-family-code, ui-monospace, monospace); color: var(--axio-ink); }
+.ax-timeline-type { font-family: var(--ds-font-family-code, ui-monospace, monospace); overflow-wrap: anywhere; }
+
+/* Lists shared by agents, members, executors, and review. */
+.ax-list { display: grid; gap: 8px; }
+.ax-review-task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  margin-block-start: 6px;
+  padding: 6px 10px;
+  text-align: start;
+}
+.ax-row {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-field);
+  background: var(--axio-card);
+  font-size: 12px;
+}
+.ax-row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ax-row-title { font-size: 13px; font-weight: 500; color: var(--axio-ink); }
+.ax-row-meta { color: var(--axio-ink-2); overflow-wrap: anywhere; }
+
+/* Empty and loading states. */
+[data-axio-empty] {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: 32px 20px;
+  text-align: center;
+  border: 1px dashed var(--axio-line-strong);
+  border-radius: var(--axio-r-card);
+  color: var(--axio-ink-2);
+  max-width: 560px;
+  margin: 0 auto;
+}
+[data-axio-empty] .ax-empty-title { font-size: 14px; font-weight: 500; color: var(--axio-ink); }
+[data-axio-empty] .ax-empty-hint { font-size: 13px; max-width: 46ch; }
+.ax-skeleton { display: grid; gap: 8px; max-width: 640px; }
+.ax-skeleton-row {
+  height: 12px;
+  border-radius: var(--axio-r-ctl);
+  background: linear-gradient(90deg, var(--axio-wash) 25%, color-mix(in srgb, var(--axio-ink) 10%, transparent) 37%, var(--axio-wash) 63%);
+  background-size: 400% 100%;
+  animation: ax-shimmer 1.6s ease-in-out infinite;
+}
+.ax-skeleton-row:nth-child(2) { width: 82%; }
+.ax-skeleton-row:nth-child(3) { width: 64%; }
+@keyframes ax-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ax-skeleton-row { animation: none; }
+}
+
+/* Diff block. */
+.ax-diff {
+  font-family: var(--ds-font-family-code, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  border-radius: var(--axio-r-field);
+  background: var(--axio-wash);
+  color: var(--axio-ink);
+  overflow: auto;
+  max-height: 180px;
+  white-space: pre-wrap;
+  margin: 6px 0 0;
+}
+.ax-details { margin-block-start: 8px; }
+.ax-details > summary { cursor: pointer; font-size: 12px; color: var(--axio-ink-2); }
+.ax-details[open] > summary { margin-block-end: 6px; }
+
+/* Hover and pointer-affordance states (pointer devices only). */
+@media (hover: hover) {
+  [data-axio-workspace] button:enabled:hover { background: var(--axio-hover); }
+  [data-axio-workspace] .ax-btn-primary:enabled:hover { background: var(--dsw-alias-button-primary-hover); }
+  [data-axio-workspace] [data-axio-ws-tab]:enabled:hover { background: transparent; color: var(--axio-ink); }
+  [data-axio-workspace] [data-axio-task-open]:enabled:hover { background: transparent; color: var(--axio-accent-ink); }
+  [data-axio-workspace] [data-axio-inspector-goal]:enabled:hover,
+  [data-axio-workspace] [data-axio-task]:hover { background: var(--axio-hover); }
+  [data-axio-workspace] [data-axio-node][role='button']:hover rect { stroke: var(--axio-accent); }
+}
+
+/* Narrow containers: the inspector stacks under the main column. */
+@container (width < 980px) {
+  [data-axio-ws-body] { grid-template-columns: minmax(0, 1fr); }
+  [data-axio-ws-inspector] { position: static; max-height: none; }
+}
+@container (width < 560px) {
+  [data-axio-ws-header] { padding-block: 12px 8px; }
+  [data-axio-workspace] [data-axio-view='goal'] { padding: 14px; }
+}
+`
+
       /* ---------------- primitives ---------------- */
 
+      /**
+       * The workspace button. One control, three weights: a ghost for
+       * navigation, an outline for actions, a filled primary for the one
+       * committing action in a surface.
+       */
+      function AxButton({ label, onClick, variant = 'outline', size, disabled, title, type = 'button', attributes }) {
+        const classes = ['ax-btn-' + variant]
+        if (size === 'sm') classes.push('ax-btn-sm')
+        return h('button', {
+          type,
+          className: classes.join(' '),
+          disabled: disabled === true,
+          title,
+          onClick,
+          ...(attributes ?? {}),
+        }, label)
+      }
+
+      /** Status capsule: a state dot plus the human status name. */
+      function StatusChip({ status }) {
+        const p = require('@deepseek-ai/dsh-client-ui-primitives')
+        const tone = STATUS_TONE[status] ?? 'muted'
+        return h('span', {
+          'data-axio-status-chip': status ?? UNKNOWN,
+          'data-tone': tone,
+          className: 'ax-chip',
+        },
+          h(p.StateDot, { state: DOT[status] ?? 'idle', size: 8 }),
+          h('span', null, status == null ? h(Unknown, { what: 'status' }) : (STATUS_LABEL[status] ?? status)))
+      }
+
+      /** Verdict capsule for a goal's reviewed outcome. */
+      function VerdictChip({ verdict }) {
+        if (!verdict) return null
+        return h('span', {
+          'data-axio-verdict': verdict,
+          'data-tone': VERDICT_TONE[verdict] ?? 'muted',
+          className: 'ax-chip ax-chip--verdict',
+        }, VERDICT_LABEL[verdict] ?? verdict)
+      }
+
+      /** A single fact: a label and its value, in one quiet capsule. */
+      function FactChip({ label, value, tone }) {
+        return h('span', { className: 'ax-fact-chip', 'data-tone': tone }, label, h('b', null, value))
+      }
+
+      /** Section head: title, optional caption, optional trailing actions. */
+      function SectionHead({ title, caption, actions, level = 'h2', id }) {
+        return h('div', { className: 'ax-section-head' },
+          h(level, { id }, title),
+          caption ? h('span', { className: 'ax-caption' }, caption) : null,
+          actions ?? null)
+      }
+
+      /** Key/value rows: the one treatment for facts in the inspector. */
+      function KeyVal({ rows }) {
+        return h('div', { className: 'ax-kv' },
+          rows.filter((row) => row != null).map((row, index) => h('div', { key: index, className: 'ax-kv-row' },
+            h('span', { className: 'ax-kv-key' }, row.key),
+            h('span', { className: 'ax-kv-value', 'data-tone': row.tone }, row.value))))
+      }
+
+      /** A fill-and-hairline container; never a shadow. */
+      function Card({ children, attributes }) {
+        return h('div', { className: 'ax-card', ...(attributes ?? {}) }, children)
+      }
+
+      /** Missing data is stated, never guessed. */
       function Unknown({ what }) {
         return h('span', {
           'data-axio-unknown': 'true',
-          title: what ? `thiếu dữ liệu: ${what} — không suy diễn (luật §2)` : 'thiếu dữ liệu — không suy diễn',
-          style: {
-            display: 'inline-block', fontSize: 9, fontWeight: 700, letterSpacing: 0.4,
-            padding: '0 5px', borderRadius: 4, color: WARN,
-            border: '1px dashed #9a6700', verticalAlign: 'middle',
-          },
+          title: what ? `missing data: ${what} — shown as UNKNOWN rather than guessed` : 'missing data — shown as UNKNOWN rather than guessed',
         }, UNKNOWN)
       }
 
-      function Field({ label, value, what }) {
-        return h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: MUTED } },
-          `${label}: `,
-          value == null || value === '' ? h(Unknown, { what: what ?? label }) : String(value))
+      /**
+       * Shared empty state. A one-line message in a full-width column reads as
+       * a broken surface, so every view states what is missing and what
+       * produces it rather than leaving the area blank.
+       */
+      function EmptyState({ what, hint, action }) {
+        return h('div', { 'data-axio-empty': 'true' },
+          h('div', { className: 'ax-empty-title' }, what),
+          hint ? h('div', { className: 'ax-empty-hint' }, hint) : null,
+          action ?? null)
       }
 
-      function StatusChip({ status }) {
-        const p = require('@deepseek-ai/dsh-client-ui-primitives')
-        const color = STATUS_COLOR[status] ?? MUTED
-        return h('span', {
-          'data-axio-status-chip': status ?? UNKNOWN,
-          style: {
-            display: 'inline-flex', alignItems: 'center', padding: '1px 8px', borderRadius: 10,
-            fontSize: TYPE.meta, color, background: `color-mix(in srgb, ${color} 12%, transparent)`,
-          },
-        },
-          h(p.StateDot, { state: DOT[status] ?? 'idle', size: 8 }),
-          h('span', { style: { marginLeft: 5 } }, status == null ? h(Unknown, { what: 'status' }) : (STATUS_LABEL[status] ?? status)))
+      /** First-load placeholder: the shape of the content without its values. */
+      function Skeleton({ rows = 3 }) {
+        return h('div', { 'data-axio-loading': 'true', className: 'ax-skeleton', 'aria-hidden': 'true' },
+          Array.from({ length: rows }, (_, index) => h('div', { key: index, className: 'ax-skeleton-row' })))
       }
 
       /* ---------------- BOARD ---------------- */
@@ -205,21 +1060,18 @@
         const stopInfo = (stoppable ?? []).find((s) => s.taskId === task.taskId) ?? null
         const canStop = commands.has('worker.stop') && task.status === 'running' && stopInfo != null
         if (!canAssign && !canCancel && !canStop) return null
-        const btn = (label, command, enabled, title, extraPayload) => h('button', {
-          type: 'button',
-          'data-axio-task-cmd': `${task.taskId}:${command}`,
+        const btn = (label, command, enabled, title, extraPayload) => h(AxButton, {
+          label,
+          size: 'sm',
           disabled: !enabled || busy,
           title,
-          onClick: (e) => { e.stopPropagation(); onCommand(command, { taskId: task.taskId, ...(extraPayload ?? {}) }) },
-          style: {
-            fontSize: TYPE.meta, padding: '1px 7px', borderRadius: 5, cursor: enabled && !busy ? 'pointer' : 'not-allowed',
-            border: `1px solid ${BORDER}`, background: 'transparent', color: MUTED, opacity: enabled && !busy ? 1 : 0.45,
-          },
-        }, label)
-        return h('div', { style: { display: 'flex', gap: 4, marginTop: 4 } },
-          canAssign ? btn('Assign', 'task.assign', true, 'Giao task này cho executor qua command plane (lease + fence)') : null,
-          canCancel ? btn('Cancel', 'task.cancel', true, 'Huỷ task chưa chạy (accepted) qua command plane') : null,
-          canStop ? btn('Stop worker', 'worker.stop', true, 'Dừng worker thật của task này — backend tự resolve process, chỉ báo hoàn tất khi exit được quan sát', { expectedFence: stopInfo.expectedFence, expectedStateVersion: stopInfo.expectedStateVersion }) : null)
+          onClick: (event) => { event?.stopPropagation?.(); onCommand(command, { taskId: task.taskId, ...(extraPayload ?? {}) }) },
+          attributes: { 'data-axio-task-cmd': `${task.taskId}:${command}` },
+        })
+        return h('div', null,
+          canAssign ? btn('Assign', 'task.assign', true, 'Assign this task to an executor through the command plane (lease + fence)') : null,
+          canCancel ? btn('Cancel', 'task.cancel', true, 'Cancel a not-yet-running (accepted) task through the command plane') : null,
+          canStop ? btn('Stop worker', 'worker.stop', true, "Stop this task's real worker — the backend resolves the process itself and reports completion only once the exit is observed", { expectedFence: stopInfo.expectedFence, expectedStateVersion: stopInfo.expectedStateVersion }) : null)
       }
 
       function TaskCard({ task, onOpen, selected, commands, stoppable, onCommand, busy }) {
@@ -232,66 +1084,53 @@
             : identity.kind === 'dsh'
               ? `pid ${identity.pid ?? UNKNOWN} · spawn ×${identity.spawnCount ?? 0}`
               : null
-        const usage = task.usage
+        const verifyTone = task.verify?.passed === true ? 'ok' : task.verify?.passed === false ? 'bad' : undefined
+        const reviewTone = task.review?.verdict === 'approved' ? 'ok' : task.review?.verdict ? 'bad' : undefined
         return h('div', {
           'data-axio-task': task.taskId,
           'data-axio-status': task.status,
           'data-axio-executor': task.executor?.id ?? 'none',
-          onClick: () => onOpen(task.taskId),
-          style: {
-            border: `1px solid ${selected ? ACCENT : BORDER}`, borderRadius: 8, padding: '6px 8px',
-            marginBottom: 6, cursor: 'pointer', background: selected ? 'color-mix(in srgb, #0969da 6%, transparent)' : 'transparent',
-          },
+          'data-axio-selected': selected || undefined,
         },
-          h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' } },
-            h('span', { style: { fontWeight: 600, fontSize: 12 } }, task.name ?? task.taskId),
+          h('div', { className: 'ax-task-head' },
+            h('button', {
+              type: 'button',
+              'data-axio-task-open': 'true',
+              'aria-expanded': selected || false,
+              onClick: (event) => { event?.stopPropagation?.(); onOpen({ kind: 'task', id: task.taskId }) },
+            }, task.name ?? task.taskId),
             h(StatusChip, { status: task.status })),
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } },
-            (task.executor?.id == null ? h('span', null, 'executor: ', h(Unknown, { what: 'executor' })) : (task.executor.id === 'hub-orchestrator' ? 'Hub orchestrator' : task.executor.id === 'dsh-agent-loop' ? 'DSH agent-loop' : task.executor.id)),
-            identityText ? ` · ${identityText}` : '',
-            ` · attempt ${task.attempts?.count ?? 0}/${task.attempts?.max ?? '?'} · dispatch ×${task.attempts?.dispatchCount ?? 0} · spawn ×${task.attempts?.spawnCount ?? 0}`),
+          h('div', { className: 'ax-task-facts' },
+            h(FactChip, { label: 'executor', value: task.executor?.id == null ? UNKNOWN : (EXECUTOR_LABEL[task.executor.id] ?? task.executor.id) }),
+            h(FactChip, {
+              label: 'verify',
+              tone: verifyTone,
+              value: task.verify?.source == null
+                ? UNKNOWN
+                : `${task.verify.source} → ${task.verify.passed === true ? 'PASS' : task.verify.passed === false ? 'FAIL' : UNKNOWN}`,
+            }),
+            task.review?.verdict
+              ? h(FactChip, { label: 'review', tone: reviewTone, value: task.review.verdict })
+              : null,
+            deps.length > 0
+              ? h(FactChip, { label: 'deps', value: String(deps.length) })
+              : null),
           deps.length > 0
-            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: WARN } }, `phụ thuộc: ${deps.join(', ')}`)
+            ? h('div', { className: 'ax-task-note' }, 'depends on: ', deps.join(', '))
             : null,
           task.statusReason
-            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: MUTED } }, String(task.statusReason).slice(0, 150))
+            ? h('div', { className: 'ax-task-note' }, String(task.statusReason).slice(0, 150))
             : null,
-          h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } },
-            'verify: ',
-            task.verify?.source == null
-              ? h(Unknown, { what: 'verify source' })
-              : h('span', { 'data-axio-verify': String(task.verify.passed) }, `${task.verify.source} → ${task.verify.passed === true ? 'PASS' : task.verify.passed === false ? 'FAIL' : h(Unknown, { what: 'verify passed' })}`)),
-          task.review?.verdict
-            ? h('div', {
-                'data-axio-review': task.review.verdict,
-                style: { fontSize: TYPE.meta, marginTop: 2, color: task.review.verdict === 'approved' ? MUTED : BAD },
-              },
-              `review: ${task.review.verdict} · repair ${task.review.repairsUsed ?? 0}/${task.review.maxRepairs ?? '?'}`
-              + ((task.review.blockers ?? []).length ? ` · blockers: ${task.review.blockers.map((b) => b.code ?? b).join(', ')}` : ''))
-            : null,
-          task.recovery?.recovered
-            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: WARN } },
-                `recovery: interrupted ×${task.recovery.interruptedCount ?? 0} · reconcile ×${task.recovery.reconcileCount ?? 0}`)
-            : null,
-          // GATE 3.5 mục 9 (census): task Hub hiển thị quan hệ với run Hub —
-          // subtask nội bộ của Hub (chủ sở hữu: Hub daemon), không phải bridge task.
           task.hubSubtasks
-            ? h('div', { 'data-axio-hub-subtasks': typeof task.hubSubtasks.count === 'number' ? String(task.hubSubtasks.count) : UNKNOWN, style: { fontSize: TYPE.meta, marginTop: 2, color: MUTED } },
-                'Hub subtasks (run nội bộ): ',
-                typeof task.hubSubtasks.count === 'number'
-                  ? `${task.hubSubtasks.count}${Array.isArray(task.hubSubtasks.nodes) && task.hubSubtasks.nodes.length ? ` — ${task.hubSubtasks.nodes.map((n) => `${n.title ?? n.id ?? '?'}:${n.status ?? '?'}`).join(', ')}` : ''}`
-                  : h(Unknown, { what: 'axio.task.hub.subtasks (event cũ trước GATE 3.5)' }))
+            ? h('div', { className: 'ax-task-note' },
+              'Hub subtasks (internal run): ',
+              typeof task.hubSubtasks.count === 'number'
+                ? `${task.hubSubtasks.count}${Array.isArray(task.hubSubtasks.nodes) && task.hubSubtasks.nodes.length ? ` — ${task.hubSubtasks.nodes.map((n) => `${n.title ?? n.id ?? '?'}:${n.status ?? '?'}`).join(', ')}` : ''}`
+                : h(Unknown, { what: 'axio.task.hub.subtasks (event predating GATE 3.5)' }))
             : null,
-          usage
-            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } },
-                'usage: ',
-                usage.tokensUnknown === true
-                  ? h('span', null, 'tokens ', h(Unknown, { what: 'usage (tokensUnknown)' }))
-                  : h('span', null, `${usage.usedTokens ?? 0} tokens`))
-            : null,
-          task.verdict ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2, fontWeight: 600 } }, `verdict: ${VERDICT_LABEL[task.verdict] ?? task.verdict}`) : null,
-          h(TaskCommandRow, { task, commands, stoppable, onCommand, busy }),
-        )
+          identityText ? h('div', { className: 'ax-task-note' }, identityText) : null,
+          task.verdict ? h('div', { className: 'ax-task-note' }, 'verdict: ', h(VerdictChip, { verdict: task.verdict })) : null,
+          h(TaskCommandRow, { task, commands, stoppable, onCommand, busy }))
       }
 
       function TaskDetail({ task, replaySeq, onClose }) {
@@ -299,109 +1138,173 @@
         const d = task.detail ?? {}
         const verify = d.verify ?? {}
         const files = d.artifact?.files ?? []
-        return h('div', { 'data-axio-detail': 'true', 'data-axio-detail-task': task.taskId, style: { border: `1px solid #0969da`, borderRadius: 8, padding: '8px 10px', marginBottom: 8, background: 'color-mix(in srgb, #0969da 4%, transparent)' } },
-          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } },
-            h('span', { style: { fontWeight: 700, fontSize: 12 } }, `chi tiết: ${task.name ?? task.taskId}`),
-            h('button', { type: 'button', 'data-axio-detail-close': 'true', onClick: onClose, style: { border: `1px solid ${BORDER}`, background: 'transparent', borderRadius: 6, cursor: 'pointer', fontSize: TYPE.meta, padding: '2px 8px' } }, 'đóng')),
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } },
-            replaySeq != null ? `bằng chứng TẠI eventSeq ${replaySeq} (replay — chỉ event đã ghi)` : 'bằng chứng từ events (một nguồn)'),
+        const verifyTone = verify.passed === true ? 'ok' : verify.passed === false ? 'bad' : undefined
+        return h('div', { 'data-axio-detail': 'true', 'data-axio-detail-task': task.taskId },
+          h('div', { className: 'ax-detail-head' },
+            h('h3', { 'data-axio-detail-title': 'true' }, task.name ?? task.taskId),
+            h(AxButton, { label: 'Close', variant: 'ghost', size: 'sm', onClick: onClose, attributes: { 'data-axio-detail-close': 'true' } })),
+          h('p', { className: 'ax-caption' },
+            replaySeq != null ? `evidence AT eventSeq ${replaySeq} (replay — recorded events only)` : 'evidence from events (single source)'),
+          h('div', { className: 'ax-inspector-section' },
+            h('h4', null, 'Run'),
+            h(KeyVal, {
+              rows: [
+                { key: 'status', value: task.status ?? UNKNOWN, tone: STATUS_TONE[task.status] },
+                { key: 'executor', value: task.executor?.id == null ? h(Unknown, { what: 'executor' }) : (EXECUTOR_LABEL[task.executor.id] ?? task.executor.id) },
+                { key: 'attempts', value: `${task.attempts?.count ?? 0}/${task.attempts?.max ?? '?'} · dispatch ×${task.attempts?.dispatchCount ?? 0} · spawn ×${task.attempts?.spawnCount ?? 0}` },
+                { key: 'usage', value: task.usage == null ? h(Unknown, { what: 'usage (executor did not report)' }) : task.usage.tokensUnknown === true ? UNKNOWN : `${task.usage.usedTokens ?? 0} tokens` },
+                task.recovery?.recovered
+                  ? { key: 'recovery', value: `interrupted ×${task.recovery.interruptedCount ?? 0} · reconcile ×${task.recovery.reconcileCount ?? 0}`, tone: 'warn' }
+                  : null,
+                task.verdict ? { key: 'verdict', value: h(VerdictChip, { verdict: task.verdict }) } : null,
+              ],
+            })),
+          // REVIEW-11 P2: vòng model/tool của executor dispatcher — hiển thị đúng
+          // số liệu executor tự báo trong journal; task executor khác ⇒ không dòng.
+          task.dispatcher
+            ? h('div', { className: 'ax-inspector-section', 'data-axio-detail-dispatcher': 'true' },
+              h('h4', null, 'Model and tools'),
+              h(KeyVal, {
+                rows: [
+                  { key: 'model', value: h('span', { 'data-axio-detail-model': 'true' }, `${task.dispatcher.provider ?? UNKNOWN} · ${task.dispatcher.model ?? UNKNOWN}`) },
+                  { key: 'turns', value: `${task.dispatcher.turns ?? UNKNOWN} · ${task.dispatcher.toolCalls ?? UNKNOWN} tool calls` },
+                  { key: 'tokens', value: `${task.dispatcher.usedTokens ?? UNKNOWN}` },
+                  { key: 'stopped by', value: `${task.dispatcher.stoppedBy ?? UNKNOWN}` },
+                ],
+              }),
+              task.dispatcher.error ? h('p', { role: 'alert', className: 'ax-body-text' }, task.dispatcher.error) : null)
+            : null,
           // VERIFY EVIDENCE
-          h('div', { 'data-axio-detail-verify': verify.passed == null ? UNKNOWN : String(verify.passed), style: { fontSize: TYPE.meta, marginTop: 4 } },
-            'verification: ',
-            verify.source == null && verify.passed == null
-              ? h(Unknown, { what: 'verify event' })
-              : h('span', null, `${verify.source ?? UNKNOWN} → ${verify.passed == null ? UNKNOWN : verify.passed === true ? 'PASS' : 'FAIL'}`)),
-          Array.isArray(verify.results) && verify.results.length > 0
-            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: MUTED } },
-                verify.results.map((r, i) => h('div', { key: i, style: { color: r.ok ? OK : BAD } }, `${r.ok ? '✓' : '✗'} ${r.type} ${r.path ?? ''}${r.detail ? ` — ${String(r.detail).slice(0, 90)}` : ''}`)))
-            : (verify.results != null ? h('div', { style: { fontSize: TYPE.meta, color: MUTED } }, 'results rỗng (0 check)') : null),
+          h('div', { className: 'ax-inspector-section' },
+            h('h4', null, 'Verification'),
+            h(KeyVal, {
+              rows: [{
+                key: 'result',
+                tone: verifyTone,
+                value: verify.source == null && verify.passed == null
+                  ? h(Unknown, { what: 'verify event' })
+                  : h('span', { 'data-axio-detail-verify': verify.passed == null ? UNKNOWN : String(verify.passed) },
+                    `${verify.source ?? UNKNOWN} → ${verify.passed == null ? UNKNOWN : verify.passed === true ? 'PASS' : 'FAIL'}`),
+              }],
+            }),
+            Array.isArray(verify.results) && verify.results.length > 0
+              ? h('div', { className: 'ax-list', style: { marginBlockStart: '8px' } },
+                verify.results.map((r, i) => h('div', { key: i, className: 'ax-row' },
+                  h('div', { className: 'ax-row-head' },
+                    h('span', { className: 'ax-row-title', style: { color: r.ok ? 'var(--axio-ok-ink)' : 'var(--axio-bad-ink)' } }, `${r.ok ? '✓' : '✗'} ${r.type}`),
+                    h('span', { className: 'ax-row-meta' }, r.path ?? '')),
+                  r.detail ? h('div', { className: 'ax-row-meta' }, String(r.detail).slice(0, 90)) : null)))
+              : (verify.results != null ? h('p', { className: 'ax-caption' }, 'no results (0 checks)') : null)),
           // REVIEW HISTORY
           (d.reviews ?? []).length > 0
-            ? h('div', { 'data-axio-detail-review': 'true', style: { fontSize: TYPE.meta, marginTop: 4 } },
-                d.reviews.map((r, i) => h('div', { key: i, style: { color: r.verdict === 'approved' ? OK : BAD } },
-                  `seq ${r.seq} · review ${r.verdict ?? UNKNOWN} [${r.reviewer ?? UNKNOWN}]${(r.blockers ?? []).length ? ` · ${(r.blockers ?? []).map((b) => b.code ?? b).join(', ')}` : ''}`)))
+            ? h('div', { className: 'ax-inspector-section', 'data-axio-detail-review': 'true' },
+              h('h4', null, 'Review'),
+              h(KeyVal, {
+                rows: d.reviews.map((r, i) => ({
+                  key: `seq ${r.seq}`,
+                  tone: r.verdict === 'approved' ? 'ok' : 'bad',
+                  value: `${r.verdict ?? UNKNOWN} · ${r.reviewer ?? UNKNOWN}${(r.blockers ?? []).length ? ` · ${r.blockers.map((b) => b.code ?? b).join(', ')}` : ''}`,
+                })),
+              }))
             : null,
           (d.repairs ?? []).length > 0
-            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: WARN } },
-                d.repairs.map((r, i) => h('div', { key: i }, `seq ${r.seq} · repair ${r.repairs ?? UNKNOWN}/${r.maxRepairs ?? UNKNOWN} → attempt ${r.nextAttempt ?? UNKNOWN}${r.bounded ? ' (bounded)' : ''}`)))
+            ? h('div', { className: 'ax-inspector-section' },
+              h('h4', null, 'Repairs'),
+              h(KeyVal, {
+                rows: d.repairs.map((r, i) => ({
+                  key: `seq ${r.seq}`,
+                  tone: 'warn',
+                  value: `${r.repairs ?? UNKNOWN}/${r.maxRepairs ?? UNKNOWN} → attempt ${r.nextAttempt ?? UNKNOWN}${r.bounded ? ' (bounded)' : ''}`,
+                })),
+              }))
             : null,
           // ARTIFACT + DIFF (acceptance 5)
-          files.length > 0
-            ? h('div', { style: { marginTop: 4 } },
-                files.map((f) => h('details', { key: f.path, 'data-axio-diff': f.path, style: { marginTop: 2 } },
-                  h('summary', { style: { cursor: 'pointer', color: MUTED, fontSize: 11 } },
-                    `diff ${f.path}${f.sizeBytes != null ? ` · ${f.sizeBytes}B` : ''} · ${f.diffSource ?? UNKNOWN}`),
-                  typeof f.diffText === 'string'
-                    ? h('pre', {
-                        'data-axio-diff-text': 'true',
-                        style: { fontSize: TYPE.meta, background: `color-mix(in srgb, ${MUTED} 8%, transparent)`, padding: '4px 6px', borderRadius: 6, overflow: 'auto', maxHeight: 140, whiteSpace: 'pre-wrap', margin: '3px 0 0' },
-                      }, f.diffText + (f.truncated ? '\n… (đã cắt 4000 ký tự)' : ''))
-                    : h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } }, 'nội dung diff: ', h(Unknown, { what: 'diffText trong event' })))))
-            : h('div', { style: { fontSize: TYPE.meta, marginTop: 4 } }, 'artifact: ', h(Unknown, { what: 'artifact.diff event' })),
+          h('div', { className: 'ax-inspector-section' },
+            h('h4', null, 'Artifact'),
+            files.length > 0
+              ? h('div', null, files.map((f) => h('details', { key: f.path, 'data-axio-diff': f.path, className: 'ax-details' },
+                h('summary', null, `diff ${f.path}${f.sizeBytes != null ? ` · ${f.sizeBytes}B` : ''} · ${f.diffSource ?? UNKNOWN}`),
+                typeof f.diffText === 'string'
+                  ? h('pre', { 'data-axio-diff-text': 'true', className: 'ax-diff' }, f.diffText + (f.truncated ? '\n… (truncated at 4000 chars)' : ''))
+                  : h('div', { className: 'ax-row-meta' }, 'diff content: ', h(Unknown, { what: 'diffText in the event' })))))
+              : h('div', { className: 'ax-row-meta' }, 'artifact: ', h(Unknown, { what: 'artifact.diff event' }))),
           // SIDE EFFECTS
           (d.sideEffects ?? []).length > 0
-            ? h('div', { style: { fontSize: TYPE.meta, marginTop: 4, color: MUTED } },
-                d.sideEffects.map((w, i) => h('div', { key: i }, `${w.writeId} · ${w.path} · ${w.state ?? UNKNOWN}${w.reconciledFrom ? ' (reconciled)' : w.acknowledgedAt ? ' ✓ack' : ' ⧗chưa-ack'}`)))
+            ? h('div', { className: 'ax-inspector-section' },
+              h('h4', null, 'Side effects'),
+              h(KeyVal, {
+                rows: d.sideEffects.map((w, i) => ({
+                  key: w.writeId,
+                  value: `${w.path} · ${w.state ?? UNKNOWN}${w.reconciledFrom ? ' (reconciled)' : w.acknowledgedAt ? ' ✓ ack' : ' ⧗ unacked'}`,
+                })),
+              }))
             : null,
           // TRANSITIONS
           (d.transitions ?? []).length > 0
-            ? h('details', { style: { marginTop: 4 }, 'data-axio-detail-transitions': 'true' },
-                h('summary', { style: { cursor: 'pointer', color: MUTED, fontSize: 10 } }, `transitions (${d.transitions.length})`),
-                d.transitions.map((t, i) => h('div', { key: i, style: { fontSize: TYPE.meta, color: MUTED } },
-                  `seq ${t.seq} · ${t.from ?? '·'} → ${t.to}${t.reason ? ` — ${String(t.reason).slice(0, 90)}` : ''}`)))
-            : null,
-        )
+            ? h('details', { className: 'ax-details', 'data-axio-detail-transitions': 'true' },
+              h('summary', null, `Activity (${d.transitions.length} transitions)`),
+              h(KeyVal, {
+                rows: d.transitions.map((t, i) => ({
+                  key: `seq ${t.seq}`,
+                  value: `${t.from ?? '·'} → ${t.to}${t.reason ? ` — ${String(t.reason).slice(0, 90)}` : ''}`,
+                })),
+              }))
+            : null)
       }
 
       function BoardView({ data, onOpen, detailTask, replaySeq, commands, stoppable, onCommand, busy }) {
         const board = data?.views?.board
-        const census = data?.views?.census
+        const census = board?.census ?? null
         const goals = board?.goals ?? []
-        const canPause = commands?.has?.('dispatch.pause') === true
-        const canResume = commands?.has?.('dispatch.resume') === true
-        const gateBtn = (label, command, enabled, title) => h('button', {
-          type: 'button',
-          'data-axio-dispatch-cmd': command,
-          disabled: !enabled || busy,
-          title,
-          onClick: () => onCommand(command, {}),
-          style: {
-            fontSize: TYPE.meta, padding: '4px 10px', borderRadius: 6, cursor: enabled && !busy ? 'pointer' : 'not-allowed',
-            border: `1px solid ${BORDER}`, background: 'transparent', color: MUTED, opacity: enabled && !busy ? 1 : 0.45,
-          },
-        }, label)
+        const dispatchState = board?.system?.dispatchState ?? null
+        // Exactly-one guard: RUNNING/UNKNOWN → Pause; PAUSED → Resume; UNKNOWN → guidance line only.
+        const action = dispatchState === 'paused' ? 'resume' : 'pause'
+        const disabled = busy || (dispatchState != null && dispatchState !== 'paused')
         return h('div', { 'data-axio-view': 'board' },
-          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 6 } },
-            h('div', { style: { fontSize: TYPE.meta, color: MUTED } },
-              `goals ${board?.summary?.goals ?? 0} · tasks ${board?.summary?.tasks ?? 0} · đang chạy ${board?.summary?.active ?? 0} · done ${board?.summary?.done ?? 0} · blocked ${board?.summary?.blocked ?? 0} · failed ${board?.summary?.failed ?? 0} — nguồn: ${board?.source ?? UNKNOWN}`),
-            h('div', { style: { display: 'flex', gap: 4 } },
-              gateBtn('⏸ Pause dispatch', 'dispatch.pause', canPause, 'Đóng admission: không task mới được dispatch (task đang chạy không bị đụng tới)'),
-              gateBtn('▶ Resume dispatch', 'dispatch.resume', canResume, 'Mở lại admission: engine tự schedule lại task sẵn sàng'))),
+          h('div', { 'data-axio-board-header': 'true' },
+            h(SectionHead, {
+              title: 'Work board',
+              caption: goals.length === 0 ? undefined : `${goals.length} goal`,
+            }),
+            h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+              h(AxButton, {
+                label: dispatchState === 'paused' ? 'Resume new tasks' : 'Pause new tasks',
+                disabled,
+                title: dispatchState === 'paused'
+                  ? 'Reopen admission: the engine schedules ready tasks again'
+                  : 'Close admission: no new task is dispatched (running tasks are untouched)',
+                onClick: () => onCommand(`dispatch.${action}`, {}),
+                attributes: { 'data-axio-dispatch-cmd': `dispatch.${action}` },
+              }),
+              dispatchState == null
+                ? h('span', { className: 'ax-row-meta' }, 'admission state: ',
+                  h(Unknown, { what: 'dispatchState (no pause/resume event yet)' }))
+                : null)),
           // The census is diagnostic detail, not primary content: it collapses
           // into a disclosure so the board reads as goals and tasks first.
-          h('details', { 'data-axio-census': 'true', style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 12 } },
-            h('summary', { style: { cursor: 'pointer' } },
+          h('details', { 'data-axio-census': 'true', className: 'ax-details' },
+            h('summary', null,
               `${census?.boardCards ?? UNKNOWN} goal · ${census?.tasks ?? UNKNOWN} task · ${census?.members ?? UNKNOWN} executor`,
               census?.reconcile
-                ? (census.reconcile.consistent ? ' ✓ khớp' : ' ⚠ mất khớp đếm')
+                ? (census.reconcile.consistent ? ' ✓ consistent' : ' ⚠ count mismatch')
                 : ''),
-            h('div', { style: { marginTop: 4, lineHeight: 1.5 } },
-              'Board card = goal · member = nhóm executor · Hub subtask là run nội bộ bên trong Hub, không phải bridge task.',
-              h('div', { style: { marginTop: 2 } }, census?.relationNote ?? h(Unknown, { what: 'census relationNote' })))),
+            h('div', { className: 'ax-body-text', style: { marginBlockStart: '6px' } },
+              'A board card is a goal · a member is an executor group · Hub subtasks are internal runs inside the Hub, not bridge tasks.',
+              h('div', { style: { marginBlockStart: '4px' } }, census?.relationNote ?? h(Unknown, { what: 'census relationNote' })))),
           goals.length === 0
-            ? h('div', { 'data-axio-empty': 'true', style: { border: `1px dashed ${BORDER}`, borderRadius: 8, padding: '28px 20px', textAlign: 'center', color: MUTED } },
-                h('div', { style: { fontSize: TYPE.heading, fontWeight: 600, marginBottom: 6 } }, 'Chưa có goal nào'),
-                h('div', { style: { fontSize: TYPE.body } }, 'Mở tab Work để tạo goal đầu tiên — engine sẽ route và chạy nó.'))
+            ? h(EmptyState, {
+              what: 'No goals yet',
+              hint: 'Open the Work tab to create the first goal — the engine routes and runs it.',
+            })
             : null,
-          goals.map((goal) => h('div', { key: goal.goalId, 'data-axio-goal': goal.goalId, style: { marginBottom: 10 } },
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 } },
-              h('span', { style: { fontWeight: 600, fontSize: TYPE.body } }, String(goal.text ?? goal.goalId).slice(0, 72)),
-              h('span', { style: { display: 'flex', gap: 6, alignItems: 'baseline' } },
-                h('span', { 'data-axio-goal-tasks': String(goal.tasks?.length ?? 0), style: { fontSize: TYPE.meta, color: MUTED } }, `${goal.tasks?.length ?? 0} task`),
-                goal.verdict
-                  ? h('span', { 'data-axio-verdict': goal.verdict, style: { fontSize: TYPE.meta, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? OK : BAD } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
-                  : null)),
-            h('div', { style: { fontSize: TYPE.meta, color: MUTED } }, goal.goalId),
+          goals.map((goal) => h('div', { key: goal.goalId, 'data-axio-goal': goal.goalId },
+            h('div', { className: 'ax-goal-head', onClick: () => onOpen({ kind: 'goal', id: goal.goalId }), role: 'button', 'aria-label': `Open goal ${goal.goalId}` },  // clickable heading
+              h('div', { style: { minWidth: 0 } },
+                h('h3', { 'data-axio-board-title': 'true' }, goal.text ?? goal.goalId),
+                h('div', { className: 'ax-goal-meta' },
+                  h('span', { 'data-axio-goal-tasks': String(goal.tasks?.length ?? 0) }, `${goal.tasks?.length ?? 0} task`),
+                  h(VerdictChip, { verdict: goal.verdict }))),
+              h('span', { className: 'ax-caption', style: { overflowWrap: 'anywhere' } }, goal.goalId)),
             goal.tasks.map((t) => h(TaskCard, { key: t.taskId, task: t, onOpen, selected: t.taskId === detailTask, commands, stoppable, onCommand, busy })))))
       }
 
@@ -410,51 +1313,64 @@
       function MembersView({ data }) {
         const members = data?.views?.members?.members ?? []
         return h('div', { 'data-axio-view': 'members' },
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } }, `members ${members.length} — nguồn: ${data?.views?.members?.source ?? UNKNOWN}`),
-          members.length === 0 ? h('div', { style: { color: MUTED, fontSize: 12 } }, 'chưa có member nào') : null,
-          members.map((m) => h('div', { key: m.id, 'data-axio-member': m.id, 'data-axio-health': m.health?.state ?? UNKNOWN, style: { border: `1px solid ${BORDER}`, borderRadius: 8, padding: '6px 8px', marginBottom: 6 } },
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } },
-              h('span', { style: { fontWeight: 600, fontSize: 12 } }, m.id),
-              h('span', { 'data-axio-member-health': m.health?.state ?? UNKNOWN, style: { fontSize: TYPE.meta, fontWeight: 700, color: m.health?.state === 'ok' ? OK : m.health?.state === 'degraded' ? BAD : m.health?.state === UNKNOWN ? undefined : WARN } },
-                `health: ${m.health?.state ?? ''}`)),
-            m.title ? h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } }, m.title) : null,
-            h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } }, 'app: ', m.app == null ? h(Unknown, { what: 'app' }) : m.app),
-            h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } }, 'model: ', h(Unknown, { what: 'model (không nằm trong event)' })),
-            h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: MUTED } },
-              'capabilities: ', Array.isArray(m.capabilities) && m.capabilities.length ? m.capabilities.join(' · ') : h(Unknown, { what: 'capabilities catalog' })),
-            h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } },
-              'identity: ',
-              (m.identity?.pids?.length ? `pid ${m.identity.pids.join(', ')}` : null)
-              ?? (m.identity?.hubTaskIds?.length ? `hubTask ${m.identity.hubTaskIds.join(', ')}` : null)
-              ?? h(Unknown, { what: 'executor identity' }),
-              m.identity?.spawnCount ? ` · spawn ×${m.identity.spawnCount}` : ''),
-            h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } },
-              `sở hữu ${m.ownershipCount} task · attempts: dispatch ×${m.attempts?.dispatchCount ?? 0} · spawn ×${m.attempts?.spawnCount ?? 0}`),
-            h('div', { style: { fontSize: TYPE.meta, marginTop: 2 } },
-              'usage: ',
-              m.usage?.tokensUnknown === true
-                ? h('span', null, 'tokens ', h(Unknown, { what: 'usage member' }))
-                : h('span', null, `${m.usage?.usedTokens ?? 0} tokens (known)`)),
-            h('div', { style: { fontSize: TYPE.meta, marginTop: 2, color: MUTED } },
-              'health basis: ', m.health?.basis ?? h(Unknown, { what: 'health basis' })),
-            (m.tasks ?? []).length > 0
-              ? h('div', { style: { fontSize: TYPE.meta, marginTop: 3 } },
-                  m.tasks.map((t) => h('div', { key: t.taskId },
-                    h('span', { style: { color: STATUS_COLOR[t.status] ?? MUTED, fontWeight: 600 } }, STATUS_LABEL[t.status] ?? t.status),
-                    ` — ${t.name} (${t.taskId})`)))
-              : null,
-          )))
+          h(SectionHead, { title: 'Executors', caption: `${members.length} member · source: ${data?.views?.members?.source ?? UNKNOWN}` }),
+          members.length === 0
+            ? h(EmptyState, { what: 'No executors yet', hint: 'An executor appears here once the engine records its ownership of a task.' })
+            : h('div', { className: 'ax-list' }, members.map((m) => h('div', {
+                key: m.id, 'data-axio-member': m.id, 'data-axio-health': m.health?.state ?? UNKNOWN, className: 'ax-row',
+              },
+                h('div', { className: 'ax-row-head' },
+                  h('span', { className: 'ax-row-title' }, m.id),
+                  h('span', { 'data-axio-member-health': m.health?.state ?? UNKNOWN, className: 'ax-chip', 'data-tone': m.health?.state === 'ok' ? 'ok' : m.health?.state === 'degraded' ? 'bad' : 'muted' },
+                    `health: ${m.health?.state ?? ''}`)),
+                m.title ? h('div', { className: 'ax-row-meta' }, m.title) : null,
+                h(KeyVal, {
+                  rows: [
+                    { key: 'app', value: m.app == null ? h(Unknown, { what: 'app' }) : m.app },
+                    { key: 'model', value: m.model === UNKNOWN ? h(Unknown, { what: 'model' }) : m.model },
+                    { key: 'capabilities', value: Array.isArray(m.capabilities) && m.capabilities.length ? m.capabilities.join(' · ') : h(Unknown, { what: 'capabilities catalog' }) },
+                    { key: 'identity', value: (m.identity?.pids?.length ? `pid ${m.identity.pids.join(', ')}` : null) ?? (m.identity?.hubTaskIds?.length ? `hubTask ${m.identity.hubTaskIds.join(', ')}` : null) ?? h(Unknown, { what: 'executor identity' }) },
+                    { key: 'owns', value: `${m.ownershipCount} task · dispatch ×${m.attempts?.dispatchCount ?? 0} · spawn ×${m.attempts?.spawnCount ?? 0}` },
+                    { key: 'usage', value: m.usage?.tokensUnknown === true ? h(Unknown, { what: 'usage member' }) : `${m.usage?.usedTokens ?? 0} tokens (known)` },
+                    { key: 'health basis', value: m.health?.basis ?? h(Unknown, { what: 'health basis' }) },
+                  ],
+                }),
+                (m.tasks ?? []).length > 0
+                  ? h('div', { className: 'ax-row-meta' }, m.tasks.map((t) => h('div', { key: t.taskId },
+                      h(StatusChip, { status: t.status }), ' — ', t.name, ' (', t.taskId, ')')))
+                  : null))))
       }
 
       /* ---------------- GRAPH ---------------- */
 
-      function GraphView({ data, onOpenNode, detailTask, replaySeq }) {
+      function GraphView({ data, onOpenNode, detailTask }) {
         const graph = data?.views?.graph
         const nodes = graph?.nodes ?? []
         const edges = graph?.edges ?? []
+        const viewport = useRef(null)
+        const drag = useRef(null)
+        const [panning, setPanning] = useState(false)
+        const [zoom, setZoom] = useState(1)
+        const adjustZoom = (factor) => setZoom((value) => Math.max(0.15, Math.min(2.5, value * factor)))
+        const fit = () => {
+          const pane = viewport.current
+          setZoom(Math.min(1, pane.clientWidth / width, pane.clientHeight / height))
+          pane.scrollTo(0, 0)
+        }
+        const startPan = (event) => {
+          if (event.pointerType !== 'mouse' || event.button !== 0 || event.target.closest('[data-axio-node]')) return
+          const pane = event.currentTarget
+          drag.current = { id: event.pointerId, x: event.clientX + pane.scrollLeft, y: event.clientY + pane.scrollTop }
+          pane.setPointerCapture(event.pointerId)
+          setPanning(true)
+        }
+        const endPan = () => {
+          drag.current = null
+          setPanning(false)
+        }
         // Wider columns and rows than the sidebar-era defaults: the graph now
         // owns a full-width column, and 132px columns left most of it empty.
-        const L = graph?.layout ?? { rowHeight: 92, nodeWidth: 168, nodeHeight: 52, colWidth: 216, padding: 24 }
+        const L = graph?.layout ?? { rowHeight: 92, nodeWidth: 176, nodeHeight: 56, colWidth: 216, padding: 24 }
         const maxRow = nodes.reduce((m, n) => Math.max(m, n.row ?? 0), 0)
         const maxCol = nodes.reduce((m, n) => Math.max(m, n.col ?? 0), 0)
         const width = L.padding * 2 + (maxCol + 1) * L.colWidth
@@ -463,86 +1379,107 @@
           x: L.padding + (n.col ?? 0) * L.colWidth,
           y: L.padding + (n.row ?? 0) * L.rowHeight,
         })
-        const nodeFill = (n) => {
-          if (n.type === 'worker') return `color-mix(in srgb, ${STATUS_COLOR[n.status] ?? MUTED} 10%, transparent)`
-          if (n.type === 'goal') return `color-mix(in srgb, ${ACCENT} 10%, transparent)`
-          if (n.type === 'planner') return `color-mix(in srgb, ${WARN} 10%, transparent)`
-          if (n.type === 'reviewer') return `color-mix(in srgb, ${WARN} 12%, transparent)`
-          if (n.type === 'artifact') return `color-mix(in srgb, ${MUTED} 8%, transparent)`
-          return `color-mix(in srgb, ${BAD} 8%, transparent)`
-        }
-        // SVG không hiểu color-mix trong mọi trường hợp — dùng fill đậm nhạt qua opacity.
-        const fillFor = (n) => {
-          if (n.type === 'worker') return STATUS_COLOR[n.status] ?? MUTED
-          if (n.type === 'goal') return ACCENT
-          if (n.type === 'planner') return WARN
-          if (n.type === 'reviewer') return WARN
-          if (n.type === 'artifact') return MUTED
-          return BAD
+        const toneFor = (n) => {
+          if (n.type === 'worker') return STATUS_TONE[n.status] ?? 'muted'
+          if (n.type === 'goal') return 'accent'
+          if (n.type === 'planner' || n.type === 'reviewer') return 'warn'
+          if (n.type === 'artifact') return 'muted'
+          return 'bad'
         }
         const byId = new Map(nodes.map((n) => [n.id, n]))
+        const goals = new Map((data?.views?.board?.goals ?? []).map((goal) => [goal.goalId, goal.text]))
         return h('div', { 'data-axio-view': 'graph' },
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 4 } },
-            `graph ${graph?.counts?.nodes ?? 0} node · ${graph?.counts?.edges ?? 0} edge — kinds: ${Object.entries(graph?.counts?.byKind ?? {}).map(([k, v]) => `${k}×${v}`).join(' · ') || UNKNOWN}`),
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } },
-            'edge: ', Object.entries(EDGE_STYLE).map(([k, s]) => h('span', { key: k, style: { marginRight: 8 } },
-              h('span', { style: { display: 'inline-block', width: 16, height: 0, borderTop: `2px ${s.dash ? 'dashed' : 'solid'} ${s.stroke}`, verticalAlign: 'middle', marginRight: 3 } }), k))),
+          h('div', { 'data-axio-graph-header': 'true' },
+            h(SectionHead, { title: 'Dispatch graph', caption: nodes.length === 0 ? undefined : `${nodes.length} node · ${edges.length} edge` }),
+            nodes.length > 0 ? h('div', { 'data-axio-graph-controls': 'true', role: 'group', 'aria-label': 'Graph view controls' },
+              h(AxButton, { label: '−', size: 'sm', title: 'Zoom out', onClick: () => adjustZoom(1 / 1.25), disabled: zoom <= 0.15, attributes: { 'aria-label': 'Zoom out' } }),
+              h(AxButton, { label: '+', size: 'sm', title: 'Zoom in', onClick: () => adjustZoom(1.25), disabled: zoom >= 2.5, attributes: { 'aria-label': 'Zoom in' } }),
+              h(AxButton, { label: 'Fit', size: 'sm', title: 'Fit the graph to the canvas', onClick: fit }),
+              h(AxButton, { label: Math.round(zoom * 100) + '%', size: 'sm', title: 'Reset zoom', onClick: () => setZoom(1), attributes: { 'aria-label': 'Reset zoom' } })) : null),
+          h('div', { 'data-axio-graph-legend': 'true' },
+            Object.entries(EDGE_STYLE).map(([kind, style]) => h('span', { key: kind, className: 'ax-legend-item' },
+              h('span', {
+                className: 'ax-legend-swatch',
+                'data-tone': style.stroke,
+                style: style.dash ? { borderTopStyle: 'dashed' } : undefined,
+              }),
+              kind))),
           nodes.length === 0
             ? h(EmptyState, {
-                what: 'Chưa có gì để vẽ',
-                hint: 'Graph dựng từ chính events của journal: goal, task, worker, reviewer và artifact xuất hiện ở đây khi có công việc chạy.',
-              })
+              what: 'Nothing to draw yet',
+              hint: 'The graph is built from the events of the journal: goals, tasks, workers, reviewers and artifacts appear here as work runs.',
+            })
             : null,
-          // The canvas takes the height the workspace gives it; a fixed 300px cap
-          // forced scrolling inside a column that had room to spare.
-          h('div', { 'data-axio-graph-scroll': 'true', style: { overflow: 'auto', minHeight: 260, height: 'calc(100% - 96px)', border: `1px solid ${BORDER}`, borderRadius: 8 } },
-            h('svg', { 'data-axio-graph': 'true', width, height, style: { display: 'block' } },
+          nodes.length > 0 ? h('div', {
+            ref: viewport, 'data-axio-graph-scroll': 'true', 'data-panning': panning || undefined,
+            tabIndex: 0, role: 'region', 'aria-label': 'Scrollable graph canvas',
+            onPointerDown: startPan,
+            onPointerMove: (event) => {
+              const active = drag.current
+              if (active?.id === event.pointerId) event.currentTarget.scrollTo(active.x - event.clientX, active.y - event.clientY)
+            },
+            onPointerUp: endPan, onPointerCancel: endPan, onLostPointerCapture: endPan,
+          },
+            h('svg', { 'data-axio-graph': 'true', width: width * zoom, height: height * zoom, viewBox: '0 0 ' + width + ' ' + height },
               h('defs', null,
-                Object.entries(EDGE_STYLE).map(([k, s]) => h('marker', { key: k, id: `axio-arrow-${k}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' },
-                  h('path', { d: 'M 0 0 L 10 5 L 0 10 z', fill: s.stroke })))),
+                Object.entries(EDGE_STYLE).map(([kind, style]) => h('marker', { key: kind, id: `axio-arrow-${kind}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' },
+                  h('path', { d: 'M 0 0 L 10 5 L 0 10 z', fill: 'currentColor' })))),
               edges.map((e) => {
                 const a = byId.get(e.from); const b = byId.get(e.to)
                 if (!a || !b) return null
                 const pa = pos(a); const pb = pos(b)
-                const x1 = pa.x + L.nodeWidth / 2; const y1 = pa.y + L.nodeHeight
-                const x2 = pb.x + L.nodeWidth / 2; const y2 = pb.y
-                const s = EDGE_STYLE[e.kind] ?? EDGE_STYLE.artifact
-                return h('line', {
-                  key: e.id, 'data-axio-edge': e.kind, x1, y1, x2, y2,
-                  stroke: s.stroke, strokeWidth: e.kind === 'recovery' ? 2 : 1.2,
-                  strokeDasharray: s.dash ?? undefined, markerEnd: `url(#axio-arrow-${e.kind})`,
+                const upward = pb.y < pa.y
+                const x1 = pa.x + L.nodeWidth / 2
+                const x2 = pb.x + L.nodeWidth / 2
+                const y1 = pa.y + (upward ? 0 : L.nodeHeight)
+                const y2 = pb.y + (upward ? L.nodeHeight : 0)
+                const bend = (y1 + y2) / 2
+                return h('path', {
+                  key: e.id, 'data-axio-edge': e.kind, fill: 'none', className: 'ax-edge',
+                  'data-tone': EDGE_STYLE[e.kind]?.stroke ?? 'muted',
+                  d: 'M ' + x1 + ' ' + y1 + ' C ' + x1 + ' ' + bend + ', ' + x2 + ' ' + bend + ', ' + x2 + ' ' + y2,
+                  strokeWidth: e.kind === 'recovery' ? 2 : 1.2,
+                  strokeDasharray: EDGE_STYLE[e.kind]?.dash ?? undefined,
+                  markerEnd: `url(#axio-arrow-${e.kind})`,
                 })
               }),
               nodes.map((n) => {
                 const p = pos(n)
                 const isWorker = n.type === 'worker'
-                const clickable = isWorker && typeof onOpenNode === 'function'
-                const label = h('text', { x: L.nodeWidth / 2, y: isWorker ? 17 : 22, textAnchor: 'middle', fontSize: TYPE.meta, fontWeight: 600, fill: 'currentColor' },
-                  String(n.label ?? n.id).slice(0, 20))
+                const clickable = isWorker && n.taskId != null && typeof onOpenNode === 'function'
+                const fullLabel = String((n.type === 'goal' ? goals.get(n.goalId) : n.path) ?? n.label ?? n.id)
+                const label = h('text', { x: L.nodeWidth / 2, y: isWorker ? 20 : 24, textAnchor: 'middle', fontSize: TYPE.meta, className: 'ax-node-label' },
+                  fullLabel.length > 24 ? fullLabel.slice(0, 23) + '…' : fullLabel)
                 const sub = isWorker
-                  ? h('text', { x: L.nodeWidth / 2, y: 32, textAnchor: 'middle', fontSize: 9, fill: STATUS_COLOR[n.status] ?? MUTED },
-                      `${STATUS_LABEL[n.status] ?? n.status ?? UNKNOWN}${n.executor ? ` · ${n.executor === 'hub-orchestrator' ? 'hub' : 'dsh'}` : ''}`)
+                  ? h('text', { x: L.nodeWidth / 2, y: 38, textAnchor: 'middle', fontSize: TYPE.meta, className: 'ax-node-sub' },
+                    `${STATUS_LABEL[n.status] ?? n.status ?? UNKNOWN}${n.executor ? ` · ${EXECUTOR_LABEL[n.executor] ?? n.executor}` : ''}`)
                   : (n.type === 'planner' && Array.isArray(n.rules) && n.rules.length
-                      ? h('text', { x: L.nodeWidth / 2, y: 32, textAnchor: 'middle', fontSize: 8, fill: MUTED }, n.rules.join(', ').slice(0, 26))
-                      : null)
+                    ? h('text', { x: L.nodeWidth / 2, y: 38, textAnchor: 'middle', fontSize: TYPE.meta, className: 'ax-node-sub' }, n.rules.join(', ').slice(0, 26))
+                    : null)
                 return h('g', {
                   key: n.id,
                   'data-axio-node': n.id,
                   'data-axio-node-type': n.type,
+                  'data-tone': toneFor(n),
+                  'data-selected': n.taskId != null && n.taskId === detailTask ? 'true' : undefined,
+                  className: 'ax-node',
                   transform: `translate(${p.x}, ${p.y})`,
                   onClick: clickable ? () => onOpenNode(n.taskId) : undefined,
-                  style: { cursor: clickable ? 'pointer' : 'default' },
+                  tabIndex: clickable ? 0 : undefined,
+                  role: clickable ? 'button' : undefined,
+                  'aria-label': clickable ? fullLabel + ' · ' + (STATUS_LABEL[n.status] ?? n.status ?? UNKNOWN) : undefined,
+                  'aria-expanded': clickable ? n.taskId === detailTask : undefined,
+                  onKeyDown: clickable ? (event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return
+                    event.preventDefault()
+                    onOpenNode(n.taskId)
+                  } : undefined,
                 },
-                  h('rect', {
-                    width: L.nodeWidth, height: L.nodeHeight, rx: 8,
-                    fill: fillFor(n), fillOpacity: n.type === 'unknown' ? 0.08 : 0.12,
-                    stroke: n.type === 'worker' && n.taskId === detailTask ? ACCENT : fillFor(n),
-                    strokeOpacity: 0.8, strokeWidth: n.type === 'worker' && n.taskId === detailTask ? 2 : 1,
-                    strokeDasharray: n.type === 'unknown' ? '4,3' : undefined,
-                  }),
+                  h('title', null, fullLabel),
+                  h('rect', { width: L.nodeWidth, height: L.nodeHeight, rx: 8, strokeDasharray: n.type === 'unknown' ? '4,3' : undefined }),
                   label,
                   sub)
-              }))))
+              }))) : null)
       }
 
       /* ---------------- REPLAY ---------------- */
@@ -556,103 +1493,93 @@
         const board = shown?.views?.board
         // tasks nằm trong goals[].tasks (board view shape) — flatten để snapshot hiển thị.
         const snapTasks = (board?.goals ?? []).flatMap((g) => g.tasks ?? [])
+        const step = (label, target, ariaLabel, pressed) => h(AxButton, {
+          label,
+          size: 'sm',
+          onClick: () => setReplaySeq(target),
+          attributes: { 'aria-pressed': pressed ? 'true' : undefined, 'aria-label': ariaLabel },
+        })
         return h('div', { 'data-axio-view': 'replay' },
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } },
-            `Graph Replay — dựng lại trạng thái TẠI eventSeq bằng foldEvents (đọc-thuần, KHÔNG thực thi lại side effect). head = ${headSeq}`),
-          h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 } },
-            h('button', { type: 'button', 'data-axio-replay-live': 'true', onClick: () => setReplaySeq(null), style: stepperBtn(replaySeq == null) }, '● LIVE'),
-            h('button', { type: 'button', 'data-axio-replay-first': 'true', onClick: () => setReplaySeq(0), style: stepperBtn(false) }, '|◀'),
-            h('button', { type: 'button', 'data-axio-replay-prev': 'true', onClick: () => setReplaySeq((s) => Math.max(0, (s ?? headSeq) - 1)), style: stepperBtn(false) }, '◀'),
-            h('span', { 'data-axio-replay-seq': 'current', style: { fontSize: TYPE.meta, fontWeight: 700, padding: '2px 8px', border: `1px solid ${BORDER}`, borderRadius: 6, minWidth: 84, textAlign: 'center' } },
+          h(SectionHead, {
+            title: 'Replay',
+            caption: `state rebuilt at eventSeq through foldEvents (read-only, side effects never re-executed). head = ${headSeq}`,
+          }),
+          h('div', { className: 'ax-stepper', role: 'group', 'aria-label': 'Replay transport' },
+            h(AxButton, { label: '● Live', size: 'sm', onClick: () => setReplaySeq(null), attributes: { 'data-axio-replay-live': 'true', 'aria-pressed': replaySeq == null ? 'true' : 'false' } }),
+            step('First', 0, 'Replay to the first event'),
+            step('Prev', Math.max(0, (replaySeq ?? headSeq) - 1), 'Replay one event back'),
+            h('span', { 'data-axio-replay-seq': 'current', className: 'ax-stepper-readout' },
               replaySeq == null ? `live @ ${headSeq}` : `seq ${replaySeq}/${headSeq}`),
-            h('button', { type: 'button', 'data-axio-replay-next': 'true', onClick: () => setReplaySeq((s) => Math.min(headSeq, (s ?? 0) + 1)), style: stepperBtn(false) }, '▶'),
-            h('button', { type: 'button', 'data-axio-replay-head': 'true', onClick: () => setReplaySeq(headSeq), style: stepperBtn(false) }, '▶|'),
+            step('Next', Math.min(headSeq, (replaySeq ?? 0) + 1), 'Replay one event forward'),
+            step('Last', headSeq, 'Replay to the newest event'),
             crashSeq != null
               ? [
-                  h('button', { type: 'button', key: 'bc', 'data-axio-replay-marker': 'before-crash', onClick: () => setReplaySeq(Math.max(0, crashSeq - 1)), style: stepperBtn(false) }, 'TRƯỚC crash'),
-                  h('button', { type: 'button', key: 'ar', 'data-axio-replay-marker': 'after-recovery', onClick: () => setReplaySeq(headSeq), style: stepperBtn(false) }, 'SAU recovery'),
+                  h(AxButton, { key: 'bc', label: 'Before crash', size: 'sm', onClick: () => setReplaySeq(Math.max(0, crashSeq - 1)), attributes: { 'data-axio-replay-marker': 'before-crash' } }),
+                  h(AxButton, { key: 'ar', label: 'After recovery', size: 'sm', onClick: () => setReplaySeq(headSeq), attributes: { 'data-axio-replay-marker': 'after-recovery' } }),
                 ]
-              : h('span', { style: { fontSize: TYPE.meta, color: MUTED } }, '(không có event crash trong lịch sử — marker tắt)')),
-          h('div', { 'data-axio-replay-snapshot': 'true', style: { border: `1px solid ${BORDER}`, borderRadius: 8, padding: '6px 8px', marginBottom: 6 } },
-            h('div', { style: { fontSize: TYPE.meta, color: MUTED } },
-              replayLoading ? 'đang dựng lại…' : replaySeq == null ? 'đang xem TRỰC TIẾP (live)' : `snapshot @ seq ${replaySeq}${shown?.replay?.known === false ? ' — seq NGOÀI head: dữ liệu hiển thị UNKNOWN' : ''}`),
-            h('div', { style: { fontSize: TYPE.meta, marginTop: 4 } },
-              'trạng thái: ',
+              : h('span', { className: 'ax-caption' }, 'no crash event in history — the marker stays off')),
+          h(Card, { attributes: { 'data-axio-replay-snapshot': 'true' } },
+            h('div', { className: 'ax-caption' },
+              replayLoading ? 'rebuilding…' : replaySeq == null ? 'viewing live' : `snapshot @ seq ${replaySeq}${shown?.replay?.known === false ? ' — seq beyond head: data shows UNKNOWN' : ''}`),
+            h('div', { style: { marginBlockStart: '8px' } },
+              h('span', { className: 'ax-caption' }, 'state: '),
               snapTasks.length === 0
-                ? h('span', { style: { color: MUTED } }, 'chưa có task (events rỗng tại seq này)')
-                : snapTasks.map((t) => h('span', { key: t.taskId, 'data-axio-replay-task-status': `${t.name}:${t.status}`, style: { marginRight: 8 } },
-                    h('span', { style: { color: STATUS_COLOR[t.status] ?? MUTED, fontWeight: 600 } }, STATUS_LABEL[t.status] ?? t.status),
-                    ` ${t.name}`))),
-            h('div', { style: { fontSize: TYPE.meta, marginTop: 4 } },
-              'goal verdict: ',
+                ? h('span', { className: 'ax-row-meta' }, 'no task yet (no events at this seq)')
+                : h('div', { className: 'ax-task-facts' }, snapTasks.map((t) => h('span', {
+                  key: t.taskId, 'data-axio-replay-task-status': `${t.name}:${t.status}`, className: 'ax-fact-chip',
+                }, h(StatusChip, { status: t.status }), ' ', t.name)))),
+            h('div', { style: { marginBlockStart: '8px' } },
+              h('span', { className: 'ax-caption' }, 'goal verdict: '),
               (board?.goals ?? []).map((g) => g.verdict).filter(Boolean).length
-                ? (board?.goals ?? []).map((g) => h('span', { key: g.goalId, 'data-axio-replay-goal-verdict': g.verdict ?? UNKNOWN, style: { marginRight: 8, fontWeight: 700, color: g.verdict === 'verified' ? OK : g.verdict ? BAD : MUTED } }, g.verdict ?? UNKNOWN))
-                : h('span', { style: { color: MUTED } }, 'chưa có verdict')),
-            h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 4 } },
-              `graph: ${shown?.views?.graph?.counts?.nodes ?? 0} node · ${shown?.views?.graph?.counts?.edges ?? 0} edge · agents exchange: ${shown?.views?.agents?.exchanges?.length ?? 0}`)),
-          h('div', { 'data-axio-replay-timeline': 'true', style: { maxHeight: 170, overflow: 'auto', border: `1px solid ${BORDER}`, borderRadius: 8 } },
-            timeline.length === 0 ? h('div', { style: { padding: 6, fontSize: TYPE.meta, color: MUTED } }, 'chưa có event') : null,
-            [...timeline].reverse().map((e) => h('div', {
+                ? h('div', { className: 'ax-task-facts' }, (board?.goals ?? []).map((g) => h('span', {
+                  key: g.goalId, 'data-axio-replay-goal-verdict': g.verdict ?? UNKNOWN, className: 'ax-fact-chip',
+                }, h(VerdictChip, { verdict: g.verdict }))))
+                : h('span', { className: 'ax-row-meta' }, 'no verdict yet')),
+            h('div', { style: { marginBlockStart: '8px' } },
+              h('span', { className: 'ax-caption' }, 'graph: '),
+              h('span', { className: 'ax-row-meta' },
+                `${shown?.views?.graph?.counts?.nodes ?? 0} node · ${shown?.views?.graph?.counts?.edges ?? 0} edge · agents exchange: ${shown?.views?.agents?.exchanges?.length ?? 0}`))),
+          h('div', { 'data-axio-replay-timeline': 'true', className: 'ax-timeline' },
+            timeline.length === 0 ? h('div', { style: { padding: '10px' }, className: 'ax-row-meta' }, 'no events yet') : null,
+            [...timeline].reverse().map((e) => h('button', {
               key: e.seq,
+              type: 'button',
               'data-axio-timeline-row': e.seq,
+              'aria-current': replaySeq === e.seq ? 'true' : undefined,
+              className: 'ax-timeline-row',
               onClick: () => setReplaySeq(e.seq),
-              style: {
-                display: 'flex', gap: 6, fontSize: TYPE.meta, padding: '2px 6px', cursor: 'pointer',
-                background: replaySeq === e.seq ? 'color-mix(in srgb, #0969da 10%, transparent)' : 'transparent',
-                borderBottom: `1px solid color-mix(in srgb, ${MUTED} 10%, transparent)`,
-              },
             },
-              h('span', { style: { fontWeight: 700, minWidth: 30 } }, e.seq),
-              h('span', { style: { minWidth: 150, fontFamily: 'monospace' } }, e.type),
-              h('span', { style: { color: MUTED } }, e.taskId ? String(e.taskId).split('-').slice(-1)[0] : (e.goalId ? 'goal' : ''))))))
-      }
-
-      function stepperBtn(active) {
-        return {
-          border: `1px solid ${active ? ACCENT : BORDER}`, background: active ? 'color-mix(in srgb, #0969da 10%, transparent)' : 'transparent',
-          borderRadius: 6, cursor: 'pointer', fontSize: TYPE.meta, padding: '2px 7px',
-          // kế thừa màu chữ host — fallback #1f2328 gần-đen sẽ vô hình trên dark (observed)
-          color: 'inherit',
-        }
+              h('span', { className: 'ax-timeline-seq' }, e.seq),
+              h('span', { className: 'ax-timeline-type' }, e.type),
+              h('span', null, e.taskId ? String(e.taskId).split('-').slice(-1)[0] : (e.goalId ? 'goal' : '')))))
+        )
       }
 
       /* ---------------- SHARED AGENT BOARD ---------------- */
 
-      /**
-       * Shared empty state. A one-line message in a full-width column reads as a
-       * broken surface, so every view states what is missing and what produces
-       * it rather than leaving the area blank.
-       */
-      function EmptyState({ what, hint }) {
-        return h('div', {
-          'data-axio-empty': 'true',
-          style: { border: `1px dashed ${BORDER}`, borderRadius: 8, padding: '28px 20px', textAlign: 'center', color: MUTED, maxWidth: 640, margin: '0 auto' },
-        },
-          h('div', { style: { fontSize: TYPE.heading, fontWeight: 600, marginBottom: 6 } }, what),
-          h('div', { style: { fontSize: TYPE.body } }, hint))
-      }
-
       function AgentsView({ data }) {
         const agents = data?.views?.agents
         const rows = agents?.exchanges ?? []
-        const kindColor = { review: WARN, repair: BAD, recovery: WARN, reconcile: ACCENT, verdict: OK }
+        const kindTone = { review: 'warn', repair: 'bad', recovery: 'warn', reconcile: 'accent', verdict: 'ok' }
         return h('div', { 'data-axio-view': 'agents' },
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 10 } },
-            `${rows.length} exchange — nguồn: ${agents?.source ?? UNKNOWN}. ${agents?.note ?? ''}`),
+          h(SectionHead, {
+            title: 'Agent exchanges',
+            caption: `${rows.length} exchange · source: ${agents?.source ?? UNKNOWN}${agents?.note ? ` · ${agents.note}` : ''}`,
+          }),
           rows.length === 0
             ? h(EmptyState, {
-                what: 'Chưa có trao đổi giữa các agent',
-                hint: 'Mỗi lần reviewer chấm, repair chạy, hay recovery/reconcile xảy ra, trao đổi tương ứng xuất hiện ở đây kèm seq để đối chiếu journal.',
-              })
-            : null,
-          rows.map((x) => h('div', { key: x.seq, 'data-axio-agent-row': x.kind, 'data-axio-agent-seq': x.seq, style: { border: `1px solid ${BORDER}`, borderLeft: `3px solid ${kindColor[x.kind] ?? MUTED}`, borderRadius: 6, padding: '4px 8px', marginBottom: 4 } },
-            h('div', { style: { fontSize: TYPE.meta, color: MUTED, display: 'flex', gap: 6 } },
-              h('span', { style: { fontWeight: 700 } }, `#${x.seq}`),
-              h('span', { style: { fontWeight: 700, color: kindColor[x.kind] ?? MUTED } }, x.kind),
-              h('span', null, new Date(x.at).toLocaleTimeString())),
-            h('div', { style: { fontSize: TYPE.meta, marginTop: 1 } },
-              h('span', { style: { fontWeight: 600 } }, x.from), ' → ', h('span', { style: { fontWeight: 600 } }, x.to ?? UNKNOWN)),
-            h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 1 } }, x.summary))))
+              what: 'No agent exchanges yet',
+              hint: 'Each review verdict, repair run, and recovery/reconcile produces an exchange here with the seq to check against the journal.',
+            })
+            : h('div', { className: 'ax-list' }, rows.map((x) => h('div', {
+              key: x.seq, 'data-axio-agent-row': x.kind, 'data-axio-agent-seq': x.seq, className: 'ax-row',
+            },
+              h('div', { className: 'ax-row-head' },
+                h('span', { className: 'ax-row-title' }, x.kind),
+                h('span', { className: 'ax-row-meta' }, `#${x.seq} · ${new Date(x.at).toLocaleTimeString()}`)),
+              h('div', { className: 'ax-row-meta' }, h('b', null, x.from), ' → ', h('b', null, x.to ?? UNKNOWN)),
+              h('div', { className: 'ax-row-meta' }, x.summary))))
+        )
       }
 
       /* ---------------- GOAL CENTER (tạo goal từ UI — cùng permissions Peer) ---------------- */
@@ -661,282 +1588,153 @@
       // multi-step + verify độc lập ⇒ Hub orchestrator; trivial/focused ⇒ DSH
       // agent-loop (dispatch DSH bị host này từ chối vì sẽ spawn model-backed CLI —
       // hiển thị đúng lý do, không giả vờ gửi được).
-      function GoalView({ busy, onCreateGoal, lastAck }) {
+      function GoalView({ busy, onCreateGoal, lastAck, ready = true }) {
         const [text, setText] = useState('')
         const [artifactPath, setArtifactPath] = useState('')
         const [complexity, setComplexity] = useState('multi-step')
         const [independent, setIndependent] = useState(true)
-        const routeHint = complexity === 'multi-step'
-          ? (independent ? 'R1 → Hub orchestrator (verify/review độc lập theo run)' : 'multi-step không khai verify → vẫn R1 khi needsIndependentVerify')
-          : 'R2 → DSH agent-loop'
+        const [budget, setBudget] = useState('')
         // A task can only verify an artifact it declared: without a write spec
         // the reviewer rejects with diff-missing, so the composer states the
         // artifact up front instead of guaranteeing a failed goal.
-        const needsArtifact = complexity === 'focused'
-        const canCreate = text.trim().length > 0 && !busy && (!needsArtifact || artifactPath.trim().length > 0)
-        return h('div', { 'data-axio-view': 'goal' },
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } },
-            'Tạo goal qua POST /goal (same-origin, Peer auth). Executor do routing contract quyết — UI không tự chọn executor.'),
+        const needsArtifact = complexity === 'focused' || complexity === 'dispatcher'
+        const tokenBudget = complexity === 'dispatcher' && budget !== '' ? Number(budget) : undefined
+        const validBudget = tokenBudget === undefined || (Number.isSafeInteger(tokenBudget) && tokenBudget >= 0)
+        const canCreate = ready && validBudget && text.trim().length > 0 && !busy && (!needsArtifact || artifactPath.trim().length > 0)
+        return h('form', {
+          'data-axio-view': 'goal',
+          onSubmit: (event) => {
+            event.preventDefault()
+            if (!canCreate) return
+            onCreateGoal({ text: text.trim(), artifactPath: artifactPath.trim(), complexity, tokenBudget, needsIndependentVerify: complexity === 'multi-step' ? independent : undefined })
+          },
+        },
+          h(SectionHead, { title: 'Create a goal', caption: 'The outcome you want, and how it should be checked.' }),
+          h('label', { htmlFor: 'axio-goal-input', className: 'ax-caption' }, 'The outcome you want'),
           h('textarea', {
+            id: 'axio-goal-input',
             'data-axio-goal-text': 'true',
             value: text,
-            placeholder: 'Mô tả goal cần orchestrate…',
+            placeholder: 'Example: Review the session-creation flow and record every reproducible failure.',
             onChange: (e) => setText(e.target.value),
-            rows: 3,
-            style: { width: '100%', fontSize: 12, padding: '6px 8px', borderRadius: 6, border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit', resize: 'vertical' },
+            rows: 5,
           }),
-          h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' } },
-            h('label', { style: { fontSize: TYPE.meta, color: MUTED } }, 'complexity:',
+          h('div', { 'data-axio-goal-options': 'true' },
+            h('label', null, 'Execution',
               h('select', {
                 'data-axio-goal-complexity': 'true',
                 value: complexity,
                 onChange: (e) => setComplexity(e.target.value),
-                style: { marginLeft: 4, fontSize: TYPE.meta, padding: '1px 4px', borderRadius: 4, border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit' },
               },
-                h('option', { value: 'multi-step' }, 'multi-step'),
-                h('option', { value: 'focused' }, 'focused'),
-                h('option', { value: 'dispatcher' }, 'dispatcher (model + tools)'))),
+                h('option', { value: 'multi-step' }, 'Multi-step orchestration'),
+                h('option', { value: 'focused' }, 'Focused task'),
+                h('option', { value: 'dispatcher' }, 'Model and tools'))),
             complexity === 'multi-step'
-              ? h('label', { style: { fontSize: TYPE.meta, color: MUTED, display: 'flex', alignItems: 'center', gap: 3 } },
-                  h('input', { type: 'checkbox', 'data-axio-goal-verify': 'true', checked: independent, onChange: (e) => setIndependent(e.target.checked) }), 'verify độc lập')
-              : h('label', { style: { fontSize: TYPE.meta, color: MUTED, display: 'flex', alignItems: 'center', gap: 3 } }, 'artifact:',
-                  h('input', {
-                    type: 'text',
-                    'data-axio-goal-artifact': 'true',
-                    value: artifactPath,
-                    placeholder: 'notes/out.md',
-                    onChange: (e) => setArtifactPath(e.target.value),
-                    style: { marginLeft: 4, width: 140, fontSize: TYPE.meta, padding: '1px 5px', borderRadius: 4, border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit' },
-                  })),
-            h('button', {
-              type: 'button',
-              'data-axio-goal-create': 'true',
+              ? h('label', null,
+                h('input', { type: 'checkbox', 'data-axio-goal-verify': 'true', checked: independent, onChange: (e) => setIndependent(e.target.checked) }), 'Independent verify')
+              : h('label', null, 'Output path',
+                h('input', {
+                  type: 'text',
+                  'data-axio-goal-artifact': 'true',
+                  value: artifactPath,
+                  placeholder: 'notes/out.md',
+                  onChange: (e) => setArtifactPath(e.target.value),
+                })),
+            complexity === 'dispatcher' ? h('label', null, 'Token budget',
+              h('input', { type: 'number', min: 0, step: 1, 'data-axio-goal-budget': 'true', value: budget,
+                placeholder: 'Not declared', onChange: (event) => setBudget(event.target.value) }),
+              h('small', null, 'Stops before the next call once the budget is spent; an in-flight request may exceed it.')) : null,
+            h(AxButton, {
+              label: busy ? 'Sending…' : 'Send goal',
+              variant: 'primary',
+              type: 'submit',
               disabled: !canCreate,
-              onClick: () => onCreateGoal({ text: text.trim(), artifactPath: artifactPath.trim(), complexity, needsIndependentVerify: complexity === 'multi-step' ? independent : undefined }),
-              style: {
-                fontSize: TYPE.meta, padding: '3px 10px', borderRadius: 5, cursor: canCreate ? 'pointer' : 'not-allowed',
-                border: `1px solid ${ACCENT}`, color: canCreate ? '#ffffff' : MUTED, background: canCreate ? ACCENT : 'transparent', opacity: canCreate ? 1 : 0.5,
-              },
-            }, busy ? 'đang gửi…' : 'Tạo goal')),
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 4 } }, routeHint),
+              onClick: undefined,
+              attributes: { 'data-axio-goal-create': 'true' },
+            })),
           lastAck
             ? h('div', {
                 'data-axio-goal-ack': lastAck.ok ? 'ok' : 'error',
-                style: {
-                  fontSize: TYPE.meta, marginTop: 6, padding: '5px 8px', borderRadius: 6,
-                  border: `1px solid ${lastAck.ok ? OK : BAD}`,
-                  color: lastAck.ok ? OK : BAD,
-                },
-              },
-              lastAck.text)
+                role: lastAck.ok ? 'status' : 'alert',
+                className: 'ax-ack',
+                'data-tone': lastAck.ok ? 'ok' : 'bad',
+              }, lastAck.text)
             : null)
       }
 
-      /* ---------------- PANEL ---------------- */
+      /** Contextual Inspector — switches among task evidence, executor health,
+       * and goal summary depending on what the user clicked. Falls back to
+       * Overview when nothing is selected or the target cannot be resolved. */
+      function GoalSummary({ goal, onClose }) {
+        if (!goal) return null
+        const tasks = goal.tasks ?? []
+        return h('div', { 'data-axio-detail': 'true', 'data-axio-detail-goal': goal.goalId },
+          h('div', { className: 'ax-detail-head' },
+            h('h3', { 'data-axio-detail-title': 'true' }, goal.text ?? goal.goalId),
+            h(AxButton, { label: 'Close', variant: 'ghost', size: 'sm', onClick: onClose, attributes: { 'data-axio-detail-close': 'true' } })),
+          h('div', { className: 'ax-inspector-section' },
+            h('h4', null, 'Goal'),
+            h(KeyVal, { rows: [
+              { key: 'verdict', value: goal.verdict ? h(VerdictChip, { verdict: goal.verdict }) : h(Unknown, { what: 'verdict' }) },
+              { key: 'id', value: goal.goalId },
+              ...(goal.createdAt ? [{ key: 'created', value: goal.createdAt }] : []),
+              ...(goal.verdictAt ? [{ key: 'decided', value: goal.verdictAt }] : []),
+            ]})),
+          h('div', { className: 'ax-inspector-section' },
+            h('h4', null, `Tasks (${tasks.length})`),
+            tasks.length === 0
+              ? h('p', { className: 'ax-row-meta' }, 'No tasks yet.')
+              : h('div', { className: 'ax-list' }, tasks.map((t) => h('div', { key: t.taskId, 'data-axio-summary-task': t.taskId, className: 'ax-row' },
+                h('div', { className: 'ax-row-head' },
+                  h('span', { className: 'ax-row-title' }, t.name ?? t.taskId),
+                  h(StatusChip, { status: t.status })))))),
+        )
+      }
 
-      const TABS = [
-        ['board', 'Board'], ['goal', 'Goal'], ['members', 'Members'], ['graph', 'Graph'], ['replay', 'Replay'], ['agents', 'Agents'],
-      ]
-
-      function AxioPanel({ wide, useOrchestration }) {
-        // useOrchestration = selector hook do ui-renderer tổng hợp từ inject
-        // `hooks: { orchestration }` (cùng cơ chế useProjection của host kit).
-        const snapshot = useOrchestration((s) => s)
-        const [open, setOpen] = useState(false)
-        const [tab, setTab] = useState('board')
-        const [detailTask, setDetailTask] = useState(null)
-        const [replaySeq, setReplaySeqState] = useState(null)
-        const [replayData, setReplayData] = useState(null)
-        const [replayLoading, setReplayLoading] = useState(false)
-        // Command layer state: surface quyết nút nào enable; feedback hiển thị
-        // đúng code + reason của plane (OK/DUPLICATE/ refusal) — không tự bịa.
-        const [commands, setCommands] = useState(() => new Set())
-        const [stoppable, setStoppable] = useState([])
-        const [commandWriter, setCommandWriter] = useState(null)
-        const [commandBusy, setCommandBusy] = useState(false)
-        const [commandFeedback, setCommandFeedback] = useState(null)
-
-        const refreshSurface = useCallback(() => {
-          commandApi.surface().then((s) => {
-            setCommands(new Set(s.available ? s.commands : []))
-            setStoppable(s.available ? (s.stoppable ?? []) : [])
-            setCommandWriter(s.available ? (s.writer ?? 'bridge-host') : null)
-          })
-        }, [])
-
-        // The surface is the authority for which controls may act, and it changes
-        // as work starts and finishes (a task becomes stoppable only once it is
-        // running). Refreshing it once on mount left the panel permanently unable
-        // to offer Stop for a worker the operator could see running, so it
-        // follows the same cadence as the projection the panel displays.
-        useEffect(() => {
-          refreshSurface()
-          const timer = setInterval(() => { refreshSurface() }, 2000)
-          return () => { clearInterval(timer) }
-        }, [refreshSurface])
-
-        // Một nguồn gửi: hiện kết quả thật (kể cả refusal), refresh surface +
-        // projection sau ack. requestId luôn hiển thị để đối chiếu với journal.
-        const runCommand = useCallback(async (command, payload) => {
-          setCommandBusy(true)
-          setCommandFeedback({ pending: true, text: `đang gửi ${command}…` })
-          try {
-            const out = await commandApi.send(command, payload)
-            const ok = out.body?.ok === true
-            const code = out.body?.code ?? (ok ? 'OK' : `HTTP ${out.status}`)
-            setCommandFeedback({
-              ok,
-              text: `${ok ? '✓' : '✗'} ${command} [${code}] · requestId ${out.requestId}`
-                + (ok && out.body?.duplicate ? ' (DUPLICATE — trả lại kết quả đã ghi)' : '')
-                + (ok ? '' : ` — ${out.body?.reason ?? 'không có lý do từ server'}`),
-            })
-          } finally {
-            setCommandBusy(false)
-            refreshSurface()
-            void orchestration.refresh()
-          }
-        }, [refreshSurface])
-
-        const createGoal = useCallback(async ({ text, artifactPath, complexity, needsIndependentVerify }) => {
-          setCommandBusy(true)
-          setCommandFeedback({ pending: true, text: 'đang tạo goal…' })
-          try {
-            // A declared write is what the verifier and reviewer can check; the
-            // content doubles as the worker's instruction for a focused task.
-            const writes = artifactPath
-              ? [{ path: artifactPath, content: text.slice(0, 4000) }]
-              : undefined
-            const res = await fetch('/axio-bridge/goal', {
-              method: 'POST',
-              cache: 'no-store',
-              credentials: 'same-origin',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                text,
-                parts: [{
-                  name: `step-${Date.now().toString(36)}`,
-                  kind: 'analysis-dag',
-                  complexity: complexity === 'dispatcher' ? 'focused' : complexity,
-                  ...(needsIndependentVerify ? { needsIndependentVerify: true } : {}),
-                  spec: {
-                    description: text.slice(0, 200),
-                    // 'dispatcher' = universal dispatcher chạy vòng model/tool với
-                    // model thật (REVIEW-11 P2); thiếu key ⇒ task blocked có verdict.
-                    ...(complexity === 'dispatcher' ? { dispatcher: { maxTurns: 6 } } : {}),
-                    ...(writes ? { writes } : {}),
-                    ...(writes ? { verifyChecks: [{ type: 'file-exists', path: artifactPath }, { type: 'contains', path: artifactPath, text: text.slice(0, 60) }] } : {}),
-                  },
-                }],
-              }),
-            })
-            const body = await res.json().catch(() => null)
-            const ok = res.status === 202 && body?.ok === true
-            setCommandFeedback({
-              ok,
-              text: ok
-                ? `✓ goal ${body.goalId} — ${body.tasks.length} task: ${body.tasks.map((t) => `${t.taskId}(${t.executor}, ${t.status})`).join(', ')}`
-                : `✗ tạo goal thất bại HTTP ${res.status} — ${body?.error ?? 'không có lỗi trả về'}`,
-            })
-          } finally {
-            setCommandBusy(false)
-            void orchestration.refresh()
-          }
-        }, [])
-
-        const setReplaySeq = useCallback((next) => {
-          setReplaySeqState((prev) => {
-            const value = typeof next === 'function' ? next(prev) : next
-            return value
-          })
-        }, [])
-
-        // fetch snapshot replay khi replaySeq đổi (một nguồn: cùng endpoint ?seq=)
-        useEffect(() => {
-          if (replaySeq == null) { setReplayData(null); return undefined }
-          let cancelled = false
-          setReplayLoading(true)
-          fetch(`/axio-bridge/orchestration?seq=${replaySeq}`, { cache: 'no-store', credentials: 'same-origin' })
-            .then((r) => r.json())
-            .then((body) => { if (!cancelled) setReplayData(body) })
-            .catch(() => { if (!cancelled) setReplayData(null) })
-            .finally(() => { if (!cancelled) setReplayLoading(false) })
-          return () => { cancelled = true }
-        }, [replaySeq])
-
-        useEffect(() => { orchestration.start(); return () => orchestration.stop() }, [])
-
-        const data = replaySeq == null ? snapshot.data : (replayData ?? snapshot.data)
-        const goals = data?.views?.board?.goals ?? []
-        const tasks = data?.views?.board?.tasks ?? []
-        const activeCount = data?.views?.board?.summary?.active ?? 0
-        const detailTaskObj = useMemo(() => {
-          for (const g of goals) for (const t of g.tasks ?? []) if (t.taskId === detailTask) return t
-          return null
-        }, [goals, detailTask])
-
-        const openNode = useCallback((taskId) => { setDetailTask(taskId) }, [])
-        const openTask = useCallback((taskId) => { setDetailTask((prev) => (prev === taskId ? null : taskId)) }, [])
-
-        if (!wide) {
-          return h('div', { 'data-axio-panel': 'rail' },
-            h('button', { type: 'button', 'data-axio-badge': activeCount, onClick: () => setOpen((v) => !v), style: { width: '100%', padding: '6px 0' } }, `A${activeCount}`))
-        }
-        return h('div', { 'data-axio-panel': 'wide', style: { padding: '4px 12px 8px' } },
-          h('button', {
-            type: 'button',
-            'data-axio-badge': activeCount,
-            'aria-expanded': open,
-            onClick: () => setOpen((v) => !v),
-            style: {
-              width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-              fontSize: 12, padding: '5px 8px', borderRadius: 6,
-              border: `1px solid ${BORDER}`, background: 'transparent', cursor: 'pointer',
-            },
-          },
-            h('span', null, `AXIOREN workspace (${data?.views?.board?.summary?.tasks ?? 0} task)`),
-            h('span', null, activeCount > 0 ? `${activeCount} đang chạy` : snapshot.error ? 'mất nối' : 'rảnh')),
-          open && h('div', { 'data-axio-panel-body': true, style: { marginTop: 6, maxHeight: 460, overflow: 'auto', fontSize: 12 } },
-            snapshot.error ? h('div', { role: 'alert', style: { color: BAD } }, `bridge không đọc được: ${snapshot.error}`) : null,
-            replaySeq != null
-              ? h('div', { 'data-axio-replay-banner': 'true', style: { background: 'color-mix(in srgb, #8250df 10%, transparent)', border: `1px solid #8250df`, borderRadius: 6, padding: '3px 8px', marginBottom: 6, fontSize: 11 } },
-                  `REPLAY @ seq ${replaySeq}/${data?.headSeq ?? '?'} — trạng thái dựng lại từ events, KHÔNG thực thi lại side effect`,
-                  h('button', { type: 'button', 'data-axio-replay-exit': 'true', onClick: () => setReplaySeq(null), style: { ...stepperBtn(false), marginLeft: 6 } }, 'về LIVE'))
-              : null,
-            h('div', { 'data-axio-tabs': 'true', style: { display: 'flex', gap: 4, marginBottom: 8, flexWrap: 'wrap' } },
-              TABS.map(([id, label]) => h('button', {
-                type: 'button', key: id,
-                'data-axio-tab': id,
-                'aria-pressed': tab === id,
-                onClick: () => setTab(id),
-                style: stepperBtn(tab === id),
-              }, label))),
-            detailTaskObj
-              ? h(TaskDetail, { task: detailTaskObj, replaySeq, onClose: () => setDetailTask(null) })
-              : null,
-            commandFeedback
-              ? h('div', {
-                  'data-axio-command-feedback': commandFeedback.pending ? 'pending' : commandFeedback.ok ? 'ok' : 'error',
-                  role: 'status',
-                  style: {
-                    fontSize: TYPE.meta, padding: '4px 8px', borderRadius: 6, marginBottom: 6,
-                    border: `1px solid ${commandFeedback.pending ? BORDER : commandFeedback.ok ? OK : BAD}`,
-                    color: commandFeedback.pending ? MUTED : commandFeedback.ok ? OK : BAD,
-                  },
-                }, commandFeedback.text)
-              : null,
-            commandWriter == null
-              ? h('div', { 'data-axio-command-unavailable': 'true', style: { fontSize: TYPE.meta, color: MUTED, marginBottom: 6 } },
-                  'command plane chưa khả dụng cho trang này (surface lỗi hoặc writer khác đang giữ journal) — các nút can thiệp bị vô hiệu hoá, không có lệnh nào được gửi.')
-              : null,
-            tab === 'board' ? h(BoardView, { data, onOpen: openTask, detailTask, replaySeq, commands, stoppable, onCommand: runCommand, busy: commandBusy }) : null,
-            tab === 'goal' ? h(GoalView, { busy: commandBusy, onCreateGoal: createGoal, lastAck: commandFeedback }) : null,
-            tab === 'members' ? h(MembersView, { data }) : null,
-            tab === 'graph' ? h(GraphView, { data, onOpenNode: openNode, detailTask, replaySeq }) : null,
-            tab === 'replay' ? h(ReplayView, { data, replaySeq, setReplaySeq, replayData, replayLoading }) : null,
-            tab === 'agents' ? h(AgentsView, { data }) : null,
-            tasks.length === 0 && !snapshot.error && replaySeq == null
-              ? h('div', { style: { color: MUTED } }, 'chưa có goal nào — tạo ở tab Goal hoặc POST /goal của bridge')
-              : null),
+      /** Run-level detail: health derived from owned tasks, runtime catalog +
+       * declared budget, capabilities, plus a task list with live status chips. */
+      function ExecutorDetail({ ex, data, onClose }) {
+        if (!ex) return null
+        const membersById = (data?.views?.members?.members ?? []).reduce((acc, m) => { acc[m.id] = m; return acc }, {})
+        const member = membersById[ex.id]
+        const tasks = ex.ownershipCount > 0
+          ? ((member?.tasks ?? [])).map((t) => ({ taskId: t.taskId, name: t.name, status: t.status }))
+          : []
+        const busyCount = tasks.filter((t) => t.status !== 'done').length
+        const doneCount = tasks.filter((t) => t.status === 'done').length
+        return h('div', { 'data-axio-detail': 'true', 'data-axio-detail-executor': ex.id },
+          h('div', { className: 'ax-detail-head' },
+            h('h3', { 'data-axio-detail-title': 'true' }, ex.title ?? ex.id),
+            h(AxButton, { label: 'Close', variant: 'ghost', size: 'sm', onClick: onClose, attributes: { 'data-axio-detail-close': 'true' } })),
+          h('div', { className: 'ax-inspector-section' },
+            h('h4', null, 'Runtime'),
+            h(KeyVal, { rows: [
+              { key: 'app', value: ex.app ?? h(Unknown, { what: 'runtime app' }) },
+              { key: 'model', value: member?.model == null ? h(Unknown, { what: 'model' }) : member.model },
+              ...(ex.latency ? [{ key: 'latency', value: String(ex.latency) }] : []),
+              ...(ex.contextCapacity ? [{ key: 'contextCapacity', value: String(ex.contextCapacity) }] : []),
+              ...(ex.costModel ? [{ key: 'costModel', value: String(ex.costModel) }] : []),
+            ]})),
+          h('div', { className: 'ax-inspector-section' },
+            h('h4', null, 'Capability + ownership'),
+            h(KeyVal, { rows: [
+              { key: 'capabilities', value: Array.isArray(ex.capabilities) && ex.capabilities.length > 0 ? ex.capabilities.join(' · ') : h(Unknown, { what: 'capabilities' }) },
+              { key: 'declared budget', value: ex.declared
+                ? `${ex.declared.runtimeEnforcement ?? UNKNOWN} — hardCap ${String(ex.declared.hardCap)} · usageSignal ${String(ex.declared.usageSignal)}`
+                : h(Unknown, { what: 'budget declaration (has never run)' }) },
+              { key: 'tasks owned', value: `${ex.ownershipCount} total · ${busyCount} active · ${doneCount} done` },
+              { key: 'health', tone: ex.health?.state === 'ok' ? 'ok' : ex.health?.state === 'degraded' ? 'bad' : undefined, value: `${ex.health?.state ?? UNKNOWN}${ex.health?.basis ? ` — ${ex.health.basis}` : ''}` },
+            ]})),
+          tasks.length > 0
+            ? h('div', { className: 'ax-inspector-section' },
+              h('h4', null, `Owned tasks (${tasks.length})`),
+              h('div', { className: 'ax-list' }, tasks.map((t) => h('div', { key: t.taskId, 'data-axio-executor-task': t.taskId, className: 'ax-row' },
+                h('div', { className: 'ax-row-head' },
+                  h('span', { className: 'ax-row-title' }, t.name ?? t.taskId),
+                  h(StatusChip, { status: t.status }))))))
+            : h('div', { className: 'ax-inspector-section' },
+              h('h4', null, 'Ownership'),
+              h('p', { className: 'ax-row-meta' }, 'This executor has no recorded task ownership yet.'))
         )
       }
 
@@ -956,78 +1754,107 @@
       // Một executor/app = catalog thiết kế (contract.js) + điều budget executor
       // TỰ TUYÊN BỐ trong journal (axio.task.budget.declared) + ownership/health
       // từ projection. Chưa từng chạy ⇒ budget UNKNOWN (luật §2 — không suy từ env).
-      function ExecutorCard({ ex }) {
+      // SHORT-NAMES rule: card head shows a compact name; adapter/runtime stays in
+      // details so busy rows don't duplicate long strings across every card.
+      function ExecutorCard({ ex, onOpen }) {
         const declared = ex.declared
-        return h('div', { 'data-axio-app': ex.id, style: { border: `1px solid ${BORDER}`, borderRadius: 8, padding: '10px 12px' } },
-          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
-            h('div', { style: { fontSize: TYPE.body, fontWeight: 600 } }, ex.title ?? ex.id),
-            h(StatusChip, { status: ex.health?.state })),
-          ex.app ? h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } }, ex.app) : null,
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 6 } },
-            'capabilities: ',
-            (ex.capabilities ?? []).length > 0 ? (ex.capabilities ?? []).join(', ') : h(Unknown, { what: 'capabilities' })),
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } },
-            declared
-              ? `budget: ${declared.runtimeEnforcement ?? UNKNOWN} — hardCap ${String(declared.hardCap)} · usageSignal ${String(declared.usageSignal)}`
-              : h('span', null, 'budget: ', h(Unknown, { what: 'budget capability (executor chưa từng chạy)' }))),
-          h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } },
-            `tasks: ${ex.ownershipCount} · health: ${ex.health?.state ?? UNKNOWN}${ex.health?.basis ? ` — ${ex.health.basis}` : ''}`),
-        )
+        const avail = ex.availability ?? null
+        const tone = avail ? AVAILABILITY_TONE[avail.state] ?? 'muted' : 'muted'
+        const availLabel = avail ? AVAILABILITY_LABEL[avail.state] ?? avail.state : UNKNOWN
+        return h('div', { 'data-axio-app': ex.id, className: 'ax-row', tabIndex: 0, role: 'button', 'aria-label': `Inspect executor ${ex.id}`, onClick: () => onOpen?.({ kind: 'executor', id: ex.id }) },
+          h('div', { className: 'ax-row-head' },
+            h('span', { className: 'ax-row-title' }, EX_SHORT_NAME[ex.id] ?? ex.title ?? ex.id),
+            h('span', { style: { display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 } },
+              h('span', { className: 'ax-avail-badge', 'data-tone': tone }, availLabel),
+              h(StatusChip, { status: ex.health?.state }))),
+          ex.app ? h('div', { className: 'ax-row-meta' }, ex.app) : null,
+          h(KeyVal, {
+            rows: [
+              { key: 'capabilities', value: Array.isArray(ex.capabilities) && ex.capabilities.length > 0 ? ex.capabilities.join(', ') : h(Unknown, { what: 'capabilities' }) },
+              {
+                key: 'budget',
+                value: declared
+                  ? `${declared.runtimeEnforcement ?? UNKNOWN} — hardCap ${String(declared.hardCap)} · usageSignal ${String(declared.usageSignal)}`
+                  : h(Unknown, { what: 'budget capability (the executor has never run)' }),
+              },
+              { key: 'tasks', value: `${ex.ownershipCount} · health: ${ex.health?.state ?? UNKNOWN}${ex.health?.basis ? ` — ${ex.health.basis}` : ''}` },
+              ...(avail?.basis ? [{ key: 'availability basis', value: avail.basis }] : []),
+            ],
+          }))
       }
 
-      function AppsView({ data, commands, onCommand, busy, writer }) {
+      // Raw journal counters moved here per P4 — they're diagnostics about the
+      // projection pipeline, not user-visible executor state. Collapsed by default
+      // so only operators who need them have to expand the box.
+      function DiagnosticsBox({ sys, writer }) {
+        if (!sys) return null
+        const rows = [
+          { key: 'journal events', value: String(sys.eventCount ?? UNKNOWN) },
+          { key: 'journal headSeq', value: String(sys.headSeq ?? UNKNOWN) },
+          { key: 'projection eventSeq', value: String(sys.eventSeq ?? UNKNOWN) },
+          { key: 'goals / tasks', value: `${sys.goals ?? UNKNOWN} / ${sys.tasks ?? UNKNOWN}` },
+          { key: 'dispatch pauses / resumes', value: `${sys.dispatchPauseCount ?? UNKNOWN} / ${sys.dispatchResumeCount ?? UNKNOWN}` },
+          { key: 'budget declarations', value: String(sys.budgetDeclarations ?? UNKNOWN) },
+          { key: 'journal writer', value: writer ?? h(Unknown, { what: 'writer (surface)' }) },
+          { key: 'generatedAt', value: sys.generatedAt ?? h(Unknown, { what: 'generatedAt' }) },
+        ]
+        return h('details', { className: 'ax-diagnostics-box', open: false },
+          h('summary', null, 'Diagnostics'),
+          h(KeyVal, { rows }))
+      }
+
+      function AppsView({ data, commands, onCommand, busy, writer, onOpen, onClose }) {
         const apps = data?.views?.apps ?? null
         const sys = apps?.system ?? null
-        const canPause = commands?.has?.('dispatch.pause') === true
-        const canResume = commands?.has?.('dispatch.resume') === true
+        const dispatchState = sys?.dispatchState ?? null
+        // Exactly-one guard: same rule as BoardView.
+        const action = dispatchState === 'paused' ? 'resume' : 'pause'
+        const disabled = busy || (dispatchState != null && dispatchState !== 'paused')
         const executors = apps?.executors ?? []
-        const fact = (label, value) => h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: TYPE.meta, marginTop: 3 } },
-          h('span', { style: { color: MUTED } }, label),
-          h('span', null, value))
         return h('div', { 'data-axio-view': 'apps' },
-          h('div', { style: { fontSize: 12, color: MUTED, marginBottom: 10 } },
-            `${executors.length} executor · nguồn: ${apps?.source ?? UNKNOWN}`),
+          h(SectionHead, { title: 'Executors', caption: `${executors.length} executor · source: ${apps?.source ?? UNKNOWN}` }),
           executors.length > 0
-            ? h('div', { style: { display: 'grid', gap: 10, maxWidth: 760 } }, executors.map((ex) => h(ExecutorCard, { key: ex.id, ex })))
-            : h(EmptyState, { what: 'executor registry', hint: 'Danh sách đến từ catalog + journal; chưa có executor nào xuất hiện.' }),
-          h('div', { 'data-axio-apps-system': 'true', style: { marginTop: 18, paddingTop: 14, borderTop: `1px solid ${BORDER}`, maxWidth: 760 } },
-            h('div', { style: { fontSize: TYPE.heading, fontWeight: 600, marginBottom: 6 } }, 'System'),
-            h('div', { style: { display: 'flex', gap: 6, marginBottom: 8 } },
-              h('button', {
-                type: 'button', 'data-axio-apps-cmd': 'dispatch.pause', disabled: !canPause || busy,
-                onClick: () => onCommand('dispatch.pause', {}),
-                title: 'Đóng admission: không task mới được dispatch (task đang chạy không bị đụng tới)',
-                style: { fontSize: TYPE.meta, padding: '4px 10px', borderRadius: 6, cursor: canPause && !busy ? 'pointer' : 'not-allowed', border: `1px solid ${BORDER}`, background: 'transparent', color: MUTED, opacity: canPause && !busy ? 1 : 0.45 },
-              }, '⏸ Pause dispatch'),
-              h('button', {
-                type: 'button', 'data-axio-apps-cmd': 'dispatch.resume', disabled: !canResume || busy,
-                onClick: () => onCommand('dispatch.resume', {}),
-                title: 'Mở lại admission: engine tự schedule lại task sẵn sàng',
-                style: { fontSize: TYPE.meta, padding: '4px 10px', borderRadius: 6, cursor: canResume && !busy ? 'pointer' : 'not-allowed', border: `1px solid ${BORDER}`, background: 'transparent', color: MUTED, opacity: canResume && !busy ? 1 : 0.45 },
-              }, '▶ Resume dispatch')),
-            sys ? [
-              fact('journal events', String(sys.eventCount ?? UNKNOWN)),
-              fact('journal headSeq', String(sys.headSeq ?? UNKNOWN)),
-              fact('projection eventSeq', String(sys.eventSeq ?? UNKNOWN)),
-              fact('goals / tasks', `${sys.goals ?? UNKNOWN} / ${sys.tasks ?? UNKNOWN}`),
-              fact('dispatch pauses / resumes', `${sys.dispatchPauseCount ?? UNKNOWN} / ${sys.dispatchResumeCount ?? UNKNOWN}`),
-              fact('budget declarations', String(sys.budgetDeclarations ?? UNKNOWN)),
-              fact('journal writer', writer ?? h(Unknown, { what: 'writer (surface)' })),
-              fact('generatedAt', sys.generatedAt ?? h(Unknown, { what: 'generatedAt' })),
-            ] : h(Unknown, { what: 'system facts (views.apps)' })),
+            ? h('div', { className: 'ax-list' }, executors.map((ex) => h(ExecutorCard, { key: ex.id, ex, onOpen })))
+            : h(EmptyState, { what: 'No executors registered', hint: 'The list comes from the catalog plus the journal; no executor has appeared yet.' }),
+          h('div', { 'data-axio-apps-system': 'true', className: 'ax-inspector-section', style: { marginBlockStart: '20px' } },
+            h(SectionHead, { title: 'System' }),
+            h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', marginBlockEnd: '12px' } },
+              h(AxButton, {
+                label: dispatchState === 'paused' ? 'Resume new tasks' : 'Pause new tasks',
+                disabled,
+                title: dispatchState === 'paused'
+                  ? 'Reopen admission: the engine schedules ready tasks again'
+                  : 'Close admission: no new task is dispatched (running tasks are untouched)',
+                onClick: () => onCommand(`dispatch.${action}`, {}),
+                attributes: { 'data-axio-apps-cmd': `dispatch.${action}` },
+              }),
+              dispatchState == null
+              ? h('span', { className: 'ax-row-meta' }, 'admission state: ',
+                h(Unknown, { what: 'dispatchState (no pause/resume event yet)' }))
+              : null),
+            h(DiagnosticsBox, { sys, writer }))
         )
       }
-
       function WorkspacePanel({ useOrchestration, openConversation }) {
         const snapshot = useOrchestration((s) => s)
-        const [mode, setMode] = useState('orchestrate')
-        const [tab, setTab] = useState('board')
+        const [tab, setTab] = useState('work')
+        // Contextual inspector: { kind:'task'|'goal'|'executor', id } — null = overview.
+        const [inspectorTarget, setInspectorTarget] = useState(null)
+        // detailTask is derived from inspectorTarget so all existing consumers
+        // keep their prop contract unchanged. Toggling same id again closes.
         const [detailTask, setDetailTask] = useState(null)
+        useEffect(() => {
+          setDetailTask(inspectorTarget?.kind === 'task' ? inspectorTarget.id : null)
+        }, [inspectorTarget])
         const [commands, setCommands] = useState(() => new Set())
         const [stoppable, setStoppable] = useState([])
         const [busy, setBusy] = useState(false)
         const [feedback, setFeedback] = useState(null)
+        const [goalFeedback, setGoalFeedback] = useState(null)
         const [commandWriter, setCommandWriter] = useState(null)
+        // The inspector is collapsible: tasks and evidence stay one click away
+        // while the main column can take the full width when the reader wants it.
+        const [inspectorOpen, setInspectorOpen] = useState(true)
 
         const [replaySeq, setReplaySeq] = useState(null)
         const [replayData, setReplayData] = useState(null)
@@ -1069,16 +1896,20 @@
 
         const runCommand = useCallback(async (command, payload) => {
           setBusy(true)
-          setFeedback({ pending: true, text: `đang gửi ${command}…` })
+          setFeedback({ pending: true, text: `sending ${command}…` })
           try {
             const out = await commandApi.send(command, payload)
             const ok = out.body?.ok === true
             const code = out.body?.code ?? (ok ? 'OK' : `HTTP ${out.status}`)
             setFeedback({
               ok,
-              text: `${ok ? '✓' : '✗'} ${command} [${code}] · requestId ${out.requestId}`
-                + (ok && out.body?.duplicate ? ' (DUPLICATE)' : '')
-                + (ok ? '' : ` — ${out.body?.reason ?? 'không có lý do từ server'}`),
+              pending: false,
+              text: ok
+                ? `${command} accepted`
+                : `${command} refused`,
+              code,
+              requestId: out.requestId,
+              detail: ok && out.body?.duplicate ? 'duplicate request — the recorded outcome was returned' : ok ? '' : (out.body?.reason ?? 'no reason from the server'),
             })
           } finally {
             setBusy(false)
@@ -1087,9 +1918,9 @@
           }
         }, [refreshSurface])
 
-        const createGoal = useCallback(async ({ text, artifactPath, complexity, needsIndependentVerify }) => {
+        const createGoal = useCallback(async ({ text, artifactPath, complexity, tokenBudget, needsIndependentVerify }) => {
           setBusy(true)
-          setFeedback({ pending: true, text: 'đang tạo goal…' })
+          setGoalFeedback(null)
           try {
             const writes = artifactPath ? [{ path: artifactPath, content: text.slice(0, 4000) }] : undefined
             const res = await fetch('/axio-bridge/goal', {
@@ -1098,10 +1929,13 @@
               body: JSON.stringify({
                 text,
                 parts: [{
-                  name: `step-${Date.now().toString(36)}`, kind: 'analysis-dag', complexity,
+                  name: `step-${Date.now().toString(36)}`, kind: 'analysis-dag',
+                  complexity: complexity === 'dispatcher' ? 'focused' : complexity,
                   ...(needsIndependentVerify ? { needsIndependentVerify: true } : {}),
+                  ...(tokenBudget === undefined ? {} : { tokenBudget }),
                   spec: {
                     description: text.slice(0, 200),
+                    ...(complexity === 'dispatcher' ? { dispatcher: { maxTurns: 6 } } : {}),
                     ...(writes ? { writes } : {}),
                     ...(writes ? { verifyChecks: [{ type: 'file-exists', path: artifactPath }, { type: 'contains', path: artifactPath, text: text.slice(0, 60) }] } : {}),
                   },
@@ -1110,12 +1944,14 @@
             })
             const body = await res.json().catch(() => null)
             const ok = res.status === 202 && body?.ok === true
-            setFeedback({
+            setGoalFeedback({
               ok,
               text: ok
-                ? `✓ goal ${body.goalId} — ${body.tasks.length} task: ${body.tasks.map((t) => `${t.taskId}(${t.executor}, ${t.status})`).join(', ')}`
-                : `✗ tạo goal thất bại HTTP ${res.status} — ${body?.error ?? 'không có lỗi trả về'}`,
+                ? `goal ${body.goalId} — ${body.tasks.length} task: ${body.tasks.map((t) => `${t.taskId}(${t.executor}, ${t.status})`).join(', ')}`
+                : `goal creation failed HTTP ${res.status} — ${body?.error ?? 'no error returned'}`,
             })
+          } catch {
+            setGoalFeedback({ ok: false, text: 'Connection lost while sending the goal. Check the Board to confirm its state.' })
           } finally {
             setBusy(false)
             void orchestration.refresh()
@@ -1123,219 +1959,202 @@
         }, [])
 
         const summary = data?.views?.board?.summary
-        // Direct is the single-session assistant path, which the shell already
-        // owns under the Conversation panel; Orchestrate is this workspace.
-        // The switch states that split rather than duplicating a chat surface.
-        // The switch is a self-consistent island: the host header keeps a light
-        // surface in dark mode, so the unselected label inherited dark tokens
-        // (white) over it and measured 1.05:1. Both states therefore state a
-        // color that contrasts with this component's own surface, and the
-        // container paints that surface from the same pair.
-        const modeRow = h('div', {
-          'data-axio-mode-switch': 'true', role: 'tablist', 'aria-label': 'Chế độ',
-          style: {
-            display: 'inline-flex', border: `1px solid ${BORDER}`, borderRadius: 6, overflow: 'hidden',
-            background: 'var(--dsw-alias-bg-base, transparent)',
-          },
-        },
-          [['direct', 'Direct'], ['orchestrate', 'Orchestrate']].map(([id, label]) => h('button', {
-            type: 'button', key: id, role: 'tab', 'data-axio-mode': id, 'aria-selected': mode === id,
-            onClick: () => setMode(id),
-            style: {
-              // Fixed pill pair, not theme tokens. In this host's dark scheme the
-              // accent token resolves near-white, so a token-painted selected
-              // pill became white text on a white fill (measured 1.05:1). Both
-              // states therefore pin the fill and the foreground together, which
-              // is legible in either scheme.
-              border: mode === id ? '1px solid #0b5cad' : '1px solid #d5dae0',
-              background: mode === id ? '#0b5cad' : '#eef1f5',
-              color: mode === id ? '#ffffff' : '#1f2328',
-              cursor: 'pointer',
-              padding: '4px 12px', fontSize: TYPE.meta, fontWeight: mode === id ? 600 : 400,
-            },
-          }, label)))
-        // flexShrink: 0 on the header and this row: the workspace is a fixed
-        // height column, so a shrinkable row collapsed to zero height and the
-        // tabs became unclickable while still being present in the DOM.
-        const tabsRow = h('div', { 'data-axio-ws-tabs': 'true', role: 'tablist', style: { display: 'flex', gap: 2, borderBottom: `1px solid ${BORDER}`, padding: '0 16px', flexShrink: 0 } },
+        const runtimeState = snapshot.error ? 'offline' : snapshot.ok ? 'ready' : 'loading'
+        const loading = !snapshot.ok && !snapshot.error
+        const tabsRow = h('nav', { 'data-axio-ws-tabs': 'true', 'aria-label': 'Orchestration navigation' },
           WORKSPACE_TABS.map(([id, label]) => h('button', {
-            type: 'button', key: id, role: 'tab', 'data-axio-ws-tab': id, 'aria-selected': tab === id,
+            type: 'button', key: id, 'data-axio-ws-tab': id,
+            'aria-current': tab === id ? 'page' : undefined,
             onClick: () => setTab(id),
-            style: {
-              border: 'none', borderBottom: `2px solid ${tab === id ? ACCENT : 'transparent'}`,
-              background: 'transparent', color: tab === id ? 'inherit' : MUTED, cursor: 'pointer',
-              padding: '8px 12px', fontSize: 13, fontWeight: tab === id ? 600 : 400,
-            },
           }, label)))
 
-        return h('div', { 'data-axio-workspace': 'true', style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: 'inherit' } },
-          h('header', { style: { padding: '16px 20px 10px', flexShrink: 0 } },
-            h('div', { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' } },
-              h('div', { style: { display: 'flex', alignItems: 'center', gap: 14 } },
-                h('h1', { style: { fontSize: 20, fontWeight: 600, margin: 0 } }, 'AXIOREN'),
-                modeRow),
-              // Status pills rather than a run-on line: the same counts, but each
-              // one is scannable and only the ones that carry signal are shown.
-              h('div', { 'data-axio-ws-summary': 'true', style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
-                [
-                  ['goal', summary?.goals ?? 0, MUTED],
-                  ['task', summary?.tasks ?? 0, MUTED],
-                  ['đang chạy', summary?.active ?? 0, summary?.active ? OK : MUTED],
-                  ['done', summary?.done ?? 0, summary?.done ? OK : MUTED],
-                  ['blocked', summary?.blocked ?? 0, summary?.blocked ? BAD : MUTED],
-                  ['failed', summary?.failed ?? 0, summary?.failed ? BAD : MUTED],
-                ]
-                  .filter(([, value, tone]) => value > 0 || tone === MUTED)
-                  .map(([label, value, tone]) => h('span', {
-                    key: label,
-                    'data-axio-summary-pill': label,
-                    style: {
-                      fontSize: TYPE.meta, padding: '2px 9px', borderRadius: 999,
-                      border: `1px solid ${BORDER}`, color: tone, whiteSpace: 'nowrap',
-                    },
-                  }, `${label} ${value}`)))),
-            snapshot.error ? h('div', { role: 'alert', style: { color: BAD, fontSize: 12, marginTop: 6 } }, `bridge không đọc được: ${snapshot.error}`) : null),
-          // Direct has no tab row of its own: the assistant surface is the
-          // shell's Conversation panel, which the mode panel links to.
-          mode === 'orchestrate' ? tabsRow : null,
-          h('div', { style: { flex: 1, minHeight: 0, display: 'flex' } },
-            h('div', { 'data-axio-ws-main': 'true', style: { flex: 1, minWidth: 0, overflow: 'auto', padding: '16px 20px 24px' } },
+        return h('div', { 'data-axio-workspace': 'true' },
+          h('style', null, WORKSPACE_CSS),
+          h('div', { 'data-axio-ws-chrome': 'true' },
+            h('header', { 'data-axio-ws-header': 'true' },
+              h('div', null,
+                h('h1', null, 'Orchestrate'),
+                h('p', { 'data-axio-runtime-state': runtimeState, role: 'status' },
+                  runtimeState === 'ready' ? 'Runtime connected' : runtimeState === 'loading' ? 'Connecting to runtime…' : 'Runtime disconnected')),
+              h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+                h(AxButton, {
+                  label: inspectorOpen ? 'Hide inspector' : 'Show inspector',
+                  variant: 'ghost',
+                  size: 'sm',
+                  onClick: () => setInspectorOpen((open) => !open),
+                  attributes: { 'data-axio-inspector-toggle': 'true', 'aria-expanded': inspectorOpen ? 'true' : 'false', 'aria-controls': 'axio-ws-inspector' },
+                }),
+                h(AxButton, {
+                  label: 'Open Direct chat',
+                  size: 'sm',
+                  onClick: openConversation,
+                  attributes: { 'data-axio-direct-open': 'true' },
+                }))),
+            summary ? h('dl', { 'data-axio-ws-summary': 'true' },
+              [['Goals', summary.goals], ['Tasks', summary.tasks], ['Running', summary.active, 'active'], ['Done', summary.done, 'done'], ['Blocked', summary.blocked, 'blocked'], ['Failed', summary.failed, 'failed']]
+                .map(([label, value, tone]) => h('div', { key: label, 'data-axio-summary-pill': label, 'data-axio-metric-tone': value > 0 ? tone : undefined },
+                  h('dt', null, label), h('dd', null, value)))) : null,
+            tabsRow),
+          snapshot.error ? h('div', { 'data-axio-runtime-error': 'true', role: 'alert' },
+            h('span', null, `Could not read the orchestration state. ${snapshot.error}`),
+            h(AxButton, { label: 'Retry', size: 'sm', onClick: () => { void orchestration.refresh() } })) : null,
+          h('div', { 'data-axio-ws-body': 'true' },
+            h('div', { 'data-axio-ws-main': 'true' },
               feedback ? h('div', {
                 'data-axio-command-feedback': feedback.pending ? 'pending' : feedback.ok ? 'ok' : 'error',
                 role: 'status',
-                style: { fontSize: 12, padding: '6px 10px', borderRadius: 6, marginBottom: 12, border: `1px solid ${feedback.pending ? BORDER : feedback.ok ? OK : BAD}`, color: feedback.pending ? MUTED : feedback.ok ? OK : BAD },
-              }, feedback.text) : null,
-              mode === 'direct' ? h(DirectModePanel, { onBackToConversation: openConversation }) : null,
-              mode === 'orchestrate' && tab === 'work' ? h(GoalView, { busy, onCreateGoal: createGoal, lastAck: feedback }) : null,
-              mode === 'orchestrate' && tab === 'board' ? h(BoardView, { data, onOpen: (id) => setDetailTask((prev) => prev === id ? null : id), detailTask, replaySeq: null, commands, stoppable, onCommand: runCommand, busy }) : null,
-              mode === 'orchestrate' && tab === 'graph' ? h(GraphView, { data, onOpenNode: setDetailTask, detailTask, replaySeq: null }) : null,
-              mode === 'orchestrate' && tab === 'review' ? h(ReviewWorkspace, { data, onOpen: setDetailTask, detailTask }) : null,
-              mode === 'orchestrate' && tab === 'agents'
+              },
+                h('span', null, feedback.text),
+                feedback.code ? h('span', { className: 'ax-feedback-code' }, ` · ${feedback.code}`) : null,
+                feedback.requestId ? h('span', { className: 'ax-feedback-code' }, ` · ${feedback.requestId}`) : null,
+                feedback.detail ? h('span', null, ` — ${feedback.detail}`) : null) : null,
+              loading ? h(Skeleton, { rows: 4 }) : null,
+              h('div', { hidden: tab !== 'work' },
+                h(GoalView, { busy, onCreateGoal: createGoal, lastAck: goalFeedback, ready: snapshot.ok }),
+                h(CurrentRun, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask })),
+              tab === 'board' ? h(BoardView, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask, replaySeq: null, commands, stoppable, onCommand: runCommand, busy }) : null,
+              tab === 'graph' ? h(GraphView, { data, onOpenNode: (id) => setInspectorTarget({ kind: 'task', id }), detailTask, replaySeq: null }) : null,
+              tab === 'review' ? h(ReviewWorkspace, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask }) : null,
+              tab === 'agents'
                 ? h('div', null,
                     h(AgentsView, { data }),
-                    h('div', { style: { marginTop: 18, paddingTop: 14, borderTop: `1px solid ${BORDER}` } },
-                      h(MembersView, { data })))
+                    h('div', { style: { marginTop: 24 } },
+                      h(MembersView, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), onClose: () => setInspectorTarget(null) })))
                 : null,
-              mode === 'orchestrate' && tab === 'replay'
+              tab === 'replay'
                 ? h(ReplayView, { data, replaySeq, setReplaySeq, replayData, replayLoading })
                 : null,
-              mode === 'orchestrate' && tab === 'apps'
-                ? h(AppsView, { data, commands, onCommand: runCommand, busy, writer: commandWriter })
+              tab === 'apps'
+                ? h(AppsView, { data, commands, onCommand: runCommand, busy, writer: commandWriter, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), onClose: () => setInspectorTarget(null) })
                 : null),
-            h('aside', { 'data-axio-ws-inspector': 'true', style: { width: 380, flexShrink: 0, borderLeft: `1px solid ${BORDER}`, overflow: 'auto', padding: '16px' } },
-              detailTaskObj
-                ? h(TaskDetail, { task: detailTaskObj, replaySeq: null, onClose: () => setDetailTask(null) })
-                : h(InspectorOverview, { data, commands, busy, onCommand: runCommand, onOpen: (id) => setDetailTask(id) }))),
+            inspectorOpen ? h('aside', { id: 'axio-ws-inspector', 'data-axio-ws-inspector': 'true', 'aria-label': 'Orchestration details' },
+              inspectorTarget == null
+                ? h(InspectorOverview, { data, commands, busy, onCommand: runCommand, onOpen: (target) => setInspectorTarget(target) })
+                : inspectorTarget.kind === 'task' && detailTaskObj
+                  ? h(TaskDetail, { task: detailTaskObj, replaySeq: null, onClose: () => setInspectorTarget(null) })
+                  : inspectorTarget.kind === 'goal'
+                    ? (() => { const g = goals.find((x) => x.goalId === inspectorTarget.id); return g ? h(GoalSummary, { goal: g, onClose: () => setInspectorTarget(null) }) : h(InspectorOverview, { data, commands, busy, onCommand: runCommand, onOpen: (t) => setInspectorTarget(t) }) })()
+                    : inspectorTarget.kind === 'executor'
+                      ? (() => { const ex = data?.views?.apps?.executors?.find((e) => e.id === inspectorTarget.id); return ex ? h(ExecutorDetail, { ex, data, onClose: () => setInspectorTarget(null) }) : h(InspectorOverview, { data, commands, busy, onCommand: runCommand, onOpen: (t) => setInspectorTarget(t) }) })()
+                      : h(InspectorOverview, { data, commands, busy, onCommand: runCommand, onOpen: (target) => setInspectorTarget(target) })) : null),
         )
       }
 
-      /**
-       * Direct Mode: the single-session assistant path. The shell owns that
-       * surface as the Conversation panel, so this states the split and offers
-       * the way there instead of rendering a second, fake composer.
-       */
-      function DirectModePanel({ onBackToConversation }) {
-        return h('div', { 'data-axio-direct': 'true', style: { padding: '24px 4px', maxWidth: 620 } },
-          h('h2', { style: { fontSize: 16, fontWeight: 600, margin: '0 0 8px' } }, 'Direct'),
-          h('p', { style: { fontSize: 13, color: MUTED, lineHeight: 1.6, margin: '0 0 14px' } },
-            'Một session, một assistant: chat, model picker, tools và session. Đây là đường làm việc trực tiếp của AXIOREN và nó nằm ở panel Conversation của shell — cùng composer, cùng permission, cùng session log, không có bản sao thứ hai.'),
-          h('p', { style: { fontSize: 13, color: MUTED, lineHeight: 1.6, margin: '0 0 18px' } },
-            h('strong', { style: { color: 'inherit' } }, 'Orchestrate'),
-            ' mới là nơi điều phối: goal, executor, board, graph, review và evidence — mọi mutation đi qua command API của bridge.'),
-          h('button', {
-            type: 'button',
-            'data-axio-direct-open': 'true',
-            onClick: onBackToConversation,
-            style: {
-              fontSize: 13, padding: '7px 14px', borderRadius: 6, cursor: 'pointer',
-              border: `1px solid ${ACCENT}`, background: ACCENT, color: '#ffffff',
-            },
-          }, 'Mở Conversation'))
+      /** Current run on the Work tab: the newest goal and its tasks, with a
+       * real-event activity timeline sourced from task.detail.transitions. */
+      function CurrentRun({ data, onOpen, detailTask }) {
+        const goals = data?.views?.board?.goals ?? []
+        const latest = goals[goals.length - 1]
+        if (!latest) return null
+        const selectedTaskId = detailTask
+        return h('section', { 'data-axio-current-run': 'true', 'aria-label': 'Current run' },
+          h(SectionHead, { title: 'Current run', caption: `${goals.length} goal${goals.length === 1 ? '' : 's'} on the board` }),
+          h('div', { className: 'ax-list' },
+            h('div', { className: 'ax-goal-card' },
+              h('div', { className: 'ax-row-head' },
+                h('span', { className: 'ax-row-title' }, latest.text ?? latest.goalId),
+                h(VerdictChip, { verdict: latest.verdict })),
+              (latest.tasks ?? []).map((task) => {
+                const expanded = selectedTaskId === task.taskId
+                const transitions = (task.detail?.transitions ?? [])
+                return h('div', { key: task.taskId },
+                  h('button', {
+                    type: 'button', 'data-axio-run-task-open': 'true',
+                    'aria-expanded': expanded || false,
+                    onClick: () => onOpen({ kind: 'task', id: task.taskId }),
+                    style: { background: 'none', border: 'none', color: 'inherit', font: 'inherit', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%', textAlign: 'left' },
+                  },
+                    h('span', null, task.name ?? task.taskId),
+                    h(StatusChip, { status: task.status })),
+                  expanded && transitions.length > 0
+                    ? h('details', { className: 'ax-details', 'data-axio-run-transitions': 'true', open: true },
+                      h('summary', { className: 'ax-row-meta' }, `Activity (${transitions.length} events)`),
+                      h('div', { className: 'ax-list', style: { marginBlockStart: '6px' } },
+                        transitions.map((t) => h('div', { key: t.seq, className: 'ax-row', 'data-axio-transition-seq': String(t.seq) },
+                          h('span', { className: 'ax-row-meta' }, `seq ${t.seq}`, t.at ? ` · ${t.at}` : ''),
+                          t.from ? h('span', { className: 'ax-row-meta' }, `${t.from} → ${t.to}`) : h('span', { className: 'ax-row-meta' }, t.to),
+                          t.reason ? h('span', { className: 'ax-row-meta', style: { marginLeft: 'auto' } }, String(t.reason).slice(0, 90)) : null)))
+                      )
+                    : expanded
+                      ? h('p', { className: 'ax-caption' }, 'No activity recorded')
+                      : null)}))))
       }
 
-      /**
-       * What the inspector shows when no task is selected: the runtime's own
-       * counts plus the most recent goals, so an idle workspace still orients
-       * the operator instead of showing an empty column.
-       */
+      /** Idle inspector: admission state + recent goals + goal-executor summary.
+       * The state comes from the counted pause/resume events (UNKNOWN keeps both).
+       * onOpen receives { kind:'task'|'goal'|'executor', id }.
+       * onClose (from inspector panel) resets inspectorTarget to null. */
       function InspectorOverview({ data, commands, busy, onCommand, onOpen }) {
-        const board = data?.views?.board
-        const goals = board?.goals ?? []
-        const recent = [...goals].slice(-5).reverse()
-        const canPause = commands?.has?.('dispatch.pause') === true
-        const canResume = commands?.has?.('dispatch.resume') === true
-        const metric = (label, value) => h('div', { style: { display: 'flex', justifyContent: 'space-between', padding: '3px 0' } },
-          h('span', { style: { color: MUTED } }, label),
-          h('span', { style: { fontWeight: 600 } }, String(value)))
+        const goals = data?.views?.board?.goals ?? []
+        const recent = goals.slice(-5).reverse()
+        const sys = data?.views?.apps?.system ?? null
+        const dispatchState = sys?.dispatchState ?? null
+        // Exactly-one toggle: same rule as BoardView/AppsView.
+        const toggle = dispatchState == null
+          ? h('span', { className: 'ax-row-meta' }, 'admission state: ',
+              h(Unknown, { what: 'dispatchState (no pause/resume event yet)' }))
+          : h(AxButton, {
+              label: dispatchState === 'paused' ? 'Resume new tasks' : 'Pause new tasks', size: 'sm',
+              disabled: busy,
+              title: dispatchState === 'paused'
+                ? 'Reopen admission: the engine schedules ready tasks again'
+                : 'Close admission: no new task is dispatched (running tasks are untouched)',
+              onClick: () => onCommand(`dispatch.${dispatchState === 'paused' ? 'resume' : 'pause'}`, {}),
+              attributes: { 'data-axio-inspector-cmd': `dispatch.${dispatchState === 'paused' ? 'resume' : 'pause'}` },
+            })
+        const renderRecentGoal = (goal) => h('button', {
+          type: 'button', key: goal.goalId, 'data-axio-inspector-goal': goal.goalId,
+          onClick: () => { onOpen({ kind: 'goal', id: goal.goalId }) },
+          disabled: !goal.tasks?.length,
+        },
+          h('span', { className: 'ax-row-head' },
+            h('span', { className: 'ax-row-title' }, goal.text ?? goal.goalId),
+            h(VerdictChip, { verdict: goal.verdict })),
+          h('span', { className: 'ax-row-meta' }, `${goal.tasks?.length ?? 0} task`))
         return h('div', { 'data-axio-inspector-overview': 'true' },
-          h('h3', { style: { fontSize: TYPE.body, fontWeight: 600, margin: '0 0 8px' } }, 'Runtime'),
-          h('div', { style: { fontSize: TYPE.meta, marginBottom: 14 } },
-            metric('goal', board?.summary?.goals ?? 0),
-            metric('task', board?.summary?.tasks ?? 0),
-            metric('đang chạy', board?.summary?.active ?? 0),
-            metric('done', board?.summary?.done ?? 0),
-            metric('blocked', board?.summary?.blocked ?? 0),
-            metric('failed', board?.summary?.failed ?? 0)),
-          h('div', { style: { display: 'flex', gap: 6, marginBottom: 16 } },
-            h('button', {
-              type: 'button', 'data-axio-inspector-cmd': 'dispatch.pause', disabled: !canPause || busy,
-              onClick: () => onCommand('dispatch.pause', {}),
-              style: { fontSize: TYPE.meta, padding: '4px 10px', borderRadius: 6, cursor: canPause && !busy ? 'pointer' : 'not-allowed', border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit', opacity: canPause && !busy ? 1 : 0.5 },
-            }, 'Pause dispatch'),
-            h('button', {
-              type: 'button', 'data-axio-inspector-cmd': 'dispatch.resume', disabled: !canResume || busy,
-              onClick: () => onCommand('dispatch.resume', {}),
-              style: { fontSize: TYPE.meta, padding: '4px 10px', borderRadius: 6, cursor: canResume && !busy ? 'pointer' : 'not-allowed', border: `1px solid ${BORDER}`, background: 'transparent', color: 'inherit', opacity: canResume && !busy ? 1 : 0.5 },
-            }, 'Resume dispatch')),
-          h('h3', { style: { fontSize: TYPE.body, fontWeight: 600, margin: '0 0 8px' } }, 'Goal gần đây'),
-          recent.length === 0
-            ? h('div', { style: { fontSize: TYPE.meta, color: MUTED } }, 'Chưa có goal nào. Mở tab Work để tạo goal đầu tiên.')
-            : recent.map((goal) => h('button', {
-                type: 'button', key: goal.goalId, 'data-axio-inspector-goal': goal.goalId,
-                onClick: () => { const first = (goal.tasks ?? [])[0]; if (first) onOpen(first.taskId) },
-                style: { display: 'block', width: '100%', textAlign: 'left', marginBottom: 6, cursor: 'pointer', border: `1px solid ${BORDER}`, borderRadius: 6, background: 'transparent', color: 'inherit', padding: '6px 8px', fontSize: TYPE.meta },
-              },
-                h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8 } },
-                  h('span', null, String(goal.text ?? goal.goalId).slice(0, 40)),
-                  h('span', { style: { color: goal.verdict === 'verified' ? OK : goal.verdict ? BAD : MUTED, fontWeight: 600 } },
-                    goal.verdict ? (VERDICT_LABEL[goal.verdict] ?? goal.verdict) : 'đang chạy')),
-                h('div', { style: { color: MUTED, marginTop: 2 } }, `${goal.tasks?.length ?? 0} task`))))
+          h('p', { className: 'ax-row-meta' }, 'Select a goal or task on the board to inspect its execution, evidence and history.'),
+          h('div', { className: 'ax-inspector-section' },
+            h('h3', null, 'New-task admission'),
+            h('div', { 'data-axio-inspector-actions': 'true', style: { display: 'flex', alignItems: 'center', gap: 8 } },
+              toggle)),
+          h('div', { className: 'ax-inspector-section' },
+            h('h3', null, 'Recent goals'),
+            recent.length === 0
+              ? h('p', { className: 'ax-row-meta' }, 'No goals yet. Open the Work tab to create the first one.')
+              : h('div', { className: 'ax-list' }, recent.map(renderRecentGoal)))
+        )
       }
 
       /** Review workspace: verdicts and evidence across every goal, at a glance. */
       function ReviewWorkspace({ data, onOpen, detailTask }) {
         const goals = data?.views?.board?.goals ?? []
         const decided = goals.filter((goal) => goal.verdict)
-        return h('div', { 'data-axio-review': 'true' },
-          h('div', { style: { fontSize: 12, color: MUTED, marginBottom: 10 } },
-            `${decided.length}/${goals.length} goal có verdict · nguồn: ${data?.views?.board?.source ?? UNKNOWN}`),
-          goals.length === 0 ? h('div', { style: { color: MUTED, fontSize: 13 } }, 'chưa có goal nào để review') : null,
-          goals.map((goal) => h('div', {
-            key: goal.goalId, 'data-axio-review-goal': goal.goalId,
-            style: { border: `1px solid ${BORDER}`, borderRadius: 8, padding: '10px 12px', marginBottom: 8 },
-          },
-            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 } },
-              h('span', { style: { fontSize: 13, fontWeight: 600 } }, String(goal.text ?? goal.goalId).slice(0, 80)),
-              goal.verdict
-                ? h('span', { 'data-axio-review-verdict': goal.verdict, style: { fontSize: TYPE.meta, fontWeight: 700, letterSpacing: 0.4, color: goal.verdict === 'verified' ? OK : BAD } }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
-                : h('span', { style: { fontSize: TYPE.meta, color: MUTED } }, 'chưa có verdict')),
-            h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 4 } }, goal.goalId),
-            (goal.tasks ?? []).map((task) => h('button', {
-              type: 'button', key: task.taskId, 'data-axio-review-task': task.taskId,
-              onClick: () => onOpen(task.taskId),
-              style: {
-                display: 'block', width: '100%', textAlign: 'left', marginTop: 6, cursor: 'pointer',
-                border: `1px solid ${task.taskId === detailTask ? ACCENT : BORDER}`, borderRadius: 6,
-                background: 'transparent', color: 'inherit', padding: '6px 8px', fontSize: 12,
-              },
+        return h('div', { 'data-axio-view': 'review', 'data-axio-review': 'true' },
+          h(SectionHead, {
+            title: 'Review',
+            caption: `${decided.length}/${goals.length} goals have a verdict · source: ${data?.views?.board?.source ?? UNKNOWN}`,
+          }),
+          goals.length === 0
+            ? h(EmptyState, { what: 'Nothing to review yet', hint: 'Every goal lands here with the verdict its verifier and reviewer recorded.' })
+            : h('div', { className: 'ax-list' }, goals.map((goal) => h('div', {
+              key: goal.goalId, 'data-axio-review-goal': goal.goalId, className: 'ax-row',
             },
-              h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8 } },
-                h('span', null, task.name ?? task.taskId),
-                h('span', { style: { color: STATUS_COLOR[task.status] ?? MUTED, fontWeight: 600 } }, STATUS_LABEL[task.status] ?? task.status)),
-              h('div', { style: { fontSize: TYPE.meta, color: MUTED, marginTop: 2 } },
-                `verify: ${task.verify?.source ?? UNKNOWN} → ${task.verify?.passed === true ? 'PASS' : task.verify?.passed === false ? 'FAIL' : UNKNOWN}`
-                + (task.review?.verdict ? ` · review: ${task.review.verdict}` : ''))))))
-        )
+              h('div', { className: 'ax-row-head' },
+                h('span', { className: 'ax-row-title' }, String(goal.text ?? goal.goalId).slice(0, 90)),
+                goal.verdict
+                  ? h('span', { 'data-axio-review-verdict': goal.verdict, className: 'ax-chip ax-chip--verdict', 'data-tone': VERDICT_TONE[goal.verdict] ?? 'muted' }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
+                  : h('span', { className: 'ax-row-meta' }, 'no verdict yet')),
+              h('div', { className: 'ax-row-meta' }, goal.goalId),
+              (goal.tasks ?? []).map((task) => h('button', {
+                type: 'button', key: task.taskId, 'data-axio-review-task': task.taskId,
+                onClick: () => onOpen({ kind: 'task', id: task.taskId }),
+                className: 'ax-review-task',
+              },
+                h(StatusChip, { status: task.status }),
+                h('span', { style: { marginInlineStart: '8px' } }, task.name ?? task.taskId),
+                h('span', { className: 'ax-row-meta', style: { marginInlineStart: 'auto' } },
+                  `verify: ${task.verify?.source ?? UNKNOWN} → ${task.verify?.passed === true ? 'PASS' : task.verify?.passed === false ? 'FAIL' : UNKNOWN}`
+                  + (task.review?.verdict ? ` · review: ${task.review.verdict}` : ''))))))))
       }
 
       /** Compact sidebar status: what the workspace is doing, nothing more. */
@@ -1345,45 +2164,35 @@
         const summary = snapshot.data?.views?.board?.summary
         const running = summary?.active ?? 0
         const blocked = summary?.blocked ?? 0
-        const state = snapshot.error ? 'mất kết nối' : running > 0 ? `${running} đang chạy` : blocked > 0 ? `${blocked} blocked` : 'rảnh'
+        const state = snapshot.error ? 'disconnected' : !snapshot.ok ? 'connecting' : running > 0 ? `${running} running` : blocked > 0 ? `${blocked} blocked` : 'idle'
+        // Inline tone roles: the strip lives in the sidebar, outside the
+        // workspace sheet's mount, so it cannot depend on classes that unmount
+        // with the workspace panel. The values stay theme aliases, and text
+        // uses the same ink mixes the workspace tones define.
+        const INK_OK = 'color-mix(in srgb, var(--dsw-alias-state-success-primary) 60%, var(--dsw-alias-label-primary))'
+        const INK_BAD = 'color-mix(in srgb, var(--dsw-alias-state-error-primary) 72%, var(--dsw-alias-label-primary))'
+        const INK_WARN = 'color-mix(in srgb, var(--dsw-alias-state-warn-label) 60%, var(--dsw-alias-label-primary))'
+        const INK_ACCENT = 'color-mix(in srgb, var(--dsw-alias-link) 60%, var(--dsw-alias-label-primary))'
+        const INK_MUTED = 'var(--dsw-alias-label-secondary)'
+        const MARK_OK = 'var(--dsw-alias-state-success-primary)'
+        const MARK_BAD = 'var(--dsw-alias-state-error-primary)'
+        const MARK_WARN = 'var(--dsw-alias-state-warn-label)'
+        const MARK_ACCENT = 'var(--dsw-alias-link)'
+        const MARK_MUTED = 'var(--dsw-alias-label-secondary)'
+        const tone = snapshot.error ? 'bad' : running > 0 ? 'accent' : blocked > 0 ? 'warn' : snapshot.ok ? 'ok' : 'muted'
+        const ink = { ok: INK_OK, bad: INK_BAD, warn: INK_WARN, accent: INK_ACCENT, muted: INK_MUTED }[tone]
+        const mark = { ok: MARK_OK, bad: MARK_BAD, warn: MARK_WARN, accent: MARK_ACCENT, muted: MARK_MUTED }[tone]
         return h('div', {
           'data-axio-status-strip': 'true',
-          title: 'AXIOREN workspace — mở từ thanh điều hướng bên trên',
-          style: { display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', fontSize: 12, color: MUTED },
+          title: 'AXIOREN workspace — open from the navigation above',
+          style: { display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', fontSize: 12, color: ink },
         },
           h('span', {
             'aria-hidden': 'true',
-            style: { width: 7, height: 7, borderRadius: '50%', background: snapshot.error ? BAD : running > 0 ? ACCENT : blocked > 0 ? BAD : OK },
+            style: { width: 7, height: 7, borderRadius: '50%', background: mark },
           }),
           h('span', null, `AXIOREN · ${state}`),
-          h('span', { style: { marginLeft: 'auto', color: MUTED } }, `${summary?.tasks ?? 0} task`))
-      }
-
-      /** The AXIOREN mark: the shell's brand slot occupant. */
-      function AxioBrandMark({ size }) {
-        return h('span', {
-          'data-axio-brand-mark': 'true',
-          'aria-hidden': 'true',
-          style: {
-            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            width: size, height: size, borderRadius: Math.round(size * 0.28),
-            background: '#0b5cad', color: '#ffffff',
-            fontSize: Math.round(size * 0.62), fontWeight: 700, lineHeight: 1,
-          },
-        }, 'A')
-      }
-
-      /**
-       * The AXIOREN brand name. The shell's default names the DSH build, which
-       * is the runtime this deployment uses rather than the product, so the
-       * product claims its own name here through the slot the shell declares for
-       * exactly this replacement.
-       */
-      function AxioBrandName() {
-        return h('span', {
-          'data-axio-brand-name': 'true',
-          style: { fontSize: 13, fontWeight: 600, letterSpacing: 0.2 },
-        }, 'AXIOREN')
+          h('span', { style: { marginLeft: 'auto', color: INK_MUTED } }, `${summary?.tasks ?? '—'} task`))
       }
 
       /** Sidebar panel icon: the AXIOREN mark in the panel list. */
@@ -1393,13 +2202,28 @@
           'aria-hidden': 'true',
           style: {
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            width: size, height: size, fontSize: Math.round(size * 0.72), fontWeight: 700,
-            letterSpacing: -0.5, color: active ? ACCENT : 'inherit',
+            width: size, height: size, fontSize: Math.round(size * 0.72), fontWeight: 500,
+            letterSpacing: -0.5, color: active ? 'var(--dsw-alias-link)' : 'inherit',
           },
         }, 'A')
       }
 
+      /** Direct-mode navigation uses the same panel selection as the sidebar. */
+      function DirectModeNavigation({ openOrchestrate }) {
+        const item = {
+          display: 'inline-flex', alignItems: 'center', minHeight: 30, padding: '0 10px',
+          borderRadius: 'var(--dsw-radius-sm)', fontSize: 12, lineHeight: 1.2,
+        }
+        return h('nav', { 'aria-label': 'AXIOREN', 'data-axio-mode-navigation': 'true',
+          style: { display: 'inline-flex', alignItems: 'center', gap: 2, marginRight: 12 } },
+        h('span', { 'aria-current': 'page', style: { ...item, color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-interactive-bg-hover)' } }, 'Direct'),
+        h('button', { type: 'button', 'data-axio-open-orchestrate': 'true', onClick: openOrchestrate,
+          style: { ...item, color: 'var(--dsw-alias-label-secondary)', border: 0, background: 'transparent', cursor: 'pointer' } }, 'Orchestrate'))
+      }
+
       function apply(ctx) {
+        const layout = ctx.get('layout')
+        if (layout === undefined) throw new Error('AXIOREN requires the layout service')
         // Full-width workspace in the main area: `main` is a root-scoped keyed
         // slot, so this key owns the whole central column instead of a sidebar
         // corner. Navigation is a separate registration in `sidebar.panellist`
@@ -1407,27 +2231,22 @@
         // Direct Mode hands back to the shell's own Conversation panel through
         // the layout service; a null selection is that panel by contract.
         const openConversation = () => {
-          const layout = ctx.get('layout')
-          if (layout === undefined) return
           try { layout.selectPanel(null) } catch (error) { ctx.logger?.warn?.(`AXIOREN: could not open Conversation: ${String(error)}`) }
+        }
+        const openOrchestrate = () => {
+          try { layout.selectPanel('axio-workspace') } catch (error) { ctx.logger?.warn?.(`AXIOREN: could not open Orchestrate: ${String(error)}`) }
         }
         ctx.slots.inject('main', () => ctx.slots.register(
           { name: 'main', key: 'axio-workspace', inject: () => ({ hooks: { orchestration }, openConversation }) },
           WorkspacePanel,
         ))
+        ctx.slots.inject('conversation.header.leading', () => ctx.slots.register({
+          name: 'conversation.header.leading',
+          inject: () => ({ openOrchestrate }),
+        }, DirectModeNavigation))
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
-          { name: 'sidebar.panellist', id: 'axio-workspace', order: 20, label: 'AXIOREN' },
+          { name: 'sidebar.panellist', id: 'axio-workspace', order: -20, label: 'AXIOREN Orchestrate' },
           WorkspacePanelIcon,
-        ))
-        // Product branding through the slots the shell declares for replacement:
-        // the default names the DSH build, which is the runtime, not the product.
-        ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register(
-          { name: 'sidebar.brand.mark' },
-          AxioBrandMark,
-        ))
-        ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register(
-          { name: 'sidebar.brand.name' },
-          AxioBrandName,
         ))
         // The sidebar keeps only a compact status strip: the workspace itself
         // lives in the main area, and the panel list already navigates there, so
@@ -1440,7 +2259,7 @@
         }, WorkspaceStatusStrip))
       }
 
-      return { apply, inject: ['slots'] }
+      return { apply, inject: ['slots', 'layout'] }
     },
   })
 })(typeof window !== 'undefined' ? window : globalThis)

@@ -174,7 +174,7 @@ export function nimCallModel(nim, { maxTokens, temperature } = {}) {
   return async ({ messages, tools }) => {
     try {
       const res = await nim.chat({ messages, tools, maxTokens, temperature })
-      return { httpStatus: res.httpStatus, id: res.id, message: res.message, usage: res.usage, elapsedMs: res.elapsedMs, finishReason: res.finishReason }
+      return { httpStatus: res.httpStatus, id: res.id, model: res.model, message: res.message, usage: res.usage, elapsedMs: res.elapsedMs, finishReason: res.finishReason }
     } catch (error) {
       return { httpStatus: error.status ?? 0, id: null, message: {}, usage: null, elapsedMs: null, error: String(error.message).slice(0, 300) }
     }

@@ -18,6 +18,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  buildGraphView,
   buildOrchestrationViews,
   buildOrchestrationViewsWithReplay,
   replayProjection,
@@ -150,6 +151,20 @@ test('V2b — giữa recovery: seq sau interrupted → interruptedCount=1 nhưng
   assert.equal(b.status, 'recovering')
   assert.equal(b.recovery.interruptedCount, 1)
   assert.equal(b.review.verdict, null)
+})
+
+test('graph dependencies resolve inside the owning goal', () => {
+  const graph = buildGraphView({
+    goals: [{ goalId: 'a' }, { goalId: 'b' }],
+    tasks: [
+      { goalId: 'a', taskId: 'a-prepare', name: 'prepare' },
+      { goalId: 'a', taskId: 'a-write', name: 'write', dependencies: ['prepare'] },
+      { goalId: 'b', taskId: 'b-prepare', name: 'prepare' },
+    ],
+  }, [{ type: 'axio.route.decided', goalId: 'a', taskId: 'a-write', seq: 1, payload: { chosen: 'dsh' } }])
+  assert.equal(graph.edges.find(edge => edge.kind === 'dependency').from, 'worker:a-prepare')
+  assert.equal(graph.nodes.find(node => node.id === 'worker:a-write').row, 3)
+  assert.ok(graph.edges.some(edge => edge.from === 'goal:a' && edge.to === 'planner:a'))
 })
 
 test('V3 — Graph: node types + edge kinds đúng từ events; dependency resolve theo name; recovery edge', () => {
@@ -298,6 +313,24 @@ test('V9c (census) — replay tại seq: census nhất quán với projection t�
   // tasks đã planned từ đầu (planned events sớm) — census tại seq trước crash vẫn khớp
   assert.equal(c.reconcile.consistent, true)
   assert.equal(c.tasks, before.live.board.summary.tasks)
+})
+
+test('dispatcher evidence survives reconstruction and remains unavailable before its event', () => {
+  const taskId = 'dispatcher-task'
+  const identity = { model: 'test-model', provider: 'nvidia-nim', usedTokens: 42, turns: 2, toolCalls: 1, stoppedBy: 'completed', error: null }
+  const events = [
+    { seq: 1, type: 'axio.goal.accepted', goalId: 'g', payload: { text: 'Live goal', parts: ['Live task'] } },
+    { seq: 2, type: 'axio.task.planned', taskId, goalId: 'g', payload: { taskId, executor: 'axio-dispatcher', name: 'Live task' } },
+    { seq: 3, type: 'axio.task.budget.used', taskId, goalId: 'g', payload: { usedTokens: 42, tokensUnknown: false } },
+    { seq: 4, type: 'axio.dispatcher.run', taskId, goalId: 'g', payload: identity },
+  ]
+  const projection = buildOrchestrationProjection(events)
+  assert.deepEqual(projection.tasks[0].dispatcher, identity)
+  const views = buildOrchestrationViews(projection, events)
+  assert.deepEqual(views.board.goals.flatMap((goal) => goal.tasks).find((task) => task.taskId === taskId)?.dispatcher, identity)
+  assert.equal(views.members.members.find((member) => member.id === 'axio-dispatcher').model, 'test-model')
+  const before = buildOrchestrationViewsWithReplay(events, { uptoSeq: 3 })
+  assert.equal(before.replay.projection.tasks[0].dispatcher, null)
 })
 
 test('V9d (apps) — catalog + điều budget executor TỰ khai + system facts (một nguồn)', () => {

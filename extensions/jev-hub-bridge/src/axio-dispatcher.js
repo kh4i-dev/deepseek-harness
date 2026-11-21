@@ -11,7 +11,7 @@
 // Ranh giới: policy là MỘT nguồn (policy.js qua engine); dispatcher policy gate
 // TRƯỚC + filesystem adapter gate LẠI (phòng thủ sâu, đúng khuôn GATE 2.1).
 // Usage: NIM trả usage từng call ⇒ usedTokens đếm THẬT; chạm tokenBudget ⇒
-// dừng TRƯỚC call tiếp theo (hard cap runtime, đóng đúng cam kết P2-08 Q1).
+// dừng TRƯỚC call tiếp theo; không bảo đảm giới hạn request đang chạy.
 
 import { ToolDispatcher } from './dispatcher/dispatcher.js'
 import { createDispatcherPolicy } from './dispatcher/policy-engine.js'
@@ -64,11 +64,12 @@ export class DispatcherExecutor {
    *   KHÔNG bao giờ truyền — chỉ unit test loop với model deterministic.
    * @param {(line: string) => void} [o.log]
    */
-  constructor({ policy, workDir, nim = null, callModel = null, log = () => {} }) {
+  constructor({ policy, workDir, nim = null, callModel = null, maxTokens = 3072, log = () => {} }) {
     this.policy = policy
     this.workDir = workDir
     this.nim = nim
     this.callModel = callModel
+    this.maxTokens = maxTokens
     this.log = log
   }
 
@@ -77,16 +78,21 @@ export class DispatcherExecutor {
     return this.nim !== null || this.callModel !== null
   }
 
+  /** Configured model identity for durable run evidence; injected test callers have no provider identity. */
+  get modelIdentity() {
+    return this.nim === null ? null : { provider: 'nvidia-nim', model: this.nim.model }
+  }
+
   /**
    * P2-08 runtime: loop đếm usage từng call (NIM trả usage) và dừng TRƯỚC call
-   * tiếp theo khi chạm tokenBudget ⇒ hardCap có nghĩa; không có model ⇒ không
+   * tiếp theo khi chạm tokenBudget ⇒ không bảo đảm hard cap cho request đang chạy; không có model ⇒ không
    * usage ⇒ usageSignal false (trung thực, không quảng cáo enforce ảo).
    */
   get budgetCapability() {
     return {
-      hardCap: this.nim !== null || this.callModel !== null,
+      hardCap: false,
       usageSignal: this.nim !== null || this.callModel !== null,
-      reason: 'dispatcher loop stops before the next model call once usedTokens >= tokenBudget; usage comes from the live model response',
+      reason: 'measured usage stops subsequent calls at the budget; an in-flight request can exceed it because input tokens are not reserved',
     }
   }
 
@@ -96,7 +102,7 @@ export class DispatcherExecutor {
    * Chạy vòng model/tool cho task. Caller (engine) đã gate permission theo
    * spec.writes + snapshot inventory; executor chạy trong CÙNG workspace nên
    * verify/review đọc được artifact.
-   * @returns {Promise<{ok: boolean, stoppedBy: string, usedTokens: number, turns: number, toolCalls: number, receipts: Array, finalText: string|null, error: string|null}>}
+   * @returns {Promise<{ok: boolean, stoppedBy: string, usedTokens: number|null, turns: number, toolCalls: number, receipts: Array, finalText: string|null, error: string|null}>}
    */
   async execute(task) {
     if (this.nim === null && this.callModel === null) return { ok: false, stoppedBy: 'unavailable', usedTokens: 0, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: 'axio-dispatcher không có model: thiếu NIM key (không fallback faux)' }
@@ -109,18 +115,22 @@ export class DispatcherExecutor {
 
     const tokenBudget = typeof task.budget?.tokenBudget === 'number' ? task.budget.tokenBudget : null
     let usedTokens = 0
+    let usageKnown = true
+    let returnedModel = null
     let budgetStopped = false
-    const baseCallModel = this.callModel ?? nimCallModel(this.nim, { maxTokens: task.spec?.dispatcher?.maxTokens ?? 1024, temperature: 0.2 })
+    const baseCallModel = this.callModel ?? nimCallModel(this.nim, { maxTokens: task.spec?.dispatcher?.maxTokens ?? this.maxTokens, temperature: 0.2 })
     const callModel = async (input) => {
       // P2-08 hard cap runtime: chặn TRƯỚC call khi đã chạm ngân sách — không
       // úp mở "đã truyền xuống"; usage đã đo THẬT từ model response.
-      if (tokenBudget !== null && usedTokens >= tokenBudget) {
+      if (tokenBudget !== null && (!usageKnown || usedTokens >= tokenBudget)) {
         budgetStopped = true
         return { httpStatus: null, id: null, message: {}, usage: null, elapsedMs: null, error: `token budget ${tokenBudget} reached — loop stops before the next model call` }
       }
       const call = await baseCallModel(input)
+      if (typeof call.model === 'string') returnedModel = call.model
       const total = (call.usage?.total_tokens ?? call.usage?.totalTokens ?? null)
-      if (typeof total === 'number') usedTokens += total
+      if (typeof total === 'number' && Number.isFinite(total) && total >= 0) usedTokens += total
+      else usageKnown = false
       return call
     }
 
@@ -146,15 +156,15 @@ export class DispatcherExecutor {
       const toolCalls = receipts.length
       const finalText = typeof run.finalMessage?.content === 'string' ? run.finalMessage.content : null
       if (budgetStopped) {
-        return { ok: false, stoppedBy: 'budget', usedTokens, turns: run.turns.length, toolCalls, receipts, finalText, error: `token budget ${tokenBudget}: loop stopped before exceeding it` }
+        return { ok: false, model: returnedModel, stoppedBy: 'budget', usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: `token budget ${tokenBudget}: no further model calls admitted` }
       }
       if (run.stoppedBy === 'model-call-error') {
         const firstError = run.turns.find((t) => t.m1_api_accepted?.error)?.m1_api_accepted?.error ?? 'model call error'
-        return { ok: false, stoppedBy: run.stoppedBy, usedTokens, turns: run.turns.length, toolCalls, receipts, finalText, error: String(firstError).slice(0, 300) }
+        return { ok: false, model: returnedModel, stoppedBy: run.stoppedBy, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: String(firstError).slice(0, 300) }
       }
-      return { ok: true, stoppedBy: run.stoppedBy, usedTokens, turns: run.turns.length, toolCalls, receipts, finalText, error: null }
+      return { ok: true, model: returnedModel, stoppedBy: run.stoppedBy, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: null }
     } catch (error) {
-      return { ok: false, stoppedBy: 'executor-error', usedTokens, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: String(error?.message ?? error).slice(0, 300) }
+      return { ok: false, stoppedBy: 'executor-error', usedTokens: usageKnown ? usedTokens : null, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: String(error?.message ?? error).slice(0, 300) }
     }
   }
 }
@@ -168,5 +178,7 @@ export function buildDispatcherExecutor({ policy, workDir, env = process.env, lo
   const apiKey = typeof env.NENE_KEY_NVIDIA === 'string' && env.NENE_KEY_NVIDIA.length > 0 ? env.NENE_KEY_NVIDIA : null
   if (apiKey === null) return null
   const nim = new NimClient({ apiKey, model: env.AXIO_DISPATCHER_MODEL ?? 'z-ai/glm-5.3-flash', log })
-  return new DispatcherExecutor({ policy, workDir, nim, log })
+  const maxTokens = env.AXIO_DISPATCHER_MAX_TOKENS === undefined ? 3072 : Number(env.AXIO_DISPATCHER_MAX_TOKENS)
+  if (!Number.isSafeInteger(maxTokens) || maxTokens < 1) throw new Error('AXIO_DISPATCHER_MAX_TOKENS must be a positive integer')
+  return new DispatcherExecutor({ policy, workDir, nim, maxTokens, log })
 }

@@ -135,13 +135,15 @@
     - id: schedule
       name: '@deepseek-ai/dsh-schedule'
 
-    # Configuration-surface reads and writes over Typert Remote. Each method
-    # reports an actionable error when its settings-domain provider is absent.
+    # Axioren configures model credentials in Settings → Models. Deployments
+    # offering DeepSeek account sign-in can enable these rows explicitly.
     - id: ui-settings-account
       name: '@deepseek-ai/dsh-client-ui-settings-account'
+      disabled: true
 
     - id: ui-account-notifications
       name: '@deepseek-ai/dsh-client-ui-account-notifications'
+      disabled: true
 
     - id: settings-controller
       name: '@deepseek-ai/dsh-api-settings-controller'
@@ -289,6 +291,14 @@
 
     - id: ui-sidebar
       name: '@deepseek-ai/dsh-client-ui-sidebar'
+      config:
+        navigation:
+          - panelId: axio-workspace
+            label: AXIOREN Orchestrate
+            order: -100
+          - panelId: plugins
+            label: Extensions
+            order: 100
 
     # The right Sidebar: one docking surface per session over ui-dockkit.
     - id: ui-sidebar-right
@@ -364,10 +374,16 @@
 
     - id: ui-chat
       name: '@deepseek-ai/dsh-client-ui-chat'
+      config:
+        transcriptView: standard
 
     # Official occupants for the sidebar brand slots and the home whale frame layer.
     - id: ui-brand-official
       name: '@deepseek-ai/dsh-client-ui-brand-official'
+      config:
+        productBrand:
+          title: Axioren
+          monogram: A
 
     - id: ui-attachment
       name: '@deepseek-ai/dsh-client-ui-attachment'

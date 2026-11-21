@@ -69,6 +69,7 @@ export function buildOrchestrationProjection(rawEvents, { generatedAt = new Date
     const isolation = evs.find((e) => e.type === 'axio.task.isolation.blocked')
     const permission = evs.find((e) => e.type === 'axio.task.permission.blocked')
     const lastReview = reviews[reviews.length - 1]?.payload ?? null
+    const dispatcherRun = evs.findLast((event) => event.type === 'axio.dispatcher.run')?.payload
 
     // Executor identity (P2): A=Hub (hubTaskId + runId), B=DSH (pid + spawnCount).
     let executorIdentity = null
@@ -117,6 +118,15 @@ export function buildOrchestrationProjection(rawEvents, { generatedAt = new Date
         tokenBudget: t.budget?.tokenBudget ?? null,
         usedTokens: t.budget?.usedTokens ?? null,
         tokensUnknown: t.budget?.tokensUnknown !== false,
+      },
+      dispatcher: dispatcherRun === undefined ? null : {
+        model: dispatcherRun.model ?? null,
+        provider: dispatcherRun.provider ?? null,
+        stoppedBy: dispatcherRun.stoppedBy ?? null,
+        usedTokens: dispatcherRun.usedTokens ?? null,
+        turns: dispatcherRun.turns ?? null,
+        toolCalls: dispatcherRun.toolCalls ?? null,
+        error: dispatcherRun.error ?? null,
       },
       verify: {
         source: t.verify?.source ?? null,

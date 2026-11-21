@@ -222,8 +222,10 @@ test('AC4 — a supervised stop is terminal: the engine never retries the stoppe
     // onDshExit handles; the supervised marker is what makes it terminal.
     assert.equal(task.status, 'running', `the task must be running before the exit, saw ${task.status}`)
     task.supervisedStop = true
-    task.workerExited = true
-    task.dsh = { ...(task.dsh ?? {}), exitCode: null, signal: 'SIGKILL' }
+    task.executor = 'dsh-agent-loop'
+    task.dsh = { ...(task.dsh ?? {}), pid: 4242, exitCode: null, signal: 'SIGKILL' }
+    await engine.tick()
+    assert.equal(task.status, 'running', 'polling leaves exit settlement to the supervised stop callback')
     await engine.onDshExit(task, { code: null, signal: 'SIGKILL', killed: true, stdoutTail: '', stderrTail: '' })
     const settled = host.store.getTask('t1')
     assert.equal(settled.status, 'blocked', `a stopped worker must settle blocked, saw ${settled.status}`)

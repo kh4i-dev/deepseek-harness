@@ -4,6 +4,10 @@
 
 此外部 Cordis 桥接器通过 HTTP 接收目标，选择 Hub REST 或 DSH headless，验证任务结果并提供 Board/Members/Graph/Replay 视图。[路线图](../../ROADMAP.md) 定义验收范围；此包不是完整的桌面控制平台。
 
+## 编排工作区
+
+在挂载桥接器的 Web profile 中，从侧栏打开 **AXIOREN Orchestrate**。Work 显示目标表单。顶部汇总显示实时目标和任务数量，Board 支持从可聚焦的任务标题打开证据详情。Board、Graph、Review、Agents、Replay 和 Apps 显示桥接器数据，详情栏提供任务详情和调度控制。**Open Direct chat** 返回当前会话。Graph 支持缩放、适应画布、鼠标平移，并可按 Enter 或空格打开工作节点详情。依赖关系在同一目标的任务之间解析。受监督的停止会等待所拥有的工作进程退出，再结束任务。缺失数据以 UNKNOWN 呈现而不做猜测，所有界面读取主题 token，浅色与深色均保持正确。
+
 ## 任务接收与调度
 
 `POST /goal` 接收 `text`、可选 `goalId` 和 `parts[]`。每个 part 有唯一 `name`、`complexity`、`spec` 和可选 `dependsOn`。在事件或进程之前验证定义、重复名称、缺失依赖和循环；无效请求返回 HTTP 422。已有 goalId 返回 HTTP 409，不重新执行任务。
@@ -64,3 +68,9 @@ AXIOREN 尚无 Full Access UI 开关。不要将 adapter 描述为已完成的�
 faux adapter 调用真实 DSH tools，但不是 model-live。已有 NIM matrix/T11/T12/T14 证据不证明 host 已集成 NIM reviewer、budget、role registry 或 streaming。EXE/Electron/GUI 远程控制、Tailscale、Telegram 和 Discord 仍是计划能力，需单独验收。
 
 [升级指南](../../docs/upgrade-guide/v0.2.2-rc.3/axioren-bridge-remediation/guide.zh.md) 说明 admission、日志、清单和 CLI 权限变更，不将历史失败证据改写为 PASS。
+
+## Dispatcher 运行标识
+
+`axio.dispatcher.run` 日志事件记录配置的供应商与模型、实测用量、轮次、工具调用、停止原因和错误。Board 任务详情与 Members 读取重建后的投影；Replay 只在该运行事件之后显示这些字段。缺少标识的历史运行保持未知。当前 NIM 适配器使用非流式响应，支持超时、有界重试和熔断；尚未启用流式输出与模型发现。
+
+Direct 在会话标题区提供模式切换。Orchestrate 操作选择现有 AXIOREN 工作区面板；返回 Direct 时选择现有 Conversation，不创建新会话。

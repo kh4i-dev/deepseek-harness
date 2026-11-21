@@ -221,7 +221,9 @@ export class BridgeEngine {
    * không hỗ trợ, và điều đó được ghi lại chứ không suy diễn thành đã enforce.
    */
   budgetCapability(task) {
-    const executor = task.executor === 'dsh-agent-loop' ? this.dsh : task.executor === 'hub-orchestrator' ? this.hub : null
+    const executor = task.executor === 'dsh-agent-loop' ? this.dsh
+      : task.executor === 'hub-orchestrator' ? this.hub
+        : task.executor === 'axio-dispatcher' ? this.dispatcher : null
     const declared = executor?.budgetCapability
     if (!declared) {
       return { hardCap: false, usageSignal: false, source: task.executor, reason: 'executor declares no token budget capability' }
@@ -500,7 +502,12 @@ export class BridgeEngine {
       return
     }
     if (this.stopped) return
-    task.dispatcher = { stoppedBy: run.stoppedBy, usedTokens: run.usedTokens, turns: run.turns, toolCalls: run.toolCalls }
+    task.dispatcher = {
+      stoppedBy: run.stoppedBy, usedTokens: run.usedTokens, turns: run.turns, toolCalls: run.toolCalls,
+      model: run.model ?? this.dispatcher.modelIdentity?.model ?? null,
+      provider: this.dispatcher.modelIdentity?.provider ?? null,
+      error: run.error ?? null,
+    }
     // Usage THẬT của vòng model đi vào journal + fold budget (replay giữ được
     // số dùng; không có usage ⇒ tokensUnknown giữ nguyên, không bịa).
     if (typeof run.usedTokens === 'number' && run.usedTokens > 0) {
@@ -512,7 +519,7 @@ export class BridgeEngine {
     this.ev('axio.dispatcher.run', {
       goalId: task.goalId, taskId: task.taskId,
       payload: {
-        executor: 'axio-dispatcher', stoppedBy: run.stoppedBy, usedTokens: run.usedTokens, turns: run.turns, toolCalls: run.toolCalls,
+        executor: 'axio-dispatcher', ...task.dispatcher,
         receipts: run.receipts.map((r) => ({ seq: r.seq, name: r.name, adapter: r.adapter, m3: r.m3_args_validated?.ok === true, m5: r.m5_permission?.decision ?? null, m4: r.m4_executed === true, m6ok: r.m6_tool_result?.ok === true, code: r.m6_tool_result?.code ?? null })),
         error: run.error,
       },
@@ -730,6 +737,8 @@ export class BridgeEngine {
         await this.pollHubTask(task)
       }
       if (task.status === 'running' && task.executor === 'dsh-agent-loop') {
+        // The owned exit callback records a supervised stop and settles the task.
+        if (task.supervisedStop === true) continue
         // Lease/expiry: worker process phải còn sống; lease hết hạn mà pid chết → interrupted.
         const alive = this.isAlive(task.dsh?.pid)
         if (!alive && task.dsh?.pid) {

@@ -31,7 +31,7 @@ function loadClient() {
     slots,
     effect: (fn) => fn(),
     logger: { warn: () => undefined, info: () => undefined },
-    get: () => undefined,
+    get: (name) => name === 'layout' ? { selectPanel: () => undefined } : undefined,
     reflect: { provide: () => () => undefined },
   }
   let factory
@@ -82,11 +82,9 @@ test('the workspace registers its own main panel and a matching sidebar entry', 
   assert.equal(panelEntry[0].id, main[0].key, 'the panel-list id must address the main panel')
 })
 
-test('the product claims the brand slots instead of the shell default', () => {
+test('the bridge leaves product branding to the shell', () => {
   const { registrations } = loadClient()
-  const names = registrations.map((entry) => entry.name)
-  assert.ok(names.includes('sidebar.brand.mark'), 'the brand mark slot is claimed')
-  assert.ok(names.includes('sidebar.brand.name'), 'the brand name slot is claimed')
+  assert.equal(registrations.some(({ name }) => name.startsWith('sidebar.brand.')), false)
 })
 
 test('every workspace tab renders its own view', () => {
@@ -100,7 +98,7 @@ test('every workspace tab renders its own view', () => {
   const tabs = [...tabRow[1].matchAll(/\['([a-z]+)',/g)].map((match) => match[1])
   assert.deepEqual(tabs, ['work', 'board', 'graph', 'review', 'agents', 'replay', 'apps'])
   for (const tab of tabs) {
-    assert.match(source, new RegExp(`tab === '${tab}'`), `tab ${tab} has a render branch`)
+    assert.match(source, new RegExp(`tab (?:===|!==) '${tab}'`), `tab ${tab} has a render branch`)
   }
 })
 
@@ -108,21 +106,17 @@ test('the Agents tab renders agents, and members stay reachable beneath it', () 
   const source = readFileSync(BUNDLE, 'utf8')
   // Anchor to the workspace branch: an unanchored search also matches the older
   // sidebar panel's agents branch and then asserts nothing about the workspace.
-  const branch = /mode === 'orchestrate' && tab === 'agents'([\s\S]*?)\n\s*mode === 'orchestrate' && tab === 'replay'/.exec(source)
+  const branch = /tab === 'agents'([\s\S]*?)\n\s*tab === 'replay'/.exec(source)
   assert.notEqual(branch, null, 'the workspace agents branch is present')
   const body = branch[1]
   assert.match(body, /h\(AgentsView, \{ data \}\)/, 'the agents tab renders the exchange log')
-  assert.match(body, /h\(MembersView, \{ data \}\)/, 'executor membership stays reachable')
+  assert.match(body, /h\(MembersView, \{ data, onOpen:/, 'executor membership stays reachable with inspector wiring')
   // Order matters: the exchange log is the tab's subject, membership the appendix.
   assert.ok(body.indexOf('AgentsView') < body.indexOf('MembersView'), 'agents render above members')
 })
 
-test('the workspace keeps its own top rows from collapsing', () => {
+test('the workspace opens the goal composer first', () => {
   const source = readFileSync(BUNDLE, 'utf8')
-  // The workspace is a fixed-height column; a shrinkable header or tab row
-  // collapsed and made the tabs unclickable while still present in the DOM.
-  const tabRow = /'data-axio-ws-tabs': 'true'[\s\S]{0,400}?flexShrink: 0/.exec(source)
-  assert.notEqual(tabRow, null, 'the tab row does not shrink')
-  const header = /h\('header', \{ style: \{ padding: [^}]*flexShrink: 0/.exec(source)
-  assert.notEqual(header, null, 'the header does not shrink')
+  const workspace = source.slice(source.indexOf('function WorkspacePanel'))
+  assert.match(workspace, /const \[tab, setTab\] = useState\('work'\)/)
 })

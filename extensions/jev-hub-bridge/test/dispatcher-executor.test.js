@@ -149,6 +149,8 @@ test('E4 — budget runtime: chạm ngưỡng ⇒ dừng TRƯỚC call tiếp th
   assert.equal(task.status, 'blocked')
   assert.match(String(task.statusReason), /token budget 30/)
   assert.equal(task.dispatcher?.usedTokens, 30)
+  assert.equal(f.engine.budgetCapability(task).hardCap, false, 'an in-flight call has no token reservation')
+  assert.equal(f.engine.budgetCapability(task).usageSignal, true)
 
   const f2 = fixture({ callModel: async () => { throw new Error('model must never be called') } })
   const zeroPart = structuredClone(DISPATCH_PART)
@@ -157,4 +159,14 @@ test('E4 — budget runtime: chạm ngưỡng ⇒ dừng TRƯỚC call tiếp th
   await settle(f2.engine)
   assert.equal(accepted2.tasks[0].status, 'blocked')
   assert.equal(modelCalls, 1, 'budget 0: zero model call toàn suite (callCount không tăng)')
+})
+
+test('dispatcher does not publish zero consumption when model usage is absent', async () => {
+  const f = fixture({ callModel: async () => ({ ...finalTurn(), usage: null }) })
+  const accepted = f.engine.acceptGoal({ goalId: 'disp-unknown-usage', text: 'usage probe', parts: [structuredClone(DISPATCH_PART)] })
+  await settle(f.engine)
+  const taskId = accepted.tasks[0].taskId
+  const event = f.store.eventsSince(0, 100000).find(event => event.type === 'axio.dispatcher.run' && event.taskId === taskId)
+  assert.equal(event.payload.usedTokens, null)
+  assert.equal(accepted.tasks[0].budget.tokensUnknown, true)
 })

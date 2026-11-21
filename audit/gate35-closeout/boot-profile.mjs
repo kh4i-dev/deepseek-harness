@@ -13,6 +13,12 @@ const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-gate35-'))
 for (const d of ['dsh-home/profiles', 'agents-home', 'bridge-home', 'work/dsh', 'work/hub', 'hub-home', 'tmp']) fs.mkdirSync(path.join(root, d), { recursive: true })
 
+// Optional recorded journal for UI replay evidence. Completed tasks are folded,
+// not submitted again; the capture caller deliberately supplies no live key.
+if (process.env.AXIO_REPLAY_EVENT_FILE) {
+  fs.copyFileSync(process.env.AXIO_REPLAY_EVENT_FILE, path.join(root, 'bridge-home/events.jsonl'))
+}
+
 // Materialize the shipped profile templates through the launcher itself: a
 // hand-written cordis.yml cannot reproduce the real composed profile, and
 // copying a machine-local scratch directory would make the suite depend on
@@ -155,6 +161,11 @@ const webEnv = {
   // still alive when the operator clicks Stop. Unset means the worker finishes
   // as fast as the faux model allows.
   ...(process.env.AXIO_FAUX_SLOW_FINISH_MS ? { AXIO_FAUX_SLOW_FINISH_MS: process.env.AXIO_FAUX_SLOW_FINISH_MS } : {}),
+  // Live-model opt-in (REVIEW-11 P2): the generic strip above removes every
+  // key-shaped variable, so the live dispatcher test passes the key under this
+  // explicit name and it is forwarded under the name the bridge reads. Never
+  // printed, never written into any log.
+  ...(process.env.AXIO_NIM_KEY ? { NENE_KEY_NVIDIA: process.env.AXIO_NIM_KEY } : {}),
 }
 const webOut = fs.openSync(path.join(root, 'web.log'), 'a')
 const web = spawn(process.execPath, ['--import', 'tsx/esm', 'apps/cli/src/bin.ts', '--profile', 'jev', '--host', '127.0.0.1', '--port', String(PORTS.web), '--no-open'], { cwd: repo, env: webEnv, stdio: ['ignore', webOut, webOut], windowsHide: true })

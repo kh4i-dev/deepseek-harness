@@ -4,6 +4,10 @@ English | [中文](README.zh.md)
 
 This out-of-tree Cordis bridge accepts goals over HTTP, selects Hub REST or DSH headless, verifies task results and provides Board/Members/Graph/Replay views. The [roadmap](../../ROADMAP.md) defines its acceptance scope; the package is not a complete desktop-control platform.
 
+## Orchestrate workspace
+
+In a Web profile with the bridge mounted, open **AXIOREN Orchestrate** in the sidebar. Work opens the goal form. The summary shows live goal and task counts, and the Board opens task evidence from a focusable task title. Board, Graph, Review, Agents, Replay and Apps show data from the bridge, and the inspector exposes task details and dispatch controls. **Open Direct chat** returns to the active conversation. Graph supports zoom, fit, mouse panning, and opening worker details with Enter or Space. Dependencies are resolved among tasks in the same goal. A supervised stop waits for the owned worker exit before settling the task. Missing data renders as UNKNOWN rather than guessed, and every surface reads the theme's tokens so light and dark stay correct.
+
 ## Admission and scheduling
 
 `POST /goal` accepts `text`, optional `goalId` and `parts[]`. Each part has a unique `name`, `complexity`, `spec` and optional `dependsOn`. Schema, duplicate names, missing dependencies and cycles are checked before events or workers; invalid requests return HTTP 422. An existing goalId returns HTTP 409 without rerunning tasks.
@@ -64,3 +68,9 @@ Run `pnpm test` in the package directory. The entrypoint uses Node discovery and
 The faux adapter invokes real DSH tools but is not model-live. Saved NIM matrix/T11/T12/T14 evidence does not establish host integration of NIM reviewer, budget, role registry or streaming. EXE/Electron/GUI remote control, Tailscale, Telegram and Discord remain planned until independently accepted.
 
 The [upgrade guide](../../docs/upgrade-guide/v0.2.2-rc.3/axioren-bridge-remediation/guide.md) describes admission, log, inventory and CLI-authority changes. It does not rewrite historical failed evidence as PASS.
+
+## Dispatcher run identity
+
+The `axio.dispatcher.run` journal event records the configured provider and model, measured usage, turns, tool calls, stop reason, and error. Board task details and Members read the reconstructed projection; Replay exposes these fields only after the recorded run event. Older runs without identity remain unknown. NIM calls currently use non-streaming responses with timeout, bounded retry and circuit breaking; streaming and model discovery are not enabled by this adapter.
+
+Direct offers a mode switch in the conversation header. Its Orchestrate action selects the existing AXIOREN workspace panel; returning to Direct selects the existing Conversation without creating a Session.

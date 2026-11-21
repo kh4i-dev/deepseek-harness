@@ -37,6 +37,20 @@ export function replayProjection(events, uptoSeq, opts = {}) {
 
 const TERMINAL = ['done', 'blocked', 'failed', 'cancelled']
 
+/**
+ * Helper: compute admission state from counted pause/resume events.
+ * Deterministic rule (AGENTS §5.1):
+ *   - no pause/resume event at all → null (UNKNOWN)
+ *   - more pauses than resumes → 'paused'
+ *   - otherwise → 'open'
+ */
+export function dispatchStateOf(events) {
+  const pauseCount = events.filter((e) => e.type === 'axio.dispatch.paused').length
+  const resumeCount = events.filter((e) => e.type === 'axio.dispatch.resumed').length
+  if (pauseCount === 0 && resumeCount === 0) return null
+  return pauseCount > resumeCount ? 'paused' : 'open'
+}
+
 /* ============================== BOARD ============================== */
 
 /**
@@ -59,7 +73,7 @@ export function buildBoardView(projection, events, { uptoSeq = null } = {}) {
   for (const t of all) byStatus[t.status] = (byStatus[t.status] ?? 0) + 1
   return {
     version: VIEWS_VERSION,
-    source: 'projection-v1+events (một nguồn — UI không tự tính)',
+    source: 'projection-v1+events (single source — the UI computes nothing itself)',
     uptoSeq,
     goals,
     summary: {
@@ -70,6 +84,9 @@ export function buildBoardView(projection, events, { uptoSeq = null } = {}) {
       blocked: all.filter((t) => t.status === 'blocked').length,
       failed: all.filter((t) => t.status === 'failed').length,
       byStatus,
+    },
+    system: {
+      dispatchState: dispatchStateOf(events),
     },
   }
 }
@@ -105,6 +122,9 @@ function boardTaskView(t, events, uptoSeq) {
       recovered: t.recovery?.recovered === true,
     },
     usage: t.usage ?? null,
+    // REVIEW-11 P2: vòng model/tool của axio-dispatcher — số liệu executor
+    // tự báo trong journal (stoppedBy/turns/toolCalls); task khác ⇒ null.
+    dispatcher: t.dispatcher ?? null,
     gates: t.gates ?? null,
     // Bằng chứng click-node (acceptance 5): dựng từ events TẠI seq — cùng nguồn.
     detail: buildTaskDetailFromEvents(events, t.taskId, uptoSeq),
@@ -214,9 +234,9 @@ export function buildMembersView(projection, events, { uptoSeq = null } = {}) {
       app: key === 'hub-orchestrator'
         ? 'Hub daemon (REST /v1/orchestrator, service ngoài)'
         : key === 'dsh-agent-loop'
-          ? 'DSH CLI headless (process con, agent-loop thật)'
+          ? 'DSH CLI headless (child process, real agent loop)'
           : null,
-      model: UNKNOWN, // model không nằm trong event — luật §2: UNKNOWN, không suy từ env
+      model: [...new Set(tasks.map((task) => task.dispatcher?.model).filter(Boolean))].join(', ') || UNKNOWN,
       capabilities: catalog?.toolSupport ?? null,
       identity: {
         pids: identities.map((i) => i.pid).filter((p) => typeof p === 'number'),
@@ -236,10 +256,10 @@ export function buildMembersView(projection, events, { uptoSeq = null } = {}) {
   }
   return {
     version: VIEWS_VERSION,
-    source: 'projection-v1+EXECUTORS catalog (một nguồn)',
+    source: 'projection-v1+EXECUTORS catalog (single source)',
     uptoSeq,
     members,
-    note: 'health = luật derived ghi trong orchestration-views.js (không phải suy đoán UI); model không nằm trong event ⇒ UNKNOWN',
+    note: 'health = the derived rule recorded in orchestration-views.js (not a UI guess); the model is not part of the event, so it shows UNKNOWN',
   }
 }
 
@@ -253,7 +273,20 @@ function memberHealth(tasks) {
   if (busy) return { state: 'busy', basis: `task ${busy.name} ${busy.status}` }
   if (tasks.length > 0 && tasks.every((t) => t.status === 'done')) return { state: 'ok', basis: `${tasks.length} task done` }
   if (tasks.length > 0) return { state: 'idle', basis: `tasks: ${tasks.map((t) => t.status).join(',')}` }
-  return { state: UNKNOWN, basis: 'không có task nào' }
+  return { state: UNKNOWN, basis: 'no task exists yet' }
+}
+
+/** Per-executor availability derived from adapter binding, task history and health — single source rule (§2: no guess).
+ * RULES — deterministic, documented here once so neither server nor UI recompute independently:
+ *   UNSUPPORTED: runtime adapter is not bound in this deployment (catalog-only entry with no app/runtime description);
+ *   UNKNOWN: runtime bound but no task recorded yet — liveness unproven;
+ *   OFFLINE: runtime present and a task has reached a terminal failure state;
+ *   HEALTHY: runtime present, at least one task observed, and no terminal failure. */
+function resolveAvailability(runtime, tasks, health) {
+  if (!runtime) return { state: 'UNSUPPORTED', basis: 'no runtime adapter is bound in this deployment' }
+  if (tasks.length === 0) return { state: 'UNKNOWN', basis: 'no task recorded yet — liveness unproven' }
+  if (health.state === 'degraded') return { state: 'OFFLINE', basis: health.basis }
+  return { state: 'HEALTHY', basis: health.basis }
 }
 
 /* ============================== GRAPH ============================== */
@@ -266,7 +299,6 @@ function memberHealth(tasks) {
  * reviewer/artifact cuối) — UI không tự layout từ dữ liệu khác.
  */
 export function buildGraphView(projection, events, { uptoSeq = null } = {}) {
-  computeGoalRows(projection) // row reviewer/artifact dựa dưới worker max của goal — tính ngay đầu (thuần theo projection)
   const evs = eventsUpto(events, uptoSeq)
   const tasksById = new Map((projection.tasks ?? []).map((t) => [t.taskId, t]))
   const nodes = []
@@ -279,29 +311,37 @@ export function buildGraphView(projection, events, { uptoSeq = null } = {}) {
     // planner: MỘT node per goal — route.decided của bridge router (deterministic).
     const routeEvs = evs.filter((e) => e.type === 'axio.route.decided' && e.goalId === g.goalId)
     if (routeEvs.length > 0) {
-      addNode({ id: `planner:${g.goalId}`, type: 'planner', label: 'planner (router)', goalId: g.goalId, rules: [...new Set(routeEvs.map((e) => e.payload?.ruleId).filter(Boolean))], seq: routeEvs[0].seq })
+      addNode({ id: `planner:${g.goalId}`, type: 'planner', label: 'planner (router)', goalId: g.goalId, row: 1, rules: [...new Set(routeEvs.map((e) => e.payload?.ruleId).filter(Boolean))], seq: routeEvs[0].seq })
+      edges.push({ id: `plan:${g.goalId}`, kind: 'delegation', from: `goal:${g.goalId}`, to: `planner:${g.goalId}`, seq: routeEvs[0].seq })
     }
   }
 
   // worker theo tầng phụ thuộc (Kahn trên tên dependency — name ⇒ taskId).
   const allTasks = projection.tasks ?? []
-  const nameToTask = new Map(allTasks.map((t) => [t.name, t]))
+  const tasksByGoal = new Map()
+  for (const task of allTasks) {
+    if (!tasksByGoal.has(task.goalId)) tasksByGoal.set(task.goalId, new Map())
+    tasksByGoal.get(task.goalId).set(task.name, task)
+  }
+  const findDependency = (task, name) => tasksByGoal.get(task.goalId)?.get(name)
   const depth = new Map()
   const depthOf = (t, seen = new Set()) => {
     if (depth.has(t.taskId)) return depth.get(t.taskId)
     if (seen.has(t.taskId)) return 0
     seen.add(t.taskId)
-    const deps = (t.dependencies ?? []).map((n) => nameToTask.get(n)).filter(Boolean)
+    const deps = (t.dependencies ?? []).map((n) => findDependency(t, n)).filter(Boolean)
     const d = deps.length === 0 ? 0 : 1 + Math.max(...deps.map((d2) => depthOf(d2, seen)))
     depth.set(t.taskId, d)
     return d
   }
-  for (const t of allTasks) depthOf(t)
+  const goalMaxRow = new Map()
   for (const t of allTasks) {
+    const row = 2 + depthOf(t)
+    goalMaxRow.set(t.goalId, Math.max(goalMaxRow.get(t.goalId) ?? 2, row))
     addNode({
       id: `worker:${t.taskId}`, type: 'worker', label: String(t.name ?? t.taskId).slice(0, 24), taskId: t.taskId,
       goalId: t.goalId, executor: t.executor?.id ?? null, status: t.status, verdict: t.verdict ?? null,
-      row: 2 + (depth.get(t.taskId) ?? 0), seq: firstSeq(evs, (e) => e.type === 'axio.task.planned' && e.taskId === t.taskId),
+      row, seq: firstSeq(evs, (e) => e.type === 'axio.task.planned' && e.taskId === t.taskId),
     })
   }
 
@@ -319,7 +359,7 @@ export function buildGraphView(projection, events, { uptoSeq = null } = {}) {
   // edges: dependency (worker → worker, name resolution; lạ ⇒ node UNKNOWN không bịa)
   for (const t of allTasks) {
     for (const depName of t.dependencies ?? []) {
-      const dep = nameToTask.get(depName)
+      const dep = findDependency(t, depName)
       if (dep) {
         edges.push({ id: `dep:${t.taskId}:${depName}`, kind: 'dependency', from: `worker:${dep.taskId}`, to: `worker:${t.taskId}`, seq: firstSeq(evs, (e) => e.type === 'axio.task.planned' && e.taskId === t.taskId), depName })
       } else {
@@ -328,16 +368,17 @@ export function buildGraphView(projection, events, { uptoSeq = null } = {}) {
       }
     }
   }
+  const evidenceRow = (goalId) => (goalMaxRow.get(goalId) ?? 2) + 1
   // edges: review (worker → reviewer) + recovery (reviewer → worker khi REJECT/repair)
   for (const e of evs.filter((e) => e.type === 'axio.task.review')) {
     const reviewer = e.payload?.reviewer ?? UNKNOWN
     const rid = `reviewer:${e.goalId}:${reviewer}`
-    const rn = addNode({ id: rid, type: 'reviewer', label: String(reviewer).slice(0, 24), goalId: e.goalId, reviewer, seq: e.seq, row: reviewerRow(e.goalId) })
+    addNode({ id: rid, type: 'reviewer', label: String(reviewer).slice(0, 24), goalId: e.goalId, reviewer, seq: e.seq, row: evidenceRow(e.goalId) })
     edges.push({ id: `rev:${e.seq}`, kind: 'review', from: `worker:${e.taskId}`, to: rid, seq: e.seq, verdict: e.payload?.verdict ?? null, blockers: (e.payload?.blockers ?? []).map((b) => b.code ?? b).slice(0, 4) })
   }
   for (const e of evs.filter((e) => e.type === 'axio.task.repair')) {
     const reviewer = (evs.find((r) => r.type === 'axio.task.review' && r.taskId === e.taskId)?.payload?.reviewer) ?? UNKNOWN
-    edges.push({ id: `rep:${e.seq}`, kind: 'recovery', from: `reviewer:${e.goalId}:${reviewer}`, to: `worker:${e.taskId}`, seq: e.seq, repairs: e.payload?.repairs ?? null, maxRepairs: e.payload?.maxRepairs ?? null, note: 'repair có giới hạn' })
+    edges.push({ id: `rep:${e.seq}`, kind: 'recovery', from: `reviewer:${e.goalId}:${reviewer}`, to: `worker:${e.taskId}`, seq: e.seq, repairs: e.payload?.repairs ?? null, maxRepairs: e.payload?.maxRepairs ?? null, note: 'repairs are bounded' })
   }
   // edges: recovery (engine → worker) — crash thực sự (interrupted/recovering) +
   // reconcile write (ack từ đĩa, không ghi lại). Bridge engine (router + recovery)
@@ -356,7 +397,7 @@ export function buildGraphView(projection, events, { uptoSeq = null } = {}) {
     const p = e.payload ?? {}
     if ((e.type === 'axio.task.side_effect.planned' || e.type === 'axio.task.artifact.diff') && p.path) {
       const aid = `artifact:${e.goalId}:${p.path}`
-      addNode({ id: aid, type: 'artifact', label: String(p.path).slice(0, 24), goalId: e.goalId, path: p.path, seq: e.seq, row: artifactRow(e.goalId) })
+      addNode({ id: aid, type: 'artifact', label: String(p.path).slice(0, 24), goalId: e.goalId, path: p.path, seq: e.seq, row: evidenceRow(e.goalId) })
       edges.push({ id: `art:${e.seq}:${p.path}`, kind: 'artifact', from: `worker:${e.taskId}`, to: aid, seq: e.seq })
     }
   }
@@ -371,7 +412,7 @@ export function buildGraphView(projection, events, { uptoSeq = null } = {}) {
   for (const [r, list] of rows) list.forEach((n, i) => { n.row = r; n.col = i })
   return {
     version: VIEWS_VERSION,
-    source: 'events + projection tại seq (một nguồn)',
+    source: 'events + projection at seq (single source)',
     uptoSeq,
     nodes,
     edges,
@@ -380,36 +421,6 @@ export function buildGraphView(projection, events, { uptoSeq = null } = {}) {
     // owns this because the client renders exactly what it is given.
     layout: { rowHeight: 92, nodeWidth: 168, nodeHeight: 52, colWidth: 216, padding: 24 },
     counts: { nodes: nodes.length, edges: edges.length, byKind: edges.reduce((m, e) => ({ ...m, [e.kind]: (m[e.kind] ?? 0) + 1 }), {}) },
-  }
-}
-
-function reviewerRow(goalId) { return rowOfGoal(goalId) + 1 }
-function artifactRow(goalId) { return rowOfGoal(goalId) + 1 }
-const goalMaxRow = new Map()
-function rowOfGoal(goalId) {
-  if (goalMaxRow.has(goalId)) return goalMaxRow.get(goalId)
-  return 2 // mặc định an toàn khi chưa thấy worker (sẽ được ghi đè bên dưới)
-}
-// Ghi đè row sau khi biết worker max: chạy 2 pha — compute worker rows trước đã
-// xảy ra trong buildGraphView (nodes worker đã có row); reviewer/artifact row
-// tính LAZY qua Map dưới đây để đảm bảo dưới worker max của goal.
-function computeGoalRows(projection) {
-  goalMaxRow.clear()
-  const depth = new Map()
-  const nameToTask = new Map((projection.tasks ?? []).map((t) => [t.name, t]))
-  const depthOf = (t, seen = new Set()) => {
-    if (depth.has(t.taskId)) return depth.get(t.taskId)
-    if (seen.has(t.taskId)) return 0
-    seen.add(t.taskId)
-    const deps = (t.dependencies ?? []).map((n) => nameToTask.get(n)).filter(Boolean)
-    const d = deps.length === 0 ? 0 : 1 + Math.max(...deps.map((d2) => depthOf(d2, seen)))
-    depth.set(t.taskId, d)
-    return d
-  }
-  for (const t of projection.tasks ?? []) depthOf(t)
-  for (const g of projection.goals ?? []) {
-    const rows = (g.tasks ?? []).map((id) => (projection.tasks ?? []).find((t) => t.taskId === id)).filter(Boolean).map((t) => 2 + (depth.get(t.taskId) ?? 0))
-    goalMaxRow.set(g.goalId, rows.length ? Math.max(...rows) : 2)
   }
 }
 
@@ -435,19 +446,19 @@ export function buildAgentsView(events, { uptoSeq = null } = {}) {
     } else if (e.type === 'axio.task.repair') {
       exchanges.push({ seq: e.seq, at: e.at, kind: 'repair', from: 'reviewer (repair directive)', to: e.taskId ?? UNKNOWN, taskId: e.taskId ?? null, goalId: e.goalId ?? null, summary: `repair ${p.repairs ?? UNKNOWN}/${p.maxRepairs ?? UNKNOWN} → attempt ${p.nextAttempt ?? UNKNOWN}${p.bounded ? ' (bounded)' : ''}`, repairs: p.repairs ?? null, maxRepairs: p.maxRepairs ?? null })
     } else if (e.type === 'axio.task.interrupted' || e.type === 'axio.task.recovering') {
-      exchanges.push({ seq: e.seq, at: e.at, kind: 'recovery', from: 'engine (recovery)', to: e.taskId ?? UNKNOWN, taskId: e.taskId ?? null, goalId: e.goalId ?? null, summary: `${e.type.slice('axio.task.'.length)}: ${p.reason ?? '(không rõ)'}`, reason: p.reason ?? null })
+      exchanges.push({ seq: e.seq, at: e.at, kind: 'recovery', from: 'engine (recovery)', to: e.taskId ?? UNKNOWN, taskId: e.taskId ?? null, goalId: e.goalId ?? null, summary: `${e.type.slice('axio.task.'.length)}: ${p.reason ?? '(unknown)'}`, reason: p.reason ?? null })
     } else if (e.type === 'axio.task.reconciled') {
-      exchanges.push({ seq: e.seq, at: e.at, kind: 'reconcile', from: 'engine (reconcile)', to: e.taskId ?? UNKNOWN, taskId: e.taskId ?? null, goalId: e.goalId ?? null, summary: `write ${p.writeId ?? UNKNOWN} ${p.state ?? UNKNOWN}${p.state === 'written' ? ' (ack từ đĩa, không ghi lại)' : ''}`, writeState: p.state ?? null })
+      exchanges.push({ seq: e.seq, at: e.at, kind: 'reconcile', from: 'engine (reconcile)', to: e.taskId ?? UNKNOWN, taskId: e.taskId ?? null, goalId: e.goalId ?? null, summary: `write ${p.writeId ?? UNKNOWN} ${p.state ?? UNKNOWN}${p.state === 'written' ? ' (acknowledged from disk, not re-recorded)' : ''}`, writeState: p.state ?? null })
     } else if (e.type === 'axio.verdict.issued') {
       exchanges.push({ seq: e.seq, at: e.at, kind: 'verdict', from: 'engine (verdict)', to: 'caller', taskId: null, goalId: e.goalId ?? null, summary: `goal verdict: ${p.verdict ?? UNKNOWN}`, verdict: p.verdict ?? null })
     }
   }
   return {
     version: VIEWS_VERSION,
-    source: 'events (chỉ sự kiện đã tồn tại — không giả lập hội thoại)',
+    source: 'events (only events that exist — no conversation is fabricated)',
     uptoSeq,
     exchanges,
-    note: 'Shared Agent Board GATE 3: bridge chưa có cơ chế nhắn tin agent-to-agent riêng — chỉ hiển thị exchange có cấu trúc từ events thật',
+    note: 'Shared Agent Board GATE 3: the bridge has no dedicated agent-to-agent messaging — it only shows structured exchanges from real events',
   }
 }
 
@@ -487,7 +498,7 @@ export function buildCensusView(projection, events, { uptoSeq = null } = {}) {
   const memberOwnershipSum = memberOwnership.reduce((s, m) => s + m.taskCount, 0)
   return {
     version: VIEWS_VERSION,
-    source: 'projection-v1 (một nguồn — UI không tự tính)',
+    source: 'projection-v1 (single source — the UI computes nothing itself)',
     uptoSeq,
     goals: goals.length,
     tasks: tasks.length,
@@ -502,10 +513,10 @@ export function buildCensusView(projection, events, { uptoSeq = null } = {}) {
       consistent: tasksPerGoalSum === tasks.length && memberOwnershipSum === tasks.length,
     },
     relationNote:
-      'board card = goal (mỗi card chứa đúng các task của goal đó — không task nào ngoài card); '
-      + 'members = nhóm THEO EXECUTOR (số members ≠ số tasks là đúng cấu trúc); '
-      + 'Hub subtask = run nội bộ BÊN TRONG Hub task (chủ sở hữu: Hub daemon — bridge chỉ liệt kê từ status Hub), '
-      + 'không phải bridge task và không nằm trên board như card riêng',
+      'board card = goal (each card contains exactly the tasks of that goal — no task sits outside its card); '
+      + 'members = grouped BY EXECUTOR (members ≠ tasks count is the correct structure); '
+      + 'a Hub subtask is an internal run INSIDE the Hub task (owner: the Hub daemon — the bridge only lists it from the Hub status), '
+      + 'not a bridge task and not a separate card on the board',
   }
 }
 
@@ -548,33 +559,45 @@ export function buildAppsView(projection, events, { uptoSeq = null } = {}) {
   const executors = ids.map((id) => {
     const catalog = EXECUTORS[id] ?? null
     const tasks = tasksByExecutor.get(id) ?? []
+    const health = memberHealth(tasks)
+    const app = id === 'hub-orchestrator'
+      ? 'Hub daemon (REST /v1/orchestrator, service ngoài)'
+      : id === 'dsh-agent-loop'
+        ? 'DSH CLI headless (child process, real agent loop)'
+        : id === 'axio-dispatcher'
+          ? 'Universal dispatcher (in-workspace NIM model + tool loop)'
+          : null
     return {
       id,
       title: catalog?.title ?? null,
-      app: id === 'hub-orchestrator'
-        ? 'Hub daemon (REST /v1/orchestrator, service ngoài)'
-        : id === 'dsh-agent-loop'
-          ? 'DSH CLI headless (process con, agent-loop thật)'
-          : null,
+      app,
       capabilities: catalog?.toolSupport ?? null,
       costModel: catalog?.costModel ?? null,
       latency: catalog?.latency ?? null,
       contextCapacity: catalog?.contextCapacity ?? null,
       declared: declaredByExecutor.get(id) ?? null,
       ownershipCount: tasks.length,
-      health: memberHealth(tasks),
+      health,
+      availability: resolveAvailability(app, tasks, health),
     }
   })
   const headSeq = events.length > 0 ? (events[events.length - 1].seq ?? null) : null
   const dispatchPauseCount = events.filter((e) => e.type === 'axio.dispatch.paused').length
   const dispatchResumeCount = events.filter((e) => e.type === 'axio.dispatch.resumed').length
+  // Derived rule (deterministic, from counted events — not a UI guess): admission
+  // is paused while pauses outnumber resumes; equal counts mean open. Unknown
+  // only when the journal carries neither event type yet.
+  const dispatchState = dispatchPauseCount === 0 && dispatchResumeCount === 0
+    ? null
+    : dispatchPauseCount > dispatchResumeCount ? 'paused' : 'open'
   return {
     version: VIEWS_VERSION,
-    source: 'projection-v1+events+EXECUTORS catalog (một nguồn — UI không tự tính)',
+    source: 'projection-v1+events+EXECUTORS catalog (single source — the UI computes nothing itself)',
     uptoSeq,
     executors,
     system: {
       eventCount: events.length,
+      dispatchState,
       headSeq,
       eventSeq: projection.eventSeq ?? null,
       generatedAt: projection.generatedAt ?? null,
@@ -586,7 +609,7 @@ export function buildAppsView(projection, events, { uptoSeq = null } = {}) {
         ? events.filter((e) => e.type === 'axio.task.budget.declared').length
         : 0,
     },
-    note: 'declared = điều executor khai trong journal (chưa từng chạy ⇒ UNKNOWN); writer/eventSeq sống trên /command/surface — UI ghép, không tự suy',
+    note: 'declared = the capability the executor declared in the journal (never ran, so UNKNOWN); writer/eventSeq live on /command/surface — the UI joins them and derives nothing itself',
   }
 }
 

@@ -44,6 +44,8 @@ After startup you see a `dsh web:` line whose root URL carries a fresh process t
 
 **Settings → Models** displays **DeepSeek**, using `DEEPSEEK_API_KEY`. The default is `deepseek-official` / `deepseek-flash` (DeepSeek-V4.1-Flash). The [DeepSeek plugin](../../llm/llm-deepseek/README.md#endpoint-and-wire-format) uses the Messages API.
 
+Web and Desktop expose provider setup through Settings → Models. To offer DeepSeek account login, enable the two account UI rows in the [profile configuration](../../../docs/upgrade-guide/v0.2.2-rc.3/axioren-account-ui/guide.md).
+
 Saved model selections override the composition default. The settings card accepts a Messages-compatible API address and a credential reference.
 
 ### Configuration
