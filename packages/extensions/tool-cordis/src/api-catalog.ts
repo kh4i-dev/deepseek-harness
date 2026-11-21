@@ -554,6 +554,30 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'axiorenObservability',
+    summary: 'Service exposed under `ctx.axiorenObservability`.',
+    description: 'Service exposed under `ctx.axiorenObservability`. Derives telemetry from the canonical session journal; never authoritative over task state.',
+    methods: [
+      {
+        signature: 'shutdown(): void',
+        description: 'Flush pending spans and close the local store.',
+        parameters: [],
+      },
+      {
+        signature: 'queryCountEvents(): number',
+        description: 'Count events recorded in the local store.',
+        parameters: [],
+        returns: 'the event count, or `0` when no store is configured.',
+      },
+      {
+        signature: 'queryCountSpans(): number',
+        description: 'Count spans recorded in the local store.',
+        parameters: [],
+        returns: 'the span count, or `0` when no store is configured.',
+      },
+    ],
+  },
+  {
     key: 'browserUse',
     summary: 'Owns one optional provider registration in the shared browser-use service.',
     description: 'Owns one optional provider registration in the shared browser-use service.',
@@ -7249,10 +7273,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'GoalChanged',
     declaration: 'export interface GoalChanged {\n    readonly operation: GoalOperation;\n    readonly ref: GoalRef;\n    readonly goal?: GoalView;\n}',
-  },
-  {
-    name: 'GoalId',
-    declaration: 'export type GoalId = Branded<\'GoalId\'>;',
   },
   {
     name: 'GoalOperation',

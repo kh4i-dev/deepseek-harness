@@ -151,6 +151,31 @@ interface SessionTelemetrySink {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxaxiorenobservability--axiorenservice"></a>
+
+### `ctx.axiorenObservability` — `AxiorenService`
+
+Service exposed under `ctx.axiorenObservability`. Derives telemetry from the canonical session journal; never authoritative over task state.
+
+```ts cordis-catalog
+/** Flush pending spans and close the local store. */
+shutdown(): void
+
+/**
+ * Count events recorded in the local store.
+ * @returns the event count, or `0` when no store is configured.
+ */
+queryCountEvents(): number
+
+/**
+ * Count spans recorded in the local store.
+ * @returns the span count, or `0` when no store is configured.
+ */
+queryCountSpans(): number
+```
+
+Source: [`packages/experimental/axioren-observability/src/service.ts`](../../packages/experimental/axioren-observability/src/service.ts)
+
 <a id="ctxsessiontelemetry--sessiontelemetrybackend-abstract-seam"></a>
 
 ### `ctx.sessionTelemetry` — `SessionTelemetryBackend` (abstract seam)

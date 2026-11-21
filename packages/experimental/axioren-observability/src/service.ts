@@ -1,0 +1,328 @@
+/**
+ * AXIOREN Observability — host Cordis service.
+ *
+ * Observes canonical session events, derives telemetry spans from them, writes
+ * them to a local SQLite store when configured, and serves them to the client
+ * dashboard over the AXIOREN rpc channel. Does NOT insert into the canonical
+ * journal; telemetry is derived-only and never authoritative over task state.
+ */
+import { Service } from '@deepseek-ai/cordis'
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-connection'
+import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
+import Schema from '@deepseek-ai/schemastery'
+import { randomUUID } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { classifyEventType, spanKindOf } from './classifier.ts'
+import type { Config as PluginConfig, ResolvedConfig } from './config.ts'
+import { resolveConfig } from './config.ts'
+import { BoundedQueue } from './backpressure.ts'
+import type { EventRow, SpanRow } from './records.ts'
+import { AXIOREN_CHANNEL, AXIOREN_SPANS, spansRequestSchema } from './protocol.ts'
+import type { SpansResponse } from './protocol.ts'
+import type { AxiorenSpan } from './types.ts'
+import { EventId, RunId, SpanId, TraceId } from './types.ts'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    axiorenObservability: AxiorenService
+  }
+}
+
+// ── Plugin-level Config ───────────────────────────────────────────────────────
+
+const ConfigSchema = Schema.object({
+  enabled: Schema.boolean().default(false),
+  storagePath: Schema.string().required(false),
+  maxQueueSize: Schema.number().min(1).max(16_384).step(1).default(4096),
+  dedupeFlushIntervalMs: Schema.number().min(100).max(10_000).step(1).default(1000),
+  tokenCosts: Schema.dict(
+    Schema.object({ prompt: Schema.number().min(0), completion: Schema.number().min(0) }),
+  ).required(false),
+})
+
+/** Resolved plugin config merged from loader defaults and cordis overlay. */
+export type ResolvedPluginConfig = ResolvedConfig
+
+// ── Local SQLite storage ──────────────────────────────────────────────────────
+
+class LocalStorage {
+  private readonly db: DatabaseSync
+  private readonly insertEventStmt: ReturnType<DatabaseSync['prepare']>
+  private readonly insertSpanStmt: ReturnType<DatabaseSync['prepare']>
+  private readonly countEventsStmt: ReturnType<DatabaseSync['prepare']>
+  private readonly countSpansStmt: ReturnType<DatabaseSync['prepare']>
+  private readonly spansSinceStmt: ReturnType<DatabaseSync['prepare']>
+
+  constructor(dbPath: string) {
+    this.db = new DatabaseSync(dbPath)
+    this.db.exec('PRAGMA journal_mode = WAL')
+    this.db.exec('PRAGMA synchronous = NORMAL')
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS axioren_events (
+        event_id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        event_type TEXT NOT NULL,
+        timestamp REAL NOT NULL,
+        turn INTEGER NOT NULL,
+        step INTEGER NOT NULL,
+        data_json TEXT NOT NULL
+      )
+    `)
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS axioren_spans (
+        span_id TEXT PRIMARY KEY,
+        trace_id TEXT NOT NULL,
+        parent_span_id TEXT,
+        session_id TEXT NOT NULL,
+        sequence INTEGER NOT NULL,
+        start_time REAL NOT NULL,
+        end_time REAL,
+        status TEXT NOT NULL,
+        span_kind TEXT NOT NULL,
+        service_name TEXT NOT NULL,
+        data_json TEXT NOT NULL
+      )
+    `)
+    this.insertEventStmt = this.db.prepare(`
+      INSERT OR IGNORE INTO axioren_events
+        (event_id, session_id, seq, event_type, timestamp, turn, step, data_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    this.insertSpanStmt = this.db.prepare(`
+      INSERT OR REPLACE INTO axioren_spans
+        (span_id, trace_id, parent_span_id, session_id, sequence, start_time, end_time, status, span_kind, service_name, data_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    this.countEventsStmt = this.db.prepare('SELECT COUNT(*) AS n FROM axioren_events')
+    this.countSpansStmt = this.db.prepare('SELECT COUNT(*) AS n FROM axioren_spans')
+    this.spansSinceStmt = this.db.prepare(`
+      SELECT data_json FROM axioren_spans
+      WHERE session_id = ? AND sequence > ?
+      ORDER BY sequence ASC
+    `)
+  }
+
+  writeEvent(row: EventRow): void {
+    this.insertEventStmt.run(
+      row.eventId, row.sessionId, row.seq, row.eventType,
+      row.timestamp, row.turn, row.step, row.dataJson,
+    )
+  }
+
+  writeSpan(row: SpanRow): void {
+    this.insertSpanStmt.run(
+      row.spanId, row.traceId, row.parentSpanId ?? null, row.sessionId, row.sequence,
+      row.startTime, row.endTime ?? null, row.status, row.spanKind,
+      row.serviceName, row.dataJson,
+    )
+  }
+
+  /** Spans of one session past the cursor, in sequence order. */
+  readSpans(sessionId: string, sinceSeq: number): AxiorenSpan[] {
+    const rows = this.spansSinceStmt.all(sessionId, sinceSeq) as { data_json: string }[]
+    return rows.map(row => JSON.parse(row.data_json) as AxiorenSpan)
+  }
+
+  countEvents(): number {
+    return (this.countEventsStmt.get() as { n: number }).n
+  }
+
+  countSpans(): number {
+    return (this.countSpansStmt.get() as { n: number }).n
+  }
+
+  shutdown(): void {
+    this.db.close()
+  }
+}
+
+// ── Collector ─────────────────────────────────────────────────────────────────
+
+/** In-memory collector buffering derived spans between flushes. */
+class Collector {
+  private readonly queue: BoundedQueue<AxiorenSpan>
+  private readonly dedupWindow = new Map<string, number>()
+  private timer: NodeJS.Timeout | undefined
+
+  constructor(
+    config: ResolvedConfig,
+    private readonly flush: (batch: readonly AxiorenSpan[]) => void,
+  ) {
+    this.queue = new BoundedQueue(config.maxQueueSize)
+  }
+
+  /** Start the periodic flush loop. */
+  start(intervalMs: number): void {
+    this.timer = setInterval(() => { this.flushNow() }, intervalMs)
+    this.timer.unref()
+  }
+
+  /**
+   * Buffer one derived span, dropping it when the backlog is full or a span
+   * with the same (traceId, spanId) and sequence was already buffered.
+   */
+  emit(span: AxiorenSpan): void {
+    const key = `${span.traceId}:${span.spanId}`
+    if (this.dedupWindow.get(key) === span.sequence) return
+    this.dedupWindow.set(key, span.sequence)
+    this.queue.enqueue(span)
+  }
+
+  /** Drain buffered spans through the flush callback and clear the dedup window. */
+  flushNow(): void {
+    const batch = this.queue.drain()
+    if (batch.length > 0) this.flush(batch)
+    this.dedupWindow.clear()
+  }
+
+  /** Buffered spans past the cursor, not yet flushed. */
+  peekSpans(sinceSeq: number): AxiorenSpan[] {
+    return this.queue.snapshot().filter(span => span.sequence > sinceSeq)
+  }
+
+  stop(): void {
+    if (this.timer !== undefined) clearInterval(this.timer)
+    this.timer = undefined
+    this.queue.close()
+    this.dedupWindow.clear()
+  }
+}
+
+// ── Service Definition ────────────────────────────────────────────────────────
+
+/**
+ * Service exposed under `ctx.axiorenObservability`.
+ * Derives telemetry from the canonical session journal; never authoritative
+ * over task state.
+ */
+export default class AxiorenService extends Service {
+  static Config = ConfigSchema
+
+  private readonly collector: Collector
+  private readonly observing: boolean
+  private storage: LocalStorage | null = null
+
+  constructor(ctx: Context, input: PluginConfig) {
+    super(ctx, 'axiorenObservability')
+    const config = resolveConfig(input)
+    this.collector = new Collector(config, (batch) => { this.writeBatch(batch) })
+    this.observing = config.enabled
+    if (config.enabled) {
+      if (config.storagePath !== undefined) this.storage = new LocalStorage(config.storagePath)
+      this.collector.start(config.dedupeFlushIntervalMs)
+      ctx.effect(() => ctx.on('session/event', (session, event) => { this.observe(session, event) }), 'axioren: session events')
+      ctx.effect(() => () => this.collector.flushNow(), 'axioren: flush pending spans')
+      ctx.inject(['connection'], (scope) => {
+        scope.connection.rpc.handle(AXIOREN_CHANNEL, async (method, payload, signal) => {
+          if (method !== AXIOREN_SPANS) {
+            return { ok: false, error: { code: 'axioren/method-not-found', message: `Unknown AXIOREN method: ${String(method)}`, details: {} } }
+          }
+          try {
+            signal.throwIfAborted()
+            const request = spansRequestSchema.parse(payload)
+            return { ok: true, value: this.readSpans(request.sessionId, request.sinceSeq) }
+          } catch (error: unknown) {
+            if (signal.aborted) throw error
+            return {
+              ok: false,
+              error: {
+                code: 'axioren/request-failed',
+                message: error instanceof Error ? error.message : 'AXIOREN request failed',
+                details: {},
+              },
+            }
+          }
+        })
+      })
+    }
+    ctx.effect(() => () => { this.shutdown() }, 'axioren: close storage')
+  }
+
+  /** Whether the collector currently observes session events. */
+  get isActive(): boolean {
+    return this.observing
+  }
+
+  private observe(session: Session, event: SessionEvent): void {
+    const meta = classifyEventType(event)
+    if (meta === null) return
+    const traceId = TraceId(`${session.id}#${meta.data.turn}`)
+    this.collector.emit({
+      traceId,
+      spanId: SpanId(randomUUID()),
+      eventId: EventId(randomUUID()),
+      runId: RunId(randomUUID()),
+      sequence: event.seq,
+      timestamp: event.time,
+      sessionId: session.id,
+      status: meta.status,
+      data: meta.data,
+    })
+  }
+
+  private writeBatch(batch: readonly AxiorenSpan[]): void {
+    const storage = this.storage
+    if (storage === null) return
+    for (const span of batch) {
+      const data = span.data
+      const eventType = 'eventType' in data ? data.eventType : 'unknown'
+      const row: EventRow = {
+        eventId: span.eventId,
+        sessionId: span.sessionId,
+        seq: span.sequence,
+        eventType,
+        timestamp: span.timestamp,
+        turn: 'turn' in data ? data.turn : 0,
+        step: 'step' in data ? data.step : 0,
+        dataJson: JSON.stringify(data),
+      }
+      storage.writeEvent(row)
+      const spanRow: SpanRow = {
+        spanId: span.spanId,
+        traceId: span.traceId,
+        sessionId: span.sessionId,
+        sequence: span.sequence,
+        startTime: span.timestamp,
+        ...(span.duration === undefined ? {} : { endTime: span.timestamp + span.duration }),
+        status: span.status,
+        spanKind: spanKindOf(eventType),
+        serviceName: '@deepseek-ai/dsh-axioren-observability',
+        dataJson: JSON.stringify(data),
+      }
+      storage.writeSpan(spanRow)
+    }
+  }
+
+  private readSpans(sessionId: string, sinceSeq: number): SpansResponse {
+    const stored = this.storage?.readSpans(sessionId, sinceSeq) ?? []
+    const spans = [...stored, ...this.collector.peekSpans(sinceSeq).filter(span => span.sessionId === sessionId)]
+    const cursor = spans.reduce((max, span) => Math.max(max, span.sequence), sinceSeq)
+    return { spans, cursor }
+  }
+
+  /** Flush pending spans and close the local store. */
+  shutdown(): void {
+    this.collector.flushNow()
+    this.collector.stop()
+    this.storage?.shutdown()
+    this.storage = null
+  }
+
+  /**
+   * Count events recorded in the local store.
+   * @returns the event count, or `0` when no store is configured.
+   */
+  queryCountEvents(): number {
+    return this.storage?.countEvents() ?? 0
+  }
+
+  /**
+   * Count spans recorded in the local store.
+   * @returns the span count, or `0` when no store is configured.
+   */
+  queryCountSpans(): number {
+    return this.storage?.countSpans() ?? 0
+  }
+}
