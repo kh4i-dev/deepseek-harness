@@ -38,25 +38,29 @@ export function apply(ctx: Context): void {
     // response envelope is re-validated on the wire.
     return spansResponseSchema.parse(result.value)
   }
-  ctx.effect(
-    () =>
-      ctx.sidebarRightTabs.register({
-        id,
-        kind: 'axioren',
-        priority: 'extension',
-        title: () => t('title'),
-        guide: [
-          {
-            id: 'axioren',
-            order: 60,
-            title: () => t('title'),
-            description: () => t('guide'),
-            icon: AxiorenIcon,
-          },
-        ],
-      }),
-    'axioren: sidebar page',
-  )
+  // The sidebar-right service may apply after this plugin's module: inject
+  // waits for it instead of reading a possibly-unready service property.
+  ctx.inject(['sidebarRightTabs'], (scope) => {
+    scope.effect(
+      () =>
+        scope.sidebarRightTabs.register({
+          id,
+          kind: 'axioren',
+          priority: 'extension',
+          title: () => t('title'),
+          guide: [
+            {
+              id: 'axioren',
+              order: 60,
+              title: () => t('title'),
+              description: () => t('guide'),
+              icon: AxiorenIcon,
+            },
+          ],
+        }),
+      'axioren: sidebar page',
+    )
+  })
   ctx.slots.inject('sidebar.right.pane.tab', () =>
     ctx.slots.register(
       {
