@@ -645,6 +645,48 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     await page.screenshot({ path: join(screenshotDir, 'axioren-graphv2-overview.png') })
   })
 
+  // P4 E02: the observability service observes the live execution through its
+  // rpc channel — spans for the task's DSH session come back over the same
+  // authenticated webServer transport (the client UI registration is a separate
+  // host-pipeline item, documented in the ownership matrix).
+  it.skipIf(!process.env.AXIO_NIM_KEY || process.env.AXIO_HARNESS_OBSERVABILITY !== '1')('the observability rpc serves spans of the live execution session (P4 E02)', { timeout: 300_000 }, async () => {
+    await openWorkspace()
+    await page.locator('[data-axio-ws-tab="work"]').click()
+    await page.locator('[data-axio-goal-complexity]').selectOption('focused')
+    const marker = `e02${Date.now().toString(36)}`
+    const goalId = await createGoalFromComposer(marker, `e02-${marker}.md`)
+    expect(goalId).not.toBe('')
+    await expect.poll(async () => {
+      const projection = await bridgeGet('/projection') as { goals?: { goalId: string; verdict?: string }[] }
+      return (projection.goals ?? []).find(goal => goal.goalId === goalId)?.verdict ?? 'pending'
+    }, { timeout: 180_000 }).toBe('verified')
+    // E03 data plane: the task's Graph V2 detail carries the native sessionId.
+    const graphPayload = await bridgeGet('/orchestration') as { graphV2?: { tasks?: Record<string, { sessionId?: string; status?: string }> } }
+    const ownTaskId = Object.keys(graphPayload.graphV2?.tasks ?? {}).find(id => id.startsWith(`axio-${goalId}`))
+    expect(ownTaskId, `task id for goal ${goalId}`).not.toBe(undefined)
+    const sessionId = graphPayload.graphV2?.tasks?.[ownTaskId]?.sessionId
+    expect(sessionId, 'native sessionId in Graph V2 detail').not.toBe(undefined)
+    // E02 decisive: the rpc channel serves spans for that session over the
+    // authenticated same-origin transport (client-request envelope, like the
+    // client-connection rpc wire).
+    const spansResult = await page.evaluate(async ({ channel, endpoint, sid }) => {
+      const rpcId = `e02-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+      const response = await fetch(`${channel}/${endpoint}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ type: 'client-request', rpcId, method: endpoint, payload: { sessionId: sid, sinceSeq: -1 } }),
+      })
+      const body = await response.json().catch(() => null)
+      return { status: response.status, body }
+    }, { channel: '/axioren-observability', endpoint: 'spans.list', sid: sessionId })
+    expect(spansResult.status).toBe(200)
+    const result = (spansResult.body as { result?: { spans?: { sessionId?: string }[] } })?.result
+    const spans = result?.spans ?? []
+    expect(spans.length, `spans for session ${sessionId}`).toBeGreaterThan(0)
+    expect(spans.every(span => span.sessionId === sessionId)).toBe(true)
+  })
+
   it('the hub-routed goal fails with an honest rejected verdict', async () => {
     await openGoalCenter('multi-step')
     const goalId = await createGoalFromComposer('gate closure hub goal')
