@@ -993,6 +993,15 @@
 .ax-details { margin-block-start: 8px; }
 .ax-details > summary { cursor: pointer; font-size: 12px; color: var(--axio-ink-2); }
 .ax-details[open] > summary { margin-block-end: 6px; }
+/* Graph V2 overview (P2): flow stages với connector riêng — không animation
+   cho node đã xong (data-tone điều khiển màu, status không phụ thuộc màu). */
+[data-axio-graphv2-flow] { display: flex; flex-direction: column; gap: 14px; }
+[data-axio-graphv2-stage] { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--axio-line); border-radius: var(--axio-r-card); background: var(--axio-card); }
+[data-axio-graphv2-flow] [data-axio-graphv2-stage] + [data-axio-graphv2-stage] { position: relative; }
+[data-axio-graphv2-flow] [data-axio-graphv2-stage] + [data-axio-graphv2-stage]::before { content: '↓'; position: absolute; inset-block-start: -14px; inset-inline-start: 18px; font-size: 12px; color: var(--axio-ink-2); }
+[data-axio-graphv2-node] { cursor: default; }
+button[data-axio-graphv2-task] { cursor: pointer; }
+[data-axio-graphv2-detail] { margin-block-start: 14px; }
 
 /* Hover and pointer-affordance states (pointer devices only). */
 @media (hover: hover) {
@@ -1406,6 +1415,72 @@
       }
 
       /* ---------------- GRAPH ---------------- */
+
+      /** Graph V2 Overview (P2): Level-1 flow từ model buildGraphV2 — CHỈ node
+       * có event thật. Click executor/task mở Level-2 execution detail; click
+       * vẫn route vào Inspector (C03). Không animation cho node đã xong. */
+      function GraphV2View({ graphV2, onOpenNode, detailTask }) {
+        const nodes = graphV2?.nodes ?? []
+        const edges = graphV2?.edges ?? []
+        const tasks = graphV2?.tasks ?? {}
+        const byKind = (kind) => nodes.filter((n) => n.kind === kind)
+        const KIND_LABEL = { goal: 'Goal', router: 'Router', executor: 'Executor', verify: 'Verification', review: 'Review', verdict: 'Verdict' }
+        const statusTone = (status) => STATUS_TONE[status] ?? 'muted'
+        const taskNode = (taskId) => h('button', {
+          type: 'button', key: taskId, className: 'ax-chip', 'data-axio-graphv2-task': taskId,
+          'data-tone': statusTone(tasks[taskId]?.status),
+          onClick: () => onOpenNode({ kind: 'task', id: taskId }),
+          title: `Open task ${taskId} in the inspector`,
+        }, `${tasks[taskId]?.name ?? taskId} · ${tasks[taskId]?.status ?? UNKNOWN}`)
+        const flowNode = (node) => h('div', {
+          key: node.id, className: 'ax-chip', 'data-axio-graphv2-node': node.kind,
+          'data-tone': statusTone(node.status),
+          title: `${KIND_LABEL[node.kind] ?? node.kind}: ${node.label}`,
+        }, `${KIND_LABEL[node.kind] ?? node.kind} · ${node.label}`)
+        const flow = []
+        const goals = byKind('goal')
+        const routers = byKind('router')
+        const executors = byKind('executor')
+        const verifies = byKind('verify')
+        const reviews = byKind('review')
+        const verdicts = byKind('verdict')
+        const stage = (label, items) => items.length > 0 ? h('div', { key: label, className: 'ax-graphv2-stage', 'data-axio-graphv2-stage': label },
+          h('div', { className: 'ax-caption' }, label),
+          h('div', { className: 'ax-list' }, items)) : null
+        flow.push(stage('Goal', goals.map(flowNode)))
+        if (routers.length) flow.push(stage('Router', routers.map(flowNode)))
+        if (executors.length) flow.push(stage('Executor', executors.map((n) => h('div', { key: n.id },
+          flowNode(n),
+          h('div', { className: 'ax-list' }, (n.taskIds ?? []).map(taskNode))))))
+        if (verifies.length) flow.push(stage('Verification', verifies.map(flowNode)))
+        if (reviews.length) flow.push(stage('Review', reviews.map(flowNode)))
+        if (verdicts.length) flow.push(stage('Verdict', verdicts.map(flowNode)))
+        const detail = detailTask != null && tasks[detailTask] ? tasks[detailTask] : null
+        return h('div', { 'data-axio-view': 'graph-v2' },
+          h(SectionHead, { title: 'Orchestration overview', caption: `${nodes.length} node · ${edges.length} edge · built only from canonical events (no synthetic nodes)` }),
+          nodes.length === 0 ? h(EmptyState, { what: 'Nothing to draw yet', hint: 'Goals, executors, verification and review appear here from real journal events.' }) : null,
+          h('div', { 'data-axio-graphv2-flow': 'true', role: 'list', 'aria-label': 'Orchestration graph overview' }, flow),
+          detail ? h('div', { 'data-axio-graphv2-detail': 'true', role: 'region', 'aria-label': `Execution detail ${detail.taskId}` },
+            h(SectionHead, { title: `Execution detail — ${detail.name}`, caption: `executor ${detail.executorId} · attempt ${detail.attempt ?? UNKNOWN} · runId ${detail.runId ?? UNKNOWN}` }),
+            h(KeyVal, {
+              rows: [
+                { key: 'model', value: detail.model ?? h(Unknown, { what: 'model' }) },
+                { key: 'provider', value: detail.provider ?? h(Unknown, { what: 'provider' }) },
+                { key: 'usage (tokens)', value: detail.usage ?? h(Unknown, { what: 'token usage' }) },
+                { key: 'status', value: detail.status },
+                { key: 'artifact', value: detail.artifact ?? h(Unknown, { what: 'artifact' }) },
+                { key: 'verify', value: detail.verify ? `passed: ${detail.verify.passed} (source: ${detail.verify.source ?? UNKNOWN})` : h(Unknown, { what: 'verification' }) },
+                { key: 'review', value: detail.review ? `${detail.review.verdict ?? UNKNOWN} (${detail.review.reviewer ?? UNKNOWN})` : h(Unknown, { what: 'review' }) },
+              ],
+            }),
+            h('div', { className: 'ax-list', 'data-axio-graphv2-tools': 'true' },
+              h('div', { className: 'ax-caption' }, `Tool calls (${detail.toolCalls.length}/${detail.toolCallsTotal}${detail.toolCallsBounded ? ' — bounded' : ''})`),
+              detail.toolCalls.map((call, index) => h('div', { key: index, className: 'ax-row', 'data-axio-graphv2-tool': call.name ?? UNKNOWN },
+                h('span', { className: 'ax-row-title' }, call.name ?? UNKNOWN),
+                h('span', { className: 'ax-row-meta' },
+                  `adapter: ${call.adapter ?? UNKNOWN} · validated: ${call.validated} · permission: ${call.permitted ?? UNKNOWN} · executed: ${call.executed} · ok: ${call.ok}`,
+                  call.modelRequestId ? ` · modelRequestId: ${call.modelRequestId}` : ''))))) : null)
+      }
 
       function GraphView({ data, onOpenNode, detailTask }) {
         const graph = data?.views?.graph
@@ -1927,6 +2002,7 @@
       function WorkspacePanel({ useOrchestration, openConversation }) {
         const snapshot = useOrchestration((s) => s)
         const [tab, setTab] = useState('work')
+        const [graphViewMode, setGraphViewMode] = useState('canvas')
         // Contextual inspector: { kind:'task'|'goal'|'executor', id } — null = overview.
         const [inspectorTarget, setInspectorTarget] = useState(null)
         // detailTask is derived from inspectorTarget so all existing consumers
@@ -2114,7 +2190,13 @@
                 h(GoalView, { busy, onCreateGoal: createGoal, lastAck: goalFeedback, ready: snapshot.ok }),
                 h(CurrentRun, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask })),
               tab === 'board' ? h(BoardView, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask, replaySeq: null, commands, stoppable, onCommand: runCommand, busy }) : null,
-              tab === 'graph' ? h(GraphView, { data, onOpenNode: (id) => setInspectorTarget({ kind: 'task', id }), detailTask, replaySeq: null }) : null,
+              tab === 'graph' ? h('div', null,
+                h('div', { 'data-axio-graphv2-toggle': 'true', role: 'group', 'aria-label': 'Graph view mode', style: { display: 'flex', gap: 8, marginBlockEnd: 10 } },
+                  h(AxButton, { label: 'Overview (V2)', size: 'sm', variant: graphViewMode === 'overview' ? 'primary' : 'outline', onClick: () => setGraphViewMode('overview'), attributes: { 'aria-pressed': graphViewMode === 'overview' ? 'true' : 'false' } }),
+                  h(AxButton, { label: 'Canvas', size: 'sm', variant: graphViewMode === 'canvas' ? 'primary' : 'outline', onClick: () => setGraphViewMode('canvas'), attributes: { 'aria-pressed': graphViewMode === 'canvas' ? 'true' : 'false' } })),
+                graphViewMode === 'overview'
+                  ? h(GraphV2View, { graphV2: data?.graphV2 ?? null, onOpenNode: (id) => setInspectorTarget({ kind: 'task', id }), detailTask })
+                  : h(GraphView, { data, onOpenNode: (id) => setInspectorTarget({ kind: 'task', id }), detailTask, replaySeq: null })) : null,
               tab === 'review' ? h(ReviewWorkspace, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask }) : null,
               tab === 'agents'
                 ? h('div', null,

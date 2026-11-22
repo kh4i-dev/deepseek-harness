@@ -655,3 +655,114 @@ export function buildOrchestrationViewsWithReplay(events, { uptoSeq = null, gene
   }
   return { live, replay }
 }
+
+/**
+ * Graph V2 (master goal P2) — two-level orchestration graph dựng THUẦN từ
+ * canonical events: Level 1 overview (Goal → Router → Executor → Verify →
+ * Review → Verdict), Level 2 execution detail per task (model request, tool
+ * calls, artifact, verify, review) — chỉ những thành phần CÓ event thật
+ * (C06: không node/edge giả). Deterministic: không timestamp "now", thứ tự
+ * node theo seq đầu tiên; cùng builder cho live và replay (`uptoSeq`) nên
+ * replay tại seq=N là tập con đúng của live (C04).
+ */
+export function buildGraphV2(events, { uptoSeq = null, toolCallLimit = 12 } = {}) {
+  const evs = eventsUpto(events, uptoSeq)
+  const nodes = []
+  const nodeById = new Map()
+  const addNode = (node) => { if (!nodeById.has(node.id)) { nodeById.set(node.id, node); nodes.push(node) } return nodeById.get(node.id) }
+  const edges = []
+  const tasks = {}
+
+  const goalEvents = evs.filter((e) => e.type === 'axio.goal.accepted')
+  for (const accepted of goalEvents) {
+    const goalId = accepted.goalId
+    if (!goalId) continue
+    const goalNode = addNode({ id: `goal:${goalId}`, kind: 'goal', label: String(accepted.payload?.text ?? goalId).slice(0, 60), goalId, seq: accepted.seq, status: 'done' })
+    // Router: chỉ khi có route.decided thật — không dựng node planner giả.
+    const routes = evs.filter((e) => e.type === 'axio.route.decided' && e.goalId === goalId)
+    const routerNode = routes.length > 0
+      ? addNode({ id: `router:${goalId}`, kind: 'router', label: 'router', goalId, seq: routes[0].seq, rules: [...new Set(routes.map((e) => e.payload?.ruleId).filter(Boolean))], chosen: [...new Set(routes.map((e) => e.payload?.chosen).filter(Boolean))], status: 'done' })
+      : null
+    if (routerNode) edges.push({ id: `e-route:${goalId}`, kind: 'delegation', from: goalNode.id, to: routerNode.id, seq: routes[0].seq })
+
+    // Executor theo task thật (dispatched là bằng chứng executor nhận việc).
+    const dispatched = evs.filter((e) => e.type === 'axio.task.dispatched' && e.goalId === goalId)
+    const executorNodes = new Map()
+    for (const dispatch of dispatched) {
+      const taskId = dispatch.taskId
+      const executorId = String(dispatch.payload?.executor ?? 'unknown')
+      const execNode = (() => {
+        const id = `executor:${executorId}`
+        if (executorNodes.has(id)) { const existing = executorNodes.get(id); existing.taskIds = [...new Set([...existing.taskIds, taskId])]; return existing }
+        const created = addNode({ id, kind: 'executor', label: executorId, executorId, taskIds: [taskId], seq: dispatch.seq, status: 'running' })
+        executorNodes.set(id, created)
+        return created
+      })()
+      edges.push({ id: `e-assign:${taskId}`, kind: 'assignment', from: routerNode ? routerNode.id : goalNode.id, to: execNode.id, seq: dispatch.seq, taskId })
+
+      // Level 2 — execution detail của task, chỉ từ events thật.
+      const taskEvents = evs.filter((e) => e.taskId === taskId)
+      const planned = taskEvents.find((e) => e.type === 'axio.task.planned')
+      const run = taskEvents.find((e) => e.type === 'axio.dispatcher.run')
+      const receipts = Array.isArray(run?.payload?.receipts) ? run.payload.receipts : []
+      const verify = taskEvents.find((e) => e.type === 'axio.task.verify')
+      const review = taskEvents.find((e) => e.type === 'axio.task.review')
+      const artifact = taskEvents.find((e) => e.type === 'axio.task.artifact.diff')
+      const done = taskEvents.find((e) => e.type === 'axio.task.done')
+      const failed = taskEvents.find((e) => e.type === 'axio.task.failed')
+      const blocked = taskEvents.find((e) => e.type === 'axio.task.blocked')
+      const status = failed ? 'failed' : blocked ? 'blocked' : done ? 'done' : 'running'
+      execNode.status = status
+      const detail = {
+        taskId,
+        name: planned?.payload?.name ?? taskId,
+        executorId,
+        status,
+        attempt: dispatch.payload?.attempt ?? null,
+        runId: run?.payload?.runId ?? dispatch.payload?.runId ?? null,
+        model: run?.payload?.model ?? null,
+        provider: run?.payload?.provider ?? null,
+        usage: run?.payload?.usedTokens ?? null,
+        modelRequests: run ? 1 : 0,
+        toolCalls: receipts.slice(0, toolCallLimit).map((r) => ({ seq: r.seq ?? null, name: r.name, adapter: r.adapter ?? null, toolCallId: null, modelRequestId: r.modelRequestId ?? null, runId: r.runId ?? null, attemptId: r.attemptId ?? null, validated: r.m3 === true, permitted: r.m5 ?? null, executed: r.m4 === true, ok: r.m6ok === true, code: r.code ?? null })),
+        toolCallsTotal: receipts.length,
+        toolCallsBounded: receipts.length > toolCallLimit,
+        artifact: artifact?.payload?.path ?? null,
+        verify: verify ? { passed: verify.payload?.passed ?? null, source: verify.payload?.source ?? null, results: verify.payload?.results ?? null } : null,
+        review: review ? { verdict: review.payload?.verdict ?? null, reviewer: review.payload?.reviewer ?? null, blockers: review.payload?.blockers ?? [] } : null,
+        terminalReason: (done ?? failed ?? blocked)?.payload?.reason ?? null,
+        seqs: { planned: planned?.seq ?? null, dispatched: dispatch.seq, run: run?.seq ?? null, verify: verify?.seq ?? null, review: review?.seq ?? null, artifact: artifact?.seq ?? null, terminal: (done ?? failed ?? blocked)?.seq ?? null },
+      }
+      tasks[taskId] = detail
+    }
+
+    // Verify / Review / Verdict nodes — chỉ khi có event thật.
+    const verifyEvents = evs.filter((e) => e.type === 'axio.task.verify' && e.goalId === goalId)
+    if (verifyEvents.length > 0) {
+      const passed = verifyEvents.every((e) => e.payload?.passed === true)
+      const verifyNode = addNode({ id: `verify:${goalId}`, kind: 'verify', label: 'verification', goalId, seq: verifyEvents[0].seq, passed, status: passed ? 'done' : 'failed' })
+      for (const execNode of executorNodes.values()) edges.push({ id: `e-verify:${execNode.id}`, kind: 'verification', from: execNode.id, to: verifyNode.id, seq: verifyEvents[0].seq })
+      const reviewEvents = evs.filter((e) => e.type === 'axio.task.review' && e.goalId === goalId)
+      if (reviewEvents.length > 0) {
+        const verdict = reviewEvents.at(-1)?.payload?.verdict ?? null
+        const reviewNode = addNode({ id: `review:${goalId}`, kind: 'review', label: `review (${verdict ?? UNKNOWN})`, goalId, seq: reviewEvents[0].seq, verdict, status: verdict === 'approved' ? 'done' : 'failed' })
+        edges.push({ id: `e-review:${goalId}`, kind: 'review', from: verifyNode.id, to: reviewNode.id, seq: reviewEvents[0].seq })
+      }
+    }
+    const verdictEvent = evs.find((e) => e.type === 'axio.verdict.issued' && e.goalId === goalId)
+    if (verdictEvent) {
+      const verdict = verdictEvent.payload?.verdict ?? null
+      const target = [...nodeById.values()].filter((n) => n.kind === 'review').at(0) ?? [...nodeById.values()].filter((n) => n.kind === 'executor').at(0) ?? goalNode
+      const verdictNode = addNode({ id: `verdict:${goalId}`, kind: 'verdict', label: `verdict: ${verdict ?? UNKNOWN}`, goalId, seq: verdictEvent.seq, verdict, status: verdict === 'verified' ? 'done' : 'failed' })
+      edges.push({ id: `e-verdict:${goalId}`, kind: 'verdict', from: target.id, to: verdictNode.id, seq: verdictEvent.seq })
+    }
+  }
+
+  return {
+    version: 2,
+    nodes,
+    edges,
+    tasks,
+    counts: { nodes: nodes.length, edges: edges.length, toolCallsTotal: Object.values(tasks).reduce((sum, t) => sum + t.toolCallsTotal, 0), toolCallLimit },
+  }
+}

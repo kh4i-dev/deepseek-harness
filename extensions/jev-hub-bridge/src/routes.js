@@ -2,7 +2,7 @@
 // Bearer token) và same-origin webServer route (UI, Peer cookie). Test dùng
 // CÙNG factory này qua createBridgeHttpServer — route thật, không bản sao.
 import { buildOrchestrationProjection } from './projection.js'
-import { buildOrchestrationViews, eventsUpto, UNKNOWN } from './orchestration-views.js'
+import { buildOrchestrationViews, buildGraphV2, eventsUpto, UNKNOWN } from './orchestration-views.js'
 import { HTTP_STATUS_BY_CODE, supervisorPrincipal } from './command-plane/host-mount.js'
 
 /**
@@ -78,6 +78,9 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         timeline: events.map((e) => ({ seq: e.seq, at: e.at, type: e.type, goalId: e.goalId ?? null, taskId: e.taskId ?? null })),
         projection,
         views,
+        // Graph V2: two-level model từ CÙNG tập events (live hoặc replay) —
+        // cùng builder nên replay tại seq=N là tập con đúng của live (C04).
+        graphV2: buildGraphV2(usedEvents),
       })
     }
     if (method === 'POST' && pathname.startsWith('/tasks/') && pathname.endsWith('/verify')) {
