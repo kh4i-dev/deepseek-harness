@@ -106,44 +106,101 @@
       // KHÔNG đọc port từ giá trị trang web nào, KHÔNG port-scanning, KHÔNG
       // localStorage. 401 = phiên DSH chưa xác thực — hiển thị trạng thái, không đoán.
       function createOrchestrationStore() {
-        const store = createSnapshotStore({ ok: false, data: null, error: null, peerAuthRequired: false })
-        let timer = null
+        // P1 live sync (master goal 2026-11-22): CÙNG transport HTTP hiện có,
+        // không WebSocket thứ hai. Vòng lặp: (1) head-check rẻ qua
+        // `/events?since=<headSeq>` — rỗng ⇒ không làm gì (idle không tốn gì);
+        // (2) có event mới ⇒ fetch full projection (server là projection owner)
+        // và thay snapshot. Gap (head nhảy qua headSeq+1) ⇒ full refetch là
+        // reconciliation an toàn. Mất kết nối: GIỮ last-good data, hiển thị
+        // reconnecting/disconnected trung thực, backoff 1s→10s.
+        const store = createSnapshotStore({ ok: false, data: null, error: null, peerAuthRequired: false, connection: 'connecting', headSeq: 0 })
         let consumers = 0
         let pending = null
+        let stopped = true
+        let headSeq = 0
+        let failures = 0
+        let backoffMs = 0
+        let hasSnapshot = false
+        const authError = (res) => {
+          store.update((draft) => {
+            draft.ok = false
+            draft.data = null
+            draft.error = `same-origin bridge ${res.status} — an authenticated DSH session is required (Peer)`
+            draft.peerAuthRequired = true
+            draft.connection = 'disconnected'
+          })
+        }
+        const applySnapshot = (body) => {
+          headSeq = Math.max(headSeq, Number(body.headSeq ?? body.eventSeq ?? 0))
+          hasSnapshot = true
+          store.update((draft) => {
+            draft.ok = true
+            draft.data = body
+            draft.error = null
+            draft.peerAuthRequired = false
+            draft.connection = 'connected'
+          })
+        }
+        const fetchProjection = async () => {
+          const res = await fetch('/axio-bridge/orchestration', { cache: 'no-store', credentials: 'same-origin' })
+          if (res.status === 401 || res.status === 403) { authError(res); return }
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          const body = await res.json()
+          if (body.ok !== true) throw new Error(body.error ?? 'Orchestration data is not ready yet')
+          applySnapshot(body)
+        }
         const poll = async () => {
           try {
-            const res = await fetch('/axio-bridge/orchestration', { cache: 'no-store', credentials: 'same-origin' })
-            if (res.status === 401 || res.status === 403) {
-              store.update((draft) => {
-                draft.ok = false
-                draft.data = null
-                draft.error = `same-origin bridge ${res.status} — an authenticated DSH session is required (Peer)`
-                draft.peerAuthRequired = true
-              })
-              return
-            }
+            const res = await fetch(`/axio-bridge/events?since=${headSeq}`, { cache: 'no-store', credentials: 'same-origin' })
+            if (res.status === 401 || res.status === 403) { authError(res); return }
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
             const body = await res.json()
-            if (body.ok !== true) throw new Error(body.error ?? 'Orchestration data is not ready yet')
-            store.update((draft) => { draft.ok = true; draft.data = body; draft.error = null; draft.peerAuthRequired = false })
+            if (body.ok !== true) throw new Error(body.error ?? 'events endpoint is not ready yet')
+            failures = 0
+            backoffMs = 0
+            const fresh = Array.isArray(body.events) ? body.events : []
+            const head = Number(body.headSeq ?? fresh.at(-1)?.seq ?? headSeq)
+            // Idle chỉ khi ĐÃ có snapshot: journal rỗng lúc boot vẫn phải fetch
+            // projection MỘT lần (views + writer + surface), nếu không UI kẹt
+            // không có dữ liệu và nút tạo goal không bao giờ enable.
+            if (fresh.length === 0 && head === headSeq && hasSnapshot) {
+              store.update((draft) => { draft.connection = draft.ok ? 'connected' : draft.connection })
+              return
+            }
+            // Gap (event đầu trả về vượt headSeq+1) hoặc đơn giản là có event
+            // mới ⇒ snapshot thay thế toàn phần — server là projection owner,
+            // client không tự fold (tránh hai nguồn projection).
+            await fetchProjection()
           } catch (error) {
-            store.update((draft) => { draft.ok = false; draft.error = String(error); draft.peerAuthRequired = false })
+            failures += 1
+            backoffMs = failures >= 3 ? Math.min(backoffMs ? backoffMs * 2 : 4000, 10000) : 1000
+            store.update((draft) => {
+              // Giữ last-good data — chỉ trạng thái kết nối và lỗi thay đổi.
+              draft.connection = failures >= 3 ? 'disconnected' : 'reconnecting'
+              draft.error = String(error)
+            })
           }
         }
-        const refresh = () => pending ??= poll().finally(() => { pending = null })
+        const tick = () => { pending ??= poll().finally(() => { pending = null }) }
+        const loop = async () => {
+          while (!stopped) {
+            tick()
+            await new Promise((resolve) => setTimeout(resolve, backoffMs || 2000))
+          }
+        }
+        const refresh = () => tick()
         return {
           getSnapshot: store.getSnapshot,
           subscribe: store.subscribe,
           refresh,
           start() {
             if (++consumers !== 1) return
-            void refresh()
-            timer = setInterval(refresh, 2000)
+            stopped = false
+            void loop()
           },
           stop() {
             if (--consumers !== 0) return
-            clearInterval(timer)
-            timer = null
+            stopped = true
           },
         }
       }
@@ -1998,7 +2055,19 @@
             type: 'button', key: id, 'data-axio-ws-tab': id,
             'aria-current': tab === id ? 'page' : undefined,
             onClick: () => setTab(id),
-          }, label)))
+          }, label)),
+          // P1: trạng thái kết nối live-sync trung thực — tách khỏi data plane
+          // (snapshot.ok chỉ nói dữ liệu last-good còn hiển thị, không nói transport).
+          h('span', {
+            'data-axio-connection': snapshot.connection ?? 'unknown',
+            role: 'status',
+            'aria-live': 'polite',
+            style: { marginInlineStart: 'auto', fontSize: 12, color: MUTED },
+          },
+            snapshot.connection === 'connected' ? 'Live · connected'
+              : snapshot.connection === 'reconnecting' ? 'Reconnecting…'
+                : snapshot.connection === 'disconnected' ? 'Live sync disconnected'
+                  : 'Connecting…'))
 
         return h('div', { 'data-axio-workspace': 'true' },
           h('style', null, WORKSPACE_CSS),

@@ -228,6 +228,30 @@ test('cancel removes an accepted task; running tasks refuse with an honest reaso
   } finally { await host.cleanup() }
 })
 
+test('P1 live sync: /events?since= returns contiguous events with headSeq for incremental client sync', async () => {
+  const host = await bootBridge()
+  try {
+    // Journal currently has the seeded events; read the head first.
+    const head = host.store.eventSeq
+    const empty = await request(host.base, 'GET', `/events?since=${head}`, { headers: authed })
+    assert.equal(empty.status, 200, JSON.stringify(empty.body))
+    assert.equal(empty.body.ok, true)
+    assert.deepEqual(empty.body.events, [], 'since=head ⇒ không có event mới (idle polling rẻ)')
+    assert.equal(empty.body.headSeq, head, 'headSeq luôn kèm theo để client phát hiện gap')
+    // since=0 trả toàn bộ log, contiguous từ 1.
+    const all = await request(host.base, 'GET', '/events?since=0', { headers: authed })
+    assert.equal(all.status, 200)
+    assert.equal(all.body.events.length, head)
+    assert.equal(all.body.events[0].seq, 1)
+    assert.equal(all.body.headSeq, head)
+    // since giữa trời (beyond head) ⇒ rỗng + headSeq — client tự nhận gap qua headSeq.
+    const beyond = await request(host.base, 'GET', `/events?since=${head + 100}`, { headers: authed })
+    assert.equal(beyond.status, 200)
+    assert.deepEqual(beyond.body.events, [])
+    assert.equal(beyond.body.headSeq, head)
+  } finally { await host.cleanup() }
+})
+
 test('G1.4: task.cancel reaches the running dispatcher loop owner end to end', async () => {
   let release
   let markEntered

@@ -46,8 +46,11 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       })
     }
     if (method === 'GET' && pathname === '/events') {
+      // P1 live sync: client theo dõi headSeq và chỉ hỏi events TỪ seq đã áp —
+      // rỗng ⇒ không cần refetch projection (idle = không tốn gì); headSeq luôn
+      // kèm theo để client phát hiện gap (head nhảy ⇒ refetch full snapshot).
       const since = Number(query.get('since') ?? 0)
-      return json(200, { ok: true, events: store.eventsSince(since) })
+      return json(200, { ok: true, events: store.eventsSince(since), headSeq: store.eventSeq })
     }
     if (method === 'GET' && pathname === '/orchestration') {
       // GATE 2.1 (P2): orchestration projection chuẩn hoá — dựng lại từ events.jsonl
