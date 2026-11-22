@@ -39,15 +39,18 @@ describe('AXIOREN observability — real Loader composition', () => {
     for (const root of roots) await rm(root, { recursive: true, force: true })
   })
 
-  async function boot(config: { enabled: boolean; dedupeFlushIntervalMs?: number }) {
+  async function boot(config: { enabled: boolean; dedupeFlushIntervalMs?: number; storage?: boolean }) {
     const root = await mkdtemp(join(tmpdir(), 'axioren-composition-'))
     roots.push(root)
     const storagePath = join(root, 'axioren-telemetry.db')
+    const storageLines = config.storage === false
+      ? []
+      : [`    storagePath: ${JSON.stringify(storagePath)}`]
     await writeFile(join(root, 'cordis.yml'), [
       `- name: 'cordis:${PLUGIN}'`,
       '  config:',
       `    enabled: ${config.enabled}`,
-      `    storagePath: ${JSON.stringify(storagePath)}`,
+      ...storageLines,
       `    dedupeFlushIntervalMs: ${config.dedupeFlushIntervalMs ?? FLUSH_MS}`,
     ].join('\n') + '\n')
 
@@ -176,6 +179,27 @@ describe('AXIOREN observability — real Loader composition', () => {
     expect(verdictSpans.length).toBe(1)
     expect(verdictSpans[0].status).toBe('ok')
     expect(existsSync(storagePath)).toBe(true)
+    await teardown()
+  }, 30_000)
+
+  // P4 E02-A memory mode: with no storagePath the collector's periodic flush
+  // must NOT discard spans — the rpc reads the retained history, which is what
+  // the live harness (memory-only) dashboard depends on.
+  it('memory mode retains flushed spans for the rpc', async () => {
+    const { ctx, storagePath, teardown } = await boot({ enabled: true, storage: false })
+    const service = ctx.get('axiorenObservability')
+    expect(service.isActive).toBe(true)
+    expect(existsSync(storagePath)).toBe(false)
+
+    ctx.emit('axio:journal-event', {
+      seq: 501, type: 'axio.dispatcher.run', goalId: 'axio-goal-2', taskId: 'axio-goal-2-t1',
+      payload: { runId: 'run-88', executor: 'dsh', sessionId: 'session-live-2', usedTokens: 900, stoppedBy: 'final' },
+    })
+    // Wait past several flush cadences: the span must survive the flush.
+    await new Promise(resolve => setTimeout(resolve, FLUSH_MS * 5))
+    const spans = service.querySpans('session-live-2') as Array<{ runId?: string; status: string }>
+    expect(spans.length, 'flushed spans must stay queryable in memory mode').toBe(1)
+    expect(spans[0].runId).toBe('run-88')
     await teardown()
   }, 30_000)
 })

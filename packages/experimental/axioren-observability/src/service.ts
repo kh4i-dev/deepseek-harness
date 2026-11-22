@@ -213,6 +213,9 @@ export default class AxiorenService extends Service {
    * link: a tool event outside an observed turn keeps no parent (UNLINKED).
    */
   private readonly openTurnSpans = new Map<string, SpanId>()
+  /** Bounded retention for memory-only mode (no storagePath): flushed spans stay queryable. */
+  private readonly memorySpans: AxiorenSpan[] = []
+  private readonly memorySpanCap = 4096
 
   constructor(ctx: Context, input: PluginConfig) {
     super(ctx, 'axiorenObservability')
@@ -395,7 +398,17 @@ export default class AxiorenService extends Service {
 
   private writeBatch(batch: readonly AxiorenSpan[]): void {
     const storage = this.storage
-    if (storage === null) return
+    if (storage === null) {
+      // Memory-only mode: without a durable store the flush would otherwise
+      // discard every span and the rpc would only ever see the sub-second
+      // queue window. Retain flushed spans in a bounded ring so the dashboard
+      // reads a stable history; the cap keeps memory bounded like the queue.
+      this.memorySpans.push(...batch)
+      if (this.memorySpans.length > this.memorySpanCap) {
+        this.memorySpans.splice(0, this.memorySpans.length - this.memorySpanCap)
+      }
+      return
+    }
     for (const span of batch) {
       const data = span.data
       const eventType = 'eventType' in data ? data.eventType : 'unknown'
@@ -429,7 +442,9 @@ export default class AxiorenService extends Service {
   }
 
   private readSpans(sessionId: string, sinceSeq: number): SpansResponse {
-    const stored = this.storage?.readSpans(sessionId, sinceSeq) ?? []
+    const stored = this.storage !== null
+      ? this.storage.readSpans(sessionId, sinceSeq)
+      : this.memorySpans.filter(span => span.sessionId === sessionId && span.sequence > sinceSeq)
     const spans = [...stored, ...this.collector.peekSpans(sinceSeq).filter(span => span.sessionId === sessionId)]
     const cursor = spans.reduce((max, span) => Math.max(max, span.sequence), sinceSeq)
     return { spans, cursor }
@@ -465,6 +480,6 @@ export default class AxiorenService extends Service {
    * @returns the stored spans, empty when no store is configured.
    */
   querySpans(sessionId: string): AxiorenSpan[] {
-    return this.storage?.readSpans(sessionId, -1) ?? []
+    return [...this.readSpans(sessionId, -1).spans]
   }
 }
