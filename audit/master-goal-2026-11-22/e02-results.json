@@ -1,0 +1,38 @@
+{
+  "checks": [
+    {
+      "name": "Harness boots with the observability plugin mounted",
+      "ok": true
+    },
+    {
+      "name": "Workspace opens",
+      "ok": true
+    },
+    {
+      "name": "Focused goal admitted through the composer",
+      "ok": true
+    },
+    {
+      "name": "Goal id parsed from ack",
+      "ok": true,
+      "detail": "axio-goal-1795341367336-pzqfuy"
+    },
+    {
+      "name": "Live goal reaches VERIFIED",
+      "ok": true,
+      "detail": "verdict: verified"
+    },
+    {
+      "name": "Observability tab registered in the sidebar",
+      "ok": false,
+      "detail": "tabs matched: 0"
+    },
+    {
+      "name": "No browser console errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "consoleErrors": [],
+  "networkFailures": []
+}

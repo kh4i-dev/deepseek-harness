@@ -65,6 +65,24 @@ fs.writeFileSync(path.join(jevProfile, 'cordis.patch.yml'), [
   '',
 ].join('\n'))
 
+// P4 E02 (master goal 2026-11-22): opt-in Observability plugin mounting — the
+// plugin ships its own cordis.patch.yml (enabled: true) which the launcher
+// applies once the bundle is in the profile. Gated by
+// AXIO_HARNESS_OBSERVABILITY=1 so the default harness stays unchanged.
+const observabilityEnabled = process.env.AXIO_HARNESS_OBSERVABILITY === '1'
+const observabilityPackage = path.join(repo, 'packages/experimental/axioren-observability')
+if (observabilityEnabled && fs.existsSync(observabilityPackage)) {
+  const obsName = '@deepseek-ai/dsh-axioren-observability'
+  manifest.dependencies = { ...manifest.dependencies, [obsName]: `file:${observabilityPackage}` }
+  manifest.dsh.profile.bundles.push(obsName)
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+  const obsScopeDir = path.join(jevProfile, 'node_modules', '@deepseek-ai')
+  fs.mkdirSync(obsScopeDir, { recursive: true })
+  const obsLink = path.join(obsScopeDir, 'dsh-axioren-observability')
+  if (!fs.existsSync(obsLink)) fs.symlinkSync(observabilityPackage, obsLink, 'junction')
+  console.log('observability plugin mounted (AXIO_HARNESS_OBSERVABILITY=1)')
+}
+
 // The headless profile the workers boot only needs the plugin resolvable.
 const headlessProfile = path.join(dshHome, 'profiles', 'headless')
 fs.mkdirSync(path.join(headlessProfile, 'node_modules'), { recursive: true })
