@@ -137,4 +137,45 @@ describe('AXIOREN observability — real Loader composition', () => {
     }
     await teardown()
   }, 30_000)
+
+  // P4 E02-A: bridge dispatcher journal events broadcast through the Cordis
+  // event system (`axio:journal-event`) map to derived spans with the G1
+  // correlation ids the journal already carries — no synthetic relationships.
+  it('bridge journal events map to spans with real correlation ids', async () => {
+    const { ctx, storagePath, teardown } = await boot({ enabled: true })
+    const service = ctx.get('axiorenObservability')
+    expect(service.isActive).toBe(true)
+
+    ctx.emit('axio:journal-event', {
+      seq: 401, type: 'axio.dispatcher.run', goalId: 'axio-goal-1', taskId: 'axio-goal-1-t1',
+      payload: { runId: 'run-77', executor: 'dsh', model: 'glm-5.3-flash', provider: 'nvidia-nim', sessionId: 'session-live-1', usedTokens: 1199, stoppedBy: 'final' },
+    })
+    ctx.emit('axio:journal-event', {
+      seq: 402, type: 'axio.task.verify', goalId: 'axio-goal-1', taskId: 'axio-goal-1-t1',
+      payload: { runId: 'run-77', executor: 'dsh', sessionId: 'session-live-1', passed: true, source: 'self-check' },
+    })
+    ctx.emit('axio:journal-event', {
+      seq: 403, type: 'axio.verdict.issued', goalId: 'axio-goal-1',
+      payload: { verdict: 'verified' },
+    })
+    // A non-traceable bridge event type must not produce a span.
+    ctx.emit('axio:journal-event', { seq: 404, type: 'axio.task.planned', goalId: 'axio-goal-1', payload: {} })
+
+    await new Promise(resolve => setTimeout(resolve, FLUSH_MS * 3))
+    expect(service.queryCountSpans()).toBe(3)
+    const spans = service.querySpans('session-live-1') as Array<{ goalId?: string; runId?: string; sessionId: string; status: string }>
+    expect(spans.length).toBe(2)
+    // Correlation carries the real journal ids, never fabricated ones.
+    expect(spans[0].goalId).toBe('axio-goal-1')
+    expect(spans[0].runId).toBe('run-77')
+    expect(spans[0].sessionId).toBe('session-live-1')
+    expect(spans[0].status).toBe('ok')
+    expect(spans[1].status).toBe('ok')
+    // The verdict span keys by the goal fallback session id (no sessionId in payload).
+    const verdictSpans = service.querySpans('bridge-axio-goal-1') as Array<{ status: string }>
+    expect(verdictSpans.length).toBe(1)
+    expect(verdictSpans[0].status).toBe('ok')
+    expect(existsSync(storagePath)).toBe(true)
+    await teardown()
+  }, 30_000)
 })

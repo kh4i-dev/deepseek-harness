@@ -223,7 +223,7 @@ export default class AxiorenService extends Service {
       if (config.storagePath !== undefined) this.storage = new LocalStorage(config.storagePath)
       this.collector.start(config.dedupeFlushIntervalMs)
       ctx.effect(() => ctx.on('session/event', (session, event) => { this.observe(session, event) }), 'axioren: session events')
-      ctx.effect(() => ctx.on('axio:journal-event', (event: { seq: number; type: string; goalId?: string; taskId?: string; payload?: Record<string, unknown> }) => { this.observeBridgeEvent(event) }, { global: true }), 'axioren: bridge journal events')
+      ctx.effect(() => ctx.on('axio:journal-event', (event: BridgeJournalEvent) => { this.observeBridgeEvent(event) }, { global: true }), 'axioren: bridge journal events')
       // Real-host delivery: the canonical journal is polled directly (derived
       // telemetry reading its source); the Cordis event stays for in-process
       // compositions and is idempotent with the poller via span dedupe.
