@@ -11,6 +11,8 @@ export interface Config {
   maxQueueSize?: number
   /** Milliseconds between collector flushes; each flush also clears the dedup window. */
   dedupeFlushIntervalMs?: number
+  /** Milliseconds between canonical-journal polls when AXIO_HOME is reachable. */
+  journalPollMs?: number
   /** Token cost parameters per model (prompt / completion tokens). */
   tokenCosts?: Record<string, { prompt: number; completion: number }>
 }
@@ -20,6 +22,7 @@ const DEFAULTS = Object.freeze({
   enabled: false as const,
   maxQueueSize: 4096,
   dedupeFlushIntervalMs: 1000,
+  journalPollMs: 2000,
 })
 
 /** Config with every deployment-varying field defaulted. */
@@ -37,6 +40,7 @@ export function resolveConfig(raw: Partial<Config>): ResolvedConfig {
     enabled: raw.enabled ?? DEFAULTS.enabled,
     maxQueueSize: raw.maxQueueSize ?? DEFAULTS.maxQueueSize,
     dedupeFlushIntervalMs: raw.dedupeFlushIntervalMs ?? DEFAULTS.dedupeFlushIntervalMs,
+    journalPollMs: raw.journalPollMs ?? DEFAULTS.journalPollMs,
     ...(raw.storagePath === undefined ? {} : { storagePath: raw.storagePath }),
     ...(raw.tokenCosts === undefined ? {} : { tokenCosts: raw.tokenCosts }),
   }

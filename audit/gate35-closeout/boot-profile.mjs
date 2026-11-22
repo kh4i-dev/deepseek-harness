@@ -74,12 +74,35 @@ const observabilityPackage = path.join(repo, 'packages/experimental/axioren-obse
 if (observabilityEnabled && fs.existsSync(observabilityPackage)) {
   const obsName = '@deepseek-ai/dsh-axioren-observability'
   manifest.dependencies = { ...manifest.dependencies, [obsName]: `file:${observabilityPackage}` }
+  // Bundle row BẮT BUỘC: composition = bundle patches (launcher áp plugin's
+  // own dsh.bundle.patch → enabled: true) + cordis.patch.yml. Không có bundle
+  // row thì plugin không load (ctor không chạy — verified bằng diag).
   manifest.dsh.profile.bundles.push(obsName)
   fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
   const obsScopeDir = path.join(jevProfile, 'node_modules', '@deepseek-ai')
   fs.mkdirSync(obsScopeDir, { recursive: true })
   const obsLink = path.join(obsScopeDir, 'dsh-axioren-observability')
   if (!fs.existsSync(obsLink)) fs.symlinkSync(observabilityPackage, obsLink, 'junction')
+  // E02-B generic fix: the plugin's cordis row ids the entry by its short id
+  // (`axioren-observability`), but the client-modules publisher resolves the
+  // entry name as a package specifier — give the short id the same junction so
+  // locatePkgJson finds the manifest and publishes the client row.
+  const obsShortLink = path.join(jevProfile, 'node_modules', 'axioren-observability')
+  if (!fs.existsSync(obsShortLink)) fs.symlinkSync(observabilityPackage, obsShortLink, 'junction')
+  // E02 enablement: the plugin's shipped cordis.patch.yml is not applied by the
+  // launcher for bundle rows in this profile, so the service boots with
+  // DEFAULTS.enabled=false — the rpc mounts but the span listeners never do.
+  // Insert the row into the SAME `- insert:` block as the bridge row (multiple
+  // insert blocks in one patch file are not stacked — verified by diag).
+  const jevPatch = path.join(jevProfile, 'cordis.patch.yml')
+  let patchText = fs.existsSync(jevPatch) ? fs.readFileSync(jevPatch, 'utf8') : ''
+  if (!patchText.includes('axioren-observability')) {
+    patchText = patchText.replace(
+      /- insert:\n(\s+- id: jev-hub-bridge\n\s+name: 'jev-hub-bridge'\n)/,
+      `- insert:\n$1    - id: axioren-observability\n      name: '@deepseek-ai/dsh-axioren-observability'\n      config:\n        enabled: true\n`,
+    )
+    fs.writeFileSync(jevPatch, patchText)
+  }
   console.log('observability plugin mounted (AXIO_HARNESS_OBSERVABILITY=1)')
 }
 

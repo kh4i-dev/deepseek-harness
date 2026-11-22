@@ -128,6 +128,23 @@ export function apply(ctx) {
   })
   engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dispatcherExecutor, dirs, log, isolation: isolationEvidence(isolation), scratchRoot, maxWorkers: Number(env.AXIO_MAX_WORKERS ?? 2) })
 
+  // P4 E02: bridge journal events broadcast qua Cordis event system — plugin
+  // Observability tiêu thụ như derived telemetry (không tạo state owner thứ hai).
+  // Chỉ các event có trace correlation mới được broadcast (dispatcher.run, loop.owner,
+  // budget.used, verify, review, verdict) — đủ cho span classifier, không spam.
+  const TRACEABLE_EVENTS = new Set([
+    'axio.goal.accepted', 'axio.task.planned', 'axio.task.dispatched',
+    'axio.task.loop.owner', 'axio.dispatcher.run', 'axio.task.budget.used',
+    'axio.task.verify', 'axio.task.review', 'axio.task.done',
+    'axio.task.failed', 'axio.task.blocked', 'axio.verdict.issued',
+    'axio.task.worker.exit', 'axio.task.interrupted', 'axio.task.recovering',
+    'axio.task.reconciled',
+  ])
+  store.onEvent((event) => {
+    if (!TRACEABLE_EVENTS.has(event.type)) return
+    try { log('E02 emit', event.type, event.seq); ctx.emit('axio:journal-event', event) } catch (error) { log('E02 emit FAILED', String(error)) }
+  })
+
   void engine.track(engine.recoverOnBoot()).then(() => { if (!engine.stopped) engine.start(2000) }).catch(error => { log(`recovery blocked: ${String(error)}`); engine.stop() })
 
   // COMMAND PLANE (ChatGPT REVIEW-3 Q3 + REVIEW-4 Q4): bridge host là SINGLE

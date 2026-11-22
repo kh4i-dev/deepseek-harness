@@ -12,16 +12,19 @@ import type {} from '@deepseek-ai/dsh-client-connection'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import Schema from '@deepseek-ai/schemastery'
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { classifyEventType, spanKindOf } from './classifier.ts'
+import { BridgeJournalPoller } from './bridge-journal.ts'
+import type { BridgeJournalEvent } from './bridge-journal.ts'
 import type { Config as PluginConfig, ResolvedConfig } from './config.ts'
 import { resolveConfig } from './config.ts'
 import { BoundedQueue } from './backpressure.ts'
 import type { EventRow, SpanRow } from './records.ts'
 import { AXIOREN_CHANNEL, AXIOREN_SPANS, spansRequestSchema } from './protocol.ts'
 import type { SpansResponse } from './protocol.ts'
-import type { AxiorenSpan } from './types.ts'
-import { EventId, RunId, SpanId, TraceId } from './types.ts'
+import type { AxiorenSpan, BridgeEventSpanData, SpanStatus } from './types.ts'
+import { EventId, ExecutorId, GoalId, ModelId, ProviderId, RunId, SpanId, TaskId, TraceId } from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -220,6 +223,16 @@ export default class AxiorenService extends Service {
       if (config.storagePath !== undefined) this.storage = new LocalStorage(config.storagePath)
       this.collector.start(config.dedupeFlushIntervalMs)
       ctx.effect(() => ctx.on('session/event', (session, event) => { this.observe(session, event) }), 'axioren: session events')
+      ctx.effect(() => ctx.on('axio:journal-event', (event: { seq: number; type: string; goalId?: string; taskId?: string; payload?: Record<string, unknown> }) => { this.observeBridgeEvent(event) }, { global: true }), 'axioren: bridge journal events')
+      // Real-host delivery: the canonical journal is polled directly (derived
+      // telemetry reading its source); the Cordis event stays for in-process
+      // compositions and is idempotent with the poller via span dedupe.
+      const journalHome = process.env.AXIO_HOME
+      if (journalHome !== undefined) {
+        const poller = new BridgeJournalPoller(join(journalHome, 'events.jsonl'), config.journalPollMs, (event) => { this.observeBridgeEvent(event) })
+        poller.start()
+        ctx.effect(() => () => poller.stop(), 'axioren: bridge journal poller')
+      }
       ctx.effect(() => () => this.collector.flushNow(), 'axioren: flush pending spans')
       ctx.inject(['connection', 'webServer'], (scope) => {
         scope.connection.rpc.handle(AXIOREN_CHANNEL, async (method, payload, signal) => {
@@ -277,6 +290,107 @@ export default class AxiorenService extends Service {
       data: meta.data,
       ...(parentSpanId === undefined ? {} : { parentSpanId }),
     })
+  }
+
+  /**
+   * P4 E02-A (master goal): map bridge dispatcher journal events to derived
+   * spans using the G1 correlation IDs already present in the event payloads
+   * (goalId, taskId, runId, sessionId). Only traceable event types produce
+   * spans; every other bridge event type is ignored. No synthetic parent/child
+   * relationships — the bridge journal already records the execution hierarchy.
+   */
+  private observeBridgeEvent(event: BridgeJournalEvent): void {
+    if (!this.observing) return
+    const traceId = TraceId(`${event.goalId ?? 'unknown'}#${event.taskId ?? 'none'}`)
+    const spanId = SpanId(randomUUID())
+    const seq = event.seq
+    const timestamp = Date.now()
+    const goalId = event.goalId !== undefined ? GoalId(event.goalId) : undefined
+    const taskId = event.taskId !== undefined ? TaskId(event.taskId) : undefined
+    const payload = event.payload ?? {}
+
+    const runId = typeof payload.runId === 'string' ? RunId(payload.runId) : RunId(`bridge-${event.seq}`)
+    const executorId = typeof payload.executor === 'string' ? ExecutorId(payload.executor) : undefined
+    const modelId = typeof payload.model === 'string' ? ModelId(payload.model) : undefined
+    const providerId = typeof payload.provider === 'string' ? ProviderId(payload.provider) : undefined
+    const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId : `bridge-${event.goalId ?? 'unknown'}`
+
+    /** Build a span with only the fields the correlation actually carries. */
+    const emitSpan = (status: SpanStatus, data: BridgeEventSpanData): void => {
+      this.collector.emit({
+        traceId,
+        spanId,
+        runId,
+        ...(goalId !== undefined ? { goalId } : {}),
+        ...(taskId !== undefined ? { taskId } : {}),
+        ...(executorId !== undefined ? { executorId } : {}),
+        ...(modelId !== undefined ? { modelId } : {}),
+        ...(providerId !== undefined ? { providerId } : {}),
+        sessionId,
+        eventId: EventId(randomUUID()),
+        sequence: seq,
+        timestamp,
+        status,
+        data,
+      })
+    }
+
+    switch (event.type) {
+      case 'axio.dispatcher.run': {
+        emitSpan(payload.stoppedBy === 'final' ? 'ok' : 'error', {
+          eventType: 'axio.dispatcher.run',
+          ...(payload.usedTokens !== undefined ? { fields: { usedTokens: Number(payload.usedTokens) } } : {}),
+        })
+        break
+      }
+      case 'axio.task.verify': {
+        emitSpan(payload.passed === true ? 'ok' : 'error', {
+          eventType: 'axio.task.verify',
+          ...(payload.source !== undefined ? { fields: { source: String(payload.source) } } : {}),
+        })
+        break
+      }
+      case 'axio.task.review': {
+        const verdict = typeof payload.verdict === 'string' ? payload.verdict : 'unknown'
+        emitSpan(verdict === 'approved' ? 'ok' : 'error', {
+          eventType: 'axio.task.review',
+          fields: { verdict, reviewer: typeof payload.reviewer === 'string' ? payload.reviewer : 'unknown' },
+        })
+        break
+      }
+      case 'axio.verdict.issued': {
+        const verdict = typeof payload.verdict === 'string' ? payload.verdict : 'unknown'
+        emitSpan(verdict === 'verified' ? 'ok' : 'error', {
+          eventType: 'axio.verdict.issued',
+          fields: { verdict },
+        })
+        break
+      }
+      case 'axio.task.loop.owner': {
+        if (payload.open !== false) break
+        const sessionIdFromClose = typeof payload.sessionId === 'string' ? payload.sessionId : `bridge-${event.goalId ?? 'unknown'}`
+        this.collector.emit({
+          traceId,
+          spanId,
+          runId: typeof payload.runId === 'string' ? RunId(payload.runId) : runId,
+          ...(goalId !== undefined ? { goalId } : {}),
+          ...(taskId !== undefined ? { taskId } : {}),
+          sessionId: sessionIdFromClose,
+          eventId: EventId(randomUUID()),
+          sequence: seq,
+          timestamp,
+          status: payload.stoppedBy === 'final' ? 'ok' : 'error',
+          data: {
+            eventType: 'axio.task.loop.owner',
+            fields: {
+              owner: typeof payload.owner === 'string' ? payload.owner : 'unknown',
+              stoppedBy: typeof payload.stoppedBy === 'string' ? payload.stoppedBy : 'unknown',
+            },
+          },
+        })
+        break
+      }
+    }
   }
 
   private writeBatch(batch: readonly AxiorenSpan[]): void {

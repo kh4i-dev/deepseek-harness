@@ -213,8 +213,19 @@ export interface SessionEventSpanData {
   eventType: string
   /** Turn the event belongs to; `0` when the event carries none. */
   turn: number
-  /** Step the event belongs to; `0` when the event carries none. */
   step: number
+}
+
+/**
+ * Payload for a span derived from a bridge dispatcher journal event
+ * (P4 E02-A). Carries the bridge event type plus the payload fields the
+ * journal already records — never a guess for a missing field.
+ */
+export interface BridgeEventSpanData {
+  /** Bridge journal event type (for example `axio.dispatcher.run`). */
+  eventType: string
+  /** Remaining payload fields worth carrying; source-controlled values only. */
+  fields?: Readonly<Record<string, string | number | boolean>>
 }
 
 /** Union of all possible span data payloads. */
@@ -230,6 +241,7 @@ export type AxiorenSpanData =
   | TaskBlockedData
   | BudgetThresholdReachedData
   | SessionEventSpanData
+  | BridgeEventSpanData
 
 // ── Span envelope ─────────────────────────────────────────────────────────────
 
@@ -260,6 +272,28 @@ export interface AxiorenSpan {
 }
 
 // ── SessionEventMap merge ──────────────────────────────────────────────────────
+
+/**
+ * Bridge journal events broadcast by `jev-hub-bridge` (P4 E02-A). The bridge is
+ * the single writer of the canonical AXIOREN journal; this event carries each
+ * traceable journal event to derived consumers without a second transport.
+ */
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * One traceable event appended to the bridge canonical journal.
+     * @mode emit
+     * @param event - the journal event with its seq, type, correlation ids, and payload.
+     */
+    'axio:journal-event'(event: {
+      seq: number
+      type: string
+      goalId?: string
+      taskId?: string
+      payload?: Record<string, unknown>
+    }): void
+  }
+}
 
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
