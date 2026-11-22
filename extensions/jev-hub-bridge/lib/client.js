@@ -1425,15 +1425,18 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         const nodes = graphV2?.nodes ?? []
         const edges = graphV2?.edges ?? []
         const tasks = graphV2?.tasks ?? {}
+        const [statusFilter, setStatusFilter] = useState('all')
         const byKind = (kind) => nodes.filter((n) => n.kind === kind)
         const KIND_LABEL = { goal: 'Goal', router: 'Router', executor: 'Executor', verify: 'Verification', review: 'Review', verdict: 'Verdict' }
         const statusTone = (status) => STATUS_TONE[status] ?? 'muted'
-        const taskNode = (taskId) => h('button', {
+        const matchesFilter = (taskId) => statusFilter === 'all' || (tasks[taskId]?.status ?? UNKNOWN) === statusFilter
+        const taskNode = (taskId) => matchesFilter(taskId) ? h('button', {
           type: 'button', key: taskId, className: 'ax-chip', 'data-axio-graphv2-task': taskId,
+          'data-axio-graphv2-task-status': tasks[taskId]?.status ?? UNKNOWN,
           'data-tone': statusTone(tasks[taskId]?.status),
           onClick: () => onOpenNode(taskId),
           title: `Open task ${taskId} in the inspector`,
-        }, `${tasks[taskId]?.name ?? taskId} · ${tasks[taskId]?.status ?? UNKNOWN}`)
+        }, `${tasks[taskId]?.name ?? taskId} · ${tasks[taskId]?.status ?? UNKNOWN}`) : null
         const flowNode = (node) => h('div', {
           key: node.id, className: 'ax-chip', 'data-axio-graphv2-node': node.kind,
           'data-tone': statusTone(node.status),
@@ -1446,7 +1449,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         const verifies = byKind('verify')
         const reviews = byKind('review')
         const verdicts = byKind('verdict')
-        const stage = (label, items) => items.length > 0 ? h('div', { key: label, className: 'ax-graphv2-stage', 'data-axio-graphv2-stage': label },
+        const stage = (label, items) => items.filter(Boolean).length > 0 ? h('div', { key: label, className: 'ax-graphv2-stage', 'data-axio-graphv2-stage': label },
           h('div', { className: 'ax-caption' }, label),
           h('div', { className: 'ax-list' }, items)) : null
         flow.push(stage('Goal', goals.map(flowNode)))
@@ -1461,6 +1464,18 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         return h('div', { 'data-axio-view': 'graph', 'data-axio-view-variant': 'graph-v2' },
           h(SectionHead, { title: 'Orchestration overview', caption: `${nodes.length} node · ${edges.length} edge · built only from canonical events (no synthetic nodes)` }),
           nodes.length === 0 ? h(EmptyState, { what: 'Nothing to draw yet', hint: 'Goals, executors, verification and review appear here from real journal events.' }) : null,
+          h('div', { 'data-axio-graphv2-filter': 'true', style: { display: 'flex', alignItems: 'center', gap: 8, marginBlockEnd: 8 } },
+            h('label', { htmlFor: 'axio-graphv2-status-filter', className: 'ax-caption' }, 'Filter tasks by state'),
+            h('select', {
+              id: 'axio-graphv2-status-filter',
+              value: statusFilter,
+              onChange: (e) => setStatusFilter(e.target.value),
+            },
+              h('option', { value: 'all' }, 'All states'),
+              h('option', { value: 'running' }, 'Running'),
+              h('option', { value: 'done' }, 'Done'),
+              h('option', { value: 'failed' }, 'Failed'),
+              h('option', { value: 'blocked' }, 'Blocked'))),
           h('div', { 'data-axio-graphv2-flow': 'true', role: 'list', 'aria-label': 'Orchestration graph overview' }, flow),
           detail ? h('div', { 'data-axio-graphv2-detail': 'true', role: 'region', 'aria-label': `Execution detail ${detail.taskId}` },
             h(SectionHead, { title: `Execution detail — ${detail.name}`, caption: `executor ${detail.executorId} · attempt ${detail.attempt ?? UNKNOWN} · runId ${detail.runId ?? UNKNOWN}` }),

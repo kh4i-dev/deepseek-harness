@@ -594,7 +594,7 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     await inspector.locator('[data-axio-detail-close]').click()
   })
 
-  it('the graph V2 overview renders the real execution flow and opens the inspector (P2)', async () => {
+  it('the graph V2 overview renders the real execution flow and opens the inspector (P2)', { timeout: 300_000 }, async () => {
     await openWorkspace()
     await page.locator('[data-axio-ws-tab="work"]').click()
     await page.locator('[data-axio-goal-complexity]').selectOption('dispatcher')
@@ -630,8 +630,10 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     await page.locator(`[data-axio-graphv2-task="${ownTaskId}"]`).click()
     const detail = page.locator('[data-axio-graphv2-detail]')
     await detail.waitFor({ timeout: 15_000 })
+    // The live sync converges within a poll cycle: the detail may briefly show
+    // the running state before the final snapshot lands (B10 convergence).
+    await expect.poll(async () => (await detail.textContent()) ?? '', { timeout: 30_000 }).toContain('z-ai/glm-5.3-flash')
     const detailText = await detail.textContent()
-    expect(detailText ?? '').toContain('z-ai/glm-5.3-flash')
     expect(detailText ?? '').toContain('nvidia-nim')
     expect(Number(await detail.locator('[data-axio-graphv2-tool]').count())).toBeGreaterThan(0)
     const inspector = page.locator('[data-axio-ws-inspector] [data-axio-detail]')

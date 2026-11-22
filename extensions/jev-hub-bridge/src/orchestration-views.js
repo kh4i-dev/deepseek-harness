@@ -713,6 +713,21 @@ export function buildGraphV2(events, { uptoSeq = null, toolCallLimit = 12 } = {}
       const blocked = taskEvents.find((e) => e.type === 'axio.task.blocked')
       const status = failed ? 'failed' : blocked ? 'blocked' : done ? 'done' : 'running'
       execNode.status = status
+      // C05 — recovery evidence từ canonical events: interrupted/recovering/
+      // reconciled là các events thật của đường recovery; edges recovery chỉ
+      // tồn tại khi có evidence (không dựng đường giả).
+      const interruptedEvents = taskEvents.filter((e) => e.type === 'axio.task.interrupted')
+      const recoveringEvents = taskEvents.filter((e) => e.type === 'axio.task.recovering')
+      const reconciledEvents = taskEvents.filter((e) => e.type === 'axio.task.reconciled')
+      const recovery = interruptedEvents.length + recoveringEvents.length + reconciledEvents.length > 0
+        ? {
+          interrupted: interruptedEvents.length,
+          recovering: recoveringEvents.length,
+          reconciled: reconciledEvents.length,
+          lastReason: (interruptedEvents.at(-1) ?? recoveringEvents.at(-1))?.payload?.reason ?? null,
+          seq: (reconciledEvents.at(-1) ?? recoveringEvents.at(-1) ?? interruptedEvents.at(-1)).seq,
+        }
+        : null
       const detail = {
         taskId,
         name: planned?.payload?.name ?? taskId,
@@ -730,10 +745,17 @@ export function buildGraphV2(events, { uptoSeq = null, toolCallLimit = 12 } = {}
         artifact: artifact?.payload?.path ?? null,
         verify: verify ? { passed: verify.payload?.passed ?? null, source: verify.payload?.source ?? null, results: verify.payload?.results ?? null } : null,
         review: review ? { verdict: review.payload?.verdict ?? null, reviewer: review.payload?.reviewer ?? null, blockers: review.payload?.blockers ?? [] } : null,
+        recovery,
         terminalReason: (done ?? failed ?? blocked)?.payload?.reason ?? null,
         seqs: { planned: planned?.seq ?? null, dispatched: dispatch.seq, run: run?.seq ?? null, verify: verify?.seq ?? null, review: review?.seq ?? null, artifact: artifact?.seq ?? null, terminal: (done ?? failed ?? blocked)?.seq ?? null },
       }
       tasks[taskId] = detail
+      if (recovery) {
+        execNode.recoveryCount = (execNode.recoveryCount ?? 0) + 1
+        // C05: recovery edge từ executor quay lại executor (retry/reconcile) —
+        // chỉ khi có evidence; id ổn định theo task.
+        edges.push({ id: `e-recovery:${taskId}`, kind: 'recovery', from: execNode.id, to: execNode.id, seq: recovery.seq, taskId, evidence: recovery })
+      }
     }
 
     // Verify / Review / Verdict nodes — chỉ khi có event thật.

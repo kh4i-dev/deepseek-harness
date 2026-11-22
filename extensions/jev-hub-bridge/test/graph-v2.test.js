@@ -156,3 +156,32 @@ test('Scenario B — multi-task 3 phần với dependencies thật: thứ tự c
   const assignments = graph.edges.filter(e => e.kind === 'assignment')
   assert.equal(assignments.length, 3)
 })
+
+test('C05 — recovery edges chỉ từ canonical events: interrupted/recovering/reconciled ⇒ recovery block + edge', () => {
+  const events = [
+    { seq: 1, at: '2026-11-22T00:00:00Z', type: 'axio.goal.accepted', goalId: 'g-rec', payload: { text: 'recovery probe' } },
+    { seq: 2, at: '2026-11-22T00:00:01Z', type: 'axio.task.planned', goalId: 'g-rec', taskId: 'axio-g-rec:rt', payload: { taskId: 'axio-g-rec:rt', name: 'rt', executor: 'dsh-agent-loop', status: 'accepted' } },
+    { seq: 3, at: '2026-11-22T00:00:02Z', type: 'axio.task.dispatched', goalId: 'g-rec', taskId: 'axio-g-rec:rt', payload: { executor: 'dsh-agent-loop', attempt: 1 } },
+    { seq: 4, at: '2026-11-22T00:00:03Z', type: 'axio.task.interrupted', goalId: 'g-rec', taskId: 'axio-g-rec:rt', payload: { reason: 'worker exit code=1' } },
+    { seq: 5, at: '2026-11-22T00:00:04Z', type: 'axio.task.recovering', goalId: 'g-rec', taskId: 'axio-g-rec:rt', payload: { reason: 'reconcile from disk' } },
+    { seq: 6, at: '2026-11-22T00:00:05Z', type: 'axio.task.reconciled', goalId: 'g-rec', taskId: 'axio-g-rec:rt', payload: { writeId: 'w1', state: 'written' } },
+    { seq: 7, at: '2026-11-22T00:00:06Z', type: 'axio.task.verifying', goalId: 'g-rec', taskId: 'axio-g-rec:rt', payload: { from: 'recovering' } },
+    { seq: 8, at: '2026-11-22T00:00:07Z', type: 'axio.task.done', goalId: 'g-rec', taskId: 'axio-g-rec:rt', payload: { from: 'verifying', reason: 'resume by verify' } },
+  ]
+  const graph = buildGraphV2(events)
+  const detail = graph.tasks['axio-g-rec:rt']
+  assert.equal(detail.status, 'done')
+  assert.equal(detail.recovery.interrupted, 1)
+  assert.equal(detail.recovery.reconciled, 1)
+  assert.equal(detail.recovery.lastReason, 'worker exit code=1')
+  const recoveryEdges = graph.edges.filter(e => e.kind === 'recovery')
+  assert.equal(recoveryEdges.length, 1, 'một recovery edge từ evidence thật')
+  assert.equal(recoveryEdges[0].from, 'executor:dsh-agent-loop')
+  assert.equal(recoveryEdges[0].taskId, 'axio-g-rec:rt')
+  const execNode = graph.nodes.find(n => n.kind === 'executor')
+  assert.equal(execNode.recoveryCount, 1)
+  // Không recovery ⇒ không edge/block giả (C06).
+  const clean = buildGraphV2(events.filter(e => !['axio.task.interrupted', 'axio.task.recovering', 'axio.task.reconciled'].includes(e.type)))
+  assert.equal(clean.edges.some(e => e.kind === 'recovery'), false)
+  assert.equal(clean.tasks['axio-g-rec:rt'].recovery ?? null, null)
+})
