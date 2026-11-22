@@ -157,6 +157,25 @@ test('Scenario B — multi-task 3 phần với dependencies thật: thứ tự c
   assert.equal(assignments.length, 3)
 })
 
+test('E03 — Graph V2 task detail mang sessionId (native) cho trace correlation khi loop-owner close có ghi', () => {
+  // Journal chạy dsh thật: loop.owner close mang sessionId từ parseHeadless.
+  const events = [
+    { seq: 1, at: '2026-11-22T00:00:00Z', type: 'axio.goal.accepted', goalId: 'g-trace', payload: { text: 'trace probe' } },
+    { seq: 2, at: '2026-11-22T00:00:01Z', type: 'axio.task.planned', goalId: 'g-trace', taskId: 'axio-g-trace:t', payload: { taskId: 'axio-g-trace:t', name: 't', executor: 'dsh-agent-loop', status: 'accepted' } },
+    { seq: 3, at: '2026-11-22T00:00:02Z', type: 'axio.task.dispatched', goalId: 'g-trace', taskId: 'axio-g-trace:t', payload: { executor: 'dsh-agent-loop', attempt: 1 } },
+    { seq: 4, at: '2026-11-22T00:00:03Z', type: 'axio.task.loop.owner', goalId: 'g-trace', taskId: 'axio-g-trace:t', payload: { runId: 'axio-run-t', attemptId: 1, executorId: 'dsh-agent-loop', owner: 'dsh-headless-native-loop', open: true } },
+    { seq: 5, at: '2026-11-22T00:00:04Z', type: 'axio.task.loop.owner', goalId: 'g-trace', taskId: 'axio-g-trace:t', payload: { runId: 'axio-run-t', open: false, stoppedBy: 'final', sessionId: 'sess-native-42' } },
+    { seq: 6, at: '2026-11-22T00:00:05Z', type: 'axio.task.done', goalId: 'g-trace', taskId: 'axio-g-trace:t', payload: { from: 'verifying', reason: 'ok' } },
+  ]
+  const graph = buildGraphV2(events)
+  const detail = graph.tasks['axio-g-trace:t']
+  assert.equal(detail.sessionId, 'sess-native-42', 'sessionId native vào task detail (E03 data plane)')
+  // Dispatcher path (không có native session) ⇒ sessionId vắng mặt là trung thực.
+  const graph2 = buildGraphV2(events.map(e => ({ ...e, payload: { ...e.payload, sessionId: undefined } })))
+  const detail2 = graph2.tasks['axio-g-trace:t']
+  assert.equal(detail2.sessionId ?? null, null, 'dispatcher path: sessionId UNKNOWN, không bịa')
+})
+
 test('C05 — recovery edges chỉ từ canonical events: interrupted/recovering/reconciled ⇒ recovery block + edge', () => {
   const events = [
     { seq: 1, at: '2026-11-22T00:00:00Z', type: 'axio.goal.accepted', goalId: 'g-rec', payload: { text: 'recovery probe' } },

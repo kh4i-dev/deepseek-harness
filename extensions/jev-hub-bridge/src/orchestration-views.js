@@ -728,6 +728,10 @@ export function buildGraphV2(events, { uptoSeq = null, toolCallLimit = 12 } = {}
           seq: (reconciledEvents.at(-1) ?? recoveringEvents.at(-1) ?? interruptedEvents.at(-1)).seq,
         }
         : null
+      // E03 (P4): native sessionId của phiên DSH — cầu nối Graph ↔ Observability
+      // trace (correlation bằng stable ID, không phải đoán từ tên node).
+      const loopOwnerClose = taskEvents.filter((e) => e.type === 'axio.task.loop.owner').at(-1)
+      const sessionId = loopOwnerClose?.payload?.sessionId ?? null
       const detail = {
         taskId,
         name: planned?.payload?.name ?? taskId,
@@ -735,6 +739,7 @@ export function buildGraphV2(events, { uptoSeq = null, toolCallLimit = 12 } = {}
         status,
         attempt: dispatch.payload?.attempt ?? null,
         runId: run?.payload?.runId ?? dispatch.payload?.runId ?? null,
+        sessionId,
         model: run?.payload?.model ?? null,
         provider: run?.payload?.provider ?? null,
         usage: run?.payload?.usedTokens ?? null,

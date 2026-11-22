@@ -1485,6 +1485,8 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                 { key: 'provider', value: detail.provider ?? h(Unknown, { what: 'provider' }) },
                 { key: 'usage (tokens)', value: detail.usage ?? h(Unknown, { what: 'token usage' }) },
                 { key: 'status', value: detail.status },
+                { key: 'runId', value: detail.runId ?? h(Unknown, { what: 'runId' }) },
+                { key: 'sessionId (trace)', value: detail.sessionId ?? h(Unknown, { what: 'native session id — observability trace correlation (E03)' }) },
                 { key: 'artifact', value: detail.artifact ?? h(Unknown, { what: 'artifact' }) },
                 { key: 'verify', value: detail.verify ? `passed: ${detail.verify.passed} (source: ${detail.verify.source ?? UNKNOWN})` : h(Unknown, { what: 'verification' }) },
                 { key: 'review', value: detail.review ? `${detail.review.verdict ?? UNKNOWN} (${detail.review.reviewer ?? UNKNOWN})` : h(Unknown, { what: 'review' }) },
