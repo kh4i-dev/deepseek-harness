@@ -1004,6 +1004,9 @@
 [data-axio-graphv2-node] { cursor: default; }
 button[data-axio-graphv2-task] { cursor: pointer; }
 [data-axio-graphv2-detail] { margin-block-start: 14px; }
+/* Filter select: hit target >= 24px (REVIEW-14 standard) — cùng họ field với
+   goal composer (padding + min-height theo design token). */
+#axio-graphv2-status-filter { min-height: 28px; padding: 2px 8px; border-radius: var(--axio-r-field, 6px); }
 
 /* Hover and pointer-affordance states (pointer devices only). */
 @media (hover: hover) {
