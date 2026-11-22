@@ -44,11 +44,27 @@ export function foldEvents(rawEvents) {
 }
 
 /** Read canonical events; malformed records, gaps or conflicting sequences block recovery. */
-export function readEventsFile(eventsPath) {
+/**
+ * Đọc canonical event log. Fail-closed (A10): JSON hỏng ở GIỮA file, field lệch,
+ * seq trùng với nội dung khác, hoặc gap seq ⇒ throw event-log-invalid — không
+ * bao giờ tự tạo state trắng che lỗi. Ngoại lệ duy nhất: TORN TAIL — dòng cuối
+ * hỏng do crash giữa write và fsync của một lần append (mọi dòng trước hợp lệ)
+ * được coi là "event chưa commit" và bị bỏ, kèm callback onTornTail để caller
+ * ghi diagnostic; append() sẽ truncate phần dở trước khi ghi event mới.
+ */
+export function readEventsFile(eventsPath, { onTornTail } = {}) {
   if (!fs.existsSync(eventsPath)) return []
+  const lines = fs.readFileSync(eventsPath, 'utf8').split('\n').filter(line => line.trim() !== '')
+  if (lines.length > 0) {
+    let tailValid = true
+    try { JSON.parse(lines[lines.length - 1]) } catch { tailValid = false }
+    if (!tailValid) {
+      const dropped = lines.pop()
+      onTornTail?.({ droppedChars: dropped.length, at: new Date().toISOString() })
+    }
+  }
   const out = [], seen = new Map()
-  for (const line of fs.readFileSync(eventsPath, 'utf8').split('\n')) {
-    if (!line.trim()) continue
+  for (const line of lines) {
     let event
     try { event = JSON.parse(line) } catch (cause) { throw journalError('invalid JSON in canonical event log', cause) }
     if (!Number.isSafeInteger(event?.seq) || event.seq < 1 || typeof event.type !== 'string') throw journalError('invalid event fields')
@@ -345,7 +361,7 @@ export class BridgeStore {
   /** The log determines durable state; snapshots are replaceable checkpoints. */
   load() {
     fs.mkdirSync(this.homeDir, { recursive: true })
-    const events = readEventsFile(this.eventsPath)
+    const events = readEventsFile(this.eventsPath, { onTornTail: info => { this.tornTailRecovered = info } })
     if (events.length) {
       this.state = foldEvents(events)
       this.flush()
@@ -394,9 +410,15 @@ export class BridgeStore {
       const head = canonical.at(-1)?.seq ?? 0
       if (head !== this.eventSeq) throw journalError('writer state is stale; reload canonical events')
       const event = { seq: head + 1, at: new Date().toISOString(), type, goalId, taskId, payload }
-      const prefix = fs.existsSync(this.eventsPath) && fs.statSync(this.eventsPath).size && !fs.readFileSync(this.eventsPath, 'utf8').endsWith('\n') ? '\n' : ''
+      // Torn tail (crash giữa append): canonical đã bỏ dòng dở — truncate file về
+      // đúng phần hợp lệ TRƯỚC khi ghi event mới, nếu không dòng dở sẽ nằm giữa
+      // log và lần load sau fail-closed vì corrupt middle line.
+      const raw = fs.existsSync(this.eventsPath) ? fs.readFileSync(this.eventsPath, 'utf8') : ''
+      if (raw.length > 0 && !raw.endsWith('\n')) {
+        fs.writeFileSync(this.eventsPath, canonical.map(item => JSON.stringify(item)).join('\n') + '\n', 'utf8')
+      }
       const fd = fs.openSync(this.eventsPath, 'a')
-      try { fs.writeFileSync(fd, `${prefix}${JSON.stringify(event)}\n`, 'utf8'); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+      try { fs.writeFileSync(fd, `${JSON.stringify(event)}\n`, 'utf8'); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
       // Fold the appended event into memory so a live host reads the same state a
       // restart would rebuild from the journal; without this, a task stays absent
       // from the registry until the next load().

@@ -23,10 +23,24 @@ test('append committed before checkpoint failure survives restart', () => {
   resumed.append('third'); assert.deepEqual(readEventsFile(s.eventsPath).map(e => e.seq), [1, 2, 3])
 })
 
-for (const tail of ['{"seq":2', JSON.stringify({seq:1,type:'conflicting'}), JSON.stringify({seq:3,type:'gap'})]) test(`invalid canonical tail blocks recovery: ${tail}`, () => {
+for (const tail of [JSON.stringify({seq:1,type:'conflicting'}), JSON.stringify({seq:3,type:'gap'})]) test(`invalid canonical tail blocks recovery: ${tail}`, () => {
   const s = new BridgeStore(fresh()); s.load(); s.append('first')
   fs.appendFileSync(s.eventsPath, tail+'\n')
   assert.throws(() => new BridgeStore(s.homeDir).load(), e => e.code === 'event-log-invalid')
+})
+
+// P0 torn-tail contract (master goal 2026-11-22): một dòng CUỐI hỏng do crash
+// giữa write/fsync là "event chưa commit" — recovery giữ prefix, append sau đó
+// truncate phần dở. Corruption KHÔNG phải torn tail (duplicate/gap) vẫn chặn.
+test('torn tail from a mid-append crash recovers with the committed prefix', () => {
+  const s = new BridgeStore(fresh()); s.load(); s.append('first')
+  fs.appendFileSync(s.eventsPath, '{"seq":2') // dở — chưa fsync, chưa commit
+  const resumed = new BridgeStore(s.homeDir)
+  resumed.load()
+  assert.equal(resumed.eventSeq, 1, 'chỉ prefix đã commit được nhận')
+  assert.ok(resumed.tornTailRecovered, 'diagnostic torn-tail được ghi nhận')
+  resumed.append('second')
+  assert.deepEqual(readEventsFile(s.eventsPath).map(e => e.seq), [1, 2], 'append sau recovery truncate phần dở, không corrupt middle')
 })
 
 test('single writer blocks concurrent owner and releases on close', () => {
