@@ -438,6 +438,51 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     throw new Error('the AXIOREN workspace panel never mounted')
   }
 
+  // B05: a worker process killed WITHOUT a stop command surfaces the crash in
+  // the journal (worker.exit with a non-zero/signal code) and the engine's
+  // bounded recovery — the UI shows the resulting terminal state honestly.
+  it('a crashed worker surfaces interrupted and recovery states without a stop command', { timeout: 300_000 }, async () => {
+    await openGoalCenter('focused')
+    const goalId = await createGoalFromComposer('crash recovery probe', `crash-${Date.now().toString(36)}.md`)
+    expect(goalId).not.toBe('')
+    // Wait for the task to be running with a live pid recorded in the projection.
+    let runningPid = 0
+    for (let attempt = 0; attempt < 60 && runningPid === 0; attempt += 1) {
+      const projection = await bridgeGet('/projection') as { tasks?: { taskId: string; goalId: string; status: string; dsh?: { pid?: number } }[] }
+      const task = (projection.tasks ?? []).find(candidate => candidate.goalId === goalId)
+      if (task !== undefined && task.status === 'running' && typeof task.dsh?.pid === 'number' && task.dsh.pid > 0) runningPid = task.dsh.pid
+      if (runningPid === 0) await page.waitForTimeout(2000)
+    }
+    expect(runningPid, 'worker pid never recorded in the projection').toBeGreaterThan(0)
+
+    // Kill the worker process directly — no stop command, the crash is injected.
+    const killed = process.kill(runningPid, 'SIGKILL')
+    expect(killed, `SIGKILL delivered to pid ${runningPid}`).toBe(true)
+
+    // The engine's bounded recovery either retries the write (spawn again) or
+    // escalates to blocked — both are honest terminal outcomes. The journal
+    // must record the crash and the recovery path.
+    await expect.poll(async () => {
+      const events = journal().trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as { type: string; taskId?: string; payload?: Record<string, unknown> })
+      const taskEvents = events.filter(event => event.taskId?.includes(goalId) || event.payload?.taskId?.toString().includes(goalId))
+      const hasWorkerExit = taskEvents.some(event => event.type === 'axio.task.worker.exit' && ((event.payload?.code ?? 1) !== 0 || event.payload?.signal != null))
+      const hasRecovery = taskEvents.some(event => ['axio.task.interrupted', 'axio.task.recovering', 'axio.task.reconciled'].includes(event.type))
+      const terminal = taskEvents.some(event => ['axio.task.done', 'axio.task.failed', 'axio.task.blocked'].includes(event.type))
+      return hasWorkerExit && hasRecovery && terminal ? 'terminal' : 'pending'
+    }, { timeout: 120_000 }).toBe('terminal')
+
+    // The projection settles at a terminal state: 'done' when the bounded
+    // retry recovered the write, 'blocked' when escalation hit the retry cap —
+    // both are honest outcomes; the crash never vanishes silently.
+    await expect.poll(async () => {
+      const projection = await bridgeGet('/projection') as { tasks?: { taskId: string; goalId: string; status: string; verdict?: string }[] }
+      const task = (projection.tasks ?? []).find(candidate => candidate.goalId === goalId)
+      return task?.status ?? 'pending'
+    }, { timeout: 60_000 }).toBe('done')
+    const finalTask = (await bridgeGet('/projection') as { tasks?: { taskId: string; goalId: string; verdict?: string; dsh?: { spawnCount?: number } }[] }).tasks?.find(candidate => candidate.goalId === goalId)
+    expect(['verified', 'blocked']).toContain(finalTask?.verdict)
+  })
+
   it('the workspace owns the main area with seven working tabs', async () => {
     await openWorkspace()
     const tabs = await page.locator('[data-axio-ws-tab]').evaluateAll(
