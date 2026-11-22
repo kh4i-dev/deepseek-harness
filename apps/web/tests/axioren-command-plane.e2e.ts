@@ -594,7 +594,9 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     await inspector.locator('[data-axio-detail-close]').click()
   })
 
-  it('the graph V2 overview renders the real execution flow and opens the inspector (P2)', { timeout: 300_000 }, async () => {
+  // The dispatcher path runs a REAL NIM model — without the key the router
+  // honestly blocks the goal, so this test skips for the documented reason.
+  it.skipIf(!process.env.AXIO_NIM_KEY)('the graph V2 overview renders the real execution flow and opens the inspector (P2)', { timeout: 300_000 }, async () => {
     await openWorkspace()
     await page.locator('[data-axio-ws-tab="work"]').click()
     await page.locator('[data-axio-goal-complexity]').selectOption('dispatcher')
