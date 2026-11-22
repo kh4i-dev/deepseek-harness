@@ -449,11 +449,11 @@
 .ax-chip[data-tone='accent'] { color: var(--axio-accent-ink); }
 .ax-chip--verdict { letter-spacing: 0.3px; }
 /* Availability badge — derived state surfaced by orchestration-views */
-.ax-avail-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; line-height: 18px; background: var(--axio-wash); color: var(--axio-ink-2); }
+.ax-avail-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; line-height: 18px; background: var(--axio-wash); color: var(--axio-ink-2); }
 .ax-avail-badge[data-tone='ok'] { color: var(--axio-ok-ink); }
 .ax-avail-badge[data-tone='warn'] { color: var(--axio-warn-ink); }
 .ax-avail-badge[data-tone='bad'] { color: var(--axio-bad-ink); }
-.ax-diagnostics-box { margin-block-start: 12px; padding: 8px 10px; border: 1px dashed var(--axio-line-strong); border-radius: var(--axio-r-field); font-size: 11px; color: var(--axio-ink-2); background: var(--axio-sunken); }
+.ax-diagnostics-box { margin-block-start: 12px; padding: 8px 10px; border: 1px dashed var(--axio-line-strong); border-radius: var(--axio-r-field); font-size: 12px; color: var(--axio-ink-2); background: var(--axio-sunken); }
 .ax-diagnostics-box summary { cursor: pointer; font-weight: 500; color: var(--axio-ink-2); user-select: none; list-style: none; display: flex; align-items: center; gap: 6px; }
 .ax-diagnostics-box summary::-webkit-details-marker { display: none; }
 .ax-diagnostics-box summary::before { content: '▸'; display: inline-block; transition: transform 120ms; }
@@ -575,7 +575,9 @@
 }
 [data-axio-goal-options] label { display: grid; gap: 4px; font-size: 12px; color: var(--axio-ink-2); }
 [data-axio-goal-options] label:has(input[type='checkbox']) { display: flex; align-items: center; gap: 8px; min-height: 32px; }
-[data-axio-goal-options] input[type='checkbox'] { accent-color: var(--dsw-alias-button-primary-fill); }
+/* Checkbox 16px: kích thước thị giác thoải mái; vùng click thực = cả label
+   (min-height 32px) — đo ở effective target, không chỉ bounding box của input. */
+[data-axio-goal-options] input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--dsw-alias-button-primary-fill); }
 [data-axio-goal-options] small { color: var(--axio-ink-2); font-size: 12px; max-width: 42ch; }
 [data-axio-workspace] [data-axio-goal-create] {
   margin-inline-start: auto;
@@ -687,9 +689,14 @@
   background: var(--axio-sunken);
 }
 [data-axio-task] [data-axio-task-open] {
-  min-height: 0;
-  padding: 0;
+  /* Hit target >= 24px (REVIEW-14 A3): padding mở vùng click, margin âm giữ
+     nhịp layout và cạnh trái của hàng — text button vẫn compact như thiết kế. */
+  min-height: 24px;
+  padding: 2px 6px;
+  margin-block: -2px;
+  margin-inline: -6px;
   border: none;
+  border-radius: var(--axio-r-field, 6px);
   background: transparent;
   font-size: 13px;
   font-weight: 500;
