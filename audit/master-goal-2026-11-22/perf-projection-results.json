@@ -1,0 +1,93 @@
+{
+  "environment": {
+    "platform": "win32",
+    "node": "v24.22.1",
+    "cpus": 16,
+    "arch": "x64"
+  },
+  "at": "2026-11-22T09:05:31.960Z",
+  "measured": [
+    {
+      "label": "foldEvents live journal (21 events)",
+      "iterations": 200,
+      "p50": 0.039,
+      "p95": 0.076,
+      "min": 0.031,
+      "max": 1.75
+    },
+    {
+      "label": "foldEvents synthetic (1.200 events, 40 goals)",
+      "iterations": 50,
+      "p50": 1.614,
+      "p95": 2.525,
+      "min": 1.207,
+      "max": 2.94
+    },
+    {
+      "label": "buildOrchestrationProjection (synthetic head)",
+      "iterations": 50,
+      "p50": 1.641,
+      "p95": 2.149,
+      "min": 1.468,
+      "max": 2.942
+    },
+    {
+      "label": "buildOrchestrationViews (synthetic head)",
+      "iterations": 50,
+      "p50": 2.808,
+      "p95": 3.851,
+      "min": 2.17,
+      "max": 8.287
+    },
+    {
+      "label": "buildGraphV2 (synthetic head, 120 tasks)",
+      "iterations": 50,
+      "p50": 3.132,
+      "p95": 3.563,
+      "min": 2.974,
+      "max": 5.915
+    },
+    {
+      "label": "eventsSince(0) full read (1.200 events)",
+      "iterations": 100,
+      "p50": 1.9,
+      "p95": 2.767,
+      "min": 1.542,
+      "max": 3.564
+    },
+    {
+      "label": "eventsSince(head) idle read (0 events)",
+      "iterations": 200,
+      "p50": 1.789,
+      "p95": 2.972,
+      "min": 1.509,
+      "max": 3.422
+    },
+    {
+      "label": "eventsSince(head-40) partial read (40 events)",
+      "iterations": 100,
+      "p50": 1.695,
+      "p95": 2.34,
+      "min": 1.51,
+      "max": 2.638
+    },
+    {
+      "label": "replay projection at mid seq (600 events)",
+      "iterations": 50,
+      "p50": 0.992,
+      "p95": 1.341,
+      "min": 0.632,
+      "max": 1.641
+    }
+  ],
+  "synthetic": {
+    "events": 1080,
+    "goals": 40,
+    "tasks": 120
+  },
+  "graphV2Scale": {
+    "nodes": 201,
+    "edges": 280,
+    "tasks": 120
+  }
+}
