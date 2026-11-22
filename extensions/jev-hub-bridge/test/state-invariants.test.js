@@ -15,6 +15,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { BridgeStore, foldEvents, readEventsFile } from '../src/store.js'
+import { BridgeEngine } from '../src/engine.js'
+import { goalVerdict } from '../src/contract.js'
 
 function tmpHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'axio-p0-'))
@@ -103,4 +105,26 @@ test('TORN-TAIL — crash giữa append: load thành công với prefix; append 
   assert.equal(reread.state.tasks.find(t => t.taskId === 't-torn')?.status, 'running')
   // Toàn bộ dòng trong file parse được — không có corrupt middle line.
   for (const line of fs.readFileSync(eventsPath, 'utf8').split('\n').filter(l => l.trim())) JSON.parse(line)
+})
+
+test('A06 — engine.setTask từ chối transition trái contract với structured error; goalVerdict không trùng lặp', () => {
+  const home = tmpHome()
+  const store = new BridgeStore(home)
+  store.load()
+  const engine = new BridgeEngine({ store, hubExecutor: {}, dshExecutor: null, dirs: { workRoot: home, dshWork: home, hubWork: home }, isolation: null, scratchRoot: home })
+  const task = { taskId: 't-inv', goalId: 'g-inv', name: 'n', status: 'accepted', sideEffects: [], verify: {}, budget: {} }
+  store.upsertTask(task)
+  // Bỏ cóc verification bắt buộc: accepted → done KHÔNG hợp lệ (phải qua verifying).
+  assert.throws(() => engine.setTask(task, 'done', 'skip verification'), (e) => /transition khong hop le.*t-inv.*accepted -> done/.test(String(e.message)))
+  assert.equal(task.status, 'accepted', 'transition bị từ chối KHÔNG đổi trạng thái')
+  // Terminal không quay lại: done → running bị từ chối, verdict giữ nguyên.
+  task.status = 'done'
+  assert.throws(() => engine.setTask(task, 'running', 'resurrect terminal'), (e) => /transition khong hop le.*done -> running/.test(String(e.message)))
+  assert.equal(task.status, 'done')
+  assert.throws(() => engine.setTask(task, 'verifying', 're-verify terminal'), (e) => /transition khong hop le/.test(String(e.message)))
+  // goalVerdict ưu tiên: failed > blocked > verified — một nguồn, không trùng lặp.
+  assert.equal(goalVerdict([{ status: 'failed' }, { status: 'done' }]), 'rejected')
+  assert.equal(goalVerdict([{ status: 'blocked' }, { status: 'done' }]), 'blocked')
+  assert.equal(goalVerdict([{ status: 'done' }, { status: 'done' }]), 'verified')
+  assert.equal(goalVerdict([{ status: 'running' }]), null)
 })
