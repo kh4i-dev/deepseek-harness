@@ -76,6 +76,7 @@ Phạm vi kiểm chứng: source đã đọc/chạy trực tiếp trong session 
 | Client bundle URLs | 4 candidate paths đều **404** (`/plugins/@deepseek-ai/.../client.js` v.v.) |
 | Kết luận | Service-side ✓ (E04/E06 evidence đứng); **client-side pipeline là gap**: host client-modules manifest publisher chưa bao gồm experimental plugin ngoài web artifact set. Đây là host-side change (publisher scan profile bundles có dsh.client declaration), không phải lỗi của plugin |
 | Handoff | Bước tiếp: host publisher đọc `dsh.client` declaration từ profile bundles (kể cả out-of-tree) → publish row + serve bundle từ package `exports['./client']`; sau đó E03 correlation đã sẵn sàng (sessionId trong Graph V2) |
+| Round 12 disk-check | Mount ĐÚNG trên đĩa: manifest bundles có `@deepseek-ai/dsh-axioren-observability`, dep `file:` trỏ đúng package, junction tồn tại; patch layer chỉ có bridge row (plugin's own patch do launcher áp). web.log chỉ có URL — không log lỗi load. Kết luận: loader entry của plugin hoặc fail-to-load hoặc bị skip trong host thật (`entry.fiber === undefined`/disabled trong processOne) — diagnostic tiếp theo cần host loader diagnostics hoặc plugin-manager inventory cho entry `@deepseek-ai/dsh-axioren-observability` (surface G3) |
 
 ## P3 — Product UI/UX acceptance (round 10, commit `f86bb97a`, suite 246/246)
 
