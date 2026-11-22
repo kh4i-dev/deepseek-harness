@@ -536,6 +536,8 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     }, { timeout: 180_000 }).toBe('verified')
 
     await page.locator('[data-axio-ws-tab="graph"]').click()
+    // Graph V2 overview is the default; this test exercises the Canvas (spatial) view.
+    await page.getByRole('button', { name: 'Canvas', exact: true }).click()
     await expect.poll(async () => page.locator('[data-axio-graph] text').count(), { timeout: 30_000 }).toBeGreaterThan(0)
     const drawn = await page.evaluate(() => {
       const svg = document.querySelector('[data-axio-graph]')
@@ -590,6 +592,53 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
       await page.emulateMedia({ colorScheme: 'light' })
     }
     await inspector.locator('[data-axio-detail-close]').click()
+  })
+
+  it('the graph V2 overview renders the real execution flow and opens the inspector (P2)', async () => {
+    await openWorkspace()
+    await page.locator('[data-axio-ws-tab="work"]').click()
+    await page.locator('[data-axio-goal-complexity]').selectOption('dispatcher')
+    const marker = `v2${Date.now().toString(36)}`
+    const goalId = await createGoalFromComposer(marker, `graphv2-${marker}.md`)
+    expect(goalId).not.toBe('')
+    await expect.poll(async () => {
+      const projection = await bridgeGet('/projection') as { goals?: { goalId: string; verdict?: string }[] }
+      return (projection.goals ?? []).find(goal => goal.goalId === goalId)?.verdict ?? 'pending'
+    }, { timeout: 180_000 }).toBe('verified')
+    // Overview (V2) is the default graph view — the flow is built only from
+    // canonical events: Goal, Router, Executor, Verification, Review, Verdict.
+    await page.locator('[data-axio-ws-tab="graph"]').click()
+    // The graph mode persists across navigation (user preference) — select the
+    // V2 overview explicitly for this test.
+    await page.getByRole('button', { name: 'Overview (V2)', exact: true }).click()
+    const flow = page.locator('[data-axio-graphv2-flow]')
+    await flow.waitFor({ timeout: 30_000 })
+    const flowText = await flow.textContent()
+    expect(flowText ?? '').toContain(marker)
+    for (const stage of ['Goal', 'Router', 'Executor', 'Verification', 'Review', 'Verdict']) {
+      expect(flowText ?? '').toContain(stage)
+    }
+    expect(await page.locator('[data-axio-graphv2-node]').count()).toBeGreaterThan(0)
+    // No synthetic model node: the executor chip carries the real executor id.
+    expect(flowText ?? '').toContain('axio-dispatcher')
+    // Level 2: click THIS goal's task chip -> execution detail with live model
+    // facts; the same click routes the task into the inspector (C03). The graph
+    // accumulates every goal in the journal, so pin the chip by goal-scoped id.
+    const graphPayload = await bridgeGet('/orchestration') as { graphV2?: { tasks?: Record<string, { model?: string }> } }
+    const ownTaskId = Object.keys(graphPayload.graphV2?.tasks ?? {}).find(id => id.startsWith(`axio-${goalId}`))
+    expect(ownTaskId, `task id for goal ${goalId}`).not.toBe(undefined)
+    await page.locator(`[data-axio-graphv2-task="${ownTaskId}"]`).click()
+    const detail = page.locator('[data-axio-graphv2-detail]')
+    await detail.waitFor({ timeout: 15_000 })
+    const detailText = await detail.textContent()
+    expect(detailText ?? '').toContain('z-ai/glm-5.3-flash')
+    expect(detailText ?? '').toContain('nvidia-nim')
+    expect(Number(await detail.locator('[data-axio-graphv2-tool]').count())).toBeGreaterThan(0)
+    const inspector = page.locator('[data-axio-ws-inspector] [data-axio-detail]')
+    await inspector.waitFor()
+    if (scratch === undefined) throw new Error('harness scratch is unknown')
+    const screenshotDir = join(scratch, 'screenshots')
+    await page.screenshot({ path: join(screenshotDir, 'axioren-graphv2-overview.png') })
   })
 
   it('the hub-routed goal fails with an honest rejected verdict', async () => {

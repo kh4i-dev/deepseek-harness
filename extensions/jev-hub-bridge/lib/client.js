@@ -142,7 +142,9 @@
           })
         }
         const fetchProjection = async () => {
-          const res = await fetch('/axio-bridge/orchestration', { cache: 'no-store', credentials: 'same-origin' })
+          // Timeout 8s: một fetch treo không được phép kẹt vòng sync (pending
+          // dedupe sẽ chờ vĩnh viễn) — reject ⇒ backoff ⇒ retry.
+          const res = await fetch('/axio-bridge/orchestration', { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000) })
           if (res.status === 401 || res.status === 403) { authError(res); return }
           if (!res.ok) throw new Error(`HTTP ${res.status}`)
           const body = await res.json()
@@ -151,7 +153,7 @@
         }
         const poll = async () => {
           try {
-            const res = await fetch(`/axio-bridge/events?since=${headSeq}`, { cache: 'no-store', credentials: 'same-origin' })
+            const res = await fetch(`/axio-bridge/events?since=${headSeq}`, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000) })
             if (res.status === 401 || res.status === 403) { authError(res); return }
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
             const body = await res.json()
@@ -1429,7 +1431,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         const taskNode = (taskId) => h('button', {
           type: 'button', key: taskId, className: 'ax-chip', 'data-axio-graphv2-task': taskId,
           'data-tone': statusTone(tasks[taskId]?.status),
-          onClick: () => onOpenNode({ kind: 'task', id: taskId }),
+          onClick: () => onOpenNode(taskId),
           title: `Open task ${taskId} in the inspector`,
         }, `${tasks[taskId]?.name ?? taskId} · ${tasks[taskId]?.status ?? UNKNOWN}`)
         const flowNode = (node) => h('div', {
@@ -1456,7 +1458,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         if (reviews.length) flow.push(stage('Review', reviews.map(flowNode)))
         if (verdicts.length) flow.push(stage('Verdict', verdicts.map(flowNode)))
         const detail = detailTask != null && tasks[detailTask] ? tasks[detailTask] : null
-        return h('div', { 'data-axio-view': 'graph-v2' },
+        return h('div', { 'data-axio-view': 'graph', 'data-axio-view-variant': 'graph-v2' },
           h(SectionHead, { title: 'Orchestration overview', caption: `${nodes.length} node · ${edges.length} edge · built only from canonical events (no synthetic nodes)` }),
           nodes.length === 0 ? h(EmptyState, { what: 'Nothing to draw yet', hint: 'Goals, executors, verification and review appear here from real journal events.' }) : null,
           h('div', { 'data-axio-graphv2-flow': 'true', role: 'list', 'aria-label': 'Orchestration graph overview' }, flow),
@@ -2002,7 +2004,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
       function WorkspacePanel({ useOrchestration, openConversation }) {
         const snapshot = useOrchestration((s) => s)
         const [tab, setTab] = useState('work')
-        const [graphViewMode, setGraphViewMode] = useState('canvas')
+        const [graphViewMode, setGraphViewMode] = useState('overview')
         // Contextual inspector: { kind:'task'|'goal'|'executor', id } — null = overview.
         const [inspectorTarget, setInspectorTarget] = useState(null)
         // detailTask is derived from inspectorTarget so all existing consumers
@@ -2145,7 +2147,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                 : snapshot.connection === 'disconnected' ? 'Live sync disconnected'
                   : 'Connecting…'))
 
-        return h('div', { 'data-axio-workspace': 'true' },
+        return h('div', { 'data-axio-workspace': 'true', 'data-axio-head-seq': String(snapshot.data?.headSeq ?? snapshot.data?.eventSeq ?? ''), 'data-axio-connection-state': snapshot.connection ?? 'unknown' },
           h('style', null, WORKSPACE_CSS),
           h('div', { 'data-axio-ws-chrome': 'true' },
             h('header', { 'data-axio-ws-header': 'true' },
