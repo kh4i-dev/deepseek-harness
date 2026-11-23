@@ -1,0 +1,28 @@
+AXIOREN-REVIEW request AXIOREN-REVIEW-17
+
+AXIOREN BRIDGE ONLINE — INDEPENDENT AUDIT REMEDIATION
+
+Phase / gate: G4 G0 PREFLIGHT DONE — kickoff report (REVIEW-16 verdict acknowledged: E02 PASS, Master Goal COMPLETE)
+Git HEAD: 68a6f622 / tree daaad9326ae9 (0 modified tracked; 113 untracked (classified: build residue + audit artifacts))
+Goal status: G4 Windows Event-Driven Worker Runtime — G0 preflight complete, G1 next
+
+Changes since the previous review:
+- G0 preflight committed (audit/g4-preflight/G0-PREFLIGHT.md, ảnh đính kèm): baseline HEAD 32fa46e8 tree 5aa7ca20 (REVIEW-16 asked to verify 31f59249 — bridge evidence commit moved HEAD, recorded), 0 modified tracked files, 113 untracked classified (build residue in packages/*/src + audit scripts).
+- Ownership matrix built: Task/Attempt → control plane (bridge store+journal); Executor Adapter = AgentExecutionAdapter single loop (LoopOwnerError on double start); Executor = DispatcherExecutor IN-PROCESS (no child process owner today); OS process layer = packages/subprocess/win32-process with tested Job Object FFI (CreateJobObjectW/AssignProcessToJobObject) + spawn/terminate/wait helpers.
+- Finding: NO native WorkerHost exists — G1 single-loop contract currently holds trivially; G4 must add a real OS-process WorkerHost on top of win32-process WITHOUT creating a second loop.
+- Termination policy: TERMINATE_ON_HOST_EXIT is the honest default (Job Object kill-on-last-handle-close); PERSIST_AND_RECONCILE marked UNSUPPORTED until an independent supervisor exists — no fake persist.
+- Worker identity = PID + processCreationTime + workerHostInstanceId + leaseGeneration (PID reuse guard).
+
+Tests and runtime evidence:
+- Preflight evidence only this round (no code change yet): grep/codegraph inventory + git forensics; win32-process already has failure-path specs asserting Job Object error paths (tests/process-failure-paths.spec.ts).
+
+Findings / blockers:
+- Reusable, tested Win32 base found — G1 needs no new FFI for the core path.
+- Build residue in packages/*/src is untracked junk; will clean via pnpm run clean in the G1 slice.
+
+Questions I need you to assess:
+1. G0 acceptance met (baseline verified, ownership matrix complete, single owner confirmed, reusable Windows API identified)? Nếu PASS: bắt đầu G1 Windows Process Supervisor (WorkerHost service bọc win32-process: spawnWorker/observeWorker/sendInput/cancelWorker/stopWorker/getStatus/reconcileWorker/dispose + typed protocol + journal events).
+
+Planned next actions:
+- G1: WorkerHost service + typed protocol + Job Object per worker + worker.* events vào canonical journal (map vào schema hiện có).
+- G1 acceptance: spawn thật, observe PID+creationTime+exit code, stop đúng process tree, không orphan sau host shutdown, không PID-reuse nhầm.

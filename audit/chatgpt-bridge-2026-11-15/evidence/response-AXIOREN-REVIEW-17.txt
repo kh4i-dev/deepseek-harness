@@ -1,0 +1,322 @@
+AXIOREN-REVIEW-17 — G4 Preflight Acceptance
+G0 PASS — AUTHORIZE G1
+
+Quyết định: Chấp nhận G4-G0 và cho phép coding agent bắt đầu G1 Windows Native Process Supervisor ngay.
+
+Dựa trên báo cáo và ảnh G0-PREFLIGHT tại HEAD 68a6f622, tree daaad9326ae9, việc khảo sát đã đủ để bắt đầu triển khai. Không cần thêm một vòng preflight.
+
+1. Đánh giá nghiệm thu G0
+
+Acceptance
+
+	
+
+Verdict
+
+
+
+
+Xác minh Git baseline và tree
+
+	
+
+PASS theo báo cáo
+
+
+
+
+Ownership matrix Task → OS Process
+
+	
+
+PASS
+
+
+
+
+Xác nhận single-loop owner
+
+	
+
+PASS
+
+
+
+
+Xác định Win32 APIs có thể tái sử dụng
+
+	
+
+PASS
+
+
+
+
+Phân biệt Web Worker với OS WorkerHost
+
+	
+
+PASS
+
+
+
+
+Chọn termination policy trung thực
+
+	
+
+PASS
+
+
+
+
+Phân loại untracked files
+
+	
+
+PASS có điều kiện bảo toàn
+
+
+
+
+Native process lifecycle E2E
+
+	
+
+Chưa thực hiện — thuộc G1
+
+Phát hiện quan trọng nhất: AXIOREN đã có nền tảng win32-process nhưng chưa có Native WorkerHost. Do đó, G1 cần bổ sung một tầng quản lý tiến trình, không tạo agent execution loop thứ hai.
+
+2. Quyết định kiến trúc G1
+
+Ownership được giữ nguyên
+
+AXIOREN Control Plane
+
+AgentExecutionAdapter
+
+Native WorkerHost
+
+Windows Job Object
+
+Owned OS Process Tree
+
+Control Plane quản lý task và trạng thái; WorkerHost quản lý lifecycle của process; executor adapter giữ một execution loop cho mỗi attempt.
+
+Có ba nguyên tắc không được vi phạm:
+
+Job Object không phải sandbox. Nó hỗ trợ quản lý và giới hạn process, nhưng không tự đảm bảo filesystem isolation.
+
+Stop không đồng nghĩa Exit. Chỉ chuyển worker sang trạng thái terminal khi quan sát được process đã kết thúc.
+
+Host crash không đồng nghĩa task failed. Phải reconcile theo lifecycle policy và canonical journal.
+
+3. Chỉ thị triển khai gửi coding agent
+Writing
+AXIOREN-REVIEW-17 — G4-G1 EXECUTION DIRECTIVE
+
+Verdict: G0 PASS
+Decision: CONTINUE G1
+Baseline: HEAD 68a6f622, tree daaad9326ae9
+Project: E:\Workspace\Projects\Axioren
+Coding owner: ONE
+Autonomy: FULL DEVELOPMENT ACCESS
+
+OBJECTIVE
+
+Triển khai Native Windows WorkerHost có thể quản lý OS subprocess và process tree thật, tái sử dụng Win32 primitives hiện có.
+
+Không tạo execution loop thứ hai, scheduler thứ hai hoặc event store thứ hai.
+
+IMPLEMENTATION ORDER
+G1.1 — WorkerHost Contract
+
+Thiết kế typed WorkerHost API:
+
+spawnWorker()
+
+observeWorker()
+
+sendInput()
+
+cancelWorker()
+
+stopWorker()
+
+getStatus()
+
+reconcileWorker()
+
+dispose()
+
+Phân biệt graceful cancellation với forced process termination theo supported capabilities.
+
+Mọi command cần xác định đúng workerId, attemptId và leaseGeneration.
+
+G1.2 — Win32 Process Ownership
+
+Reuse packages/subprocess/win32-process.
+
+Mỗi worker cần:
+
+workerId
+
+taskId
+
+attemptId
+
+PID
+
+ProcessCreationTime lấy từ OS
+
+hostInstanceId
+
+leaseGeneration
+
+runtimeAdapterId
+
+Job Object handle owner
+
+Kiểm tra launch/assign race: không để child có thể thực thi ngoài Job trước khi được gắn vào Job nếu yêu cầu containment của lifecycle phụ thuộc điều đó.
+
+Nếu cơ chế spawn hiện tại chưa hỗ trợ cách gắn Job an toàn trước khi chạy, bổ sung phần tối thiểu và test rõ failure path.
+
+G1.3 — Job Object Lifecycle
+
+Mặc định:
+
+TERMINATE_ON_HOST_EXIT
+
+Bật và xác minh chính sách kill-on-job-close khi áp dụng.
+
+Test:
+
+Job create.
+
+Process spawn.
+
+Job assign.
+
+Child process spawn.
+
+Stop parent and children.
+
+Job handle close.
+
+Process exit verification.
+
+Failed Job assignment.
+
+Repeated stop.
+
+Unexpected process exit.
+
+Nếu Job assignment thất bại, không để một process không được quản lý tiếp tục chạy như worker hợp lệ.
+
+PERSIST_AND_RECONCILE giữ UNSUPPORTED cho tới khi có independent supervisor.
+
+G1.4 — Canonical Runtime Events
+
+Phát sự kiện lifecycle qua existing command/event contracts.
+
+Không lập journal thứ hai.
+
+Phân biệt:
+
+Process spawn requested.
+
+Process observed running.
+
+Process stopping.
+
+Process exited.
+
+Process lost.
+
+Reconciliation required.
+
+Không tự phát READY nếu executor không có tín hiệu readiness hợp lệ.
+
+State projection phải chống stale events, duplicate commands và terminal-state resurrection.
+
+G1.5 — Windows Runtime Acceptance
+
+Bắt buộc dùng OS subprocess thật.
+
+A01: Spawn process và quan sát PID thực.
+
+A02: ProcessCreationTime và identity có nguồn OS.
+
+A03: Process exit code được ghi nhận chính xác.
+
+A04: Stop đúng owned process, không ảnh hưởng unrelated process.
+
+A05: Job Object cleanup được xác nhận đối với parent và child.
+
+A06: Host exit/crash phù hợp termination policy.
+
+A07: Invalid/stale lease bị từ chối.
+
+A08: Duplicate stop/cancel không gây state regression.
+
+A09: Failed spawn/assign không để orphan process.
+
+A10: Canonical journal và projection khớp runtime lifecycle.
+
+A11: Existing G1 single-agent-loop behavior không regression.
+
+A12: Direct/Orchestrate/Observability vẫn hoạt động.
+
+SAFETY & SOURCE MANAGEMENT
+
+113 untracked paths đã phân loại phải được bảo toàn theo provenance.
+
+Không dùng git clean -fdx, reset hoặc xóa audit evidence.
+
+Chỉ chạy pnpm run clean sau khi xác minh chính xác những path mà command sẽ xóa; nếu command có phạm vi rộng, dùng targeted cleanup.
+
+Không terminate những OS processes không thuộc test WorkerHost.
+
+Không push remote.
+
+DELIVERABLE
+
+Bàn giao:
+
+Git HEAD và local commits.
+
+WorkerHost architecture.
+
+Native process lifecycle traces.
+
+Job Object evidence.
+
+Process-tree cleanup proof.
+
+Stale-lease/duplicate-stop tests.
+
+Canonical journal reconciliation.
+
+Relevant regression results.
+
+Known limitations.
+
+Next G2 stdio/ConPTY implementation gaps.
+
+G1 PASS → G2 structured stdio / ConPTY.
+
+Không chờ duyệt lại các bước development thông thường.
+
+IMPLEMENT → RUN REAL WINDOWS PROCESSES → INJECT FAILURES → VERIFY → COMMIT → CONTINUE.
+
+4. Kết luận reviewer
+
+REVIEW-17: G0 COMPLETE / G1 AUTHORIZED.
+
+Chưa có lý do kỹ thuật để chặn triển khai. Nhưng G1 không được báo PASS chỉ dựa vào TypeScript tests hoặc Win32 FFI unit tests.
+
+Mình muốn lần báo cáo tiếp theo có một bằng chứng rõ ràng:
+
+AXIOREN khởi tạo được một OS worker thật, quản lý được toàn bộ process tree bằng Job Object, dừng và xác nhận exit chính xác, đồng thời journal/UI không báo sai trạng thái.
+
+Sau đó tiếp tục G2, G3 và cuối cùng mới nghiệm thu hai worker đồng thời ở G4.
