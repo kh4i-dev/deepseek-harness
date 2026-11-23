@@ -78,6 +78,16 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     return this.#registry.events
   }
 
+  /** Non-terminal worker count (resource measurement, G1.3 P3). */
+  get activeWorkerCount(): number {
+    return this.#registry.activeCount
+  }
+
+  /** Drop terminal registry records; returns how many were pruned. */
+  pruneTerminal(): number {
+    return this.#registry.pruneTerminal()
+  }
+
   async spawnWorker(command: SpawnWorkerCommand): Promise<WorkerRecord> {
     const lease = brandNumber<LeaseGeneration>(++this.#nextLease)
     const spawned = spawnCurrentTokenJobProcess(this.#api, {

@@ -37,6 +37,7 @@
   "devDependencies": {
     "@deepseek-ai/dsh-brand": "workspace:*",
     "@deepseek-ai/dsh-error": "workspace:*",
-    "@deepseek-ai/dsh-win32-process": "workspace:*"
+    "@deepseek-ai/dsh-win32-process": "workspace:*",
+    "koffi": "3.1.1"
   }
 }

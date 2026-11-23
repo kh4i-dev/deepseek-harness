@@ -137,6 +137,29 @@ export class WorkerRegistry {
     return this.apply(command, 'worker.reconciliation-required')
   }
 
+  /**
+   * Drop terminal records (exited/lost). Terminal states can never resurrect, so
+   * retention is bounded; the emitted events remain the durable record.
+   * @returns number of records pruned.
+   */
+  pruneTerminal(): number {
+    let pruned = 0
+    for (const [id, record] of this.#workers) {
+      if (isTerminal(record.state)) {
+        this.#workers.delete(id)
+        pruned += 1
+      }
+    }
+    return pruned
+  }
+
+  /** Count of non-terminal (active) workers. */
+  get activeCount(): number {
+    let n = 0
+    for (const record of this.#workers.values()) if (!isTerminal(record.state)) n += 1
+    return n
+  }
+
   /** Graceful cancel degrades to forced stop when the capability is absent. */
   resolveStopSemantics(record: WorkerRecord, command: StopWorkerCommand): 'graceful' | 'forced' {
     if (command.graceful && record.capabilities.includes('graceful-cancel')) return 'graceful'
