@@ -27,6 +27,7 @@ export {
   listJobProcessIds,
   pollProcessExit,
   probeCurrentTokenJobSupport,
+  probeProcessIdentity,
   readProcessCreationTime,
   spawnInheritedJobProcess,
   spawnCurrentTokenJobProcess,
@@ -37,6 +38,7 @@ export {
 export type {
   CurrentTokenStdioFileDescriptors,
   CurrentTokenProcessSpawnOptions,
+  ProcessIdentityProbe,
   SpawnedJobProcess,
   SpawnedPipedProcess,
 } from './process.ts'

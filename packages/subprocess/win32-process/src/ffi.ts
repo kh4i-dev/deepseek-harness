@@ -128,6 +128,7 @@ export interface Win32ProcessBindings {
     kernelTime: NativePtr,
     userTime: NativePtr,
   ): number
+  openProcess(access: number, inherit: number, pid: number): NativePtr | null
 }
 
 /** Generic Win32 calls plus Node's libuv descriptor-to-handle bridge. */
@@ -332,6 +333,7 @@ function bindings(): CurrentTokenProcessBindings {
     terminateProcess: bind(kernel32, 'TerminateProcess', 'int', [PVOID, 'uint32']),
     terminateJobObject: bind(kernel32, 'TerminateJobObject', 'int', [PVOID, 'uint32']),
     getStdHandle: bind(kernel32, 'GetStdHandle', PVOID, ['int']),
+    openProcess: bind(kernel32, 'OpenProcess', PVOID, ['uint32', 'int', 'uint32']),
     getProcessTimes: bind(kernel32, 'GetProcessTimes', 'int', [
       PVOID, koffi.pointer('uint64'), koffi.pointer('uint64'), koffi.pointer('uint64'), koffi.pointer('uint64'),
     ]),

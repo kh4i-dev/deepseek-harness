@@ -6,6 +6,7 @@ import {
   listJobProcessIds,
   loadWin32ProcessBindings,
   pollProcessExit,
+  probeProcessIdentity,
   readProcessCreationTime,
   spawnCurrentTokenJobProcess,
   terminateJob,
@@ -178,6 +179,29 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   async reconcileWorker(command: WorkerCommand): Promise<WorkerRecord> {
     const reconciling = this.#registry.beginReconciliation(command)
     return this.getStatus({ ...command, leaseGeneration: reconciling.identity.leaseGeneration })
+  }
+
+  /**
+   * Crash recovery (G1.3 P4): reconcile a persisted record from a DEAD host.
+   * The restarted host holds no Job handle, so it can never adopt a foreign
+   * process: the OS probe decides. Process gone → lost. PID alive but creation
+   * time differs (PID reuse) → lost. Alive with matching identity → still lost,
+   * because ownership died with the old host (kill-on-close already applied).
+   * @param record - persisted worker record (identity from the old host).
+   * @returns the reconciled record plus the raw OS probe for diagnostics.
+   */
+  reconcilePersisted(record: WorkerRecord): { record: WorkerRecord; osAlive: boolean; identityMatch: boolean } {
+    this.#registry.adopt({ ...record, state: 'running' })
+    const cmd: WorkerCommand = {
+      workerId: record.workerId,
+      attemptId: record.attemptId,
+      leaseGeneration: record.identity.leaseGeneration,
+    }
+    this.#registry.beginReconciliation(cmd)
+    const probe = probeProcessIdentity(this.#api, record.identity.pid)
+    const identityMatch = probe.alive && probe.creationTime === record.identity.processCreationTime
+    const reconciled = this.#registry.apply(cmd, 'worker.lost')
+    return { record: reconciled, osAlive: probe.alive, identityMatch }
   }
 
   /** TERMINATE_ON_HOST_EXIT: stop every owned worker, observe exits, release handles. */

@@ -657,6 +657,30 @@ export function terminateJob(api: Win32ProcessBindings, job: NativePtr, exitCode
   if (api.terminateJobObject(job, exitCode) === 0) throwLastError(api, 'TerminateJobObject')
 }
 
+/** Result of probing a foreign pid from the OS. */
+export interface ProcessIdentityProbe {
+  /** True when a process with this pid exists right now. */
+  readonly alive: boolean
+  /** OS FILETIME creation time when alive; null when the pid is gone. */
+  readonly creationTime: bigint | null
+}
+
+/**
+ * Probe a process we do NOT own: open by pid, read its OS creation time, close.
+ * Used by crash recovery to distinguish a live worker from PID reuse.
+ * @param api - active binding table.
+ * @param pid - process id to probe.
+ */
+export function probeProcessIdentity(api: Win32ProcessBindings, pid: number): ProcessIdentityProbe {
+  const handle = api.openProcess(abi.PROCESS_SYNCHRONIZE | abi.PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
+  if (handle === null || isNullPtr(handle)) return { alive: false, creationTime: null }
+  try {
+    return { alive: true, creationTime: readProcessCreationTime(api, handle) }
+  } finally {
+    api.closeHandle(handle)
+  }
+}
+
 /**
  * List the process ids currently assigned to a Job, straight from Job accounting.
  * @param api - active binding table.

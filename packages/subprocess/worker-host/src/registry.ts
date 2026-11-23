@@ -132,6 +132,20 @@ export class WorkerRegistry {
     return next
   }
 
+  /**
+   * Re-register a persisted record after a host restart. No spawn event is
+   * emitted: the worker was spawned by a previous host instance.
+   */
+  adopt(record: WorkerRecord): WorkerRecord {
+    const existing = this.#workers.get(record.workerId)
+    if (existing !== undefined) {
+      if (existing.identity.leaseGeneration === record.identity.leaseGeneration) return existing
+      throw new DuplicateWorkerError(record.workerId)
+    }
+    this.#workers.set(record.workerId, record)
+    return record
+  }
+
   /** Reconciliation entry: marks the worker as requiring reconciliation. */
   beginReconciliation(command: WorkerCommand): WorkerRecord {
     return this.apply(command, 'worker.reconciliation-required')

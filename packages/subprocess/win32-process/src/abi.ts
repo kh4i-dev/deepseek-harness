@@ -54,6 +54,10 @@ export const JOBOBJECT_BASIC_ACCOUNTING_ACTIVE_PROCESSES_OFFSET = 40
 export const JOBOBJECT_EXTENDED_LIMIT_SIZE = 144
 /** Byte offset of BasicLimitInformation.LimitFlags in the extended Job record. */
 export const JOBOBJECT_EXTENDED_LIMIT_FLAGS_OFFSET = 16
+/** Process access right to wait on a process handle. */
+export const PROCESS_SYNCHRONIZE = 0x00100000
+/** Process access right to query limited information (incl. GetProcessTimes). */
+export const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 /** x64 STARTUPINFOW byte size verified by the native probe. */
 export const STARTUPINFOW_SIZE = 104
 /** x64 PROCESS_INFORMATION byte size verified by the native probe. */
