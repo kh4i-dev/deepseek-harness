@@ -52,8 +52,9 @@ async function attach() {
     metas.push({ nodeId, accept, multiple })
   }
   metas.sort((a, b) => Number(b.multiple && b.accept.includes('image')) - Number(a.multiple && a.accept.includes('image')))
+  const absolute = IMAGES.map((f) => path.resolve(f)) // CDP resolves against the browser process cwd, not ours
   for (const meta of metas) {
-    await session.send('DOM.setFileInputFiles', { nodeId: meta.nodeId, files: IMAGES })
+    await session.send('DOM.setFileInputFiles', { nodeId: meta.nodeId, files: absolute })
     await delay(6000)
     const n = await session.evaluate(`(() => document.querySelector('[data-chatgpt-composer]')?.querySelectorAll('img').length ?? 0)()`)
     if (n > 0) return n

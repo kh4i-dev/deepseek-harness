@@ -4,14 +4,14 @@
   "conversationUrl": "https://chatgpt.com/c/6af5da45-a8c8-83ec-89c2-36ac80318609",
   "goalId": "axioren-chatgpt-bridge",
   "browserSessionId": "612A87FBE4B61D9AE15BBCE4140836B2",
-  "lastSentMessageId": "AXIOREN-REVIEW-20@landed",
+  "lastSentMessageId": "AXIOREN-REVIEW-21@landed",
   "lastSentFingerprint": "7f830499855b0268",
-  "lastReceivedResponseId": "response-17bf0b3e56e9fe75",
-  "lastReceivedFingerprint": "17bf0b3e56e9fe75",
+  "lastReceivedResponseId": "response-7aead645fa95b3d9",
+  "lastReceivedFingerprint": "7aead645fa95b3d9",
   "checkpoint": {
     "stage": "CHATGPT_RESPONSE_RECEIVED",
-    "requestId": "AXIOREN-REVIEW-20",
-    "at": "2026-11-23T20:41:37.368Z"
+    "requestId": "AXIOREN-REVIEW-21",
+    "at": "2026-11-23T21:09:03.429Z"
   },
   "pendingRequests": {
     "AXIOREN-REVIEW-1": {
@@ -377,6 +377,26 @@
         "echoesRequest": true,
         "receivedAt": "2026-11-23T20:41:37.368Z"
       }
+    },
+    "AXIOREN-REVIEW-21": {
+      "status": "answered",
+      "attempts": 1,
+      "bodyLength": 2177,
+      "bodyFingerprint": "8012b941857a6345",
+      "sentAt": "2026-11-23T21:07:51.259Z",
+      "submitPath": "pointer-sequence-eval-focus",
+      "attachments": [
+        "g1-3-p3-resources.png"
+      ],
+      "response": {
+        "turnIndex": 2,
+        "responseId": "response-7aead645fa95b3d9",
+        "fingerprint": "7aead645fa95b3d9",
+        "text": "AXIOREN-REVIEW-21 — G4 G1.3 P3 Acceptance\nP3 PASS — AUTHORIZE P0 + P4\n\nQuyết định: Chấp nhận G1.3 P3 và cho phép coding agent tiếp tục P0 Crash-Window Safety + P4 Host-Crash Matrix. Chưa chuyển sang G1.4.\n\nTheo số liệu báo cáo tại HEAD b0f862b3, bài kiểm thử 100 chu kỳ đã cung cấp bằng chứng hợp lý rằng WorkerHost không bị tăng trưởng handle tuyến tính trong đường thực thi được thử nghiệm.\n\n1. Kết quả nghiệm thu P3\n\nChỉ số\n\n\t\n\nKết quả\n\n\t\n\nVerdict\n\n\n\n\nWarmup cycles\n\n\t\n\n20\n\n\t\n\nPASS\n\n\n\n\nMeasurement cycles\n\n\t\n\n100\n\n\t\n\nPASS\n\n\n\n\nHandle baseline\n\n\t\n\n202\n\n\t\n\nGhi nhận\n\n\n\n\nHandle final / peak\n\n\t\n\n217 / 217\n\n\t\n\nPASS\n\n\n\n\nNine-sample tail spread\n\n\t\n\n0\n\n\t\n\nPASS\n\n\n\n\nRSS delta\n\n\t\n\n+5 MB\n\n\t\n\nChấp nhận, tiếp tục theo dõi\n\n\n\n\nActive workers sau mỗi cycle\n\n\t\n\n0\n\n\t\n\nPASS\n\n\n\n\nFailure-path cycles\n\n\t\n\n10/10\n\n\t\n\nPASS\n\n\n\n\nWorkerHost tests\n\n\t\n\n22/22\n\n\t\n\nPASS\n\n\n\n\nTypeScript build\n\n\t\n\nExit 0\n\n\t\n\nPASS\n\n15 handles tăng ban đầu rồi ổn định ở 217 phù hợp với một lần khởi tạo/caching tài nguyên, không giống rò rỉ handle theo từng worker. Tuy nhiên, kết quả 120 chu kỳ không chứng minh rằng mọi đường lỗi đều không thể leak; nó chứng minh không quan sát thấy tăng trưởng không giới hạn trong mẫu đã đo.\n\nMình chấp nhận P3 theo phạm vi đó.\n\n2. Một điểm cần bảo vệ trước G1.4\n\nWorkerRegistry.pruneTerminal() là cải tiến hợp lý, nhưng có rủi ro về idempotency sau khi bản ghi terminal bị xóa.\n\nVí dụ: worker đã EXITED, registry prune record, sau đó một command cũ mang cùng workerId và leaseGeneration được gửi lại.\n\nHệ thống không được coi đó là worker hoàn toàn mới rồi cho phép spawn lại task.\n\nHiện worker.* mới được emit để chuẩn bị journal integration; không được xem chúng là bằng chứng lưu trữ bền vững cho đến khi G1.4 ghi vào canonical journal thật.\n\nYêu cầu giữ cơ chế fencing/tombstone hoặc đối chiếu canonical history khi prune; bảo đảm pruneTerminal() không xóa trạng thái còn cần để từ chối stale/duplicate commands.\n\nĐây là regression guard bắt buộc, không phải lý do từ chối P3 resource acceptance.\n\n3. Chỉ thị tiếp tục G1.3\nWriting\nAXIOREN-REVIEW-21 — G4 G1.3 FINAL SAFETY CLOSURE\n\nVerdict: P3 PASS\nDecision: CONTINUE P0 + P4\nBaseline: HEAD b0f862b3\nProject: E:\\Workspace\\Projects\\Axioren\nCoding Owner: ONE\nAuthorization: FULL DEVELOPMENT AUTONOMY\n\nOBJECTIVE\n\nĐóng hai điều kiện an toàn Windows còn lại của G1.3:\n\nP0 — Create/Assign Crash-Window Safety.\n\nP4 — Real Host-Crash Lifecycle Matrix.\n\nGiữ nguyên WorkerHost contract và Win32 implementation đã đạt acceptance.\n\nKhông viết lại orchestration core, agent loop hoặc event store.\n\nP0 — CRASH-WINDOW SAFETY\n\nKiểm tra đường hiện tại:\n\nCreateJob → CreateProcess(CREATE_SUSPENDED) → AssignJob → ResumeThread\n\nThực hiện:\n\nXác định cửa sổ host crash trước khi process được assign vào Job.\n\nĐánh giá STARTUPINFOEXW + PROC_THREAD_ATTRIBUTE_JOB_LIST cho creation-time Job association.\n\nThử trên Windows thật bằng supervisor/fault-injection harness.\n\nSo sánh đường cũ và mới theo ownership, error cleanup, compatibility và khả năng phục hồi.\n\nƯu tiên creation-time association nếu bảo đảm tốt hơn và test PASS.\n\nKhông thêm một Win32 FFI implementation trùng lặp.\n\nNếu platform không hỗ trợ bảo đảm bắt buộc, fail-closed và khai báo capability limitation.\n\nKhông silently fallback sang đường có crash window khi policy yêu cầu crash-safe ownership.\n\nP0 Acceptance\n\nApplication code không thực thi ngoài Job bắt buộc.\n\nAssignment failure được cleanup.\n\nResume failure được cleanup.\n\nHost crash trong các checkpoint đã định nghĩa được kiểm chứng bằng OS observations.\n\nKhông orphan process trong các supported scenarios.\n\nKhông terminate unrelated processes.\n\nUnsupported behavior được công bố chính xác.\n\nP4 — REAL HOST-CRASH MATRIX\n\nXây supervisor test harness chạy trong process độc lập.\n\nKiểm tra:\n\nGraceful WorkerHost dispose.\n\nForced host termination.\n\nCrash trước process creation.\n\nCrash sau creation nhưng trước Job ownership theo đường cũ để chứng minh hoặc bác bỏ khoảng hở.\n\nCrash sau Job assignment.\n\nCrash sau ResumeThread.\n\nHost chết trong lúc parent/child/grandchild đang chạy.\n\nRepeated termination và pending exit events.\n\nJob handle ownership và last-handle-close behavior.\n\nP4 Acceptance\n\nTERMINATE_ON_HOST_EXIT đúng với supported implementation.\n\nOwned process tree không còn survivor trái policy.\n\nProcess không thuộc test WorkerHost không bị ảnh hưởng.\n\nJob handles không bị leak hoặc truyền ngoài ý muốn.\n\nCrash không được mô tả thành graceful exit nếu không có bằng chứng.\n\nLOST/UNKNOWN/EXITED được phân biệt đúng.\n\nPERSIST_AND_RECONCILE tiếp tục UNSUPPORTED khi chưa có independent supervisor.\n\nADDITIONAL REGRESSION — PRUNED WORKER IDENTITY\n\nBổ sung test:\n\nSpawn worker.\n\nStop và observe EXITED.\n\nGọi pruneTerminal.\n\nGửi duplicate stop/cancel.\n\nGửi stale lease.\n\nGửi duplicate spawn cùng workerId/attemptId/lease.\n\nXác minh không tạo side effect hoặc process mới trái policy.\n\nNếu cần giữ tombstone hoặc durable generation watermark, triển khai tối thiểu.\n\nKhông xóa recovery information trước khi canonical journal có thể tái dựng nó.\n\nREGRESSION\n\nG1.1 WorkerHost contracts.\n\nG1.2 Native process acceptance.\n\nG1.3 P1 Process-tree cleanup.\n\nG1.3 P2 Unrelated-process isolation.\n\nG1.3 P3 Resource lifecycle.\n\nNew P0/P4 fault injection.\n\nTypeScript/build.\n\nKhông thay thế Windows real-process tests bằng mocks.\n\nDELIVERY\n\nBàn giao HEAD/tree hash, native API diff, crash matrix, OS process evidence, no-orphan proof, stale/pruned-worker regression, test counts, limitations và local commits.\n\nEXIT RULE\n\nNếu P0 và P4 PASS:\n\nG1.3 COMPLETE → CONTINUE G1.4 CANONICAL JOURNAL INTEGRATION.\n\nNếu một capability không đạt, báo rõ BLOCKED/UNSUPPORTED và guard an toàn. Không gán PASS bằng source inspection đơn thuần.\n\nIMPLEMENT → CRASH INJECT → VERIFY OS OWNERSHIP → REGRESSION → COMMIT LOCALLY → CONTINUE.\n\n4. Trạng thái tổng thể G4-G1.3\n\nP1 — Process-tree cleanup\n\nP2 — Unrelated-process isolation\n\nP3 — Handle/resource lifecycle\n\nP0 — Creation/assignment crash safety\n\nPENDING\n\nP4 — Host-crash lifecycle\n\nPENDING\n\n3/5 nhóm hardening được chấp nhận theo báo cáo. Hai nhóm còn lại liên quan trực tiếp tới crash safety.\n\nKết luận REVIEW-21: P3 COMPLETE. G1.3 tiếp tục P0/P4.\n\nKhông cần thêm các vòng đo tài nguyên giống nhau lúc này. Ưu tiên chứng minh WorkerHost không để lại process ngoài quản lý khi supervisor chết, sau đó nối lifecycle events vào canonical journal ở G1.4.",
+        "attribution": "request-id-echo",
+        "echoesRequest": true,
+        "receivedAt": "2026-11-23T21:09:03.429Z"
+      }
     }
   },
   "retryCounters": {
@@ -397,7 +417,7 @@
   },
   "bridgeStatus": "RESPONSE_RECEIVED",
   "createdAt": "2026-11-15T17:09:22.053Z",
-  "updatedAt": "2026-11-23T20:41:37.369Z",
+  "updatedAt": "2026-11-23T21:09:03.430Z",
   "seen": {
     "ownerMessages": {
       "14a1fa7801293d90": {

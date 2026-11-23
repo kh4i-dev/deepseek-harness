@@ -1,0 +1,345 @@
+AXIOREN-REVIEW-21 — G4 G1.3 P3 Acceptance
+P3 PASS — AUTHORIZE P0 + P4
+
+Quyết định: Chấp nhận G1.3 P3 và cho phép coding agent tiếp tục P0 Crash-Window Safety + P4 Host-Crash Matrix. Chưa chuyển sang G1.4.
+
+Theo số liệu báo cáo tại HEAD b0f862b3, bài kiểm thử 100 chu kỳ đã cung cấp bằng chứng hợp lý rằng WorkerHost không bị tăng trưởng handle tuyến tính trong đường thực thi được thử nghiệm.
+
+1. Kết quả nghiệm thu P3
+
+Chỉ số
+
+	
+
+Kết quả
+
+	
+
+Verdict
+
+
+
+
+Warmup cycles
+
+	
+
+20
+
+	
+
+PASS
+
+
+
+
+Measurement cycles
+
+	
+
+100
+
+	
+
+PASS
+
+
+
+
+Handle baseline
+
+	
+
+202
+
+	
+
+Ghi nhận
+
+
+
+
+Handle final / peak
+
+	
+
+217 / 217
+
+	
+
+PASS
+
+
+
+
+Nine-sample tail spread
+
+	
+
+0
+
+	
+
+PASS
+
+
+
+
+RSS delta
+
+	
+
++5 MB
+
+	
+
+Chấp nhận, tiếp tục theo dõi
+
+
+
+
+Active workers sau mỗi cycle
+
+	
+
+0
+
+	
+
+PASS
+
+
+
+
+Failure-path cycles
+
+	
+
+10/10
+
+	
+
+PASS
+
+
+
+
+WorkerHost tests
+
+	
+
+22/22
+
+	
+
+PASS
+
+
+
+
+TypeScript build
+
+	
+
+Exit 0
+
+	
+
+PASS
+
+15 handles tăng ban đầu rồi ổn định ở 217 phù hợp với một lần khởi tạo/caching tài nguyên, không giống rò rỉ handle theo từng worker. Tuy nhiên, kết quả 120 chu kỳ không chứng minh rằng mọi đường lỗi đều không thể leak; nó chứng minh không quan sát thấy tăng trưởng không giới hạn trong mẫu đã đo.
+
+Mình chấp nhận P3 theo phạm vi đó.
+
+2. Một điểm cần bảo vệ trước G1.4
+
+WorkerRegistry.pruneTerminal() là cải tiến hợp lý, nhưng có rủi ro về idempotency sau khi bản ghi terminal bị xóa.
+
+Ví dụ: worker đã EXITED, registry prune record, sau đó một command cũ mang cùng workerId và leaseGeneration được gửi lại.
+
+Hệ thống không được coi đó là worker hoàn toàn mới rồi cho phép spawn lại task.
+
+Hiện worker.* mới được emit để chuẩn bị journal integration; không được xem chúng là bằng chứng lưu trữ bền vững cho đến khi G1.4 ghi vào canonical journal thật.
+
+Yêu cầu giữ cơ chế fencing/tombstone hoặc đối chiếu canonical history khi prune; bảo đảm pruneTerminal() không xóa trạng thái còn cần để từ chối stale/duplicate commands.
+
+Đây là regression guard bắt buộc, không phải lý do từ chối P3 resource acceptance.
+
+3. Chỉ thị tiếp tục G1.3
+Writing
+AXIOREN-REVIEW-21 — G4 G1.3 FINAL SAFETY CLOSURE
+
+Verdict: P3 PASS
+Decision: CONTINUE P0 + P4
+Baseline: HEAD b0f862b3
+Project: E:\Workspace\Projects\Axioren
+Coding Owner: ONE
+Authorization: FULL DEVELOPMENT AUTONOMY
+
+OBJECTIVE
+
+Đóng hai điều kiện an toàn Windows còn lại của G1.3:
+
+P0 — Create/Assign Crash-Window Safety.
+
+P4 — Real Host-Crash Lifecycle Matrix.
+
+Giữ nguyên WorkerHost contract và Win32 implementation đã đạt acceptance.
+
+Không viết lại orchestration core, agent loop hoặc event store.
+
+P0 — CRASH-WINDOW SAFETY
+
+Kiểm tra đường hiện tại:
+
+CreateJob → CreateProcess(CREATE_SUSPENDED) → AssignJob → ResumeThread
+
+Thực hiện:
+
+Xác định cửa sổ host crash trước khi process được assign vào Job.
+
+Đánh giá STARTUPINFOEXW + PROC_THREAD_ATTRIBUTE_JOB_LIST cho creation-time Job association.
+
+Thử trên Windows thật bằng supervisor/fault-injection harness.
+
+So sánh đường cũ và mới theo ownership, error cleanup, compatibility và khả năng phục hồi.
+
+Ưu tiên creation-time association nếu bảo đảm tốt hơn và test PASS.
+
+Không thêm một Win32 FFI implementation trùng lặp.
+
+Nếu platform không hỗ trợ bảo đảm bắt buộc, fail-closed và khai báo capability limitation.
+
+Không silently fallback sang đường có crash window khi policy yêu cầu crash-safe ownership.
+
+P0 Acceptance
+
+Application code không thực thi ngoài Job bắt buộc.
+
+Assignment failure được cleanup.
+
+Resume failure được cleanup.
+
+Host crash trong các checkpoint đã định nghĩa được kiểm chứng bằng OS observations.
+
+Không orphan process trong các supported scenarios.
+
+Không terminate unrelated processes.
+
+Unsupported behavior được công bố chính xác.
+
+P4 — REAL HOST-CRASH MATRIX
+
+Xây supervisor test harness chạy trong process độc lập.
+
+Kiểm tra:
+
+Graceful WorkerHost dispose.
+
+Forced host termination.
+
+Crash trước process creation.
+
+Crash sau creation nhưng trước Job ownership theo đường cũ để chứng minh hoặc bác bỏ khoảng hở.
+
+Crash sau Job assignment.
+
+Crash sau ResumeThread.
+
+Host chết trong lúc parent/child/grandchild đang chạy.
+
+Repeated termination và pending exit events.
+
+Job handle ownership và last-handle-close behavior.
+
+P4 Acceptance
+
+TERMINATE_ON_HOST_EXIT đúng với supported implementation.
+
+Owned process tree không còn survivor trái policy.
+
+Process không thuộc test WorkerHost không bị ảnh hưởng.
+
+Job handles không bị leak hoặc truyền ngoài ý muốn.
+
+Crash không được mô tả thành graceful exit nếu không có bằng chứng.
+
+LOST/UNKNOWN/EXITED được phân biệt đúng.
+
+PERSIST_AND_RECONCILE tiếp tục UNSUPPORTED khi chưa có independent supervisor.
+
+ADDITIONAL REGRESSION — PRUNED WORKER IDENTITY
+
+Bổ sung test:
+
+Spawn worker.
+
+Stop và observe EXITED.
+
+Gọi pruneTerminal.
+
+Gửi duplicate stop/cancel.
+
+Gửi stale lease.
+
+Gửi duplicate spawn cùng workerId/attemptId/lease.
+
+Xác minh không tạo side effect hoặc process mới trái policy.
+
+Nếu cần giữ tombstone hoặc durable generation watermark, triển khai tối thiểu.
+
+Không xóa recovery information trước khi canonical journal có thể tái dựng nó.
+
+REGRESSION
+
+G1.1 WorkerHost contracts.
+
+G1.2 Native process acceptance.
+
+G1.3 P1 Process-tree cleanup.
+
+G1.3 P2 Unrelated-process isolation.
+
+G1.3 P3 Resource lifecycle.
+
+New P0/P4 fault injection.
+
+TypeScript/build.
+
+Không thay thế Windows real-process tests bằng mocks.
+
+DELIVERY
+
+Bàn giao HEAD/tree hash, native API diff, crash matrix, OS process evidence, no-orphan proof, stale/pruned-worker regression, test counts, limitations và local commits.
+
+EXIT RULE
+
+Nếu P0 và P4 PASS:
+
+G1.3 COMPLETE → CONTINUE G1.4 CANONICAL JOURNAL INTEGRATION.
+
+Nếu một capability không đạt, báo rõ BLOCKED/UNSUPPORTED và guard an toàn. Không gán PASS bằng source inspection đơn thuần.
+
+IMPLEMENT → CRASH INJECT → VERIFY OS OWNERSHIP → REGRESSION → COMMIT LOCALLY → CONTINUE.
+
+4. Trạng thái tổng thể G4-G1.3
+
+P1 — Process-tree cleanup
+
+P2 — Unrelated-process isolation
+
+P3 — Handle/resource lifecycle
+
+P0 — Creation/assignment crash safety
+
+PENDING
+
+P4 — Host-crash lifecycle
+
+PENDING
+
+3/5 nhóm hardening được chấp nhận theo báo cáo. Hai nhóm còn lại liên quan trực tiếp tới crash safety.
+
+Kết luận REVIEW-21: P3 COMPLETE. G1.3 tiếp tục P0/P4.
+
+Không cần thêm các vòng đo tài nguyên giống nhau lúc này. Ưu tiên chứng minh WorkerHost không để lại process ngoài quản lý khi supervisor chết, sau đó nối lifecycle events vào canonical journal ở G1.4.
