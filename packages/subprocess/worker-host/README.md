@@ -1,0 +1,47 @@
+---
+description: "Typed Native WorkerHost contract and ownership registry for the G4 Windows worker runtime."
+kind: "package-library"
+---
+
+# @deepseek-ai/dsh-worker-host
+
+## Summary
+
+G1.1 slice of AXIOREN G4 (Windows Event-Driven Worker Runtime, authorized by
+AXIOREN-REVIEW-17 after G0 PASS). This package owns the typed WorkerHost contract
+and the in-memory ownership registry behind it. It performs no OS calls and owns no
+execution loop; the Win32 process layer in `packages/subprocess/win32-process` drives
+the registry from G1.2.
+
+## Behavior
+
+- **Contract** — `WorkerHost` exposes `spawnWorker`, `observeWorker`, `sendInput`,
+  `cancelWorker`, `stopWorker`, `getStatus`, `reconcileWorker`, `dispose`. Every
+  command carries `workerId`, `attemptId` and `leaseGeneration`; stale leases are
+  rejected before any process is touched. IDs are branded (`dsh-brand`), never bare
+  strings.
+- **Identity** — a worker's OS identity is `pid` + `processCreationTime` (FILETIME
+  from the OS) + `hostInstanceId` + `leaseGeneration` + `runtimeAdapterId`, because
+  Windows reuses PIDs.
+- **State machine** — `WorkerRegistry` enforces `spawning → running → stopping →
+  exited | lost | reconciling`. `exited` and `lost` are terminal: resurrection is
+  rejected. Duplicate stop after exit is an idempotent no-op; duplicate spawn with
+  the same lease is an idempotent no-op; a different lease on a live id is a
+  `DuplicateWorkerError`.
+- **Canonical events** — the registry emits `worker.spawn-requested`,
+  `worker.running`, `worker.stopping`, `worker.exited`, `worker.lost`,
+  `worker.reconciliation-required` events for mapping onto the existing journal
+  schema. It is not a second journal.
+- **Stop semantics** — `cancelWorker({ graceful: true })` stays graceful only when
+  the worker declares `graceful-cancel`; otherwise it degrades to forced
+  termination. Stop never means exit: terminal state requires an observed process
+  exit.
+
+## Known Limitations and Deferred Work
+
+- The registry is in-memory per host instance; crash-safe persistence into the
+  canonical journal is G1.4/G3 work, not this package.
+- `WorkerHost` has no OS-backed implementation yet; that is G1.2/G1.3 on top of
+  `win32-process`.
+- PERSIST_AND_RECONCILE termination policy stays UNSUPPORTED until an independent
+  supervisor exists; TERMINATE_ON_HOST_EXIT is the only supported policy.
