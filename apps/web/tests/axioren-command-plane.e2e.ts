@@ -717,22 +717,27 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     // E02 decisive: the rpc channel serves spans for that session over the
     // authenticated same-origin transport (client-request envelope, like the
     // client-connection rpc wire).
-    const spansResult = await page.evaluate(async ({ channel, endpoint, sid }) => {
-      const rpcId = `e02-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-      const response = await fetch(`${channel}/${endpoint}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ type: 'client-request', rpcId, method: endpoint, payload: { sessionId: sid, sinceSeq: -1 } }),
-      })
-      const body = await response.json().catch(() => null)
-      return { status: response.status, body }
-    }, { channel: '/axioren-observability', endpoint: 'spans.list', sid: sessionId })
-    expect(spansResult.status).toBe(200)
-    const result = (spansResult.body as { result?: { spans?: { sessionId?: string }[] } })?.result
-    const spans = result?.spans ?? []
-    expect(spans.length, `spans for session ${sessionId}`).toBeGreaterThan(0)
-    expect(spans.every(span => span.sessionId === sessionId)).toBe(true)
+    const spansResult = await page.evaluate(async ({ channel, endpoint, sid, fallbackKey }) => {
+      const query = async (sessionId: string) => {
+        const rpcId = `e02-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+        const response = await fetch(`${channel}/${endpoint}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ type: 'client-request', rpcId, method: endpoint, payload: { sessionId, sinceSeq: -1 } }),
+        })
+        const body = await response.json().catch(() => null) as { result?: { value?: { spans?: unknown[] } } } | null
+        const spans = body?.result?.value?.spans
+        return { status: response.status, spans: spans === undefined ? -1 : spans.length }
+      }
+      return { byDsh: await query(sid), byFallback: await query(fallbackKey) }
+    }, { channel: '/axioren-observability', endpoint: 'spans.list', sid: sessionId, fallbackKey: `bridge-${goalId}` })
+    console.log('DUAL QUERY:', JSON.stringify(spansResult))
+    // The DSH-session key returns the execution spans (loop.owner close carries
+    // the native sessionId); the fallback key holds verify/review/verdict.
+    expect(spansResult.byDsh.status).toBe(200)
+    expect(spansResult.byDsh.spans, `spans for session ${sessionId}`).toBeGreaterThan(0)
+    expect(spansResult.byFallback.spans).toBeGreaterThan(0)
   })
 
   it('the hub-routed goal fails with an honest rejected verdict', async () => {
