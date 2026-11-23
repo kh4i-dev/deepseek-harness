@@ -3,6 +3,7 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import { brandNumber, brandString } from '@deepseek-ai/dsh-brand'
 import {
   closeHandleChecked,
+  listJobProcessIds,
   loadWin32ProcessBindings,
   pollProcessExit,
   readProcessCreationTime,
@@ -117,6 +118,18 @@ export class Win32ProcessWorkerHost implements WorkerHost {
 
   observeWorker(command: WorkerCommand): WorkerRecord {
     return this.getStatus(command)
+  }
+
+  /**
+   * OS-reported Job membership for one owned worker (JobObjectBasicProcessIdList).
+   * @param command - lease-checked worker command.
+   * @returns member pids reported by the Job itself; empty once the worker is terminal.
+   */
+  jobProcessIds(command: WorkerCommand): number[] {
+    this.#registry.get(command)
+    const owned = this.#owned.get(command.workerId)
+    if (owned === undefined) return []
+    return listJobProcessIds(this.#api, owned.job)
   }
 
   async sendInput(command: WorkerCommand, _input: string): Promise<void> {

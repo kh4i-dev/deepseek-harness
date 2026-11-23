@@ -24,6 +24,7 @@ export {
   closeHandleChecked,
   drainPipe,
   isJobEmpty,
+  listJobProcessIds,
   pollProcessExit,
   probeCurrentTokenJobSupport,
   readProcessCreationTime,

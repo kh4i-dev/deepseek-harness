@@ -658,6 +658,32 @@ export function terminateJob(api: Win32ProcessBindings, job: NativePtr, exitCode
 }
 
 /**
+ * List the process ids currently assigned to a Job, straight from Job accounting.
+ * @param api - active binding table.
+ * @param job - caller-owned Job handle.
+ * @returns OS-reported member pids; empty when the Job has no active processes.
+ */
+export function listJobProcessIds(api: Win32ProcessBindings, job: NativePtr): number[] {
+  let capacity = 64
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const information = Buffer.alloc(abi.JOBOBJECT_BASIC_PROCESS_ID_LIST_HEADER_SIZE + capacity * 8)
+    const ok = api.queryInformationJobObject(job, abi.JobObjectBasicProcessIdList, information, information.length, null)
+    if (ok !== 0) {
+      const reported = information.readUInt32LE(abi.JOBOBJECT_BASIC_PROCESS_ID_LIST_COUNT_OFFSET)
+      const count = Math.min(reported, capacity)
+      const pids: number[] = []
+      for (let i = 0; i < count; i += 1) {
+        pids.push(Number(information.readBigUInt64LE(abi.JOBOBJECT_BASIC_PROCESS_ID_LIST_FIRST_OFFSET + i * 8)))
+      }
+      return pids
+    }
+    if (api.getLastError() !== abi.ERROR_INSUFFICIENT_BUFFER) throwLastError(api, 'QueryInformationJobObject', 'process id list')
+    capacity *= 2
+  }
+  throw new Error('QueryInformationJobObject process id list did not converge')
+}
+
+/**
  * Close a caller-owned handle and report a labelled Win32 failure.
  * @param api - active binding table.
  * @param handle - handle to close.

@@ -36,6 +36,14 @@ export const ERROR_NO_DATA = 232
 export const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 /** QueryInformationJobObject class for basic accounting and active-process count. */
 export const JobObjectBasicAccountingInformation = 1
+/** QueryInformationJobObject class for the assigned process id list. */
+export const JobObjectBasicProcessIdList = 3
+/** JOBOBJECT_BASIC_PROCESS_ID_LIST header size (two 32-bit count fields, verified by probe). */
+export const JOBOBJECT_BASIC_PROCESS_ID_LIST_HEADER_SIZE = 8
+/** Byte offset of NumberOfProcessIdsInList (uint32) in JOBOBJECT_BASIC_PROCESS_ID_LIST. */
+export const JOBOBJECT_BASIC_PROCESS_ID_LIST_COUNT_OFFSET = 4
+/** Byte offset of the first ULONG_PTR ProcessIdList entry in JOBOBJECT_BASIC_PROCESS_ID_LIST. */
+export const JOBOBJECT_BASIC_PROCESS_ID_LIST_FIRST_OFFSET = 8
 /** SetInformationJobObject class for JOBOBJECT_EXTENDED_LIMIT_INFORMATION. */
 export const JobObjectExtendedLimitInformation = 9
 /** x64 JOBOBJECT_BASIC_ACCOUNTING_INFORMATION byte size. */
