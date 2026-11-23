@@ -89,18 +89,17 @@ if (observabilityEnabled && fs.existsSync(observabilityPackage)) {
   // locatePkgJson finds the manifest and publishes the client row.
   const obsShortLink = path.join(jevProfile, 'node_modules', 'axioren-observability')
   if (!fs.existsSync(obsShortLink)) fs.symlinkSync(observabilityPackage, obsShortLink, 'junction')
-  // E02 enablement: the plugin's shipped cordis.patch.yml is not applied by the
-  // launcher for bundle rows in this profile, so the service boots with
-  // DEFAULTS.enabled=false — the rpc mounts but the span listeners never do.
-  // Insert the row into the SAME `- insert:` block as the bridge row (multiple
-  // insert blocks in one patch file are not stacked — verified by diag).
+  // E02 enablement (ROOT CAUSE SOLVED): an `- insert:` patch row creates a
+  // NAMELESS loader entry that silently fails to resolve (reproduced offline:
+  // ENTRIES shows [undefined]); the direct composition row loads the service
+  // through the junction (junction-composition replica: SERVICE LOADED
+  // isActive=true). The launcher REGENERATES cordis.yml every boot, so the
+  // direct row lives in cordis.patch.yml (a composition layer — direct rows
+  // compose the same way as in the base cordis.yml).
   const jevPatch = path.join(jevProfile, 'cordis.patch.yml')
   let patchText = fs.existsSync(jevPatch) ? fs.readFileSync(jevPatch, 'utf8') : ''
   if (!patchText.includes('axioren-observability')) {
-    patchText = patchText.replace(
-      /- insert:\n(\s+- id: jev-hub-bridge\n\s+name: 'jev-hub-bridge'\n)/,
-      `- insert:\n$1    - id: axioren-observability\n      name: '@deepseek-ai/dsh-axioren-observability'\n      config:\n        enabled: true\n`,
-    )
+    patchText += `- name: '${obsName}'\n  config:\n    enabled: true\n`
     fs.writeFileSync(jevPatch, patchText)
   }
   console.log('observability plugin mounted (AXIO_HARNESS_OBSERVABILITY=1)')
