@@ -1,67 +1,134 @@
-// Phase 7 — send one reviewed report into the exact conversation and read the reply.
+// Generic AXIOREN review sender — proven round-28 recipe:
+// attach images via DOM.setFileInputFiles → focus editor via evaluate →
+// insertText body → verify typed length → full pointer sequence on Send →
+// verify marker bubble landed exactly once + composer empty → await reply.
+// Usage: node send-review.mjs <REQUEST_ID> <bodyFile> <img...>
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { execFileSync } from 'node:child_process'
-import { sendReview, awaitResponse, loadState, nextRequestId, composeReview, CONVERSATION_ID } from './bridge.mjs'
+import { createHash } from 'node:crypto'
+import { CdpPage, listPages, delay } from './cdp.mjs'
+import { observe, readResponses, readUserBubbles } from './guard.mjs'
+import { loadState, saveState, composeReview, CONVERSATION_ID } from './bridge.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const repo = 'E:/Workspace/Projects/Axioren'
-const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
+const here = import.meta.dirname
+const repo = path.resolve(here, '../..')
+const [REQUEST_ID, bodyFile, ...IMAGES] = process.argv.slice(2)
+if (!REQUEST_ID || !bodyFile || IMAGES.length === 0) { console.log('usage: send-review.mjs <ID> <bodyFile> <img...>'); process.exit(1) }
+for (const f of IMAGES) if (!fs.existsSync(f)) { console.log('MISSING:', f); process.exit(1) }
+const body = fs.readFileSync(bodyFile, 'utf8')
+const fingerprint = (v) => createHash('sha256').update(String(v)).digest('hex').slice(0, 16)
 
-const head = git('rev-parse', '--short', 'HEAD')
-const dirty = git('status', '--porcelain').split('\n').filter(Boolean)
 const state = loadState()
-const requestId = nextRequestId(state)
+const existing = state.requests[REQUEST_ID]
+if (existing?.status === 'sent' || existing?.status === 'answered') { console.log(`REFUSED DUPLICATE: ${REQUEST_ID} is ${existing.status}`); process.exit(2) }
 
-const body = composeReview({
-  requestId,
-  phase: 'Gate 3.5R hardening — independent re-verification of the five P1 findings',
-  gitHead: head,
-  gitDirty: dirty.length ? `${dirty.length} untracked entries (${dirty.map((d) => d.slice(3)).join(', ')}), no tracked file modified` : 'clean',
-  goalStatus: 'active — bridge E1/E6 proven, E2/E3 running now',
-  changes: [
-    'No production source changed by this session; the tree was consolidated by a parallel worker during it (263016de -> c4f26b25 -> a118b0a1).',
-    'Added an untracked verification harness and this bridge under audit/, outside the shipped source tree.',
-  ],
-  tests: [
-    'Bridge unit suite: 148/148 (node --test --test-concurrency=1 in extensions/jev-hub-bridge); P2-06 broken test command no longer reproduces.',
-    'Mission Control command plane 25/25, baseline 3/3, acceptance suite 140 pass / 0 fail / 5 blocked.',
-    'Five P1 probes re-run independently on the merged tree: 8/8 PASS.',
-    'P1-01 dependency: was 3 spawns with all tasks running -> now 1 spawn, dependent blocked "prerequisite did not verify"; missing dependency and cycle both 422 with zero spawn.',
-    'P1-02 stale snapshot: seqs were [1,2,2] duplicated -> now [1,2,3] contiguous.',
-    'P1-03 CLI scope: was exit 0 with a file written outside the workspace -> now UNSUPPORTED_CONTAINMENT, no file created.',
-    'P1-04 reviewer: was approved while an undeclared file existed -> now rejected diff-out-of-scope; the declared-only control still approves.',
-    'P1-05 duplicate name: was 2 spawns with 1 stored task -> now 422, zero spawn, no partial admission.',
-    'Bridge E1 connect: exact conversation tab reused, no duplicate tab opened.',
-    'Bridge E6 negative probes all refused: wrong conversation, canvas focused, owner draft present, stale observation, duplicate requestId.',
-  ],
-  findings: [
-    'BLOCKER resolved: the ChatGPT Web bridge previously had no CDP endpoint because Brave was not started with --remote-debugging-port. Relaunching Brave 157 with an explicit --user-data-dir restores the endpoint on 127.0.0.1:9222 only.',
-    'The composer id #prompt-textarea no longer exists in this ChatGPT build; the composer is now [data-chatgpt-composer] > [contenteditable=true][role=textbox][aria-label="Hỏi ChatGPT"], and the send control is a button labelled "Gửi" that replaces the voice button only after text exists.',
-    'The conversation contains two Canvas writing blocks ([data-oai-writing-block-surface], aria-label "Bắt đầu viết"); the guard refuses to type whenever a writing block holds focus.',
-    'Still blocked: 5 Mission Control acceptance cases need the command plane mounted in the host, which requires the journal-write ownership decision (API.md section 9).',
-    'Unverified here: no build/typecheck/coverage/snapshot run; risk R1 boot-while-verifying not re-probed; P2-07/08/09/10 and R2-R5 untouched.',
-  ],
-  questions: [
-    'Does the P1-03 remedy satisfy the finding? Restricted CLI execution is now blocked outright rather than contained, because no OS containment provider exists in the bridge. Is fail-closed refusal acceptable as the interim contract, or is a real sandbox provider required before the gate can pass?',
-    'P1-04 now bounds wrong approval but still reports outsideEffects UNKNOWN. Is bounding approval sufficient for Gate 3.5R, or must the reviewer observe and attribute external effects before the gate passes?',
-    'The command plane needs to write the journal, which API.md section 9 currently forbids for Mission Control. Should the bridge host own the single writer and expose a narrow command port, or should Mission Control become the writer with a signed-off contract change?',
-    'Given the tree is being modified by parallel workers, what is the correct merge and ownership protocol so a verification result names the exact commit it accepted?',
-  ],
-  nextActions: [
-    'Prove E2 safe send, E3 real receive and E4 goal resume with this message.',
-    'Prove E5 recovery: drop the CDP connection mid-request, reconnect, reconcile and confirm no duplicate send.',
-    'Then take P2-08 token budget enforcement and risk R1 boot-while-verifying, in the audit order.',
-  ],
-})
+const pages = (await listPages()).filter((p) => p.url.includes(`/c/${CONVERSATION_ID}`))
+let session = null
+for (const p of pages) {
+  try { const s = await CdpPage.attachPage(p); await s.evaluate('1+1'); session = s; break } catch { /* next */ }
+}
+if (!session) { console.log('BLOCKER: no reachable conversation tab on :9223'); process.exit(3) }
 
-fs.writeFileSync(path.join(here, 'evidence', `sent-${requestId}.txt`), body)
+for (let i = 0; i < 8; i += 1) {
+  const d = await session.evaluate(`(() => { const g = document.querySelector('[role="dialog"]'); if (!g) return false; const b = [...g.querySelectorAll('button')].find((x) => /continue|tiếp tục/i.test(x.textContent ?? '')); if (b) { b.click(); return true } return false })()`)
+  if (!d) break
+  await delay(1200)
+}
 
-const sent = await sendReview({ requestId, body, goalId: 'axioren-chatgpt-bridge' })
-console.log('SENT', JSON.stringify({ requestId, head, evidence: sent.evidence }, null, 2))
+const pre = await observe(session, null)
+if ((pre.editorText ?? '').trim() !== '') { console.log('OWNER_DRAFT_PRESENT:', (pre.editorText ?? '').slice(0, 80)); session.close(); process.exit(4) }
 
-const response = await awaitResponse({ requestId, timeoutMs: 240_000 })
-fs.writeFileSync(path.join(here, 'evidence', `response-${requestId}.json`), JSON.stringify(response, null, 2))
-console.log('RESPONSE', JSON.stringify({ requestId, responseId: response.responseId, chars: response.text.length }, null, 2))
-console.log(response.text.slice(0, 3000))
+// Attach images.
+const doc = await session.send('DOM.getDocument', { depth: 1, pierce: true })
+const input = await session.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '[data-chatgpt-composer] input[type=file][accept*="image"][multiple]' })
+const nodeId = input.nodeId || (await session.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: 'input[type=file]' })).nodeId
+await session.send('DOM.setFileInputFiles', { nodeId, files: IMAGES })
+await delay(8000)
+console.log('attached imgs:', await session.evaluate(`(() => document.querySelector('[data-chatgpt-composer]')?.querySelectorAll('img').length ?? 0)()`))
+
+// Focus + type.
+await session.evaluate(`(() => { const e = document.querySelector('[data-chatgpt-composer] [contenteditable="true"][role="textbox"]'); e?.focus(); return document.activeElement === e })()`)
+await delay(400)
+await session.insertText(body)
+await delay(1000)
+const typed = await session.evaluate(`(() => { const e = document.querySelector('[data-chatgpt-composer] [contenteditable="true"][role="textbox"]'); return { len: (e?.innerText ?? '').length, focused: document.activeElement === e } })()`)
+console.log('typed:', JSON.stringify(typed), 'expected:', body.length)
+if (typed.len < body.length * 0.9) { console.log('TYPING_INCOMPLETE — abort, no send'); session.close(); process.exit(5) }
+
+// Send via pointer sequence.
+const seq = await session.evaluate(`(() => {
+  const c = document.querySelector('[data-chatgpt-composer]')
+  const footer = c?.closest('[class*="ComposerLayoutFooter"]') ?? c
+  const btns = [...(footer?.querySelectorAll('button') ?? [])]
+  const btn = btns.find((b) => /^(send|gửi)$/i.test(b.getAttribute('aria-label') ?? '') && !b.disabled) ?? btns[btns.length - 1]
+  if (!btn) return null
+  const r = btn.getBoundingClientRect()
+  const opts = { bubbles: true, cancelable: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true }
+  for (const [Ctor, type] of [[PointerEvent, 'pointerover'], [PointerEvent, 'pointerenter'], [MouseEvent, 'mouseover'], [PointerEvent, 'pointerdown'], [MouseEvent, 'mousedown'], [PointerEvent, 'pointerup'], [MouseEvent, 'mouseup'], [MouseEvent, 'click']]) btn.dispatchEvent(new Ctor(type, opts))
+  return btn.getAttribute('aria-label')
+})()`)
+console.log('pointer sequence on:', seq)
+
+let landed = false
+for (let i = 0; i < 15; i += 1) {
+  await delay(2000)
+  const snap = await observe(session, REQUEST_ID)
+  const bubbles = await readUserBubbles(session)
+  const withMarker = bubbles.filter((b) => b.includes(REQUEST_ID)).length
+  if (withMarker === 1 && (snap.editorText ?? '').trim() === '') { landed = true; console.log(`LANDED at t=${(i + 1) * 2}s`); break }
+  if (i % 3 === 0) console.log(`t=${(i + 1) * 2}s bubbles=${bubbles.length} withMarker=${withMarker} editorLen=${(snap.editorText ?? '').length}`)
+}
+if (!landed) {
+  state.requests[REQUEST_ID] = { status: 'failed', error: 'NOT_LANDED after pointer sequence', attempts: (existing?.attempts ?? 0) + 1, bodyLength: body.length, bodyFingerprint: fingerprint(body), attachments: IMAGES.map((f) => path.basename(f)) }
+  saveState(state)
+  console.log('NOT LANDED — state=failed, do NOT resend blindly')
+  session.close()
+  process.exit(6)
+}
+
+fs.mkdirSync(path.join(here, 'evidence'), { recursive: true })
+fs.writeFileSync(path.join(here, 'evidence', `sent-${REQUEST_ID}.txt`), body)
+state.requests[REQUEST_ID] = { status: 'sent', attempts: (existing?.attempts ?? 0) + 1, bodyLength: body.length, bodyFingerprint: fingerprint(body), sentAt: new Date().toISOString(), submitPath: 'pointer-sequence-eval-focus', attachments: IMAGES.map((f) => path.basename(f)) }
+state.lastSentMessageId = `${REQUEST_ID}@landed`
+state.checkpoint = { stage: 'CHATGPT_WEB_REQUEST', requestId: REQUEST_ID, at: new Date().toISOString() }
+state.bridgeStatus = 'AWAITING_RESPONSE'
+delete state.pendingRequests[REQUEST_ID]
+saveState(state)
+console.log('SENT ✓ state=sent')
+
+const baselineResponses = await readResponses(session)
+const baselineLast = baselineResponses[baselineResponses.length - 1] ?? ''
+const processed = new Set(Object.values(state.requests ?? {}).map((r) => r?.response?.fingerprint).filter(Boolean))
+const deadline = Date.now() + 300_000
+let previous = ''
+let stable = 0
+let response = null
+while (Date.now() < deadline) {
+  const responses = await readResponses(session)
+  const last = responses[responses.length - 1] ?? ''
+  const strongEcho = last.trimStart().startsWith(REQUEST_ID) || last.includes(`Review ID: ${REQUEST_ID}`)
+  const changedAfterSend = last !== '' && last !== baselineLast
+  const attributed = (strongEcho || changedAfterSend) && !processed.has(fingerprint(last))
+  if (attributed) {
+    if (last === previous) stable += 1; else stable = 0
+    previous = last
+    const stillRunning = (await observe(session, REQUEST_ID)).stopButton !== null
+    if (stable >= 2 && !stillRunning && last.trim()) {
+      response = { turnIndex: responses.length - 1, responseId: `response-${fingerprint(last)}`, fingerprint: fingerprint(last), text: last, attribution: strongEcho ? 'request-id-echo' : 'new-answer-after-send', echoesRequest: strongEcho, receivedAt: new Date().toISOString() }
+      break
+    }
+  }
+  await delay(3000)
+}
+session.close()
+if (!response) { console.log('RESPONSE_TIMEOUT — stays sent/awaiting'); process.exit(7) }
+state.requests[REQUEST_ID] = { ...state.requests[REQUEST_ID], status: 'answered', response }
+state.lastReceivedResponseId = response.responseId
+state.lastReceivedFingerprint = response.fingerprint
+state.checkpoint = { stage: 'CHATGPT_RESPONSE_RECEIVED', requestId: REQUEST_ID, at: response.receivedAt }
+state.bridgeStatus = 'RESPONSE_RECEIVED'
+saveState(state)
+fs.writeFileSync(path.join(here, 'evidence', `response-${REQUEST_ID}.txt`), response.text)
+console.log('=== RESPONSE', response.responseId, response.attribution, 'len', response.text.length, '===')
+console.log(response.text.slice(0, 1000))
+process.exit(0)

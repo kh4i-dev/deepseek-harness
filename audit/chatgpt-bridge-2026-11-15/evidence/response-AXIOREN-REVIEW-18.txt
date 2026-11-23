@@ -1,0 +1,319 @@
+AXIOREN-REVIEW-18 — G4 G1.1 Acceptance
+G1.1 PASS — AUTHORIZE G1.2
+
+Quyết định: Chấp nhận G1.1 và cho phép coding agent tiếp tục G1.2 — Win32 Process Ownership. Không yêu cầu sửa lại kiến trúc hoặc chuyển package.
+
+Theo báo cáo tại HEAD 779e9f8e, G1.1 đã đáp ứng mục tiêu của một contract slice: typed API, ownership registry, lease fencing, idempotency và state-transition validation.
+
+Tiêu chí
+
+	
+
+Verdict
+
+
+
+
+Typed WorkerHost API
+
+	
+
+PASS theo báo cáo
+
+
+
+
+Worker identity + lease generation
+
+	
+
+PASS
+
+
+
+
+Stale lease rejection
+
+	
+
+PASS
+
+
+
+
+Duplicate spawn/stop handling
+
+	
+
+PASS
+
+
+
+
+Terminal-state protection
+
+	
+
+PASS
+
+
+
+
+Graceful/forced cancellation contract
+
+	
+
+PASS về mặt thiết kế
+
+
+
+
+Unit tests
+
+	
+
+12/12 PASS
+
+
+
+
+TypeScript build
+
+	
+
+PASS
+
+
+
+
+Real Windows process ownership
+
+	
+
+PENDING — G1.2
+
+
+
+
+Canonical journal integration
+
+	
+
+PENDING — G1.4
+
+Đây là acceptance dựa trên kết quả agent cung cấp, chưa phải kiểm chứng độc lập trực tiếp source hoặc test.
+
+1. Package placement — GIỮ NGUYÊN
+
+packages/subprocess/worker-host là vị trí hợp lý.
+
+Nhưng cần giữ ranh giới:
+
+Contract/Registry: độc lập hệ điều hành.
+
+Win32 implementation: adapter sử dụng win32-process.
+
+Canonical Journal: thuộc AXIOREN Control Plane, không chuyển quyền sở hữu cho WorkerHost.
+
+WorkerHost chỉ quản lý vòng đời tiến trình, không trở thành execution loop thứ hai.
+
+Một điểm cần lưu ý: việc WorkerRegistry phát ra các worker events không đồng nghĩa các event đã được ghi bền vững vào canonical journal. Hai phần đó phải được nối và nghiệm thu riêng ở G1.4.
+
+2. Chỉ thị tiếp tục — G1.2
+Writing
+AXIOREN-REVIEW-18 — G4 G1.2 IMPLEMENTATION DIRECTIVE
+
+Decision: G1.1 PASS → CONTINUE G1.2
+Baseline: 779e9f8e
+Project: E:\Workspace\Projects\Axioren
+Coding owner: ONE
+Development autonomy: FULL
+
+OBJECTIVE
+
+Triển khai Win32ProcessWorkerHost thực thi WorkerHost contract đã nghiệm thu, sử dụng Windows OS subprocess và Job Objects thật.
+
+Không thêm scheduler, agent loop hoặc event store mới.
+
+IMPLEMENTATION PRIORITIES
+P0 — Race-free process launch
+
+Kiểm tra chính xác các primitives hiện có trong win32-process.
+
+Yêu cầu:
+
+Khởi tạo process ở trạng thái suspended nếu cần để bảo đảm chưa thực thi trước khi assign Job.
+
+Tạo và cấu hình Job Object.
+
+Assign process vào Job trước khi resume.
+
+Xác minh assignment thành công.
+
+Resume process sau khi ownership đã được thiết lập.
+
+Bất kỳ lỗi nào trước resume đều phải terminate process và đóng các handles được sở hữu.
+
+Không giả định spawnCurrentTokenJobProcess đã đáp ứng mọi điều kiện trên nếu chưa kiểm tra source.
+
+Nếu Win32 binding hiện tại không hỗ trợ suspended launch an toàn, bổ sung phần tối thiểu, không tạo FFI layer trùng.
+
+P1 — Process identity
+
+Đọc identity từ OS:
+
+PID.
+
+Process creation time.
+
+Host instance ID.
+
+Worker ID.
+
+Attempt ID.
+
+Lease generation.
+
+Runtime adapter ID.
+
+Không tin identity chỉ do caller tự khai báo.
+
+Mọi lệnh stop/cancel/reconcile phải kiểm tra ownership và lease.
+
+P2 — Job Object ownership
+
+Mỗi worker có Job Object ownership riêng theo contract.
+
+Kiểm tra:
+
+Kill-on-job-close policy.
+
+Parent và child process membership.
+
+Handle lifecycle.
+
+Failed assignment.
+
+Nested Job limitations.
+
+Duplicate termination.
+
+Unrelated process isolation.
+
+Không kill process bên ngoài tập owned workers.
+
+Không đồng nhất Job Object với security sandbox.
+
+P3 — Lifecycle implementation
+
+Implement các operations trong WorkerHost contract bằng runtime thật.
+
+Phân biệt:
+
+Cancel requested.
+
+Graceful cancellation supported.
+
+Forced termination required.
+
+Process stopping.
+
+Process exit observed.
+
+Process lost/unknown.
+
+Không tự xác nhận STOPPED trước khi quan sát exit.
+
+Graceful cancellation fallback phải theo policy và capability đã khai báo; không âm thầm đổi thành forced termination trái mong đợi của caller.
+
+P4 — Registry integration
+
+Nối real process state vào WorkerRegistry.
+
+Yêu cầu:
+
+Stale lease rejected.
+
+Duplicate stop idempotent.
+
+Terminal state không resurrect.
+
+PID reuse protection.
+
+Failed spawn không tạo ACTIVE worker.
+
+Unexpected exit được ghi nhận chính xác.
+
+Chưa tạo journal thứ hai.
+
+REAL WINDOWS ACCEPTANCE
+
+A01: Spawn một OS subprocess thật.
+
+A02: Đọc PID và creation time trực tiếp từ OS.
+
+A03: Job Object được assign trước khi process tiếp tục chạy.
+
+A04: Process exit code được quan sát đúng.
+
+A05: Stop đúng parent và owned child processes.
+
+A06: Job handle close/host termination cleanup đúng theo lifecycle policy.
+
+A07: Stale lease, identity mismatch và PID reuse không điều khiển nhầm process.
+
+A08: Duplicate stop/cancel không gây crash hoặc terminal-state regression.
+
+A09: Spawn/assign/resume failure không để lại orphan process.
+
+A10: Process không thuộc WorkerHost không bị ảnh hưởng.
+
+A11: Resource handles được đóng đúng; không leak qua các lần spawn/stop.
+
+A12: G1.1 contract tests vẫn PASS; Direct/Orchestrate và G1 single-loop không regression.
+
+Các acceptance về OS process phải chạy trên Windows thật, không được thay bằng mock.
+
+DELIVERY
+
+Bàn giao:
+
+Git HEAD/tree.
+
+Changed files.
+
+Native process/Job Object evidence.
+
+Real parent-child cleanup test.
+
+Failure-injection results.
+
+Lifecycle transitions.
+
+Handle ownership evidence.
+
+Regression tests.
+
+Known limitations.
+
+Local commit.
+
+Không chuyển sang G1.3 chỉ vì TypeScript compile thành công.
+
+G1.2 PASS → G1.3 Job Object lifecycle hardening → G1.4 canonical journal integration.
+
+EXECUTE → TEST → INJECT FAILURE → VERIFY → COMMIT LOCALLY → CONTINUE.
+
+3. Một rủi ro quan trọng nhất
+
+Launch–Assign Race.
+
+Nếu process đã được resume trước khi Job Object gắn thành công, nó có thể tạo child processes hoặc thực hiện side effects ngoài phạm vi lifecycle supervision.
+
+Vì vậy, tiêu chí nghiệm thu quan trọng nhất của G1.2 là:
+
+Process không được thực thi mã ứng dụng trước khi việc gắn Job Object bắt buộc hoàn tất.
+
+Phải chứng minh điều này bằng real Windows acceptance, không chỉ bằng kiểm tra code.
+
+Kết luận REVIEW-18: G1.1 COMPLETE. G1.2 AUTHORIZED. Giữ package hiện tại, tiếp tục triển khai với một coding owner và không cần xin lại các quyết định phát triển thông thường.

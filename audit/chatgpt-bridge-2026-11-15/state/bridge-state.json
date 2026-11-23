@@ -4,14 +4,14 @@
   "conversationUrl": "https://chatgpt.com/c/6af5da45-a8c8-83ec-89c2-36ac80318609",
   "goalId": "axioren-chatgpt-bridge",
   "browserSessionId": "612A87FBE4B61D9AE15BBCE4140836B2",
-  "lastSentMessageId": "AXIOREN-REVIEW-17@landed",
+  "lastSentMessageId": "AXIOREN-REVIEW-18@landed",
   "lastSentFingerprint": "7f830499855b0268",
-  "lastReceivedResponseId": "response-4ff7cbbd9e2d590e",
-  "lastReceivedFingerprint": "4ff7cbbd9e2d590e",
+  "lastReceivedResponseId": "response-1d232df6e9c658f7",
+  "lastReceivedFingerprint": "1d232df6e9c658f7",
   "checkpoint": {
     "stage": "CHATGPT_RESPONSE_RECEIVED",
-    "requestId": "AXIOREN-REVIEW-17",
-    "at": "2026-11-23T17:38:04.893Z"
+    "requestId": "AXIOREN-REVIEW-18",
+    "at": "2026-11-23T18:48:57.711Z"
   },
   "pendingRequests": {
     "AXIOREN-REVIEW-1": {
@@ -317,6 +317,26 @@
         "echoesRequest": true,
         "receivedAt": "2026-11-23T17:38:04.893Z"
       }
+    },
+    "AXIOREN-REVIEW-18": {
+      "status": "answered",
+      "attempts": 1,
+      "bodyLength": 2641,
+      "bodyFingerprint": "120a586f94a3bb7f",
+      "sentAt": "2026-11-23T18:47:45.529Z",
+      "submitPath": "pointer-sequence-eval-focus",
+      "attachments": [
+        "g1-1-contract.png"
+      ],
+      "response": {
+        "turnIndex": 1,
+        "responseId": "response-1d232df6e9c658f7",
+        "fingerprint": "1d232df6e9c658f7",
+        "text": "AXIOREN-REVIEW-18 — G4 G1.1 Acceptance\nG1.1 PASS — AUTHORIZE G1.2\n\nQuyết định: Chấp nhận G1.1 và cho phép coding agent tiếp tục G1.2 — Win32 Process Ownership. Không yêu cầu sửa lại kiến trúc hoặc chuyển package.\n\nTheo báo cáo tại HEAD 779e9f8e, G1.1 đã đáp ứng mục tiêu của một contract slice: typed API, ownership registry, lease fencing, idempotency và state-transition validation.\n\nTiêu chí\n\n\t\n\nVerdict\n\n\n\n\nTyped WorkerHost API\n\n\t\n\nPASS theo báo cáo\n\n\n\n\nWorker identity + lease generation\n\n\t\n\nPASS\n\n\n\n\nStale lease rejection\n\n\t\n\nPASS\n\n\n\n\nDuplicate spawn/stop handling\n\n\t\n\nPASS\n\n\n\n\nTerminal-state protection\n\n\t\n\nPASS\n\n\n\n\nGraceful/forced cancellation contract\n\n\t\n\nPASS về mặt thiết kế\n\n\n\n\nUnit tests\n\n\t\n\n12/12 PASS\n\n\n\n\nTypeScript build\n\n\t\n\nPASS\n\n\n\n\nReal Windows process ownership\n\n\t\n\nPENDING — G1.2\n\n\n\n\nCanonical journal integration\n\n\t\n\nPENDING — G1.4\n\nĐây là acceptance dựa trên kết quả agent cung cấp, chưa phải kiểm chứng độc lập trực tiếp source hoặc test.\n\n1. Package placement — GIỮ NGUYÊN\n\npackages/subprocess/worker-host là vị trí hợp lý.\n\nNhưng cần giữ ranh giới:\n\nContract/Registry: độc lập hệ điều hành.\n\nWin32 implementation: adapter sử dụng win32-process.\n\nCanonical Journal: thuộc AXIOREN Control Plane, không chuyển quyền sở hữu cho WorkerHost.\n\nWorkerHost chỉ quản lý vòng đời tiến trình, không trở thành execution loop thứ hai.\n\nMột điểm cần lưu ý: việc WorkerRegistry phát ra các worker events không đồng nghĩa các event đã được ghi bền vững vào canonical journal. Hai phần đó phải được nối và nghiệm thu riêng ở G1.4.\n\n2. Chỉ thị tiếp tục — G1.2\nWriting\nAXIOREN-REVIEW-18 — G4 G1.2 IMPLEMENTATION DIRECTIVE\n\nDecision: G1.1 PASS → CONTINUE G1.2\nBaseline: 779e9f8e\nProject: E:\\Workspace\\Projects\\Axioren\nCoding owner: ONE\nDevelopment autonomy: FULL\n\nOBJECTIVE\n\nTriển khai Win32ProcessWorkerHost thực thi WorkerHost contract đã nghiệm thu, sử dụng Windows OS subprocess và Job Objects thật.\n\nKhông thêm scheduler, agent loop hoặc event store mới.\n\nIMPLEMENTATION PRIORITIES\nP0 — Race-free process launch\n\nKiểm tra chính xác các primitives hiện có trong win32-process.\n\nYêu cầu:\n\nKhởi tạo process ở trạng thái suspended nếu cần để bảo đảm chưa thực thi trước khi assign Job.\n\nTạo và cấu hình Job Object.\n\nAssign process vào Job trước khi resume.\n\nXác minh assignment thành công.\n\nResume process sau khi ownership đã được thiết lập.\n\nBất kỳ lỗi nào trước resume đều phải terminate process và đóng các handles được sở hữu.\n\nKhông giả định spawnCurrentTokenJobProcess đã đáp ứng mọi điều kiện trên nếu chưa kiểm tra source.\n\nNếu Win32 binding hiện tại không hỗ trợ suspended launch an toàn, bổ sung phần tối thiểu, không tạo FFI layer trùng.\n\nP1 — Process identity\n\nĐọc identity từ OS:\n\nPID.\n\nProcess creation time.\n\nHost instance ID.\n\nWorker ID.\n\nAttempt ID.\n\nLease generation.\n\nRuntime adapter ID.\n\nKhông tin identity chỉ do caller tự khai báo.\n\nMọi lệnh stop/cancel/reconcile phải kiểm tra ownership và lease.\n\nP2 — Job Object ownership\n\nMỗi worker có Job Object ownership riêng theo contract.\n\nKiểm tra:\n\nKill-on-job-close policy.\n\nParent và child process membership.\n\nHandle lifecycle.\n\nFailed assignment.\n\nNested Job limitations.\n\nDuplicate termination.\n\nUnrelated process isolation.\n\nKhông kill process bên ngoài tập owned workers.\n\nKhông đồng nhất Job Object với security sandbox.\n\nP3 — Lifecycle implementation\n\nImplement các operations trong WorkerHost contract bằng runtime thật.\n\nPhân biệt:\n\nCancel requested.\n\nGraceful cancellation supported.\n\nForced termination required.\n\nProcess stopping.\n\nProcess exit observed.\n\nProcess lost/unknown.\n\nKhông tự xác nhận STOPPED trước khi quan sát exit.\n\nGraceful cancellation fallback phải theo policy và capability đã khai báo; không âm thầm đổi thành forced termination trái mong đợi của caller.\n\nP4 — Registry integration\n\nNối real process state vào WorkerRegistry.\n\nYêu cầu:\n\nStale lease rejected.\n\nDuplicate stop idempotent.\n\nTerminal state không resurrect.\n\nPID reuse protection.\n\nFailed spawn không tạo ACTIVE worker.\n\nUnexpected exit được ghi nhận chính xác.\n\nChưa tạo journal thứ hai.\n\nREAL WINDOWS ACCEPTANCE\n\nA01: Spawn một OS subprocess thật.\n\nA02: Đọc PID và creation time trực tiếp từ OS.\n\nA03: Job Object được assign trước khi process tiếp tục chạy.\n\nA04: Process exit code được quan sát đúng.\n\nA05: Stop đúng parent và owned child processes.\n\nA06: Job handle close/host termination cleanup đúng theo lifecycle policy.\n\nA07: Stale lease, identity mismatch và PID reuse không điều khiển nhầm process.\n\nA08: Duplicate stop/cancel không gây crash hoặc terminal-state regression.\n\nA09: Spawn/assign/resume failure không để lại orphan process.\n\nA10: Process không thuộc WorkerHost không bị ảnh hưởng.\n\nA11: Resource handles được đóng đúng; không leak qua các lần spawn/stop.\n\nA12: G1.1 contract tests vẫn PASS; Direct/Orchestrate và G1 single-loop không regression.\n\nCác acceptance về OS process phải chạy trên Windows thật, không được thay bằng mock.\n\nDELIVERY\n\nBàn giao:\n\nGit HEAD/tree.\n\nChanged files.\n\nNative process/Job Object evidence.\n\nReal parent-child cleanup test.\n\nFailure-injection results.\n\nLifecycle transitions.\n\nHandle ownership evidence.\n\nRegression tests.\n\nKnown limitations.\n\nLocal commit.\n\nKhông chuyển sang G1.3 chỉ vì TypeScript compile thành công.\n\nG1.2 PASS → G1.3 Job Object lifecycle hardening → G1.4 canonical journal integration.\n\nEXECUTE → TEST → INJECT FAILURE → VERIFY → COMMIT LOCALLY → CONTINUE.\n\n3. Một rủi ro quan trọng nhất\n\nLaunch–Assign Race.\n\nNếu process đã được resume trước khi Job Object gắn thành công, nó có thể tạo child processes hoặc thực hiện side effects ngoài phạm vi lifecycle supervision.\n\nVì vậy, tiêu chí nghiệm thu quan trọng nhất của G1.2 là:\n\nProcess không được thực thi mã ứng dụng trước khi việc gắn Job Object bắt buộc hoàn tất.\n\nPhải chứng minh điều này bằng real Windows acceptance, không chỉ bằng kiểm tra code.\n\nKết luận REVIEW-18: G1.1 COMPLETE. G1.2 AUTHORIZED. Giữ package hiện tại, tiếp tục triển khai với một coding owner và không cần xin lại các quyết định phát triển thông thường.",
+        "attribution": "request-id-echo",
+        "echoesRequest": true,
+        "receivedAt": "2026-11-23T18:48:57.711Z"
+      }
     }
   },
   "retryCounters": {
@@ -337,7 +357,7 @@
   },
   "bridgeStatus": "RESPONSE_RECEIVED",
   "createdAt": "2026-11-15T17:09:22.053Z",
-  "updatedAt": "2026-11-23T17:38:04.894Z",
+  "updatedAt": "2026-11-23T18:48:57.712Z",
   "seen": {
     "ownerMessages": {
       "14a1fa7801293d90": {
