@@ -1,0 +1,5 @@
+# Captured ChatGPT transcripts and bridge state are raw evidence: keep them
+# byte-faithful and exempt from the whitespace gate.
+evidence/*.txt -whitespace
+state/*.json -whitespace
+*.png binary

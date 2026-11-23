@@ -1,0 +1,77 @@
+{
+  "at": "2026-11-15T17:05:30.059Z",
+  "conversationId": "6af5da45-a8c8-83ec-89c2-36ac80318609",
+  "e1": {
+    "cdpConnected": true,
+    "tabId": "FDF7BE7E48CE610BCBBCDD928749FC8F",
+    "tabUrl": "https://chatgpt.com/c/6af5da45-a8c8-83ec-89c2-36ac80318609",
+    "tabTitle": "Kế hoạch redesign UI JEV",
+    "exactConversation": true,
+    "pageTargetsBefore": 1,
+    "pageTargetsAfter": 1,
+    "noDuplicateTab": true,
+    "pagesForThisConversation": 1,
+    "loggedIn": true,
+    "userTurnsVisible": 2,
+    "canvasSurfaces": 2
+  },
+  "e6": {
+    "wrong_conversation": {
+      "pass": true,
+      "refused": true,
+      "code": "WRONG_CONVERSATION",
+      "detail": "tab url is https://chatgpt.com/c/6af5da45-a8c8-83ec-89c2-36ac80318609"
+    },
+    "canvas_focused": {
+      "pass": true,
+      "focusedEditor": {
+        "ariaLabel": "Bắt đầu viết",
+        "insideWritingBlock": true
+      },
+      "verdict": {
+        "refused": true,
+        "code": "CANVAS_FOCUSED",
+        "detail": "the focused editor belongs to a writing block, not the conversation composer"
+      },
+      "composerRestored": true,
+      "writingBlockUntouched": true
+    },
+    "owner_draft_present": {
+      "pass": true,
+      "draftWasPresent": true,
+      "verdict": {
+        "refused": true,
+        "code": "OWNER_DRAFT_PRESENT",
+        "detail": "the composer already holds text; refusing to overwrite it"
+      },
+      "draftSurvivedRefusal": true,
+      "composerRestoredEmpty": true,
+      "draftNotSent": true
+    },
+    "stale_observation": {
+      "pass": true,
+      "staleSnapshotSawEmptyComposer": true,
+      "verdict": {
+        "refused": true,
+        "code": "OWNER_DRAFT_PRESENT",
+        "detail": "the composer already holds text; refusing to overwrite it"
+      },
+      "freshObservationUsed": true,
+      "composerRestoredEmpty": true,
+      "nothingAdded": true
+    },
+    "duplicate_request": {
+      "pass": true,
+      "verdict": {
+        "refused": true,
+        "code": "DUPLICATE_REQUEST",
+        "detail": "DUPLICATE_REQUEST: AXIOREN-REVIEW-1 was already sent"
+      },
+      "refusedWithoutBrowser": true
+    }
+  },
+  "e6Summary": {
+    "cases": 5,
+    "allRefused": true
+  }
+}

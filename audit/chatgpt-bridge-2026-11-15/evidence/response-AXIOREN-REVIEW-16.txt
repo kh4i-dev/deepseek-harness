@@ -1,0 +1,714 @@
+AXIOREN-REVIEW-16 — FINAL ACCEPTANCE
+E02 PASS — MASTER GOAL COMPLETE
+
+Quyết định: ACCEPT. Cho phép đóng Master Goal và chuyển sang G4 Windows Event-Driven Worker Runtime.
+
+Sau khi đối chiếu ba ảnh với báo cáo tại HEAD 31f59249, mình chấp nhận G3-E02 FUNCTIONAL PASS. Đây là lần đầu trong chuỗi review có cả bằng chứng giao diện Observability mở thực sự và dữ liệu execution xuất hiện trong dashboard, không còn chỉ là RPC hoặc composition tests.
+
+1. Kết quả nghiệm thu
+
+Acceptance
+
+	
+
+Verdict
+
+
+
+
+B1 — Client module được phát hành
+
+	
+
+PASS theo boot-wire evidence
+
+
+
+
+B2 — Bundle load và register
+
+	
+
+PASS theo báo cáo
+
+
+
+
+B3 — Dashboard mở bằng click thật
+
+	
+
+PASS — ảnh xác nhận
+
+
+
+
+B4 — RPC → UI render spans
+
+	
+
+PASS cho Direct session — ảnh xác nhận
+
+
+
+
+B5 — Disable plugin không ảnh hưởng execution
+
+	
+
+PASS theo test
+
+
+
+
+B6 — Regression
+
+	
+
+13/13 ladder, 246/246 bridge PASS
+
+Ảnh đầu tiên cho thấy một vòng execution có đủ turn/start, step/start, assistant/attempt, step/end, turn/end. Direct session thất bại do MISSING_CREDENTIAL của DeepSeek, nhưng Observability vẫn ghi được trace lỗi. Đây là hành vi đúng: telemetry thành công không phụ thuộc task thành công.
+
+Hai ảnh còn lại hiển thị No telemetry recorded yet for this session. Điều này phù hợp với cơ chế session-scoped nếu đó là session mới, không phải bằng chứng lỗi. Riêng claim goal Orchestrate đạt VERIFIED và có spans qua RPC được chấp nhận theo báo cáo test; các ảnh này chưa trực tiếp cho thấy trace Orchestrate trên UI.
+
+Có một khoản nợ UI cần ghi nhận
+
+Observability đang render theo kiểu HTML mặc định: nút tab thô, danh sách lồng nhau, thiếu phân cấp thông tin, khoảng cách và styling đồng bộ AXIOREN. Functional PASS không đồng nghĩa Visual UX PASS.
+
+Mình không dùng khoản nợ này để chặn Master Goal, vì mục tiêu E02 là integration end-to-end. Đưa thiết kế Observability sidebar vào backlog UX riêng, không tiếp tục kéo dài REVIEW-16.
+
+Master Goal: COMPLETE trong phạm vi acceptance đã thống nhất. Khả năng concurrent workers và Windows process isolation chưa được nghiệm thu; đó chính là mục tiêu G4.
+
+2. NEXT GOAL — G4 Windows Worker Runtime
+
+Thứ tự đã chốt: Process ownership → Worker lifecycle → Event-driven execution → Crash recovery → 2-worker concurrency → UI/Observability acceptance.
+
+Writing
+/goal AXIOREN G4 — WINDOWS EVENT-DRIVEN WORKER RUNTIME
+
+Directive: OWNER-APPROVED IMPLEMENTATION GOAL
+Priority: P0 Runtime Correctness / Process Safety
+Project: E:\Workspace\Projects\Axioren
+Baseline: HEAD 31f59249 — xác minh lại trước khi triển khai
+Coding Owner: ONE
+Permission: FULL DEVELOPMENT AUTONOMY
+Architecture: IDE-AGNOSTIC · EVENT-DRIVEN · SINGLE ORCHESTRATION OWNER
+
+1. OBJECTIVE
+
+Xây dựng runtime quản lý worker native trên Windows để AXIOREN có thể khởi tạo, quan sát, điều khiển, dừng và phục hồi AI coding agents hoặc CLI tools một cách đáng tin cậy.
+
+Mục tiêu không phải chạy thật nhiều agents.
+
+Mục tiêu là chứng minh AXIOREN quản lý được toàn bộ lifecycle của từng worker, không thất lạc process, không ghi trùng side effect và không làm sai canonical state khi xảy ra lỗi.
+
+Yêu cầu kết quả:
+
+Native Windows process supervision.
+
+Structured stdio và ConPTY adapters.
+
+Windows Job Object lifecycle management.
+
+Explicit worker ownership.
+
+Event-driven execution, không LLM polling khi idle.
+
+Bounded worker concurrency.
+
+Crash-safe reconciliation.
+
+Accurate UI and telemetry.
+
+Resource measurement.
+
+Two-worker real acceptance.
+
+Không xây orchestration engine, scheduler, agent loop hoặc event store thứ hai.
+
+2. G0 — PREFLIGHT & OWNERSHIP AUDIT
+
+Trước khi code:
+
+Xác minh HEAD, branch, tree hash và dirty paths.
+
+Đọc G1 single-loop contracts và G4 backlog.
+
+Xác định worker/process ownership hiện tại.
+
+Xác định cách dispatcher spawn/cancel/observe executor.
+
+Xác minh task lifecycle và recovery contracts.
+
+Đối chiếu AgentSpace và Lealia-HUB như tài liệu tham khảo read-only nếu hữu ích.
+
+Kiểm tra API Windows có thể tái sử dụng.
+
+Chạy regression baseline.
+
+Tạo ownership matrix:
+
+Task → Attempt → Executor Adapter → Worker Host → OS Process → Child Processes
+
+Một execution attempt chỉ được có một authoritative runtime owner.
+
+Không refactor code đã PASS nếu không cần.
+
+3. G1 — WINDOWS PROCESS SUPERVISOR
+Objective
+
+Tách process ownership khỏi UI component và quản lý lifecycle bằng Worker Host rõ ràng.
+
+Implementation
+
+Thiết kế hoặc hoàn thiện WorkerHost với:
+
+spawnWorker()
+
+observeWorker()
+
+sendInput()
+
+cancelWorker()
+
+stopWorker()
+
+getStatus()
+
+reconcileWorker()
+
+dispose()
+
+Có typed protocol giữa AXIOREN Control Plane và WorkerHost.
+
+Worker identity tối thiểu:
+
+workerId
+
+taskId
+
+attemptId
+
+processId
+
+processCreationTime
+
+workerHostInstanceId
+
+leaseGeneration
+
+runtimeAdapterId
+
+Dùng Windows Job Objects cho process-tree lifecycle khi phù hợp.
+
+Phân biệt hai chính sách:
+
+TERMINATE_ON_HOST_EXIT
+
+Worker bị kết thúc khi supervisor sở hữu Job Object thực sự chết hoặc đóng Job handle theo contract.
+
+AXIOREN reconcile thành state phù hợp.
+
+PERSIST_AND_RECONCILE
+
+Chỉ hỗ trợ nếu có supervisor độc lập thực sự giữ process ownership và cơ chế tái kết nối được chứng minh.
+
+Không tuyên bố worker tồn tại qua host crash nếu Windows Job Object đang được cấu hình kill-on-close.
+
+Không coi PID đơn lẻ là worker identity.
+
+Acceptance
+
+G1-A01: Spawn một worker thực.
+
+G1-A02: Quan sát được PID, creation time, status, exit code.
+
+G1-A03: Stop worker kết thúc đúng process tree trong mode được hỗ trợ.
+
+G1-A04: Không có orphan process sau host shutdown theo termination policy.
+
+G1-A05: Không nhận nhầm process do PID reuse.
+
+G1-A06: UI không báo STOPPED trước khi runtime quan sát được terminal exit.
+
+4. G2 — STDIO / CONPTY RUNTIME ADAPTERS
+Objective
+
+Hỗ trợ các dạng coding CLI khác nhau mà không hardcode một IDE.
+
+Implementation
+
+Ưu tiên:
+
+Structured stdio subprocess.
+
+Framed JSON protocol nếu executor hỗ trợ.
+
+ConPTY khi CLI thực sự cần interactive terminal.
+
+Capability-specific adapters cho các runtime khác.
+
+Yêu cầu:
+
+stdout/stderr handling.
+
+Input serialization.
+
+Bounded output buffering.
+
+Backpressure.
+
+Cancellation.
+
+Timeout.
+
+Process exit detection.
+
+Structured error reporting.
+
+Safe argument/env handling.
+
+Secret redaction.
+
+Không dựa vào ANSI text hoặc prompt regex để khẳng định goal DONE nếu runtime không có contract xác nhận.
+
+Không tự động chuyển sang ConPTY nếu structured stdio hoạt động ổn định.
+
+Acceptance
+
+G2-A01: Một structured CLI worker hoạt động end-to-end.
+
+G2-A02: Một interactive CLI được nghiệm thu qua ConPTY nếu có executor và điều kiện chạy phù hợp; nếu thiếu prerequisite, đánh dấu UNSUPPORTED hoặc BLOCKED có bằng chứng.
+
+G2-A03: Cancel không để input/child process bị treo.
+
+G2-A04: Output lớn không làm crash host hoặc tăng bộ nhớ không giới hạn.
+
+G2-A05: Worker reports được chuyển thành canonical execution events.
+
+5. G3 — EVENT-DRIVEN EXECUTION & RECOVERY
+Objective
+
+Đảm bảo worker có thể được quan sát và phục hồi mà không tạo nguồn state thứ hai.
+
+Implementation
+
+Luồng authoritative:
+
+Command Plane → Scheduler/Dispatcher hiện có → WorkerHost → Runtime Events → Canonical Journal → Projection → UI
+
+Yêu cầu:
+
+worker.started
+
+worker.ready
+
+worker.activity
+
+worker.stopping
+
+worker.exited
+
+worker.lost
+
+worker.recovery
+
+Tên sự kiện chỉ là vocabulary mục tiêu; map vào schema hiện có, không tự tạo namespace song song.
+
+Đối với từng event:
+
+Correlation ID.
+
+Event sequence.
+
+Worker identity.
+
+Attempt identity.
+
+Cause/reason.
+
+Observed timestamp.
+
+State version.
+
+Recovery phải phân biệt:
+
+Process exited.
+
+Supervisor crashed.
+
+Connection lost.
+
+Task already completed.
+
+Tool side effect completed but acknowledgment missing.
+
+Unknown external side effects.
+
+Không tự retry write operations nếu chưa xác minh được an toàn.
+
+Không hứa exactly-once đối với side effects nằm ngoài cơ chế kiểm soát của AXIOREN.
+
+Acceptance
+
+G3-A01: Worker crash tạo state đúng.
+
+G3-A02: Host restart reconcile đúng lifecycle.
+
+G3-A03: Duplicate completion event không làm double-count.
+
+G3-A04: Stale worker lease không thể update task mới.
+
+G3-A05: Recovery không double-write artifact đã xác nhận.
+
+G3-A06: Unknown external effect dẫn đến BLOCKED/RECONCILE thay vì success giả.
+
+G3-A07: Không có LLM calls chỉ để polling worker idle.
+
+6. G4 — REAL TWO-WORKER CONCURRENCY
+Objective
+
+Nghiệm thu hai workers đồng thời với process ownership độc lập.
+
+Required Scenario
+
+Tạo một goal gồm ít nhất:
+
+Task A: thao tác trên artifact A.
+
+Task B: thao tác trên artifact B.
+
+Task C: phụ thuộc A và B.
+
+Worker 1 xử lý A.
+
+Worker 2 xử lý B.
+
+Task C chỉ được dispatch khi dependencies hợp lệ.
+
+Kiểm chứng bằng process IDs, attempt IDs, journal timestamps, artifact outputs và timeline.
+
+Failure Injection
+
+Kill Worker 1 khi Worker 2 đang chạy.
+
+Cancel Task B.
+
+Restart WorkerHost.
+
+Duplicate dispatch request.
+
+Stale lease.
+
+Delayed exit event.
+
+Acceptance
+
+G4-A01: Hai OS worker processes thực sự tồn tại đồng thời.
+
+G4-A02: Worker identity và task ownership không bị nhầm.
+
+G4-A03: Task dependencies được enforce, không chỉ hiển thị trên Graph.
+
+G4-A04: Một worker crash không tự động làm hỏng worker còn lại.
+
+G4-A05: Retry giới hạn và đúng policy.
+
+G4-A06: Không duplicate writes.
+
+G4-A07: Không orphan processes sau cleanup theo lifecycle policy.
+
+G4-A08: UI thể hiện state đúng cho từng worker.
+
+G4-A09: Test dùng workspaces/artifacts cách ly.
+
+G4-A10: Process isolation, filesystem isolation và security sandbox được mô tả riêng, không đánh đồng.
+
+Windows Job Objects và Git worktrees không tự tạo security sandbox.
+
+Nếu cần restricted execution thực sự, phải dùng một isolation backend đáp ứng OS-level containment; nếu chưa có thì báo UNSUPPORTED.
+
+Không mở 15-worker stress test trước khi hai worker PASS.
+
+7. G5 — UI, GRAPH & OBSERVABILITY INTEGRATION
+Objective
+
+Hiển thị runtime mới trên các surfaces đang có.
+
+Không xây Worker Dashboard thứ hai.
+
+UI Requirements
+
+Trong Board/Graph/Inspector:
+
+Worker STARTING.
+
+ACTIVE.
+
+WAITING.
+
+STOPPING.
+
+EXITED.
+
+LOST.
+
+RECOVERING.
+
+UNKNOWN.
+
+Status phải có nguồn từ runtime/projection.
+
+Các actions:
+
+Inspect process.
+
+Open trace.
+
+Stop worker.
+
+Cancel task.
+
+View errors.
+
+View recovery history.
+
+Mọi nút phải có command thật.
+
+Observability
+
+Ghi:
+
+Worker start/stop.
+
+Process duration.
+
+Exit code.
+
+Resource measurements.
+
+Crash/recovery.
+
+Task correlation.
+
+Model/tool execution relationship.
+
+Không thêm canonical event store.
+
+Acceptance
+
+G5-A01: Graph/Board state khớp journal.
+
+G5-A02: Stop Worker cập nhật sau observed exit.
+
+G5-A03: Crash được biểu diễn trung thực.
+
+G5-A04: Replay không trộn latest runtime state với historical state.
+
+G5-A05: Observability xem được worker lifecycle trace.
+
+G5-A06: Plugin disable không ảnh hưởng worker execution.
+
+G5-A07: Dark/Light và accessibility không regression.
+
+8. PERFORMANCE & RELIABILITY
+
+Đo trên Windows thực:
+
+Idle CPU/RAM.
+
+Worker spawn latency.
+
+Worker shutdown latency.
+
+Event delivery latency.
+
+Process-tree cleanup duration.
+
+Host memory growth.
+
+Concurrent worker overhead.
+
+Recovery/reconciliation duration.
+
+Ghi p50/p95 khi đủ samples.
+
+Không suy luận từ synthetic benchmark ra model runtime thật.
+
+Không có LLM polling khi không cần.
+
+Không khẳng định zero CPU/RAM.
+
+9. CROSS-CUTTING REGRESSION
+
+Bắt buộc giữ:
+
+G1 single-loop correctness.
+
+Model/tool execution.
+
+Permission deny — zero side effect.
+
+Apps Registry.
+
+Graph V2.
+
+Direct Mode.
+
+Orchestrate Mode.
+
+Canonical event replay.
+
+Observability.
+
+E02 live spans.
+
+Accessibility.
+
+Crash recovery.
+
+Tests:
+
+Unit.
+
+Integration.
+
+Windows process runtime.
+
+Fault injection.
+
+Playwright E2E.
+
+Relevant build/typecheck.
+
+Không biến failures mới thành SKIP.
+
+Không dùng mock subprocess để nghiệm thu OS process lifecycle.
+
+10. RISKS & MITIGATIONS
+Risk	Mitigation
+Orphan process	Job Objects + process-tree verification
+PID reuse	PID + creation time + host identity
+Host crash	Explicit lifecycle policy + reconciliation
+Duplicate tool write	Attempt fencing + artifact/side-effect checks
+Nested execution loops	Retain G1 single-loop contract
+ConPTY output ambiguity	Structured protocols preferred
+Unbounded memory	Bounded buffers and queues
+Worker races	Versioned state + idempotency
+False sandbox claims	Capability-specific OS containment
+UI state drift	Canonical projection + reconnect tests
+Worker overload	maxWorkers + admission budgets
+Scope expansion	Two-worker gate before scaling
+11. SCOPE OUT
+
+Không triển khai trong G4:
+
+Full platform redesign.
+
+Second orchestration engine.
+
+Second canonical event store.
+
+Hardcoded coding IDE.
+
+Multi-IDE concurrent coding ownership.
+
+15-agent production claim.
+
+Full VM sandbox platform.
+
+Remote gateway implementation.
+
+Model training.
+
+Paid API fallback.
+
+Redesign Observability UI ngoài các thay đổi bắt buộc để hiển thị runtime.
+
+12. DEVELOPMENT AUTHORIZATION
+
+Owner cấp FULL DEVELOPMENT AUTONOMY cho coding agent hiện tại trong AXIOREN workspace.
+
+Được phép:
+
+Edit/refactor/deprecate scoped code.
+
+Add Windows-native runtime components.
+
+Install necessary dependencies.
+
+Run CLI/GUI/build/tests.
+
+Launch and terminate owned test processes.
+
+Create scratch workspaces.
+
+Use approved free model quota.
+
+Commit locally.
+
+Không tự push remote, xóa dữ liệu ngoài scope, tác động process không thuộc worker test, hoặc công khai control services.
+
+Chỉ một coding owner.
+
+13. FINAL DELIVERY
+
+Bàn giao:
+
+Git HEAD/tree hash.
+
+Files/modules changed.
+
+WorkerHost architecture.
+
+Process ownership contract.
+
+Stdio/ConPTY capability matrix.
+
+Job Object lifecycle evidence.
+
+Two-worker E2E results.
+
+Crash/restart/orphan tests.
+
+Journal + projection proof.
+
+Playwright screenshots.
+
+Observability traces.
+
+Resource/latency measurements.
+
+Known limitations.
+
+Local commits và rollback plan.
+
+FINAL EXIT CRITERIA
+
+G4 COMPLETE khi:
+
+Windows WorkerHost chạy thật.
+
+Lifecycle ownership rõ.
+
+Process-tree cleanup đúng.
+
+Event-driven state consistent.
+
+Crash/recovery có bằng chứng.
+
+Hai worker concurrency E2E PASS.
+
+Không duplicate side effects trong các test đã xác định.
+
+UI/Graph/Observability phản ánh đúng worker state.
+
+Build/regression PASS.
+
+IDE-agnostic core được giữ nguyên.
+
+Do not fake process isolation, completed tasks, usage metrics or runtime health.
+
+EXECUTE FROM CURRENT CHECKPOINT — IMPLEMENT → TEST → INJECT FAILURE → RECOVER → MEASURE → COMMIT LOCALLY → REPORT.
+
+Chốt REVIEW-16: E02 đã PASS và Master Goal được đóng theo evidence báo cáo. G4 được phê duyệt để tiếp tục, không cần hỏi lại các quyết định triển khai thông thường.

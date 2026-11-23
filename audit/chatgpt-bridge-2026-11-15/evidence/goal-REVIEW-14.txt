@@ -1,0 +1,89 @@
+AXIOREN REVIEW-14 GOAL (web reviewer, conversation 6af5da45-a8c8-83ec-89c2-36ac80318609):
+
+VERDICT: FUNCTIONAL PASS / UX CONDITIONAL PASS — UX Grade 8.3/10 (Contrast 9, IA 7.5, Functional depth 8.5, Honest states 9, Responsiveness 7.5).
+
+4. Chỉ thị gửi lại coding agent — REVIEW-14
+Viết
+AXIOREN-REVIEW-13 — UX VERDICT & NEXT ACTIONS
+
+Review verdict: FUNCTIONAL PASS / UX CONDITIONAL PASS
+Reported HEAD: 1675e9ed
+UX Grade: 8.3/10
+
+OWNER DECISION
+
+Chấp nhận tiến độ G1/G2/G3 theo reported evidence. Không yêu cầu redesign toàn bộ giao diện.
+
+PRIORITY 1 — Accessibility Names
+
+Sửa Work composer textarea thiếu accessible name.
+
+Audit và xử lý 12 unnamed controls được báo cáo.
+
+Bổ sung semantic labels, keyboard navigation và Playwright accessibility assertions.
+
+Các control thuộc DSH-shared chrome cần sửa bằng extension seam hoặc component API phù hợp, không dùng DOM hacks.
+
+PRIORITY 2 — Interactive Hit Targets
+
+Audit 21 hit targets nhỏ hơn 24px.
+
+Mở rộng hit area cho controls quan trọng; icon vẫn giữ kích thước thị giác hợp lý.
+
+Kiểm tra Work, Direct, Board và màn 450px.
+
+Các thành phần nhỏ có label-clickable area phải đo vùng tương tác thực, không chỉ icon bounding box.
+
+SMALL CLEANUP
+
+Nâng 6 nhãn Diagnostics từ 11px lên ít nhất 12px.
+
+Không thay toàn bộ typography nếu design tokens hiện tại đã đạt contrast.
+
+Graph density và mixed EN/VI copy giữ trong UX backlog riêng, không chặn milestone này.
+
+ACCEPTANCE
+
+A1. Unnamed actionable controls trong AXIOREN workspace = 0.
+
+A2. Work composer có accessible name và keyboard interaction hoạt động.
+
+A3. Không còn hit target nhỏ hơn 24px trong những control thuộc phạm vi AXIOREN đã audit; các control shared upstream còn tồn tại phải được liệt kê riêng và có hướng sửa cụ thể.
+
+A4. 17 focus-ring cases cũ vẫn PASS và kiểm lại các controls mới sửa.
+
+A5. Tất cả text trong phạm vi đo đáp ứng contrast AA; không còn nhãn Diagnostics 11px.
+
+A6. Playwright ladder PASS, Bridge regression PASS, relevant build/typecheck PASS.
+
+A7. Chụp before/after ở 450px, 1366px và 1920px, Dark/Light.
+
+A8. Báo lại số liệu: unnamed controls trước/sau, hit targets trước/sau, min font trước/sau, contrast failures và console errors.
+
+PRODUCT PRIORITY AFTER REVIEW-14
+
+Không mở thêm vòng redesign dài.
+
+Tiếp tục hoàn thiện:
+
+Apps Registry và tool/provider capabilities.
+
+Observability real traces và diagnostics.
+
+G4 Event-Driven Windows Worker Runtime.
+
+Graph/Replay readability và localization ở milestone UX phù hợp.
+
+Một coding owner, Full Development Autonomy, IDE-agnostic core. Không push remote hoặc tạo backend trùng.
+
+EXECUTE → MEASURE → FIX → VERIFY → COMMIT LOCALLY → CONTINUE.
+
+5. Quyết định nghiệm thu
+
+AXIOREN UI/UX: CONDITIONAL PASS.
+
+Mình không chấm FAIL vì các số liệu bạn báo cáo cho thấy nền tảng thiết kế và tương tác đã vượt xa prototype ban đầu: contrast tốt, focus ring hoạt động, Apps có lệnh thật, Observability có trace hierarchy và model execution đã được ghi nhận bằng runtime evidence.
+
+Nhưng cũng chưa nên chấm FULL PASS khi còn 12 controls thiếu tên và 21 vùng tương tác nhỏ.
+
+Mục tiêu REVIEW-14: khép lại accessibility debt bằng số đo cụ thể, không dành thêm nhiều vòng chỉ để làm đẹp screenshot. Sau đó chuyển trọng tâm sang năng lực vận hành dài hạn của AXIOREN: runtime event-driven, worker lifecycle, isolation và recovery trên Windows.

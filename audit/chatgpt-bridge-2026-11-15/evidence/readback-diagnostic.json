@@ -1,0 +1,13 @@
+{
+  "report": {
+    "wantedLength": 443,
+    "gotLength": 443,
+    "firstDifferenceAt": 443,
+    "wantedContext": "\"tion?\\n2. second question?\\nPlanned next actions:\\n- - next one\"",
+    "gotContext": "\"tion?\\n2. second question?\\nPlanned next actions:\\n- - next one\"",
+    "wantedLines": 19,
+    "gotLines": 19
+  },
+  "wanted": "AXIOREN-REVIEW request AXIOREN-REVIEW-3\nAXIOREN BRIDGE ONLINE — INDEPENDENT AUDIT REMEDIATION\nPhase / gate: diagnostic\nGit HEAD: diag (diag)\nGoal status: diag\nChanges since the previous review:\n- - bullet one\n- - bullet two\nTests and runtime evidence:\n- - test one\n- 1. numbered one\n- 2. numbered two\nFindings / blockers:\n- - finding one\nQuestions I need you to assess:\n1. first question?\n2. second question?\nPlanned next actions:\n- - next one",
+  "got": "AXIOREN-REVIEW request AXIOREN-REVIEW-3\nAXIOREN BRIDGE ONLINE — INDEPENDENT AUDIT REMEDIATION\nPhase / gate: diagnostic\nGit HEAD: diag (diag)\nGoal status: diag\nChanges since the previous review:\n- - bullet one\n- - bullet two\nTests and runtime evidence:\n- - test one\n- 1. numbered one\n- 2. numbered two\nFindings / blockers:\n- - finding one\nQuestions I need you to assess:\n1. first question?\n2. second question?\nPlanned next actions:\n- - next one"
+}

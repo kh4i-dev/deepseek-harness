@@ -1,0 +1,41 @@
+AXIOREN-REVIEW request AXIOREN-REVIEW-2
+
+AXIOREN BRIDGE ONLINE — INDEPENDENT AUDIT REMEDIATION
+
+Phase / gate: Gate 3.5R hardening — independent re-verification of the five P1 findings
+Git HEAD: a118b0a1 (2 untracked entries (.claude/goal/, audit/), no tracked file modified)
+Goal status: active — bridge E1/E6 proven, E2/E3 running now
+
+Changes since the previous review:
+- No production source changed by this session; the tree was consolidated by a parallel worker during it (263016de -> c4f26b25 -> a118b0a1).
+- Added an untracked verification harness and this bridge under audit/, outside the shipped source tree.
+
+Tests and runtime evidence:
+- Bridge unit suite: 148/148 (node --test --test-concurrency=1 in extensions/jev-hub-bridge); P2-06 broken test command no longer reproduces.
+- Mission Control command plane 25/25, baseline 3/3, acceptance suite 140 pass / 0 fail / 5 blocked.
+- Five P1 probes re-run independently on the merged tree: 8/8 PASS.
+- P1-01 dependency: was 3 spawns with all tasks running -> now 1 spawn, dependent blocked "prerequisite did not verify"; missing dependency and cycle both 422 with zero spawn.
+- P1-02 stale snapshot: seqs were [1,2,2] duplicated -> now [1,2,3] contiguous.
+- P1-03 CLI scope: was exit 0 with a file written outside the workspace -> now UNSUPPORTED_CONTAINMENT, no file created.
+- P1-04 reviewer: was approved while an undeclared file existed -> now rejected diff-out-of-scope; the declared-only control still approves.
+- P1-05 duplicate name: was 2 spawns with 1 stored task -> now 422, zero spawn, no partial admission.
+- Bridge E1 connect: exact conversation tab reused, no duplicate tab opened.
+- Bridge E6 negative probes all refused: wrong conversation, canvas focused, owner draft present, stale observation, duplicate requestId.
+
+Findings / blockers:
+- BLOCKER resolved: the ChatGPT Web bridge previously had no CDP endpoint because Brave was not started with --remote-debugging-port. Relaunching Brave 157 with an explicit --user-data-dir restores the endpoint on 127.0.0.1:9222 only.
+- The composer id #prompt-textarea no longer exists in this ChatGPT build; the composer is now [data-chatgpt-composer] > [contenteditable=true][role=textbox][aria-label="Hỏi ChatGPT"], and the send control is a button labelled "Gửi" that replaces the voice button only after text exists.
+- The conversation contains two Canvas writing blocks ([data-oai-writing-block-surface], aria-label "Bắt đầu viết"); the guard refuses to type whenever a writing block holds focus.
+- Still blocked: 5 Mission Control acceptance cases need the command plane mounted in the host, which requires the journal-write ownership decision (API.md section 9).
+- Unverified here: no build/typecheck/coverage/snapshot run; risk R1 boot-while-verifying not re-probed; P2-07/08/09/10 and R2-R5 untouched.
+
+Questions I need you to assess:
+1. Does the P1-03 remedy satisfy the finding? Restricted CLI execution is now blocked outright rather than contained, because no OS containment provider exists in the bridge. Is fail-closed refusal acceptable as the interim contract, or is a real sandbox provider required before the gate can pass?
+2. P1-04 now bounds wrong approval but still reports outsideEffects UNKNOWN. Is bounding approval sufficient for Gate 3.5R, or must the reviewer observe and attribute external effects before the gate passes?
+3. The command plane needs to write the journal, which API.md section 9 currently forbids for Mission Control. Should the bridge host own the single writer and expose a narrow command port, or should Mission Control become the writer with a signed-off contract change?
+4. Given the tree is being modified by parallel workers, what is the correct merge and ownership protocol so a verification result names the exact commit it accepted?
+
+Planned next actions:
+- Prove E2 safe send, E3 real receive and E4 goal resume with this message.
+- Prove E5 recovery: drop the CDP connection mid-request, reconnect, reconcile and confirm no duplicate send.
+- Then take P2-08 token budget enforcement and risk R1 boot-while-verifying, in the audit order.

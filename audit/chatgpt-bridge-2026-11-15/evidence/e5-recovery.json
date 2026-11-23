@@ -1,0 +1,51 @@
+{
+  "at": "2026-11-15T17:42:34.473Z",
+  "conversationId": "6af5da45-a8c8-83ec-89c2-36ac80318609",
+  "steps": [
+    {
+      "name": "before_reload",
+      "markerOccurrences": 4,
+      "bubblesWithMarker": 1,
+      "userBubbles": 1
+    },
+    {
+      "name": "reload_dispatched",
+      "markerAtDispatch": 4
+    },
+    {
+      "name": "stale_session_rejected",
+      "failed": true
+    },
+    {
+      "name": "after_reconnect",
+      "url": "https://chatgpt.com/c/6af5da45-a8c8-83ec-89c2-36ac80318609",
+      "stillExactConversation": true,
+      "markerOccurrences": 4,
+      "bubblesWithMarker": 1,
+      "composerEmpty": true,
+      "userBubbles": 1
+    },
+    {
+      "name": "replay_after_reconnect",
+      "refused": true,
+      "code": "DUPLICATE_REQUEST"
+    },
+    {
+      "name": "after_replay_attempt",
+      "markerOccurrences": 4,
+      "bubblesWithMarker": 1,
+      "userBubbles": 1
+    }
+  ],
+  "answeredRequestId": "AXIOREN-REVIEW-3",
+  "verdict": {
+    "noDuplicateMessage": true,
+    "markerStillOneUserTurn": 1,
+    "bodyMarkerOccurrencesIncludesReplyEchoes": 4,
+    "pendingReviewPreserved": true,
+    "responseFingerprintStable": true,
+    "noDuplicateTask": true,
+    "bridgeStillUsable": true,
+    "composerClean": true
+  }
+}
