@@ -46,6 +46,7 @@ export interface WorkerCommand {
 export interface SpawnWorkerCommand extends WorkerCommand {
   readonly taskId: TaskId
   readonly commandLine: string
+  readonly args?: readonly string[]
   readonly capabilities?: readonly WorkerCapability[]
 }
 

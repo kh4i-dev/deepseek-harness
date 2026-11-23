@@ -7,9 +7,11 @@ import {
   allocPtrSlot,
   allocStartupInfo,
   allocUint32,
+  allocUint64,
   decodeProcessInfo,
   decodePtr,
   decodeUint32,
+  decodeUint64,
   encodeStartupInfo,
   isNullPtr,
   throwLastError,
@@ -570,6 +572,31 @@ export function spawnCurrentTokenJobProcess(
       startupInfo,
       processInfo,
     ))
+}
+
+/**
+ * Read the OS-sourced process creation time as a FILETIME value.
+ * @param api - active binding table.
+ * @param process - caller-owned process handle.
+ * @returns FILETIME (100-ns intervals since 1601-01-01) from GetProcessTimes.
+ */
+export function readProcessCreationTime(api: Win32ProcessBindings, process: NativePtr): bigint {
+  const koffi = requireKoffi()
+  const creation = allocUint64()
+  const exitTime = allocUint64()
+  const kernel = allocUint64()
+  const user = allocUint64()
+  try {
+    if (api.getProcessTimes(process, creation, exitTime, kernel, user) === 0) {
+      throwLastError(api, 'GetProcessTimes')
+    }
+    return decodeUint64(creation)
+  } finally {
+    koffi.free(creation)
+    koffi.free(exitTime)
+    koffi.free(kernel)
+    koffi.free(user)
+  }
 }
 
 /**

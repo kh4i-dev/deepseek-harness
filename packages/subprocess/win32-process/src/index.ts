@@ -5,8 +5,10 @@ export * from './errors.ts'
 export {
   allocPtrSlot,
   allocUint32,
+  allocUint64,
   decodePtr,
   decodeUint32,
+  decodeUint64,
   extendWin32ProcessBindings,
   isNullPtr,
   loadWin32ProcessBindings,
@@ -24,6 +26,7 @@ export {
   isJobEmpty,
   pollProcessExit,
   probeCurrentTokenJobSupport,
+  readProcessCreationTime,
   spawnInheritedJobProcess,
   spawnCurrentTokenJobProcess,
   spawnPipedProcess,

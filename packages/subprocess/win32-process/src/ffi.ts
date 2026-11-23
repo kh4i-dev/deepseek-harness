@@ -121,6 +121,13 @@ export interface Win32ProcessBindings {
   terminateProcess(process: NativePtr, exitCode: number): number
   terminateJobObject(job: NativePtr, exitCode: number): number
   getStdHandle(stdHandle: number): NativePtr
+  getProcessTimes(
+    process: NativePtr,
+    creationTime: NativePtr,
+    exitTime: NativePtr,
+    kernelTime: NativePtr,
+    userTime: NativePtr,
+  ): number
 }
 
 /** Generic Win32 calls plus Node's libuv descriptor-to-handle bridge. */
@@ -195,6 +202,23 @@ export function allocPtrSlot(): NativePtr {
  */
 export function allocUint32(): NativePtr {
   return requireKoffi().alloc('uint32', 1) as NativePtr
+}
+
+/**
+ * Allocate a uint64 out-parameter slot.
+ * @returns allocated native slot.
+ */
+export function allocUint64(): NativePtr {
+  return requireKoffi().alloc('uint64', 1) as NativePtr
+}
+
+/**
+ * Decode a uint64 out-parameter.
+ * @param slot - uint64 slot filled by Win32.
+ * @returns decoded unsigned 64-bit value.
+ */
+export function decodeUint64(slot: NativePtr): bigint {
+  return requireKoffi().decode(slot, 'uint64') as bigint
 }
 
 /**
@@ -308,6 +332,9 @@ function bindings(): CurrentTokenProcessBindings {
     terminateProcess: bind(kernel32, 'TerminateProcess', 'int', [PVOID, 'uint32']),
     terminateJobObject: bind(kernel32, 'TerminateJobObject', 'int', [PVOID, 'uint32']),
     getStdHandle: bind(kernel32, 'GetStdHandle', PVOID, ['int']),
+    getProcessTimes: bind(kernel32, 'GetProcessTimes', 'int', [
+      PVOID, koffi.pointer('uint64'), koffi.pointer('uint64'), koffi.pointer('uint64'), koffi.pointer('uint64'),
+    ]),
     uvGetOsfhandle: node.func('uv_get_osfhandle', PVOID, ['int']),
   } as unknown as CurrentTokenProcessBindings
   return cached

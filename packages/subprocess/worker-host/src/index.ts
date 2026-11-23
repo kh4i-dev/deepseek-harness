@@ -9,3 +9,5 @@ export {
   WorkerHostError,
   WorkerRegistry,
 } from './registry.ts'
+export { Win32ProcessWorkerHost, WorkerInputUnsupported } from './win32-host.ts'
+export type { Win32ProcessWorkerHostOptions } from './win32-host.ts'
