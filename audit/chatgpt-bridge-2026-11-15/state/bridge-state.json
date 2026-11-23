@@ -4,14 +4,14 @@
   "conversationUrl": "https://chatgpt.com/c/6af5da45-a8c8-83ec-89c2-36ac80318609",
   "goalId": "axioren-chatgpt-bridge",
   "browserSessionId": "612A87FBE4B61D9AE15BBCE4140836B2",
-  "lastSentMessageId": "AXIOREN-REVIEW-18@landed",
+  "lastSentMessageId": "AXIOREN-REVIEW-19@landed",
   "lastSentFingerprint": "7f830499855b0268",
-  "lastReceivedResponseId": "response-1d232df6e9c658f7",
-  "lastReceivedFingerprint": "1d232df6e9c658f7",
+  "lastReceivedResponseId": "response-bab429bd8570adb0",
+  "lastReceivedFingerprint": "bab429bd8570adb0",
   "checkpoint": {
     "stage": "CHATGPT_RESPONSE_RECEIVED",
-    "requestId": "AXIOREN-REVIEW-18",
-    "at": "2026-11-23T18:48:57.711Z"
+    "requestId": "AXIOREN-REVIEW-19",
+    "at": "2026-11-23T19:44:16.160Z"
   },
   "pendingRequests": {
     "AXIOREN-REVIEW-1": {
@@ -337,6 +337,26 @@
         "echoesRequest": true,
         "receivedAt": "2026-11-23T18:48:57.711Z"
       }
+    },
+    "AXIOREN-REVIEW-19": {
+      "status": "answered",
+      "attempts": 1,
+      "bodyLength": 3583,
+      "bodyFingerprint": "dc686e9af356c5f0",
+      "sentAt": "2026-11-23T19:42:57.586Z",
+      "submitPath": "pointer-sequence-eval-focus",
+      "attachments": [
+        "g1-2-win32-host.png"
+      ],
+      "response": {
+        "turnIndex": 2,
+        "responseId": "response-bab429bd8570adb0",
+        "fingerprint": "bab429bd8570adb0",
+        "text": "AXIOREN-REVIEW-19 — G4 G1.2 Acceptance\nG1.2 CONDITIONAL PASS — GO G1.3\n\nQuyết định: Chấp nhận phần triển khai Native WorkerHost đã có bằng chứng, cho phép tiếp tục G1.3 Job Object Lifecycle Hardening. Không yêu cầu thiết kế lại WorkerHost.\n\nTheo báo cáo tại HEAD dbb06b20, AXIOREN đã tiến từ typed contract sang quản lý Windows subprocess thật. Đây là một bước quan trọng của G4.\n\n1. Nghiệm thu G1.2\n\nTiêu chí\n\n\t\n\nVerdict\n\n\n\n\nNative process spawn, PID thật\n\n\t\n\nPASS theo báo cáo\n\n\n\n\nGetProcessTimes lấy creation time\n\n\t\n\nPASS\n\n\n\n\nSuspended → Assign Job → Resume\n\n\t\n\nPASS về trình tự source\n\n\n\n\nObserve exit code\n\n\t\n\nPASS\n\n\n\n\nStop một process qua Job Object\n\n\t\n\nPASS\n\n\n\n\nStale lease / duplicate stop\n\n\t\n\nPASS\n\n\n\n\nKhông còn active worker khi executable không tồn tại\n\n\t\n\nPASS\n\n\n\n\nParent + child process-tree cleanup\n\n\t\n\nPENDING\n\n\n\n\nHost crash ở giữa launch/assign\n\n\t\n\nPENDING\n\n\n\n\nFailed Job assignment/resume fault injection\n\n\t\n\nPENDING\n\n\n\n\nUnrelated-process isolation\n\n\t\n\nPENDING\n\n\n\n\nHandle-leak measurement\n\n\t\n\nPENDING\n\n19/19 WorkerHost\n59/59 Win32 Process\nTypeScript PASS\n\nLưu ý: kết quả này dựa trên báo cáo của coding agent. Mình chưa độc lập chạy các bài test trên máy Windows hoặc kiểm tra source tại commit đó.\n\nĐiểm cần bổ sung trước khi công nhận G1 toàn diện\n\nCREATE_SUSPENDED → AssignProcessToJobObject → ResumeThread giải quyết được việc thread chính thực thi trước khi gắn Job, nhưng chưa loại bỏ hoàn toàn cửa sổ crash giữa tạo process và assign Job.\n\nNếu host chết trong khoảng này, process đang suspended có thể chưa thuộc Job Object nào. Vì vậy không thể dùng test missing executable để chứng minh đầy đủ invariant \"failure paths leave no orphan\".\n\nWindows hỗ trợ PROC_THREAD_ATTRIBUTE_JOB_LIST để khai báo Job ngay lúc tạo process trên Windows 10 trở lên. Đó là phương án đáng kiểm tra nếu cần đóng khoảng trống này; không nhất thiết phải viết lại FFI ngay trước khi phân tích và đo được rủi ro. \nMicrosoft Learn\n+2\n\n2. Quyết định kiến trúc G1.3\n\nGiữ nguyên packages/subprocess/worker-host và win32-process.\n\nG1.3 phải tập trung vào bốn vấn đề còn thiếu: process-tree ownership, failure injection, unrelated-process isolation và resource cleanup.\n\nKhông phát triển thêm UI, ConPTY hoặc scheduler trong slice này.\n\nWriting\nAXIOREN-REVIEW-19 — G4 G1.3 EXECUTION DIRECTIVE\n\nDecision: CONTINUE\nGate: G1.2 CONDITIONAL PASS → G1.3 JOB OBJECT HARDENING\nBaseline: dbb06b20\nProject: E:\\Workspace\\Projects\\Axioren\nCoding Owner: ONE\nAutonomy: FULL DEVELOPMENT\n\nOBJECTIVE\n\nHoàn thiện và nghiệm thu Windows Job Object lifecycle ownership bằng OS-process tests thực.\n\nTập trung chứng minh không có orphan processes, không kill nhầm unrelated processes, không leak handles và không sai trạng thái khi host/process gặp lỗi.\n\nKhông tạo execution loop, scheduler hoặc event store thứ hai.\n\nP0 — LAUNCH/ASSIGN CRASH WINDOW\n\nAudit CREATE_SUSPENDED → AssignProcessToJobObject → ResumeThread.\n\nXác định cửa sổ crash trước Job assignment.\n\nXây deterministic fault-injection harness cho launch, assignment và resume.\n\nKiểm tra Windows creation-time Job association bằng STARTUPINFOEXW và PROC_THREAD_ATTRIBUTE_JOB_LIST trên hệ điều hành được hỗ trợ.\n\nSo sánh độ phức tạp, khả năng tương thích và failure guarantees.\n\nChọn giải pháp nhỏ nhất đáp ứng termination policy.\n\nKhông tuyên bố crash-safe tuyệt đối khi còn một cửa sổ orphan không kiểm soát.\n\nKhông silently fallback sang đường launch kém an toàn nếu capability bắt buộc là crash-safe assignment.\n\nAcceptance P0:\n\nProcess không chạy application code trước khi Job ownership hợp lệ.\n\nAssignment failure không để worker chạy ngoài Job.\n\nResume failure được cleanup.\n\nCrash/kill host ở các checkpoint quan trọng được kiểm tra.\n\nCác trường hợp không bảo đảm cleanup phải fail-closed hoặc được báo UNSUPPORTED.\n\nP1 — REAL PROCESS-TREE CLEANUP\n\nTạo fixture:\n\nWorker Parent → Child Process → Grandchild Process\n\nCác processes phải có PID và creation time riêng.\n\nTest:\n\nSpawn parent.\n\nParent spawn child.\n\nChild spawn grandchild.\n\nQuan sát Job membership.\n\nStop worker bằng Job termination.\n\nXác minh parent, child và grandchild đã exit.\n\nKiểm tra Job accounting khi có khả năng truy vấn.\n\nKhông dùng PID existence đơn lẻ làm bằng chứng identity.\n\nTest thêm child-process breakaway behavior và nested Job limitations theo Windows contract.\n\nAcceptance: owned tree kết thúc, không có survivor trái policy.\n\nP2 — UNRELATED PROCESS ISOLATION\n\nSpawn một control process độc lập ngoài WorkerHost.\n\nSpawn một WorkerHost-owned process.\n\nStop owned worker.\n\nXác minh control process vẫn chạy.\n\nLặp lại với duplicate stop, stale lease, forged worker identity và host dispose.\n\nChỉ terminate processes do test tạo và sở hữu.\n\nAcceptance: zero unrelated-process termination.\n\nP3 — HANDLE & RESOURCE LIFECYCLE\n\nĐo:\n\nProcess handles.\n\nThread handles.\n\nJob Object handles.\n\nPipe handles nếu có.\n\nHost memory.\n\nActive worker registry count.\n\nChạy tối thiểu 100 spawn/observe/stop/dispose cycles, gồm successful và failure paths.\n\nGhi baseline, final count, peak và xu hướng tăng.\n\nKhông dùng một con số handle snapshot duy nhất để chứng minh không leak.\n\nAcceptance: không có tăng trưởng tài nguyên không giới hạn hoặc retained handles không giải thích được.\n\nP4 — HOST CRASH & TERMINATION POLICY\n\nKiểm chứng TERMINATE_ON_HOST_EXIT qua một supervisor test process thật.\n\nPhải phân biệt:\n\nGraceful dispose().\n\nForced termination của WorkerHost owner.\n\nSIGKILL-equivalent/TerminateProcess trên host.\n\nCrash trước Job assignment.\n\nCrash sau Job assignment.\n\nCrash sau ResumeThread.\n\nLưu ý kill-on-close phụ thuộc việc Job handle cuối cùng được đóng. Không được vô tình truyền Job handle vào child process làm thay đổi semantics.\n\nGiữ PERSIST_AND_RECONCILE UNSUPPORTED cho đến khi có independent supervisor thực.\n\nP5 — REGRESSION\n\nChạy:\n\nWorkerHost contract suite.\n\nWin32-process suite.\n\nReal Windows lifecycle suite.\n\nFault injection.\n\nRelevant TypeScript/build.\n\nSingle-loop regression.\n\nDirect/Orchestrate smoke nếu thay đổi ảnh hưởng runtime path.\n\nKhông thay native process acceptance bằng mocks.\n\nREQUIRED EVIDENCE\n\nBàn giao:\n\nGit HEAD/tree.\n\nChanges và Win32 API contracts.\n\nParent/child/grandchild PID + creationTime + exit evidence.\n\nJob membership/accounting.\n\nLaunch/assign/resume fault-injection results.\n\nHost-crash results.\n\nUnrelated-process survival proof.\n\nHandle-count baseline/delta.\n\nPASS/PARTIAL/BLOCKED matrix.\n\nLocal commit và remaining limitations.\n\nEXIT RULE\n\nG1.3 PASS khi process-tree cleanup, unrelated-process isolation, host termination policy, failure paths và handle lifecycle được nghiệm thu trên Windows thực.\n\nSau G1.3 PASS, tiếp tục G1.4 canonical journal integration.\n\nIMPLEMENT → FAULT-INJECT → OBSERVE OS STATE → VERIFY CLEANUP → COMMIT → CONTINUE.\n\n3. Hướng tiếp theo\n\nG1.3 — Job Object Hardening: đóng các rủi ro về process tree và crash window.\n\nG1.4 — Canonical Journal: nối worker.* lifecycle vào một journal hiện có, kiểm tra replay và idempotency.\n\nG2 — stdio/ConPTY: triển khai I/O adapters cho coding CLI, không tạo agent loop mới.\n\nG3–G4 — Recovery & Concurrency: nghiệm thu host crash, reconciliation và hai worker thật chạy đồng thời.\n\nKết luận REVIEW-19: G1.2 đủ tốt để đi tiếp, chưa đủ để tuyên bố OS-process lifecycle an toàn toàn diện. Giữ nguyên kiến trúc và giải quyết những điểm còn thiếu trong G1.3. Đây là hướng có giá trị nhất trước khi nối WorkerHost vào canonical journal và mở rộng điều phối nhiều worker.",
+        "attribution": "request-id-echo",
+        "echoesRequest": true,
+        "receivedAt": "2026-11-23T19:44:16.160Z"
+      }
     }
   },
   "retryCounters": {
@@ -357,7 +377,7 @@
   },
   "bridgeStatus": "RESPONSE_RECEIVED",
   "createdAt": "2026-11-15T17:09:22.053Z",
-  "updatedAt": "2026-11-23T18:48:57.712Z",
+  "updatedAt": "2026-11-23T19:44:16.161Z",
   "seen": {
     "ownerMessages": {
       "14a1fa7801293d90": {
