@@ -711,6 +711,9 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     expect(ownTaskId, `task id for goal ${goalId}`).not.toBe(undefined)
     const sessionId = graphPayload.graphV2?.tasks?.[ownTaskId]?.sessionId
     expect(sessionId, 'native sessionId in Graph V2 detail').not.toBe(undefined)
+    // The journal poller derives spans on a 2s cadence; the loop-owner close is
+    // the LAST event of a run — give the poller one cadence before querying.
+    await page.waitForTimeout(3000)
     // E02 decisive: the rpc channel serves spans for that session over the
     // authenticated same-origin transport (client-request envelope, like the
     // client-connection rpc wire).
