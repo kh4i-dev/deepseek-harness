@@ -38,17 +38,25 @@ for (let i = 0; i < 8; i += 1) {
 const pre = await observe(session, null)
 if ((pre.editorText ?? '').trim() !== '') { console.log('OWNER_DRAFT_PRESENT:', (pre.editorText ?? '').slice(0, 80)); session.close(); process.exit(4) }
 
-// Attach images; verify chips actually render, else retry on the plain file input.
+// Attach images: try EVERY composer file input until attachment chips render.
+// Probe showed 4 inputs; the first (accept="image/*", multiple=false) is the
+// camera and does not produce chips — prefer image+ multiple inputs first.
 async function attach() {
   const doc = await session.send('DOM.getDocument', { depth: 1, pierce: true })
-  for (const sel of ['[data-chatgpt-composer] input[type=file][accept*="image"]', '[data-chatgpt-composer] input[type=file]', 'input[type=file][accept*="image"]']) {
-    const found = await session.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: sel })
-    if (found.nodeId) {
-      await session.send('DOM.setFileInputFiles', { nodeId: found.nodeId, files: IMAGES })
-      await delay(8000)
-      const n = await session.evaluate(`(() => document.querySelector('[data-chatgpt-composer]')?.querySelectorAll('img').length ?? 0)()`)
-      if (n > 0) return n
-    }
+  const all = await session.send('DOM.querySelectorAll', { nodeId: doc.root.nodeId, selector: '[data-chatgpt-composer] input[type=file]' })
+  const metas = []
+  for (const nodeId of all.nodeIds ?? []) {
+    const attrs = await session.send('DOM.getAttributes', { nodeId })
+    const accept = (attrs.attributes ?? []).join(' ').match(/accept="([^"]*)"/)?.[1] ?? ''
+    const multiple = (attrs.attributes ?? []).join(' ').includes('multiple')
+    metas.push({ nodeId, accept, multiple })
+  }
+  metas.sort((a, b) => Number(b.multiple && b.accept.includes('image')) - Number(a.multiple && a.accept.includes('image')))
+  for (const meta of metas) {
+    await session.send('DOM.setFileInputFiles', { nodeId: meta.nodeId, files: IMAGES })
+    await delay(6000)
+    const n = await session.evaluate(`(() => document.querySelector('[data-chatgpt-composer]')?.querySelectorAll('img').length ?? 0)()`)
+    if (n > 0) return n
   }
   return 0
 }

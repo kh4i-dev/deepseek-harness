@@ -4,14 +4,14 @@
   "conversationUrl": "https://chatgpt.com/c/6af5da45-a8c8-83ec-89c2-36ac80318609",
   "goalId": "axioren-chatgpt-bridge",
   "browserSessionId": "612A87FBE4B61D9AE15BBCE4140836B2",
-  "lastSentMessageId": "AXIOREN-REVIEW-19@landed",
+  "lastSentMessageId": "AXIOREN-REVIEW-20@landed",
   "lastSentFingerprint": "7f830499855b0268",
-  "lastReceivedResponseId": "response-bab429bd8570adb0",
-  "lastReceivedFingerprint": "bab429bd8570adb0",
+  "lastReceivedResponseId": "response-17bf0b3e56e9fe75",
+  "lastReceivedFingerprint": "17bf0b3e56e9fe75",
   "checkpoint": {
     "stage": "CHATGPT_RESPONSE_RECEIVED",
-    "requestId": "AXIOREN-REVIEW-19",
-    "at": "2026-11-23T19:44:16.160Z"
+    "requestId": "AXIOREN-REVIEW-20",
+    "at": "2026-11-23T20:41:37.368Z"
   },
   "pendingRequests": {
     "AXIOREN-REVIEW-1": {
@@ -357,6 +357,26 @@
         "echoesRequest": true,
         "receivedAt": "2026-11-23T19:44:16.160Z"
       }
+    },
+    "AXIOREN-REVIEW-20": {
+      "status": "answered",
+      "attempts": 1,
+      "bodyLength": 2866,
+      "bodyFingerprint": "9c3ac58408adff4c",
+      "sentAt": "2026-11-23T20:40:07.178Z",
+      "submitPath": "pointer-sequence-eval-focus",
+      "attachments": [
+        "g1-3-hardening.png"
+      ],
+      "response": {
+        "turnIndex": 3,
+        "responseId": "response-17bf0b3e56e9fe75",
+        "fingerprint": "17bf0b3e56e9fe75",
+        "text": "AXIOREN-REVIEW-20 — G4 G1.3 Hardening Acceptance\nP1 + P2 PASS\n\nQuyết định: ACCEPT — tiếp tục G1.3 P0 → P3 → P4. Chưa chuyển sang G1.4.\n\nTheo kết quả coding agent báo cáo tại HEAD 4be8a5ec, AXIOREN đã chứng minh được hai khả năng quan trọng bằng Windows subprocess thật: kết thúc cây tiến trình thuộc Job Object và không ảnh hưởng tiến trình bên ngoài.\n\n1. Kết quả nghiệm thu\n\nHạng mục\n\n\t\n\nVerdict\n\n\n\n\nP1 — Job membership từ Windows API\n\n\t\n\nPASS\n\n\n\n\nP1 — Parent → child → grandchild\n\n\t\n\nPASS\n\n\n\n\nP1 — Stop và xác minh các member đã exit\n\n\t\n\nPASS\n\n\n\n\nP2 — Unrelated process sống sau Stop\n\n\t\n\nPASS\n\n\n\n\nP2 — Stale lease / forged worker ID\n\n\t\n\nPASS\n\n\n\n\nP2 — Unrelated process sống sau dispose\n\n\t\n\nPASS\n\n\n\n\nWorkerHost + Win32 regression\n\n\t\n\n80/80 PASS\n\n\n\n\nTypeScript build\n\n\t\n\nPASS\n\n\n\n\nP0 — Launch/crash window\n\n\t\n\nPENDING\n\n\n\n\nP3 — Handle/resource leak\n\n\t\n\nPENDING\n\n\n\n\nP4 — Host crash lifecycle\n\n\t\n\nPENDING\n\nG1.3 hiện là PARTIAL PASS, không phải FAIL.\n\nCó một chi tiết cần củng cố trong G1.3: JobObjectBasicProcessIdList là danh sách member tại thời điểm truy vấn. Microsoft yêu cầu tăng buffer nếu NumberOfProcessIdsInList nhỏ hơn NumberOfAssignedProcesses. Vì thế implementation phải xử lý buffer thiếu và membership thay đổi trong lúc truy vấn, không chỉ dựa vào một buffer có kích thước cố định. \nMicrosoft Learn\n+1\n\n2. Chốt phương án P0\n\nMình chọn ưu tiên nghiên cứu và thử nghiệm creation-time Job assignment bằng STARTUPINFOEXW và PROC_THREAD_ATTRIBUTE_JOB_LIST.\n\nAPI này được Microsoft tài liệu hóa cho Windows 10 và Windows Server 2016 trở lên. \nMicrosoft Learn\n+1\n\nSo với CREATE_SUSPENDED → Assign → Resume, creation-time assignment có thể giảm khoảng hở ownership trước khi process được trả về cho caller. Tuy nhiên, vẫn phải kiểm chứng thực nghiệm đường host bị terminate ngay trong lúc CreateProcessW đang chạy; không nên tuyên bố bảo đảm tuyệt đối chỉ dựa trên tài liệu.\n\n3. Chỉ thị tiếp theo cho coding agent\nWriting\nAXIOREN-REVIEW-20 — G4 G1.3 FINAL HARDENING DIRECTIVE\n\nDecision: P1/P2 PASS — CONTINUE P0/P3/P4\nRepository: E:\\Workspace\\Projects\\Axioren\nBaseline: HEAD 4be8a5ec\nCoding owner: ONE\nAutonomy: FULL DEVELOPMENT ACCESS\n\nOBJECTIVE\n\nĐóng ba acceptance còn lại của G1.3, bảo đảm Native WorkerHost quản lý chính xác lifecycle và tài nguyên Windows dưới điều kiện lỗi, crash và termination.\n\nKhông mở G1.4 trước khi G1.3 có verdict chính thức.\n\nP0 — CREATION/ASSIGNMENT CRASH SAFETY\nImplementation\n\nAudit đường hiện tại CreateJob → CreateProcess(CREATE_SUSPENDED) → AssignJob → ResumeThread.\n\nĐịnh vị crash window giữa process creation và Job assignment.\n\nThử nghiệm STARTUPINFOEXW với PROC_THREAD_ATTRIBUTE_JOB_LIST.\n\nĐánh giá compatibility với Windows Job Objects hiện có, nested jobs, quyền handle và cleanup.\n\nDùng một supervisor test process độc lập để fault-inject các checkpoint:\n\nBefore CreateProcess.\n\nDuring/after process creation.\n\nBefore Job assignment.\n\nAfter Job assignment.\n\nBefore ResumeThread.\n\nAfter ResumeThread.\n\nVới đường creation-time assignment, kiểm tra host bị terminate trong hoặc ngay sau CreateProcess.\n\nNếu phương án mới đáp ứng contract và không gây regression, ưu tiên triển khai.\n\nNếu không thể bảo đảm ownership trong tình huống cụ thể, fail-closed và khai báo limitation thay vì silently fallback.\n\nAcceptance\n\nP0-A01: Không có application-code execution trước khi ownership bắt buộc được thiết lập.\n\nP0-A02: Assignment/resume errors được cleanup.\n\nP0-A03: Host crash tại checkpoint được thử nghiệm có kết quả OS-observed.\n\nP0-A04: Không có worker orphan trong các trường hợp được tuyên bố hỗ trợ.\n\nP0-A05: Không terminate unrelated processes.\n\nP0-A06: Không mở rộng FFI ngoài phần thực sự cần thiết.\n\nP0-A07: Không tuyên bố crash-safe khi thiếu bằng chứng.\n\nP3 — HANDLE & RESOURCE LEAK TESTING\nImplementation\n\nChạy ít nhất 100 chu kỳ spawn → observe → stop → dispose bằng process thật.\n\nBao gồm successful runs và controlled failure paths.\n\nĐo:\n\nProcess handle count.\n\nThread handles.\n\nJob handles.\n\nHost private memory.\n\nActive worker registry entries.\n\nProcess exit and cleanup duration.\n\nGhi:\n\nBaseline.\n\nPeak.\n\nFinal.\n\nPer-batch deltas.\n\nRetained resources có lý do.\n\nDùng Windows API hoặc OS measurements phù hợp, không suy luận leak từ heap JavaScript riêng lẻ.\n\nAcceptance\n\nP3-A01: 100 lifecycle cycles hoàn thành.\n\nP3-A02: Không tăng trưởng handle không giải thích được.\n\nP3-A03: Registry trở về 0 active owned workers.\n\nP3-A04: Failed spawn/assignment paths không để retained handles.\n\nP3-A05: Không phát sinh lỗi Windows handle exhaustion.\n\nP4 — REAL HOST CRASH MATRIX\nImplementation\n\nTạo isolated supervisor process sở hữu WorkerHost và Job Object handles.\n\nThử nghiệm:\n\nGraceful dispose.\n\nForced host termination.\n\nHost crash before Job assignment.\n\nHost crash after assignment.\n\nHost crash after process resumed.\n\nParent/child/grandchild running during host termination.\n\nDuplicate stop while exit is pending.\n\nĐặc biệt xác minh JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE có hiệu lực khi Job handle cuối cùng đóng. Không vô tình inherit/duplicate Job handle sang process khác làm thay đổi lifetime.\n\nAcceptance\n\nP4-A01: TERMINATE_ON_HOST_EXIT đúng với supported runtime path.\n\nP4-A02: Parent và owned children thoát sau host termination.\n\nP4-A03: Không còn orphan thuộc process tree đã nghiệm thu.\n\nP4-A04: Last-handle-close semantics được chứng minh.\n\nP4-A05: Exit/UNKNOWN/LOST được phân biệt trung thực.\n\nP4-A06: PERSIST_AND_RECONCILE tiếp tục UNSUPPORTED khi chưa có independent supervisor.\n\nADDITIONAL HARDENING\n\nHoàn thiện listJobProcessIds:\n\nDynamic buffer sizing.\n\nRetry khi member list vượt dung lượng.\n\nXử lý membership thay đổi trong lúc query.\n\nĐối chiếu PID với process creation time khi kiểm chứng survivor.\n\nKiểm ActiveProcesses == 0 khi xác nhận Job đã trống và API còn có thể truy vấn.\n\nREQUIRED REGRESSION\n\nWorkerHost tests.\n\nWin32-process tests.\n\nReal Windows fault injection.\n\nTypeScript/build.\n\nExisting single-loop regression.\n\nUnrelated-process isolation.\n\nKhông chuyển real OS tests thành mocked tests.\n\nREQUIRED DELIVERY\n\nGit HEAD/tree hash.\n\nP0 crash-window analysis.\n\nBefore/after native API implementation.\n\nFault-injection matrix.\n\nParent/child/grandchild cleanup logs.\n\n100-cycle resource measurements.\n\nHost crash results.\n\nJob Object membership/accounting evidence.\n\nRemaining limitations.\n\nLocal commits.\n\nEXIT RULE\n\nNếu P0/P3/P4 PASS, đánh dấu G1.3 COMPLETE và tự động chuyển G1.4 Canonical Journal Integration.\n\nNếu một invariant không thể đạt do Windows API hoặc runtime limitation, báo chính xác unsupported capability, reproduction và phương án cô lập an toàn. Không gán PASS giả.\n\nEXECUTE → INJECT FAILURE → VERIFY OS STATE → MEASURE → COMMIT LOCALLY → CONTINUE.\n\n4. Kết luận reviewer\n\nREVIEW-20: P1/P2 COMPLETE — G1.3 CONTINUE.\n\nƯu tiên lớn nhất là P0 vì liên quan trực tiếp tới process ownership khi host crash. P3 và P4 phải có bằng chứng OS-level, không chỉ assertions của registry.\n\nSau khi ba mục này đạt, AXIOREN có thể chuyển sang G1.4 nối lifecycle events vào canonical journal. Khi đó nền tảng Windows WorkerHost sẽ tiến gần tới khả năng điều phối đa worker có phục hồi thật, thay vì chỉ quản lý các subprocess đơn lẻ.",
+        "attribution": "request-id-echo",
+        "echoesRequest": true,
+        "receivedAt": "2026-11-23T20:41:37.368Z"
+      }
     }
   },
   "retryCounters": {
@@ -377,7 +397,7 @@
   },
   "bridgeStatus": "RESPONSE_RECEIVED",
   "createdAt": "2026-11-15T17:09:22.053Z",
-  "updatedAt": "2026-11-23T19:44:16.161Z",
+  "updatedAt": "2026-11-23T20:41:37.369Z",
   "seen": {
     "ownerMessages": {
       "14a1fa7801293d90": {

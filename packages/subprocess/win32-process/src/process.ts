@@ -669,6 +669,13 @@ export function listJobProcessIds(api: Win32ProcessBindings, job: NativePtr): nu
     const information = Buffer.alloc(abi.JOBOBJECT_BASIC_PROCESS_ID_LIST_HEADER_SIZE + capacity * 8)
     const ok = api.queryInformationJobObject(job, abi.JobObjectBasicProcessIdList, information, information.length, null)
     if (ok !== 0) {
+      // Membership can change mid-query: when more processes are assigned than
+      // the buffer holds, grow and re-query instead of trusting a truncated list.
+      const assigned = information.readUInt32LE(0)
+      if (assigned > capacity) {
+        capacity = Math.max(assigned, capacity * 2)
+        continue
+      }
       const reported = information.readUInt32LE(abi.JOBOBJECT_BASIC_PROCESS_ID_LIST_COUNT_OFFSET)
       const count = Math.min(reported, capacity)
       const pids: number[] = []
