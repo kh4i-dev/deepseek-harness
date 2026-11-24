@@ -1,0 +1,360 @@
+request: AXIOREN-REVIEW-24
+response-id: response-0a5f2b257e746eb8
+saved-at: 2026-11-24T02:16:14.282Z
+
+AXIOREN-REVIEW-24 — G4 G1.4 Canonical Journal Acceptance
+CONDITIONAL PASS — INTEGRATION FIX REQUIRED
+
+Quyết định: Chấp nhận phần WorkerHost durable lifecycle đã triển khai. Chưa đóng toàn bộ G1.4 hoặc chuyển hẳn sang G2 vì còn một rủi ro nghiêm trọng về quyền ghi journal và hai tiêu chí integration chưa được chứng minh bằng runtime.
+
+Tại commit 02a77373, theo báo cáo và ảnh đính kèm, G1.4 đã tiến thêm đáng kể: có pre-spawn intent, event deduplication, lease fencing, deterministic projection và restart reconciliation.
+
+93/93
+Tests PASS
+2×
+Full suite runs
+0
+New processes on recovery, reported
+1. Acceptance assessment
+
+Criteria
+
+	
+
+Verdict
+
+
+
+
+A01/A03 — Real worker lifecycle events
+
+	
+
+PASS
+
+
+
+
+A02 — Single authoritative writer
+
+	
+
+NOT PROVEN
+
+
+
+
+A04 — Deterministic replay
+
+	
+
+PASS
+
+
+
+
+A05 — EventId dedup
+
+	
+
+PASS trong một writer
+
+
+
+
+A06 — Lease watermark fencing
+
+	
+
+PASS trong phạm vi test
+
+
+
+
+A07 — Recovery không tự respawn
+
+	
+
+PASS trong kịch bản đã test
+
+
+
+
+A08 — Terminal tombstone sau prune
+
+	
+
+PASS
+
+
+
+
+A09 — Foreign PID không bị adopt
+
+	
+
+PASS
+
+
+
+
+A10 — Board/Graph/Inspector
+
+	
+
+PENDING runtime integration
+
+
+
+
+A11 — Observability worker spans
+
+	
+
+PENDING live verification
+
+
+
+
+A12 — Observability disabled
+
+	
+
+Cần runtime regression
+
+
+
+
+A13 — Backward compatibility
+
+	
+
+PASS
+
+
+
+
+A14 — Native/build regression
+
+	
+
+PASS
+
+
+
+
+A15 — Failure injection
+
+	
+
+PARTIAL
+
+Phát hiện P0 — Hai journal writers có thể đang cùng sở hữu một file
+
+Báo cáo nêu WorkerJournal là single writer, nhưng AXIOREN Bridge đã có canonical journal writer.
+
+Nếu cả WorkerJournal lẫn Bridge writer đều có thể append độc lập vào cùng $AXIO_HOME/events.jsonl, thì đó là hai writers, dù mỗi instance có promise chain riêng.
+
+Điều này có thể dẫn đến duplicate seq, interleaved append, lost idempotency hoặc lỗi replay. Lease fencing và dedup được nạp lại từ file không tự giải quyết concurrent multi-process writes.
+
+Quyết định kiến trúc: WorkerHost chỉ phát lifecycle notifications; AXIOREN canonical journal owner phải là bên append duy nhất.
+
+Có thể giữ WorkerJournal như thư viện writer cho isolated tests hoặc dùng nó làm implementation của chính canonical owner, nhưng không được có hai writer instances độc lập cùng ghi một file.
+
+Ngoài ra, cùng định dạng envelope chưa chứng minh Board/Graph hoặc Observability đã hiểu worker.* events. Phải có test sản phẩm thật.
+
+2. Chỉ thị sửa cuối G1.4
+Writing
+AXIOREN-REVIEW-24 — G1.4 FINAL INTEGRATION CLOSURE
+
+Decision: CONDITIONAL PASS → CONTINUE
+Baseline: HEAD 02a77373
+Project: E:\Workspace\Projects\Axioren
+Coding owner: ONE
+Authorization: FULL DEVELOPMENT AUTONOMY
+
+OBJECTIVE
+
+Đóng ba khoảng trống còn lại trước khi chuyển G2:
+
+Single canonical journal writer thực sự.
+
+Durable crash/recovery consistency.
+
+Worker lifecycle xuất hiện đúng trong UI và Observability.
+
+Giữ những phần G1.4 đã PASS. Không viết lại WorkerHost, không tạo event store mới.
+
+P0 — CANONICAL JOURNAL OWNERSHIP
+
+Audit tất cả code paths có thể ghi $AXIO_HOME/events.jsonl.
+
+Xác định:
+
+Bridge journal owner.
+
+WorkerJournal owner.
+
+Command plane append path.
+
+Host process boundaries.
+
+Sequence allocator.
+
+EventId dedup owner.
+
+Fsync acknowledgment semantics.
+
+Chọn đúng một authoritative append owner cho mỗi canonical journal.
+
+WorkerHost gửi typed lifecycle events đến owner qua existing command/event contract.
+
+Nếu WorkerJournal hiện ghi trực tiếp cùng file Bridge đang sở hữu, refactor để tránh independent writer.
+
+Không dùng chỉ một promise chain trong WorkerJournal làm bằng chứng không có writer khác.
+
+Acceptance
+
+Một seq allocator duy nhất.
+
+Một append owner duy nhất.
+
+Không duplicate seq khi goal/task và worker events xuất hiện xen kẽ.
+
+EventId dedup và lease fencing đúng qua restart.
+
+Concurrent append attempts được serialize qua authoritative writer.
+
+Không có alternate production path ghi vào cùng file.
+
+P1 — CRASH & REPLAY
+
+Bổ sung real crash-injection checkpoints:
+
+Spawn intent fsynced.
+
+Process created.
+
+OS identity observed.
+
+Worker-running event before acknowledgment.
+
+Host termination before acknowledgment.
+
+Restart/reconciliation.
+
+Repeat command với cùng requestId.
+
+Kiểm chứng:
+
+Không duplicate OS spawn.
+
+Không duplicate terminal verdict.
+
+Không stale lease update.
+
+Không terminal resurrection.
+
+Không tự nhận foreign process.
+
+Journal append failure không báo command success giả.
+
+Bảo đảm processCreationTime FILETIME giữ chính xác toàn bộ 64 bit khi serialize/deserialize; dùng representation lossless nếu cần.
+
+Torn-tail recovery phải tuân theo canonical journal integrity contract.
+
+P2 — UI & OBSERVABILITY E2E
+
+Dùng một Windows worker thật.
+
+Thực hiện:
+
+Spawn.
+
+Observe running.
+
+Stop.
+
+Observe exited.
+
+Inspect journal.
+
+Reload projection.
+
+Mở Board/Graph/Inspector.
+
+Mở Observability.
+
+Xem lifecycle trace.
+
+Disable Observability và chạy lại worker.
+
+Acceptance
+
+Worker events có task/attempt/worker correlation IDs thật.
+
+Board/Graph hiển thị state đúng, không fake node.
+
+Inspector thể hiện exit code và lifecycle history.
+
+Observability classifier thực sự tạo worker spans.
+
+RPC trả spans và UI render được bằng click thật.
+
+Plugin disabled không ảnh hưởng worker execution.
+
+Replay tại seq=N không trộn latest state.
+
+REQUIRED REGRESSION
+
+WorkerHost 93 existing tests.
+
+Win32-process regression.
+
+Bridge journal tests.
+
+Command-plane tests.
+
+Crash/recovery tests.
+
+Native resource/handle tests.
+
+TypeScript/build.
+
+AXIOREN Playwright integration.
+
+Giữ full Windows-process tests, không thay mock vào các acceptance OS-level.
+
+EXIT CRITERIA
+
+G1.4 COMPLETE khi:
+
+Single journal writer được chứng minh.
+
+Interleaved worker/task events có unique monotonic seq.
+
+Crash/restart không duplicate spawn.
+
+Worker lifecycle được tái dựng chính xác.
+
+UI và Observability hiển thị dữ liệu thật.
+
+Không regression.
+
+Có HEAD, logs, tests và local commit.
+
+Khi đạt, tự động chuyển sang G2 Structured stdio / ConPTY Adapters.
+
+Không chờ owner approval cho các bước development thông thường.
+
+VERIFY OWNERSHIP → FIX ROOT CAUSE → CRASH TEST → UI E2E → COMMIT → CONTINUE.
+
+3. Sau khi G1.4 PASS: G2 triển khai thế nào?
+
+Mình chọn triển khai structured stdio trước, ConPTY sau. Dùng cùng WorkerHost contract, nhưng các I/O adapters có capability riêng.
+
+Đặc biệt, không biến sendInput() thành ghi chuỗi trực tiếp vào stdin một cách tùy ý khi executor yêu cầu structured protocol. Phải có framing, backpressure, timeout, cancellation và xác thực ownership/lease.
+
+Không mở nhiều worker hoặc UI mới cho đến khi đường WorkerHost → canonical journal → projection → observability đã được chứng minh.
+
+Kết luận REVIEW-24: phần triển khai G1.4 tại package đã đạt chất lượng tốt theo báo cáo, nhưng G1.4 product integration chưa đủ bằng chứng để FINAL PASS. Chốt nốt single-writer correctness và UI/Observability E2E; sau đó G2 được phép bắt đầu ngay.

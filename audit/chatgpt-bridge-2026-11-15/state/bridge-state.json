@@ -4,14 +4,14 @@
   "conversationUrl": "https://chatgpt.com/c/6af5da45-a8c8-83ec-89c2-36ac80318609",
   "goalId": "axioren-chatgpt-bridge",
   "browserSessionId": "612A87FBE4B61D9AE15BBCE4140836B2",
-  "lastSentMessageId": "AXIOREN-REVIEW-23@landed",
+  "lastSentMessageId": "AXIOREN-REVIEW-24@landed",
   "lastSentFingerprint": "7f830499855b0268",
-  "lastReceivedResponseId": "response-25beb1bfb0c2ee7a",
-  "lastReceivedFingerprint": "25beb1bfb0c2ee7a",
+  "lastReceivedResponseId": "response-0a5f2b257e746eb8",
+  "lastReceivedFingerprint": "0a5f2b257e746eb8",
   "checkpoint": {
     "stage": "CHATGPT_RESPONSE_RECEIVED",
-    "requestId": "AXIOREN-REVIEW-23",
-    "at": "2026-11-24T01:21:28.667Z"
+    "requestId": "AXIOREN-REVIEW-24",
+    "at": "2026-11-24T02:16:14.285Z"
   },
   "pendingRequests": {
     "AXIOREN-REVIEW-1": {
@@ -427,6 +427,16 @@
       "attachments": [
         "G1-3-P0-CREATION-TIME.png"
       ]
+    },
+    "AXIOREN-REVIEW-24": {
+      "status": "failed",
+      "error": "NOT_LANDED after pointer sequence",
+      "attempts": 1,
+      "bodyLength": 5565,
+      "bodyFingerprint": "640b493d99133a94",
+      "attachments": [
+        "G1-4-CANONICAL-JOURNAL.png"
+      ]
     }
   },
   "retryCounters": {
@@ -447,7 +457,7 @@
   },
   "bridgeStatus": "RESPONSE_RECEIVED",
   "createdAt": "2026-11-15T17:09:22.053Z",
-  "updatedAt": "2026-11-24T01:15:47.430Z",
+  "updatedAt": "2026-11-24T02:15:51.620Z",
   "seen": {
     "ownerMessages": {
       "14a1fa7801293d90": {
