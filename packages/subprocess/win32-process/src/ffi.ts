@@ -54,6 +54,11 @@ export interface ProcessInfoOutput {
   dwThreadId: number
 }
 
+/** STARTUPINFOEXW fields: STARTUPINFOW plus the creation-time attribute list. */
+export interface StartupInfoExInput extends StartupInfoInput {
+  procThreadAttributeList: NativePtr
+}
+
 /** Generic Win32 calls consumed by restricted-token sandbox process operations. */
 export interface Win32ProcessBindings {
   closeHandle(handle: NativePtr): number
@@ -129,6 +134,18 @@ export interface Win32ProcessBindings {
     userTime: NativePtr,
   ): number
   openProcess(access: number, inherit: number, pid: number): NativePtr | null
+  initializeProcThreadAttributeList(list: NativePtr | null, count: number, flags: number, size: NativePtr): number
+  updateProcThreadAttribute(
+    list: NativePtr,
+    flags: number,
+    attribute: number,
+    value: NativePtr,
+    size: number,
+    previousValue: null,
+    returnSize: null,
+  ): number
+  deleteProcThreadAttributeList(list: NativePtr): void
+  isProcessInJob(process: NativePtr, job: NativePtr, result: NativePtr): number
 }
 
 /** Generic Win32 calls plus Node's libuv descriptor-to-handle bridge. */
@@ -140,6 +157,7 @@ interface Win32Types {
   PVOID: Ptr
   PPVOID: Ptr
   STARTUPINFOW: ReturnType<Koffi['struct']>
+  STARTUPINFOEXW: ReturnType<Koffi['struct']>
   PROCESS_INFORMATION: ReturnType<Koffi['struct']>
 }
 
@@ -158,6 +176,14 @@ function win32Types(): Win32Types {
     dwFlags: 'uint32', wShowWindow: 'uint16', cbReserved2: 'uint16',
     lpReserved2: koffi.pointer('uint8'), hStdInput: PVOID, hStdOutput: PVOID, hStdError: PVOID,
   })
+  const STARTUPINFOEXW = koffi.struct('DSH_STARTUPINFOEXW', {
+    cb: 'uint32', lpReserved: 'str16', lpDesktop: 'str16', lpTitle: 'str16',
+    dwX: 'uint32', dwY: 'uint32', dwXSize: 'uint32', dwYSize: 'uint32',
+    dwXCountChars: 'uint32', dwYCountChars: 'uint32', dwFillAttribute: 'uint32',
+    dwFlags: 'uint32', wShowWindow: 'uint16', cbReserved2: 'uint16',
+    lpReserved2: koffi.pointer('uint8'), hStdInput: PVOID, hStdOutput: PVOID, hStdError: PVOID,
+    ProcThreadAttributeList: PVOID,
+  })
   const PROCESS_INFORMATION = koffi.struct('DSH_PROCESS_INFORMATION', {
     hProcess: PVOID, hThread: PVOID, dwProcessId: 'uint32', dwThreadId: 'uint32',
   })
@@ -165,11 +191,14 @@ function win32Types(): Win32Types {
   if (STARTUPINFOW.size !== abi.STARTUPINFOW_SIZE) {
     throw new Error(`STARTUPINFOW layout mismatch: koffi computed ${STARTUPINFOW.size}, expected ${abi.STARTUPINFOW_SIZE}`)
   }
+  if (STARTUPINFOEXW.size !== abi.STARTUPINFOEXW_SIZE) {
+    throw new Error(`STARTUPINFOEXW layout mismatch: koffi computed ${STARTUPINFOEXW.size}, expected ${abi.STARTUPINFOEXW_SIZE}`)
+  }
   if (PROCESS_INFORMATION.size !== abi.PROCESS_INFORMATION_SIZE) {
     throw new Error(`PROCESS_INFORMATION layout mismatch: koffi computed ${PROCESS_INFORMATION.size}, expected ${abi.PROCESS_INFORMATION_SIZE}`)
   }
   /* v8 ignore stop */
-  return cachedTypes = { PVOID, PPVOID, STARTUPINFOW, PROCESS_INFORMATION }
+  return cachedTypes = { PVOID, PPVOID, STARTUPINFOW, STARTUPINFOEXW, PROCESS_INFORMATION }
 }
 
 /**
@@ -223,6 +252,15 @@ export function decodeUint64(slot: NativePtr): bigint {
 }
 
 /**
+ * Encode a pointer into a pointer-sized slot.
+ * @param slot - pointer-sized slot to fill.
+ * @param value - pointer value to store.
+ */
+export function encodePtr(slot: NativePtr, value: NativePtr): void {
+  requireKoffi().encode(slot, win32Types().PVOID, value)
+}
+
+/**
  * Decode a pointer out-parameter.
  * @param slot - pointer-sized slot filled by Win32.
  * @returns decoded pointer, or null for address zero.
@@ -256,6 +294,26 @@ export function allocStartupInfo(): NativePtr {
  */
 export function encodeStartupInfo(startupInfo: NativePtr, fields: StartupInfoInput): void {
   requireKoffi().encode(startupInfo, win32Types().STARTUPINFOW, fields)
+}
+
+/**
+ * Allocate a zeroed STARTUPINFOEXW (STARTUPINFOW + attribute list pointer).
+ * @returns allocated struct pointer.
+ */
+export function allocStartupInfoEx(): NativePtr {
+  return requireKoffi().alloc(win32Types().STARTUPINFOEXW, 1) as NativePtr
+}
+
+/**
+ * Encode the stdio-bearing STARTUPINFOEXW fields including the attribute list.
+ * @param startupInfo - allocated STARTUPINFOEXW pointer.
+ * @param fields - inherited stdio fields plus the proc thread attribute list.
+ */
+export function encodeStartupInfoEx(startupInfo: NativePtr, fields: StartupInfoExInput): void {
+  requireKoffi().encode(startupInfo, win32Types().STARTUPINFOEXW, {
+    ...fields,
+    ProcThreadAttributeList: fields.procThreadAttributeList,
+  })
 }
 
 /**
@@ -334,6 +392,14 @@ function bindings(): CurrentTokenProcessBindings {
     terminateJobObject: bind(kernel32, 'TerminateJobObject', 'int', [PVOID, 'uint32']),
     getStdHandle: bind(kernel32, 'GetStdHandle', PVOID, ['int']),
     openProcess: bind(kernel32, 'OpenProcess', PVOID, ['uint32', 'int', 'uint32']),
+    initializeProcThreadAttributeList: bind(kernel32, 'InitializeProcThreadAttributeList', 'int', [
+      PVOID, 'uint32', 'uint32', koffi.pointer('uint64'),
+    ]),
+    updateProcThreadAttribute: bind(kernel32, 'UpdateProcThreadAttribute', 'int', [
+      PVOID, 'uint32', 'uint64', PVOID, 'uint64', PVOID, PVOID,
+    ]),
+    deleteProcThreadAttributeList: bind(kernel32, 'DeleteProcThreadAttributeList', 'void', [PVOID]),
+    isProcessInJob: bind(kernel32, 'IsProcessInJob', 'int', [PVOID, PVOID, koffi.pointer('int')]),
     getProcessTimes: bind(kernel32, 'GetProcessTimes', 'int', [
       PVOID, koffi.pointer('uint64'), koffi.pointer('uint64'), koffi.pointer('uint64'), koffi.pointer('uint64'),
     ]),

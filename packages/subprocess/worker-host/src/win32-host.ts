@@ -6,9 +6,10 @@ import {
   listJobProcessIds,
   loadWin32ProcessBindings,
   pollProcessExit,
+  probeCreationTimeJobAssignment,
   probeProcessIdentity,
   readProcessCreationTime,
-  spawnCurrentTokenJobProcess,
+  spawnCurrentTokenJobProcessAtomic,
   terminateJob,
   waitForProcessExit,
 } from '@deepseek-ai/dsh-win32-process'
@@ -31,6 +32,13 @@ import type {
 export class WorkerInputUnsupported extends HarnessError {
   constructor(workerId: WorkerId) {
     super(`sendInput is not supported before G2 stdio/ConPTY adapters (worker ${workerId})`, 'WORKER_INPUT_UNSUPPORTED')
+  }
+}
+
+/** Creation-time Job assignment unsupported: strict ownership fails closed (G1.3 P0). */
+export class AtomicJobUnsupported extends HarnessError {
+  constructor() {
+    super('PROC_THREAD_ATTRIBUTE_JOB_LIST unsupported on this OS; refusing launch without creation-time Job ownership', 'WIN32_ATOMIC_JOB_UNSUPPORTED')
   }
 }
 
@@ -90,8 +98,9 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   }
 
   async spawnWorker(command: SpawnWorkerCommand): Promise<WorkerRecord> {
+    if (!probeCreationTimeJobAssignment(this.#api)) throw new AtomicJobUnsupported()
     const lease = brandNumber<LeaseGeneration>(++this.#nextLease)
-    const spawned = spawnCurrentTokenJobProcess(this.#api, {
+    const spawned = spawnCurrentTokenJobProcessAtomic(this.#api, {
       command: command.commandLine,
       applicationName: command.commandLine,
       args: command.args ?? [],

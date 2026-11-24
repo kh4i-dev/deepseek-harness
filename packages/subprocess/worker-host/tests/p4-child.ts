@@ -28,4 +28,9 @@ fs.writeFileSync(stateFile, JSON.stringify({
   record: { ...spawned, identity: { ...spawned.identity, processCreationTime: spawned.identity.processCreationTime.toString() } },
 }))
 process.stdout.write(`P4CHILD READY pid=${process.pid} workerPid=${spawned.identity.pid}\n`)
+if (process.env.P4_CRASH_FAST === '1') {
+  // Crash immediately after spawn (no dispose): with creation-time Job assignment
+  // the kill-on-close Job must still reap the worker when this process dies.
+  process.exit(1)
+}
 setInterval(() => {}, 10000)

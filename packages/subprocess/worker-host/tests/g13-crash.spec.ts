@@ -109,4 +109,31 @@ describeWin('G1.3 P4 host-crash matrix (real processes)', () => {
       }
     },
   )
+
+  it(
+    'P0-A03: host crashing IMMEDIATELY after atomic spawn leaves no orphan (creation-time Job)',
+    { timeout: 60000 },
+    async () => {
+      const api = loadWin32ProcessBindings()
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'axioren-p0-'))
+      const stateFile = path.join(dir, 'state.json')
+      const child = nodeSpawn(process.execPath, ['--import', 'tsx/esm', CHILD, stateFile], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, P4_CRASH_FAST: '1' },
+      })
+      const exited = new Promise(resolve => child.once('exit', resolve))
+      try {
+        const ready = await waitFor(() => fs.existsSync(stateFile), 20000)
+        expect(ready).toBe(true)
+        const record = readRecord(stateFile)
+        await exited
+        // The host died without dispose; kill-on-close must have reaped the worker.
+        const died = await waitFor(() => !probeProcessIdentity(api, record.identity.pid).alive, 15000)
+        expect(died).toBe(true)
+      } finally {
+        try { child.kill() } catch { /* already dead */ }
+        fs.rmSync(dir, { recursive: true, force: true })
+      }
+    },
+  )
 })

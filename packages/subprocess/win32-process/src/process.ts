@@ -6,13 +6,16 @@ import {
   allocProcessInfo,
   allocPtrSlot,
   allocStartupInfo,
+  allocStartupInfoEx,
   allocUint32,
   allocUint64,
   decodeProcessInfo,
   decodePtr,
   decodeUint32,
   decodeUint64,
+  encodePtr,
   encodeStartupInfo,
+  encodeStartupInfoEx,
   isNullPtr,
   throwLastError,
   throwWin32,
@@ -572,6 +575,188 @@ export function spawnCurrentTokenJobProcess(
       startupInfo,
       processInfo,
     ))
+}
+
+/**
+ * Probe whether the OS supports creation-time Job assignment
+ * (InitializeProcThreadAttributeList, Windows 10+). Fail-closed signal:
+ * false means a strict ownership policy must refuse to spawn.
+ * @param api - active binding table.
+ * @returns true when PROC_THREAD_ATTRIBUTE_JOB_LIST is available.
+ */
+export function probeCreationTimeJobAssignment(api: Win32ProcessBindings): boolean {
+  const sizeSlot = allocUint64()
+  try {
+    api.initializeProcThreadAttributeList(null, 1, 0, sizeSlot)
+    return api.getLastError() === abi.ERROR_INSUFFICIENT_BUFFER && decodeUint64(sizeSlot) > 0n
+  } catch {
+    return false
+  } finally {
+    requireKoffi().free(sizeSlot)
+  }
+}
+
+const atomicSupportCache = new WeakMap<Win32ProcessBindings, boolean>()
+
+/** Probe creation-time Job support once per binding table. */
+function cachedAtomicSupport(api: Win32ProcessBindings): boolean {
+  let supported = atomicSupportCache.get(api)
+  if (supported === undefined) {
+    supported = probeCreationTimeJobAssignment(api)
+    atomicSupportCache.set(api, supported)
+  }
+  return supported
+}
+
+/**
+ * Spawn a process whose Job membership is declared AT CREATION TIME via
+ * STARTUPINFOEXW + PROC_THREAD_ATTRIBUTE_JOB_LIST: no window exists in which
+ * the child runs outside the kill-on-close Job. The process is created
+ * suspended, membership is verified with IsProcessInJob, then resumed.
+ * @param api - active binding table.
+ * @param options - command, cwd, argv, and target carrier descriptors.
+ * @returns caller-owned process and Job handles after successful resume.
+ * @remarks Throws (fail-closed) when creation-time assignment is unsupported.
+ */
+export function spawnCurrentTokenJobProcessAtomic(
+  api: CurrentTokenProcessBindings,
+  options: CurrentTokenProcessSpawnOptions,
+): SpawnedJobProcess {
+  if (!cachedAtomicSupport(api)) {
+    throw new Error('creation-time Job assignment (PROC_THREAD_ATTRIBUTE_JOB_LIST) unsupported on this OS; refusing unsafe launch')
+  }
+  const commandLine = buildCommandLine(options.command, options.args)
+  const environment = encodeWindowsEnvironment(options.env)
+  const job = createKillOnCloseJob(api)
+  const koffi = requireKoffi()
+  let attrList: NativePtr | null = null
+  let startupInfo: NativePtr | undefined
+  let processInfo: NativePtr | undefined
+  const enabled: NativePtr[] = []
+  // sizeSlot/jobSlot are freed only after CreateProcessW returns: freeing a
+  // koffi allocation early lets a GC finalizer double-free it mid-call and
+  // corrupts the heap (CreateProcessW then fails with Win32 6).
+  let sizeSlot: NativePtr | undefined
+  let jobSlot: NativePtr | undefined
+  let created = 0
+  let createFailureCode = 0
+  try {
+    sizeSlot = allocUint64()
+    api.initializeProcThreadAttributeList(null, 1, 0, sizeSlot)
+    const size = Number(decodeUint64(sizeSlot))
+    if (size === 0) throwWin32(api, 'InitializeProcThreadAttributeList', api.getLastError(), 'size probe')
+    attrList = koffi.alloc('uint8', size) as NativePtr
+    if (api.initializeProcThreadAttributeList(attrList, 1, 0, sizeSlot) === 0) {
+      throwLastError(api, 'InitializeProcThreadAttributeList', 'init')
+    }
+    jobSlot = allocPtrSlot()
+    encodePtr(jobSlot, job)
+    if (api.updateProcThreadAttribute(attrList, 0, abi.PROC_THREAD_ATTRIBUTE_JOB_LIST, jobSlot, 8, null, null) === 0) {
+      throwLastError(api, 'UpdateProcThreadAttribute', 'JOB_LIST')
+    }
+    const stdio = targetCarrierHandles(api, options.stdio)
+    for (const handle of [stdio.stdin, stdio.stdout, stdio.stderr]) {
+      if (api.setHandleInformation(handle, abi.HANDLE_FLAG_INHERIT, abi.HANDLE_FLAG_INHERIT) === 0) {
+        throwLastError(api, 'SetHandleInformation', 'stdio (enable inherit)')
+      }
+      enabled.push(handle)
+    }
+    startupInfo = allocStartupInfoEx()
+    encodeStartupInfoEx(startupInfo, {
+      cb: abi.STARTUPINFOEXW_SIZE,
+      dwFlags: abi.STARTF_USESTDHANDLES | abi.STARTF_USESHOWWINDOW,
+      wShowWindow: abi.SW_HIDE,
+      hStdInput: stdio.stdin,
+      hStdOutput: stdio.stdout,
+      hStdError: stdio.stderr,
+      procThreadAttributeList: attrList,
+    })
+    processInfo = allocProcessInfo()
+    created = api.createProcessW(
+      options.applicationName,
+      commandLine,
+      null,
+      null,
+      1,
+      abi.CREATE_SUSPENDED | abi.CREATE_UNICODE_ENVIRONMENT | abi.EXTENDED_STARTUPINFO_PRESENT,
+      environment,
+      options.cwd,
+      startupInfo,
+      processInfo,
+    )
+    if (created === 0) createFailureCode = api.getLastError()
+  } catch (error) {
+    freeNative(processInfo)
+    if (attrList !== null) {
+      api.deleteProcThreadAttributeList(attrList)
+      freeNative(attrList)
+    }
+    api.closeHandle(job)
+    throw error
+  } finally {
+    freeNative(startupInfo)
+    if (sizeSlot !== undefined) koffi.free(sizeSlot)
+    if (jobSlot !== undefined) koffi.free(jobSlot)
+    for (const handle of enabled) api.setHandleInformation(handle, abi.HANDLE_FLAG_INHERIT, 0)
+  }
+  if (created === 0) {
+    freeNative(processInfo)
+    if (attrList !== null) {
+      api.deleteProcThreadAttributeList(attrList)
+      freeNative(attrList)
+    }
+    api.closeHandle(job)
+    throwWin32(api, 'CreateProcessW(EXTENDED_STARTUPINFO_PRESENT)', createFailureCode, `command: ${options.command}, cwd: ${options.cwd}`)
+  }
+  let info: ReturnType<typeof decodeProcessInfo>
+  try {
+    info = decodeProcessInfo(processInfo)
+  } finally {
+    freeNative(processInfo)
+  }
+  const releaseAttr = (): void => {
+    if (attrList !== null) {
+      api.deleteProcThreadAttributeList(attrList)
+      freeNative(attrList)
+      attrList = null
+    }
+  }
+  if (info.hProcess === null || info.hThread === null) {
+    if (info.hProcess !== null) api.terminateProcess(info.hProcess, 1)
+    closeBestEffort(api, info.hThread)
+    closeBestEffort(api, info.hProcess)
+    releaseAttr()
+    api.closeHandle(job)
+    throw new Error(`CreateProcessW succeeded but returned null handles (pid ${info.dwProcessId})`)
+  }
+  // Creation-time membership must already hold; verify instead of assigning.
+  const inJobSlot = allocUint32()
+  let inJob = 0
+  try {
+    if (api.isProcessInJob(info.hProcess, job, inJobSlot) === 0) throwLastError(api, 'IsProcessInJob')
+    inJob = decodeUint32(inJobSlot)
+  } finally {
+    koffi.free(inJobSlot)
+  }
+  if (inJob === 0) {
+    api.terminateProcess(info.hProcess, 1)
+    closeBestEffort(api, info.hThread)
+    closeBestEffort(api, info.hProcess)
+    releaseAttr()
+    api.closeHandle(job)
+    throw new Error(`process ${info.dwProcessId} created without Job membership despite PROC_THREAD_ATTRIBUTE_JOB_LIST`)
+  }
+  if (api.resumeThread(info.hThread) === 0xFFFFFFFF) {
+    const win32Code = api.getLastError()
+    closeBestEffort(api, info.hThread)
+    closeBestEffort(api, info.hProcess)
+    releaseAttr()
+    api.closeHandle(job)
+    throwWin32(api, 'ResumeThread', win32Code, `pid ${info.dwProcessId}`)
+  }
+  closeBestEffort(api, info.hThread)
+  releaseAttr()
+  return { pid: info.dwProcessId, process: info.hProcess, job }
 }
 
 /**

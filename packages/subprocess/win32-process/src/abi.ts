@@ -60,5 +60,13 @@ export const PROCESS_SYNCHRONIZE = 0x00100000
 export const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 /** x64 STARTUPINFOW byte size verified by the native probe. */
 export const STARTUPINFOW_SIZE = 104
+/** x64 STARTUPINFOEXW byte size: STARTUPINFOW plus one trailing PVOID attribute list. */
+export const STARTUPINFOEXW_SIZE = 112
+/** Creation flag telling CreateProcessW that lpStartupInfo is a STARTUPINFOEXW. */
+export const EXTENDED_STARTUPINFO_PRESENT = 0x00080000
+/** Proc thread attribute carrying the Job handle list at process creation time. */
+export const PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D
+/** Win32 code for a missing API (pre-Windows-10 attribute-list support). */
+export const ERROR_INVALID_FUNCTION = 1
 /** x64 PROCESS_INFORMATION byte size verified by the native probe. */
 export const PROCESS_INFORMATION_SIZE = 24
