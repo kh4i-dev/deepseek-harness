@@ -337,12 +337,23 @@ describe.skipIf(prerequisite !== null)('web e2e: G1.4 A2 native worker vertical 
     // worker.io.stats — counters published by the WorkerHost at worker exit.
     const ioSection = page.locator('[data-axio-detail-io="true"]')
     await ioSection.waitFor({ timeout: 30_000 })
-    await expect.poll(async () => (await page.locator('[data-axio-detail-io-health="true"]').textContent()) ?? '', { timeout: 30_000 }).toBe('clean')
-    // Counters are real adapter numbers with human units, and no fault counted
-    // (this attempt was stopped cleanly, so invalid frames must stay 0).
+    // UI numbers must match the runtime counters folded from worker.io.stats;
+    // "clean" is only claimed when there was real traffic without faults.
+    type RuntimeIo = { bytesRead?: number; framesReceived?: number; invalidFrames?: number; droppedFrames?: number }
+    type IoBoard = { views?: { board?: { goals?: { tasks?: { taskId: string; io?: RuntimeIo }[] }[] } } }
+    const runtimeIo = async (): Promise<RuntimeIo | null> => {
+      const views = await bridgeGet('/orchestration') as IoBoard
+      const tasks = (views.views?.board?.goals ?? []).flatMap(g => g.tasks ?? [])
+      return tasks.find(t => t.taskId === taskId)?.io ?? null
+    }
+    await expect.poll(async () => (await runtimeIo()) !== null, { timeout: 30_000 }).toBe(true)
+    const io = await runtimeIo()
+    const healthText = (await page.locator('[data-axio-detail-io-health="true"]').textContent()) ?? ''
+    const hasActivity = (io?.bytesRead ?? 0) + (io?.framesReceived ?? 0) > 0
+    expect(healthText).toBe(hasActivity ? 'clean' : 'no I/O activity recorded')
+    expect(await page.locator('[data-axio-detail-io-invalid="true"]').textContent()).toBe(String(io?.invalidFrames ?? 0))
     const ioBytesText = await page.locator('[data-axio-detail-io-bytes="true"]').textContent()
     expect(ioBytesText ?? '').toMatch(/^\d+(\.\d+)? (B|KiB|MiB)$/)
-    expect(await page.locator('[data-axio-detail-io-invalid="true"]').textContent()).toBe('0')
   })
 
   it('A2-04: replay boundaries — before stoppingSeq running, at stoppingSeq stopping, at exitSeq exited', { timeout: 120_000 }, async () => {

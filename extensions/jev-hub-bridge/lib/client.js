@@ -1266,7 +1266,13 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               h('h4', null, 'Worker I/O'),
               h(KeyVal, {
                 rows: [
-                  { key: 'health', value: h('span', { 'data-axio-detail-io-health': 'true', className: task.io.degraded ? 'ax-tone-warn' : undefined }, task.io.degraded ? 'degraded' : 'clean') },
+                  { key: 'health', value: h('span', { 'data-axio-detail-io-health': 'true', className: task.io.degraded ? 'ax-tone-warn' : undefined }, task.io.degraded
+                    ? 'degraded'
+                    // No traffic yet (e.g. stopped before the CLI wrote) is NOT
+                    // evidence the connection is healthy — say so explicitly.
+                    : ((task.io.bytesRead ?? 0) + (task.io.bytesWritten ?? 0) + (task.io.framesReceived ?? 0) === 0
+                      ? 'no I/O activity recorded'
+                      : 'clean')) },
                   { key: 'bytes in', value: h('span', { 'data-axio-detail-io-bytes': 'true' }, fmtBytes(task.io.bytesRead)) },
                   { key: 'bytes out', value: fmtBytes(task.io.bytesWritten) },
                   { key: 'frames', value: String(task.io.framesReceived ?? 0) },
