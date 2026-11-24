@@ -210,6 +210,40 @@ describe('AXIOREN observability — real Loader composition', () => {
     await teardown()
   }, 30_000)
 
+  // G2 Phase D1.3: structured-stdio I/O fault events map to error spans that
+  // carry only the journaled metadata (codes/counters/channel) — the canonical
+  // journal never holds raw pipe bytes, so telemetry exposes none either.
+  it('worker I/O fault events map to error spans with metadata only', async () => {
+    const { ctx, teardown } = await boot({ enabled: true })
+    const service = ctx.get('axiorenObservability')
+    expect(service.isActive).toBe(true)
+
+    const base = { goalId: 'axio-goal-io', taskId: 'axio-goal-io-t1', payload: { workerId: 'w-77', attemptId: 'att-7', hostInstanceId: 'host-a', leaseGeneration: 1 } }
+    ctx.emit('axio:journal-event', { seq: 701, type: 'worker.frame.invalid', ...base, payload: { ...base.payload, detail: { code: 'STDIO_FRAME_INVALID', reason: 'stdout line is not valid JSON' } } })
+    ctx.emit('axio:journal-event', { seq: 702, type: 'worker.output.overflow', ...base, payload: { ...base.payload, detail: { channel: 'stdout', droppedFrames: 12, droppedBytes: 704 } } })
+    ctx.emit('axio:journal-event', { seq: 703, type: 'worker.io.timeout', ...base, payload: { ...base.payload, detail: { sideEffect: 'unknown', timeoutMs: 400 } } })
+    ctx.emit('axio:journal-event', { seq: 704, type: 'worker.io.eof', ...base, payload: { ...base.payload, detail: { channel: 'stderr' } } })
+
+    await new Promise(resolve => setTimeout(resolve, FLUSH_MS * 3))
+    const spans = service.querySpans('bridge-axio-goal-io') as Array<{ status: string; data: { eventType: string; fields?: Record<string, unknown> } }>
+    expect(spans).toHaveLength(4)
+    const byType = new Map(spans.map(span => [span.data.eventType, span]))
+    const invalid = byType.get('worker.frame.invalid')
+    expect(invalid?.status).toBe('error')
+    expect(invalid?.data.fields?.workerId).toBe('w-77')
+    expect(invalid?.data.fields?.code).toBe('STDIO_FRAME_INVALID')
+    expect(byType.get('worker.output.overflow')?.data.fields?.droppedFrames).toBe(12)
+    expect(byType.get('worker.output.overflow')?.data.fields?.droppedBytes).toBe(704)
+    expect(byType.get('worker.io.timeout')?.data.fields?.sideEffect).toBe('unknown')
+    expect(byType.get('worker.io.timeout')?.data.fields?.timeoutMs).toBe(400)
+    expect(byType.get('worker.io.eof')?.data.fields?.channel).toBe('stderr')
+    // No raw payload key ever reaches a span.
+    const serialized = JSON.stringify(spans)
+    expect(serialized).not.toContain('payload')
+    expect(serialized).not.toContain('not valid JSON: raw')
+    await teardown()
+  }, 30_000)
+
   // P4 E02-A memory mode: with no storagePath the collector's periodic flush
   // must NOT discard spans — the rpc reads the retained history, which is what
   // the live harness (memory-only) dashboard depends on.

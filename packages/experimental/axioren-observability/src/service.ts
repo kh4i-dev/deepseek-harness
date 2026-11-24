@@ -34,6 +34,11 @@ declare module '@deepseek-ai/cordis' {
 
 // ── Plugin-level Config ───────────────────────────────────────────────────────
 
+/** Narrow a journal payload field to a plain object for metadata projection. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 const ConfigSchema = Schema.object({
   enabled: Schema.boolean().default(false),
   storagePath: Schema.string().required(false),
@@ -379,6 +384,29 @@ export default class AxiorenService extends Service {
             reason: typeof payload.reason === 'string' ? payload.reason : 'unknown',
           },
         })
+        break
+      }
+      // G2 Phase D1.3: structured-stdio I/O faults become error spans carrying
+      // only the journaled metadata (codes/counters/channel) — the journal never
+      // holds raw pipe bytes, so neither does telemetry.
+      case 'worker.frame.invalid':
+      case 'worker.output.overflow':
+      case 'worker.io.timeout':
+      case 'worker.io.eof':
+      case 'worker.protocol.error': {
+        const workerId = typeof payload.workerId === 'string' ? payload.workerId : 'unknown'
+        const detail = isRecord(payload.detail) ? payload.detail : {}
+        const fields: Record<string, string | number> = { workerId }
+        if (typeof payload.attemptId === 'string') fields.attemptId = payload.attemptId
+        for (const key of ['code', 'reason', 'channel', 'sideEffect'] as const) {
+          const value = detail[key]
+          if (typeof value === 'string') fields[key] = value
+        }
+        for (const key of ['timeoutMs', 'maxBufferedFrames', 'droppedFrames', 'droppedBytes', 'retainedBytes'] as const) {
+          const value = detail[key]
+          if (typeof value === 'number') fields[key] = value
+        }
+        emitSpan('error', { eventType: event.type, fields })
         break
       }
       case 'axio.dispatcher.run': {
