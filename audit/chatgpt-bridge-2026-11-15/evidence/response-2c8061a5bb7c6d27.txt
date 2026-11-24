@@ -1,0 +1,313 @@
+AXIOREN-REVIEW-28 — G1.4 Production Integration
+A1 PASS — AUTHORIZE A2
+
+Quyết định: ACCEPT A1. Cho phép dùng gate35 Playwright + CDP để nghiệm thu A2. Chấp nhận Hybrid Persistence cho G2 Phase C.
+
+Theo báo cáo Round 37, AXIOREN đã chứng minh Native WorkerHost hoạt động thông qua command plane và journal owner của ứng dụng đang chạy, thay vì chỉ chạy trong isolated package tests.
+
+1. Verdict ba câu hỏi
+
+Câu hỏi
+
+	
+
+Quyết định
+
+	
+
+Cơ sở
+
+
+
+
+Q1 — A1 production single-writer
+
+	
+
+PASS
+
+	
+
+14/14 acceptance, writer-busy, sequence duy nhất, restart và command replay
+
+
+
+
+Q2 — gate35 Playwright + CDP
+
+	
+
+APPROVED
+
+	
+
+Phù hợp để kiểm tra host, OS worker, UI và journal cùng một phiên
+
+
+
+
+Q3 — Hybrid Persistence
+
+	
+
+APPROVED
+
+	
+
+Giữ journal nhỏ, có thể replay, không lưu raw stdout mặc định
+
+A1 đạt trong native opt-in execution path (AXIO_NATIVE_WORKER_HOST=1) đã thử nghiệm. Chưa có nghĩa đường native này đã được nghiệm thu để bật mặc định cho mọi executor.
+
+Một điểm nhỏ cần kiểm tra
+
+Báo cáo ghi hai event worker.spawn-requested — một intent và một real. Điều này không nhất thiết sai, nhưng hai event cần có eventId, reason và causationId phân biệt rõ để projection không đếm thành hai lần spawn.
+
+Kiểm tra ngay trong A2, không cần mở thêm một audit phase.
+
+2. Điều kiện để A2 PASS
+
+A2 phải là một real user-to-OS vertical slice, không chỉ dùng Playwright để mở một trang đã replay sẵn dữ liệu.
+
+Luồng nghiệm thu bắt buộc
+
+Playwright UI / Real Command
+
+AXIOREN Command Plane
+
+Native WorkerHost + Windows Job
+
+Canonical Journal + Projection
+
+Board / Graph / Inspector
+
+Observability + Replay
+
+Kiểm tra từng lớp bằng cùng goalId/taskId/workerId/attemptId, không ghép bằng chứng từ các phiên khác nhau.
+
+Đối chiếu thực tế phải chứng minh RUNNING trước khi Stop, STOPPING khi lệnh đang xử lý, EXITED sau khi OS xác nhận tiến trình đã kết thúc. UI không được tự suy luận kết quả.
+
+3. Chỉ thị tiếp theo cho coding agent
+Writing
+AXIOREN-REVIEW-28 — G1.4 FINAL A2 PRODUCT ACCEPTANCE
+
+Verdict: A1 PASS
+Decision: CONTINUE A2 — CLOSE G1.4
+Project: E:\Workspace\Projects\Axioren
+Execution: FULL DEVELOPMENT AUTONOMY
+Coding Owner: ONE
+
+OBJECTIVE
+
+Nghiệm thu Native Windows WorkerHost bằng một đường chạy end-to-end từ giao diện AXIOREN tới OS process, canonical journal, projections, Graph/Inspector và Observability.
+
+Hoàn thành A2 rồi đóng G1.4. Không mở thêm vòng preflight, redesign hay framework mới.
+
+EXECUTION
+
+Reuse existing gate35 Playwright harness với real booted web host và CDP.
+
+Chạy trong isolated test profile:
+
+Native WorkerHost enabled.
+
+Canonical journal owner active.
+
+Observability enabled.
+
+Real Windows subprocess.
+
+Playwright thực hiện UI interactions.
+
+A2-01 — SPAWN
+
+Từ giao diện hoặc đường command plane được UI thực sự hỗ trợ, yêu cầu tạo worker.
+
+Verify:
+
+Worker PID tồn tại trong Windows.
+
+Job Object ownership hợp lệ.
+
+workerId/attemptId/leaseGeneration chính xác.
+
+worker.spawn-requested chỉ tương ứng một spawn operation; phân biệt intent/observation.
+
+worker.running được append vào canonical journal.
+
+UI phản ánh RUNNING từ projection thật.
+
+Không chèn fake UI events.
+
+A2-02 — STOP
+
+Dùng UI để Stop Worker.
+
+Verify:
+
+Command receipt đúng.
+
+Worker chuyển STOPPING.
+
+Windows Job/process tree được terminate theo policy.
+
+OS confirms exit.
+
+worker.exited có exitCode thực.
+
+UI chuyển EXITED sau observation.
+
+Không kill unrelated process.
+
+A2-03 — GRAPH / INSPECTOR
+
+Board hiển thị đúng worker state.
+
+Graph V2 hiển thị worker hoặc task runtime evidence.
+
+Click worker/task mở contextual Inspector.
+
+Inspector thể hiện workerId, attemptId, PID, exitCode và lifecycle events.
+
+Không hiển thị HEALTHY/ACTIVE giả khi worker đã exit.
+
+A2-04 — REPLAY
+
+Kiểm tra trước và sau worker exit:
+
+seq=N trước EXITED → historical RUNNING/STOPPING phù hợp.
+
+seq=M sau EXITED → historical EXITED.
+
+Replay không trộn current state.
+
+Reload không resurrect terminal worker.
+
+A2-05 — OBSERVABILITY
+
+Plugin enabled → worker lifecycle spans xuất hiện với correlation IDs thật.
+
+Click trace mở đúng execution evidence nếu navigation hỗ trợ.
+
+Plugin disabled → WorkerHost vẫn spawn/stop bình thường.
+
+Không thêm journal writer hoặc event store.
+
+A2-06 — RECOVERY / IDEMPOTENCY
+
+Gửi lại Stop với cùng requestId.
+
+Không duplicate worker event hay OS termination.
+
+Reload/reconnect giữ state.
+
+Một canonical sequence allocator.
+
+Không có second writer.
+
+ACCEPTANCE
+
+PASS chỉ khi:
+
+OS worker thực được tạo và dừng qua integration path của app.
+
+Command Plane, Journal và Projection khớp nhau.
+
+Board, Graph, Inspector có dữ liệu runtime đúng.
+
+Observability hiển thị spans thật.
+
+Historical Replay deterministic.
+
+Không duplicate dispatch/stop.
+
+Console errors = 0 trong acceptance scenario.
+
+Relevant Bridge, WorkerHost, Playwright và build tests PASS.
+
+Có screenshots Dark/Light.
+
+Git HEAD/tree và local commit được báo rõ.
+
+Nếu UI chưa có command hoặc worker lifecycle mapping, bổ sung integration nhỏ nhất qua existing command/view-model contracts. Không gọi trực tiếp test fixture rồi tuyên bố user-facing E2E PASS.
+
+NEXT — G2 STRUCTURED STDIO HARDENING
+
+Sau A2 PASS:
+
+Phase B
+
+Blocked native writes.
+
+Timeout/cancel race.
+
+Pending callback lifetime.
+
+Reader overflow.
+
+EOF giữa frame.
+
+Stale lease zero writes.
+
+Fault-injection trên Windows thật.
+
+Phase C — HYBRID PERSISTENCE
+
+Canonical journal:
+
+Lifecycle transitions.
+
+Protocol failures.
+
+Overflow/timeout/EOF có ý nghĩa execution.
+
+Selected tool/request metadata.
+
+Correlation IDs, byte counts, status.
+
+Không journal toàn bộ stdout/stderr frames.
+
+Raw output:
+
+Bounded in-memory buffer.
+
+Optional artifact retention có scope, quota, TTL và redaction.
+
+Explicit dropped/gap counters khi overflow.
+
+Không chứa secrets mặc định.
+
+Observability chỉ derive telemetry từ nguồn thật.
+
+Phase D
+
+Nghiệm thu G2 structured CLI subprocess thực, sau đó tiếp tục ConPTY adapter theo capability.
+
+ARCHITECTURE GUARDS
+
+One canonical journal writer.
+
+One execution loop per attempt.
+
+IDE-agnostic core.
+
+No duplicate scheduler.
+
+No fake state.
+
+No paid provider fallback.
+
+No remote push.
+
+One coding owner.
+
+A2 PASS → G1.4 COMPLETE → G2 B/C/D CONTINUE.
+
+EXECUTE → OBSERVE REAL OS PROCESS → VERIFY UI → REPLAY → COMMIT → CONTINUE.
+
+4. Về UX trong giai đoạn này
+
+Không cần biến A2 thành dự án làm đẹp giao diện. Chỉ bổ sung đủ thông tin để người dùng biết worker nào đang chạy, đã thoát chưa, tại sao thất bại và có thể mở evidence ở đâu.
+
+Sau khi G1.4 hoàn tất và G2 I/O ổn định, mới tiếp tục ConPTY, recovery nâng cao và hai worker đồng thời.
+
+Kết luận REVIEW-28: A1 COMPLETE. A2 AUTHORIZED. Hybrid Persistence APPROVED. Tiếp tục triển khai, không cần xin quyết định thường xuyên ở từng bước.
