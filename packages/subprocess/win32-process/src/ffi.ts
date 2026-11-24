@@ -75,6 +75,8 @@ export interface Win32ProcessBindings {
     args: null,
   ): number
   createPipe(readHandle: NativePtr, writeHandle: NativePtr, attributes: null, size: number): number
+  /** Cancel all pending I/O on a handle (any thread); pending calls return ERROR_OPERATION_ABORTED. */
+  cancelIoEx(handle: NativePtr, overlapped: null): number
   setHandleInformation(handle: NativePtr, mask: number, flags: number): number
   createProcessAsUserW(
     token: NativePtr,
@@ -101,7 +103,7 @@ export interface Win32ProcessBindings {
     startupInfo: NativePtr,
     processInfo: NativePtr,
   ): number
-  readFile(file: NativePtr, buffer: Buffer, count: number, bytesRead: NativePtr, overlapped: null): number
+  readFile: KoffiCall<[NativePtr, Buffer, number, NativePtr, null], number>
   peekNamedPipe(
     pipe: NativePtr,
     buffer: null,
@@ -146,6 +148,14 @@ export interface Win32ProcessBindings {
   ): number
   deleteProcThreadAttributeList(list: NativePtr): void
   isProcessInJob(process: NativePtr, job: NativePtr, result: NativePtr): number
+  /** WriteFile; `.async` variant runs on the libuv threadpool (pipe streaming). */
+  writeFile: KoffiCall<[NativePtr, Buffer, number, NativePtr, null], number>
+}
+
+/** Koffi callable: sync call plus threadpool `async` variant (callback appended). */
+export interface KoffiCall<Args extends unknown[], Result> {
+  (...args: Args): Result
+  async(...args: [...Args, (error: unknown, result: Result) => void]): void
 }
 
 /** Generic Win32 calls plus Node's libuv descriptor-to-handle bridge. */
@@ -366,6 +376,7 @@ function bindings(): CurrentTokenProcessBindings {
       'uint32', PVOID, 'uint32', 'uint32', PVOID, 'uint32', PVOID,
     ]),
     createPipe: bind(kernel32, 'CreatePipe', 'int', [PPVOID, PPVOID, PVOID, 'uint32']),
+    cancelIoEx: bind(kernel32, 'CancelIoEx', 'int', [PVOID, PVOID]),
     setHandleInformation: bind(kernel32, 'SetHandleInformation', 'int', [PVOID, 'uint32', 'uint32']),
     createProcessAsUserW: bind(advapi32, 'CreateProcessAsUserW', 'int', [
       PVOID, 'str16', 'str16', PVOID, PVOID, 'int', 'uint32', PVOID, 'str16',
@@ -375,7 +386,8 @@ function bindings(): CurrentTokenProcessBindings {
       'str16', 'str16', PVOID, PVOID, 'int', 'uint32', PVOID, 'str16',
       koffi.pointer(STARTUPINFOW), koffi.pointer(PROCESS_INFORMATION),
     ]),
-    readFile: bind(kernel32, 'ReadFile', 'int', [PVOID, PVOID, 'uint32', koffi.pointer('uint32'), PVOID]),
+    readFile: bind(kernel32, 'ReadFile', 'int', [PVOID, PVOID, 'uint32', koffi.pointer('uint32'), PVOID]) as KoffiCall<[NativePtr, Buffer, number, NativePtr, null], number>,
+    writeFile: bind(kernel32, 'WriteFile', 'int', [PVOID, PVOID, 'uint32', koffi.pointer('uint32'), PVOID]) as KoffiCall<[NativePtr, Buffer, number, NativePtr, null], number>,
     peekNamedPipe: bind(kernel32, 'PeekNamedPipe', 'int', [
       PVOID, PVOID, 'uint32', koffi.pointer('uint32'), koffi.pointer('uint32'), koffi.pointer('uint32'),
     ]),

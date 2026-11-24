@@ -34,7 +34,7 @@ export function isTerminal(state: WorkerState): boolean {
 }
 
 /** Capabilities a worker may declare; cancellation degrades to force when absent. */
-export type WorkerCapability = 'graceful-cancel' | 'force-terminate'
+export type WorkerCapability = 'graceful-cancel' | 'force-terminate' | 'structured-stdio'
 
 /** Every command names its worker, attempt and lease; stale leases are rejected. */
 export interface WorkerCommand {

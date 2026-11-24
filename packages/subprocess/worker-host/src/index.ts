@@ -21,3 +21,11 @@ export type { CanonicalJournalAppend, CanonicalJournalEvent, WorkerJournalAppend
 export { WorkerLifecycleProjection } from './projection.ts'
 export type { WorkerProjectionEntry } from './projection.ts'
 export type { WorkerLifecycleNotification, WorkerLifecycleSink } from './types.ts'
+export {
+  STDIO_DEFAULT_INPUT_TIMEOUT_MS,
+  STDIO_DEFAULT_MAX_BUFFERED_FRAMES,
+  STDIO_DEFAULT_MAX_FRAME_BYTES,
+  StdioFrameInvalid,
+  StructuredStdioAdapter,
+} from './stdio.ts'
+export type { StdioFrame, StructuredStdioAdapterOptions } from './stdio.ts'

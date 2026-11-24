@@ -2,6 +2,7 @@
 
 export { ERROR_INSUFFICIENT_BUFFER } from './abi.ts'
 export * from './errors.ts'
+export { closePipeWrite, ERROR_BROKEN_PIPE, ERROR_OPERATION_ABORTED, PipeReader, writePipe } from './pipe-io.ts'
 export {
   allocPtrSlot,
   allocUint32,
@@ -34,6 +35,7 @@ export {
   probeProcessIdentity,
   readProcessCreationTime,
   spawnCurrentTokenJobProcessAtomic,
+  spawnCurrentTokenJobProcessAtomicPiped,
   spawnInheritedJobProcess,
   spawnCurrentTokenJobProcess,
   spawnPipedProcess,
@@ -45,5 +47,6 @@ export type {
   CurrentTokenProcessSpawnOptions,
   ProcessIdentityProbe,
   SpawnedJobProcess,
+  SpawnedJobProcessPiped,
   SpawnedPipedProcess,
 } from './process.ts'

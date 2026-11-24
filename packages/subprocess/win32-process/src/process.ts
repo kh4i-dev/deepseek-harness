@@ -622,6 +622,18 @@ export function spawnCurrentTokenJobProcessAtomic(
   api: CurrentTokenProcessBindings,
   options: CurrentTokenProcessSpawnOptions,
 ): SpawnedJobProcess {
+  return spawnAtomicWithHandles(api, options, targetCarrierHandles(api, options.stdio))
+}
+
+/**
+ * Handle-based core of the atomic spawn: caller supplies the target standard
+ * handles directly (pipe ends for G2 piped stdio, CRT carriers otherwise).
+ */
+function spawnAtomicWithHandles(
+  api: CurrentTokenProcessBindings,
+  options: Omit<CurrentTokenProcessSpawnOptions, 'stdio'>,
+  stdio: ProcessStandardHandles,
+): SpawnedJobProcess {
   if (!cachedAtomicSupport(api)) {
     throw new Error('creation-time Job assignment (PROC_THREAD_ATTRIBUTE_JOB_LIST) unsupported on this OS; refusing unsafe launch')
   }
@@ -654,7 +666,6 @@ export function spawnCurrentTokenJobProcessAtomic(
     if (api.updateProcThreadAttribute(attrList, 0, abi.PROC_THREAD_ATTRIBUTE_JOB_LIST, jobSlot, 8, null, null) === 0) {
       throwLastError(api, 'UpdateProcThreadAttribute', 'JOB_LIST')
     }
-    const stdio = targetCarrierHandles(api, options.stdio)
     for (const handle of [stdio.stdin, stdio.stdout, stdio.stderr]) {
       if (api.setHandleInformation(handle, abi.HANDLE_FLAG_INHERIT, abi.HANDLE_FLAG_INHERIT) === 0) {
         throwLastError(api, 'SetHandleInformation', 'stdio (enable inherit)')
@@ -757,6 +768,53 @@ export function spawnCurrentTokenJobProcessAtomic(
   closeBestEffort(api, info.hThread)
   releaseAttr()
   return { pid: info.dwProcessId, process: info.hProcess, job }
+}
+
+/** Piped atomic spawn result: caller-owned Job process plus the parent-side pipe handles. */
+export interface SpawnedJobProcessPiped extends SpawnedJobProcess {
+  /** Parent's stdin write end; closed by the stdio adapter. */
+  stdinWrite: NativePtr
+  /** Parent's stdout read end; closed by the stdio adapter. */
+  stdoutRead: NativePtr
+  /** Parent's stderr read end; closed by the stdio adapter. */
+  stderrRead: NativePtr
+}
+
+/**
+ * Spawn with creation-time Job assignment AND anonymous-pipe stdio (G2 structured
+ * stdio). The child ends are passed through `STARTF_USESTDHANDLES`; parent ends
+ * are returned as CRT descriptors so Node streams can own them.
+ * @param api - active binding table.
+ * @param options - command, cwd, args, env; `stdio` is replaced by the pipes.
+ * @returns process/Job plus the three parent-side pipe descriptors.
+ */
+export function spawnCurrentTokenJobProcessAtomicPiped(
+  api: CurrentTokenProcessBindings,
+  options: Omit<CurrentTokenProcessSpawnOptions, 'stdio'>,
+): SpawnedJobProcessPiped {
+  const owned = new Set<NativePtr>()
+  let spawned: SpawnedJobProcess
+  try {
+    const stdIn = createPipe(api, owned)
+    const stdOut = createPipe(api, owned)
+    const stdErr = createPipe(api, owned)
+    spawned = spawnAtomicWithHandles(api, options, {
+      stdin: stdIn.read,
+      stdout: stdOut.write,
+      stderr: stdErr.write,
+    })
+    // Parent no longer needs its copies of the child ends.
+    for (const handle of [stdIn.read, stdOut.write, stdErr.write]) closeOwned(api, owned, handle)
+    return {
+      ...spawned,
+      stdinWrite: stdIn.write,
+      stdoutRead: stdOut.read,
+      stderrRead: stdErr.read,
+    }
+  } catch (error) {
+    closeAllOwned(api, owned)
+    throw error
+  }
 }
 
 /**

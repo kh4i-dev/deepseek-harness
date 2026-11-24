@@ -1,4 +1,5 @@
 /** Real Windows WorkerHost: OS subprocess + Job Object per worker, driven by WorkerRegistry. */
+import { randomUUID } from 'node:crypto'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { brandNumber, brandString } from '@deepseek-ai/dsh-brand'
 import {
@@ -10,6 +11,7 @@ import {
   probeProcessIdentity,
   readProcessCreationTime,
   spawnCurrentTokenJobProcessAtomic,
+  spawnCurrentTokenJobProcessAtomicPiped,
   terminateJob,
   waitForProcessExit,
 } from '@deepseek-ai/dsh-win32-process'
@@ -17,6 +19,8 @@ import type { CurrentTokenProcessBindings, NativePtr } from '@deepseek-ai/dsh-wi
 import type { CanonicalJournalEvent } from './journal.ts'
 import { WorkerLifecycleProjection } from './projection.ts'
 import { WorkerRegistry } from './registry.ts'
+import { StructuredStdioAdapter } from './stdio.ts'
+import type { StructuredStdioAdapterOptions } from './stdio.ts'
 import type {
   AttemptId,
   HostInstanceId,
@@ -29,6 +33,7 @@ import type {
   WorkerEvent,
   WorkerHost,
   WorkerId,
+  WorkerCapability,
   WorkerLifecycleSink,
   WorkerRecord,
 } from './types.ts'
@@ -74,11 +79,21 @@ export interface Win32ProcessWorkerHostOptions {
    * created — durable lifecycle must never silently run unjournalled.
    */
   readonly requireLifecycleSink?: boolean
+  /**
+   * G2 stdio mode. `pipe` spawns the worker with anonymous-pipe stdio and a
+   * StructuredStdioAdapter (capability `structured-stdio`); `inherit` keeps the
+   * G1.x behavior and `sendInput` stays unsupported.
+   */
+  readonly stdioMode?: 'inherit' | 'pipe'
+  /** Structured stdio adapter tuning (frame cap, queue bound, secrets, timeout). */
+  readonly stdioOptions?: StructuredStdioAdapterOptions
 }
 
 interface OwnedProcess {
   readonly process: NativePtr
   readonly job: NativePtr
+  /** G2: present when the worker was spawned with piped stdio. */
+  readonly adapter?: StructuredStdioAdapter
 }
 
 /**
@@ -100,6 +115,8 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   readonly #env: Readonly<Record<string, string>>
   readonly #sink: WorkerLifecycleSink | undefined
   readonly #requireSink: boolean
+  readonly #stdioMode: 'inherit' | 'pipe'
+  readonly #stdioOptions: StructuredStdioAdapterOptions | undefined
   #sinkTail: Promise<unknown> = Promise.resolve()
   #sinkFailure: unknown
   /** attemptId -> spawn-intent eventId, used as causationId on real events. */
@@ -113,6 +130,8 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     this.#env = options.env ?? process.env as Record<string, string>
     this.#sink = options.lifecycleSink
     this.#requireSink = options.requireLifecycleSink ?? false
+    this.#stdioMode = options.stdioMode ?? 'inherit'
+    this.#stdioOptions = options.stdioOptions
     this.#registry = new WorkerRegistry({
       onEvent: (event) => {
         this.#notify(event)
@@ -198,20 +217,34 @@ export class Win32ProcessWorkerHost implements WorkerHost {
       })
       await this.#flushSink()
     }
+    const piped = this.#stdioMode === 'pipe'
     let spawned: ReturnType<typeof spawnCurrentTokenJobProcessAtomic>
+    let adapter: StructuredStdioAdapter | undefined
     try {
-      spawned = spawnCurrentTokenJobProcessAtomic(this.#api, {
-        command: command.commandLine,
-        applicationName: command.commandLine,
-        args: command.args ?? [],
-        cwd: this.#cwd,
-        env: this.#env,
-        stdio: {
-          stdin: process.stdin.fd,
-          stdout: process.stdout.fd,
-          stderr: process.stderr.fd,
-        },
-      })
+      if (piped) {
+        const pipedSpawn = spawnCurrentTokenJobProcessAtomicPiped(this.#api, {
+          command: command.commandLine,
+          applicationName: command.commandLine,
+          args: command.args ?? [],
+          cwd: this.#cwd,
+          env: this.#env,
+        })
+        spawned = pipedSpawn
+        adapter = new StructuredStdioAdapter(this.#api, pipedSpawn, this.#stdioOptions)
+      } else {
+        spawned = spawnCurrentTokenJobProcessAtomic(this.#api, {
+          command: command.commandLine,
+          applicationName: command.commandLine,
+          args: command.args ?? [],
+          cwd: this.#cwd,
+          env: this.#env,
+          stdio: {
+            stdin: process.stdin.fd,
+            stdout: process.stdout.fd,
+            stderr: process.stderr.fd,
+          },
+        })
+      }
     } catch (error) {
       // Spawn failed after the intent was persisted: mark the intent terminal so
       // replay never treats it as a live worker needing reconciliation.
@@ -244,18 +277,25 @@ export class Win32ProcessWorkerHost implements WorkerHost {
         runtimeAdapterId: this.#runtimeAdapterId,
       },
       state: 'spawning',
-      capabilities: command.capabilities ?? ['force-terminate'],
+      capabilities: piped
+        ? [...new Set<WorkerCapability>([...(command.capabilities ?? ['force-terminate']), 'structured-stdio'])]
+        : (command.capabilities ?? ['force-terminate']),
       updatedAt: new Date().toISOString(),
     }
     const cmd = this.#cmd(workerId, command.attemptId, lease)
     this.#registry.register(record)
-    this.#owned.set(workerId, { process: spawned.process, job: spawned.job })
+    this.#owned.set(workerId, {
+      process: spawned.process,
+      job: spawned.job,
+      ...(adapter !== undefined ? { adapter } : {}),
+    })
     this.#commands.set(workerId, cmd)
     const running = this.#registry.apply(cmd, 'worker.running')
     try {
       await this.#flushSink()
     } catch (error) {
       // Journal append failed: report failure honestly and do not leak the process.
+      adapter?.close()
       terminateJob(this.#api, spawned.job, 1)
       waitForProcessExit(this.#api, spawned.process)
       closeHandleChecked(this.#api, spawned.job, `worker ${workerId} job (sink failure)`)
@@ -284,19 +324,37 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     return listJobProcessIds(this.#api, owned.job)
   }
 
-  async sendInput(command: WorkerCommand, _input: string): Promise<void> {
-    this.#registry.get(command)
-    throw new WorkerInputUnsupported(command.workerId)
+  /**
+   * G2: lease-checked structured input. The registry get rejects a stale lease
+   * BEFORE a single byte is written (zero writes on stale lease). The frame is
+   * serialized through the adapter's per-worker write queue with a timeout.
+   */
+  async sendInput(command: WorkerCommand, input: string): Promise<void> {
+    const current = this.#registry.get(command)
+    const owned = this.#owned.get(current.workerId)
+    if (owned?.adapter === undefined) throw new WorkerInputUnsupported(current.workerId)
+    await owned.adapter.sendInput({ type: 'input', id: randomUUID(), payload: { text: input } })
   }
 
   async cancelWorker(command: StopWorkerCommand): Promise<WorkerRecord> {
     return this.stopWorker(command)
   }
 
+  /**
+   * G2: lease-checked access to the worker's structured stdio adapter (frame
+   * events, stderr diagnostics). Undefined for inherit-stdio workers.
+   */
+  stdioAdapter(command: WorkerCommand): StructuredStdioAdapter | undefined {
+    const current = this.#registry.get(command)
+    return this.#owned.get(current.workerId)?.adapter
+  }
+
   async stopWorker(command: StopWorkerCommand): Promise<WorkerRecord> {
     const current = this.#registry.apply(command, 'worker.stopping')
     const owned = this.#owned.get(current.workerId)
     if (owned === undefined) return current
+    // G2: close the pipe ends first so a blocked reader/writer wakes up (A07).
+    owned.adapter?.close()
     // Kill-on-close Job: terminating the Job stops the whole owned process tree.
     terminateJob(this.#api, owned.job, 1)
     const exitCode = waitForProcessExit(this.#api, owned.process)
@@ -313,6 +371,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     if (owned === undefined || current.state === 'exited' || current.state === 'lost') return current
     const exitCode = pollProcessExit(this.#api, owned.process)
     if (exitCode === undefined) return current
+    owned.adapter?.close()
     closeHandleChecked(this.#api, owned.job, `worker ${current.workerId} job`)
     this.#api.closeHandle(owned.process)
     this.#owned.delete(current.workerId)
@@ -403,6 +462,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   async dispose(): Promise<void> {
     for (const [workerId, owned] of this.#owned) {
       const cmd = this.#commands.get(workerId)
+      owned.adapter?.close()
       try {
         terminateJob(this.#api, owned.job, 1)
         const exitCode = waitForProcessExit(this.#api, owned.process)
