@@ -1,0 +1,315 @@
+request: AXIOREN-REVIEW-26
+response-id: response-397002f25a17c1da
+saved-at: 2026-11-24T03:29:09.194Z
+
+AXIOREN-REVIEW-26 — G1.4 Integration Acceptance
+CONDITIONAL PASS — G2 AUTHORIZED
+
+Quyết định: ACCEPT STEP 1 và phần telemetry của STEP 2. Cho phép bắt đầu G2 Structured stdio, nhưng chưa đánh dấu G1.4 FINAL COMPLETE.
+
+Báo cáo tại phiên này đã giải quyết đáng kể hai vấn đề của REVIEW-25. Đặc biệt, việc WorkerJournal.appendCanonical() dùng chung promise chain và sequence allocator là hướng triển khai đúng.
+
+Tuy nhiên, có sự khác biệt giữa integration test của các package và ứng dụng AXIOREN chạy thật từ UI đến OS WorkerHost.
+
+1. Nghiệm thu
+
+Acceptance
+
+	
+
+Verdict
+
+
+
+
+Goal/task và worker events xen kẽ trong cùng journal
+
+	
+
+PASS — package test
+
+
+
+
+Sequence [1,2,3,4], tiếp tục từ 5 sau restart
+
+	
+
+PASS
+
+
+
+
+EventId deduplication
+
+	
+
+PASS
+
+
+
+
+Deterministic worker projection
+
+	
+
+PASS
+
+
+
+
+requireLifecycleSink fail-closed
+
+	
+
+PASS
+
+
+
+
+WorkerHost không tự mở journal
+
+	
+
+PASS theo regression
+
+
+
+
+BridgeJournalPoller đọc worker events
+
+	
+
+PASS
+
+
+
+
+Observability spans và dedup khi re-poll
+
+	
+
+PASS
+
+
+
+
+Một canonical append owner trong production composition
+
+	
+
+CHƯA CHỨNG MINH ĐẦY ĐỦ
+
+
+
+
+Board/Graph/Inspector hiển thị OS worker lifecycle
+
+	
+
+PENDING
+
+
+
+
+Live Playwright click-through
+
+	
+
+PENDING
+
+
+
+
+Git commit cuối của slice
+
+	
+
+PENDING
+
+97/97 WorkerHost + Win32
+7/7 Observability
+TypeScript PASS
+
+Các test cho thấy cơ chế backend hoạt động đúng trong những tình huống được thử. Nhưng workerId: w-live-1, PID 5150 trong bài poller chưa đủ để kết luận có một trace xuyên suốt từ OS process thật → command plane → journal → UI trong cùng một execution.
+
+Ảnh đính kèm hiện là báo cáo kỹ thuật, chưa phải ảnh ứng dụng đang hiển thị worker lifecycle.
+
+2. Điểm cần đóng trước G1.4 FINAL
+
+Chỉ còn hai acceptance tích hợp sản phẩm:
+
+A — Production single-writer verification
+
+Chứng minh tại live host rằng Bridge command plane và WorkerHost sử dụng cùng một authoritative journal append owner, không chỉ hai loại event cùng được xử lý trong test của WorkerJournal.
+
+B — Real UI click-through
+
+Chạy một worker Windows thực, dừng worker, mở Board/Graph/Inspector và Observability trong AXIOREN. Đối chiếu trạng thái UI với OS-observed exit và canonical journal. Nếu view-model chưa hỗ trợ worker lifecycle thì bổ sung mapping nhỏ nhất, không tạo dashboard mới.
+
+Không yêu cầu viết lại WorkerHost hoặc chạy lại toàn bộ nghiên cứu Win32.
+
+3. Chỉ thị cho coding agent
+Writing
+AXIOREN-REVIEW-26 — G1.4 FINAL CLOSURE & G2 START
+
+Verdict: CONDITIONAL PASS
+Decision: CONTINUE
+Baseline: HEAD sau 2d87166b; xác minh commit thực tế
+Project: E:\Workspace\Projects\Axioren
+Coding Owner: ONE
+Development Autonomy: FULL
+
+OBJECTIVE
+
+Đóng G1.4 tại cấp sản phẩm thật và triển khai G2 Structured stdio trên WorkerHost đã có.
+
+Giữ nguyên các kiến trúc đã đạt PASS.
+
+STEP 0 — SOURCE CHECKPOINT
+
+Commit các thay đổi G1.4 đã nghiệm thu.
+
+Xác minh HEAD/tree hash và dirty paths.
+
+Giữ nguyên audit evidence.
+
+Ghi rõ unrelated junction-composition.tmp.spec.ts failure và chứng cứ baseline.
+
+Không reset hoặc xóa những file ngoài scope.
+
+STEP 1 — PRODUCTION JOURNAL COMPOSITION
+
+Boot AXIOREN host trong profile cô lập.
+
+Dùng command plane và Native WorkerHost để ghi xen kẽ:
+
+Goal accepted/created.
+
+Task started.
+
+Worker spawn intent.
+
+Worker running.
+
+Worker stopping.
+
+Worker exited.
+
+Xác minh:
+
+Một authoritative append owner.
+
+Một sequence allocator.
+
+Unique monotonic sequences.
+
+Durable acknowledgment.
+
+Duplicate request không spawn thêm process.
+
+Crash/restart replay deterministic.
+
+Không có second canonical journal writer.
+
+Production path không được bỏ qua lifecycle sink khi durable worker mode bắt buộc.
+
+Không dùng riêng WorkerJournal fixture thay thế product-level integration.
+
+STEP 2 — PLAYWRIGHT UI ACCEPTANCE
+
+Chạy một Windows worker thật:
+
+Spawn → OS Running → Journal → Projection → UI → Stop → OS Exited → UI
+
+Bắt buộc xác minh:
+
+Board hiển thị worker state đúng.
+
+Graph V2 có node hoặc lifecycle detail khi canonical evidence hỗ trợ.
+
+Inspector hiển thị workerId, attemptId và exitCode.
+
+Replay tại seq=N tái dựng đúng trạng thái.
+
+Observability hiển thị worker lifecycle spans.
+
+Disable Observability không ảnh hưởng execution.
+
+Reload/reconnect không làm resurrect terminal worker.
+
+Không có console errors trong acceptance path.
+
+Nếu Graph/Inspector chưa có lifecycle mapping, bổ sung nhỏ gọn dựa trên existing projections.
+
+Không dùng synthetic UI data để giả lập worker chạy thật.
+
+STEP 3 — G2 STRUCTURED STDIO
+
+Được phép triển khai ngay sau checkpoint G1.4 hiện có, nhưng không tuyên bố G2 E2E PASS trước khi STEP 1/2 đạt.
+
+Triển khai:
+
+Typed JSONL frames.
+
+Serialized stdin writes.
+
+Separate stdout/stderr.
+
+Partial-frame buffering.
+
+Configurable maximum frame size.
+
+Backpressure và bounded queues.
+
+Lease-checked sendInput.
+
+EOF/exit propagation.
+
+Timeout.
+
+Cancellation.
+
+Secret redaction.
+
+Structured error handling.
+
+Ưu tiên structured stdio trước ConPTY.
+
+Giữ một execution loop có thẩm quyền.
+
+G2 NEGATIVE TESTS
+
+Input với stale lease → reject, zero writes.
+
+Invalid/malformed JSON frame → structured error.
+
+Output vượt giới hạn → bounded handling, không OOM.
+
+Process exits giữa frame → incomplete-frame error.
+
+Cancel khi stdin đang write → deterministic cleanup.
+
+Worker crash → đúng journal/projection state.
+
+Repeated requestId → không duplicate side effect.
+
+G1.4 EXIT
+
+Khi production single-writer và Playwright real-worker E2E PASS, đánh dấu:
+
+G1.4 FINAL COMPLETE.
+
+Tiếp tục G2 cho đến khi real structured CLI subprocess giao tiếp hai chiều thành công.
+
+Không mở thêm vòng redesign hoặc audit kiến trúc nếu không phát sinh regression mới.
+
+COMMIT → VERIFY PRODUCT PATH → CLOSE G1.4 → IMPLEMENT G2 → TEST → CONTINUE.
+
+4. Quyết định tiếp theo
+
+Mình không muốn G1.4 bị kéo dài thêm nhiều vòng chỉ vì thiếu một bài test UI. Agent nên đóng hai acceptance còn lại bằng một vertical-slice Playwright E2E, không thêm framework hay một tầng backend mới.
+
+Đồng thời, G2 được phê duyệt bắt đầu. Structured stdio là bước quan trọng để WorkerHost từ chỗ chỉ tạo/dừng process trở thành runtime thực sự giao tiếp được với AI coding CLI.
+
+Kết luận REVIEW-26: Backend integration PASS trong phạm vi đã đo; Product Integration còn điều kiện. CONTINUE G2, đồng thời đóng G1.4 bằng bằng chứng production end-to-end.
