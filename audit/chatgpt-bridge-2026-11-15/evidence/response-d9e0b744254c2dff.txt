@@ -1,0 +1,629 @@
+AXIOREN-REVIEW-32 — G2 Phase C Acceptance
+C1–C4 PASS — AUTHORIZE PHASE D
+
+Quyết định: ACCEPT Phase C trong phạm vi đã nghiệm thu tại commit cbf27364. Cho phép coding agent tiếp tục G2 Phase D mà không cần thêm vòng phê duyệt.
+
+Theo báo cáo Round 40, AXIOREN đã có cả ba lớp cần thiết cho một runtime có thể giám sát và phục hồi:
+
+Execution: Windows WorkerHost nhận/gửi structured frames qua stdio.
+
+Persistence: lifecycle và protocol errors đi qua một canonical journal writer; raw output không bị ghi hàng loạt.
+
+Observability: trạng thái I/O có counters, dropped bytes/frames và correlation IDs từ runtime.
+
+1. Đánh giá Phase C
+
+Thành phần
+
+	
+
+Verdict
+
+
+
+
+C1 — Event contracts, single writer
+
+	
+
+PASS theo báo cáo
+
+
+
+
+C2 — Bounded output retention
+
+	
+
+PASS
+
+
+
+
+C3 — Overflow, EOF, invalid frames
+
+	
+
+PASS
+
+
+
+
+C4 — I/O telemetry counters
+
+	
+
+PASS ở mức adapter
+
+
+
+
+5.000-frame flood và recovery
+
+	
+
+PASS
+
+
+
+
+WorkerHost regression
+
+	
+
+57/57
+
+
+
+
+Bridge regression
+
+	
+
+245/245
+
+
+
+
+Real product A2 E2E
+
+	
+
+6/6
+
+
+
+
+Typecheck
+
+	
+
+PASS
+
+
+
+
+Privacy/redaction toàn đường output
+
+	
+
+Cần bổ sung negative tests
+
+
+
+
+Durable replay và Observability counters
+
+	
+
+Cần nghiệm thu kỹ hơn ở Phase D
+
+Mình chấp nhận Phase C vì các chức năng chính đã hoạt động và không có regression được báo cáo. Hai mục cuối là carry-over acceptance cho Phase D, không phải lý do mở thêm vòng audit Phase C.
+
+Hai điều cần sửa hoặc khóa contract
+
+1. retainedBytes ≤ quota + chunk chưa phải hard quota. Nếu thiết kế công bố quota 64 KiB nhưng thực tế giữ thêm một chunk, cần làm rõ đây là giới hạn mềm hay chuyển sang byte-accurate eviction. Mình chọn byte-accurate hard cap cho phần dữ liệu có thể giữ trong bộ nhớ; nếu vẫn cần batching, accounting phải tách bộ đệm tạm thời khỏi retained output và giới hạn riêng.
+
+2. Overflow không được làm worker mất khả năng quan sát âm thầm. Việc đóng stdout reader để bảo vệ RAM là hợp lý trong tình huống quá tải, nhưng phải có trạng thái suy giảm quan sát (degraded), lý do mất dữ liệu, số lượng đã mất và policy xử lý worker tiếp theo.
+
+Không được để UI hiển thị healthy output stream khi stdout đã bị đóng do overflow.
+
+2. Quyết định triển khai G2 Phase D
+
+Mình chọn chia Phase D thành hai gate độc lập:
+
+D1 — Structured stdio Production Completion: chốt protocol, giới hạn bộ nhớ, telemetry E2E, privacy và khả năng chạy CLI thật.
+
+D2 — Native Windows ConPTY Adapter: hỗ trợ CLI tương tác qua terminal, giữ nguyên WorkerHost và Job Object ownership.
+
+Microsoft xác nhận ConPTY sử dụng CreatePseudoConsole và PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE trong STARTUPINFOEX. AXIOREN hiện đã sử dụng STARTUPINFOEX với PROC_THREAD_ATTRIBUTE_JOB_LIST, nên phải kiểm tra việc kết hợp hai thuộc tính trong cùng đường tạo process, không tách sang một process launcher không được Job quản lý. 
+Microsoft Learn
++2
+
+Writing
+/goal AXIOREN G4-G2 PHASE D — PRODUCTION STDIO & NATIVE WINDOWS CONPTY
+
+Review: AXIOREN-REVIEW-32
+Decision: PHASE C PASS → CONTINUE D1/D2
+Baseline: cbf27364 — verify actual HEAD
+Project: E:\Workspace\Projects\Axioren
+Execution: FULL DEVELOPMENT AUTONOMY
+Coding Owner: ONE
+
+OBJECTIVE
+
+Hoàn thiện AXIOREN WorkerHost thành runtime Windows có thể giao tiếp ổn định với cả:
+
+Structured CLI qua stdio/JSONL.
+
+Interactive CLI qua Windows ConPTY.
+
+Mọi executor phải giữ đúng ownership, lifecycle, cancellation, journal consistency, security policy và recovery semantics hiện có.
+
+Không tạo orchestration engine, agent loop, canonical journal hay process supervisor thứ hai.
+
+D0 — SOURCE & CAPABILITY CHECK
+
+Verify current HEAD/branch/tree/dirty files.
+
+Đọc kết quả G1.3, G1.4, G2 Phase A/B/C.
+
+Kiểm tra các native bindings và capability contracts đã có.
+
+Giữ G1 single-agent-loop và WorkerHost single-ownership.
+
+Không sửa lại các tính năng đã PASS nếu không có regression.
+
+Acceptance
+
+Baseline tests tái lập được và không làm mất evidence.
+
+D1 — STRUCTURED STDIO PRODUCTION COMPLETION
+D1.1 Hard Bounded Output
+
+Đảm bảo:
+
+Retained output tối đa theo configured quota.
+
+Memory dùng cho chunk đang xử lý được giới hạn riêng.
+
+Stderr line buffering không tăng vô hạn khi thiếu newline.
+
+Bounded input/output queues.
+
+droppedFrames và droppedBytes có nguồn đo thực.
+
+Không silent drop.
+
+Overflow có explicit runtime status.
+
+Ưu tiên byte-accurate retention cap.
+
+Khi essential protocol channel mất khả năng quan sát, không được coi execution HEALTHY.
+
+D1.2 Protocol and Delivery
+
+Hoàn thiện:
+
+JSONL framing.
+
+Partial frame recovery.
+
+UTF-8 chunk handling.
+
+Schema validation.
+
+Input request correlation.
+
+Duplicate input rejection.
+
+EOF/error handling.
+
+Write timeout/cancellation.
+
+Stale lease zero writes.
+
+Phân biệt:
+
+QUEUED.
+
+WRITE_COMPLETED.
+
+DELIVERY_UNKNOWN.
+
+REJECTED.
+
+PROCESS_EXITED.
+
+Không gọi input delivered khi mới ghi thành công vào OS pipe.
+
+D1.3 Telemetry E2E
+
+Xây acceptance thực:
+
+Native CLI → Structured Frame → WorkerHost → Canonical Journal → Observability → UI
+
+Kiểm tra:
+
+Input counters.
+
+Output counters.
+
+Invalid frame.
+
+Overflow.
+
+Timeout.
+
+EOF.
+
+Worker exit.
+
+Correlation IDs.
+
+Replay idempotency.
+
+adapter.stats() tồn tại chưa đủ để coi Observability hoàn thành. Phải chứng minh derived spans/counters có thể đọc qua RPC và hiển thị đúng khi người dùng mở trace.
+
+Không persist raw stdout/stderr theo mặc định.
+
+D1.4 Privacy & Redaction
+
+Secret qua nhiều chunks.
+
+stderr không newline.
+
+stdout chứa credential fixture.
+
+Artifact retention policy.
+
+Logs và telemetry redaction.
+
+Bounded line length.
+
+Không để secret fixtures xuất hiện trong persisted journal, diagnostics hoặc public-facing spans.
+
+D1 Acceptance
+
+D1-A01: Real structured CLI request/response PASS.
+
+D1-A02: Backpressure và bounded memory được đo.
+
+D1-A03: Output retention không vượt hard quota theo contract mới.
+
+D1-A04: Timeout/cancel/stale lease không gây cross-attempt write.
+
+D1-A05: Protocol failure không làm sai task/worker lifecycle.
+
+D1-A06: Real I/O telemetry xuất hiện trong Observability.
+
+D1-A07: Privacy/redaction negative tests PASS.
+
+D1-A08: Restart/replay không double-count.
+
+D1-A09: G1.4 UI E2E và native regression không bị phá.
+
+D1-A10: Có một real CLI session được thực thi bằng WorkerHost stdio adapter; không phải chỉ isolated parser fixtures.
+
+D1 PASS → D2.
+
+D2 — WINDOWS CONPTY ADAPTER
+Objective
+
+Hỗ trợ interactive coding CLI qua Windows Pseudoconsole mà không phụ thuộc một coding IDE cụ thể.
+
+D2.1 Architecture
+
+Reuse:
+
+Existing WorkerHost contract.
+
+Win32-process/Koffi binding layer.
+
+Windows Job Objects.
+
+Worker identity and lease fencing.
+
+Canonical lifecycle sink.
+
+OS process supervision.
+
+Observability contracts.
+
+Bổ sung ConPtyTransportAdapter hoặc implementation tương đương trong transport layer hiện có.
+
+ConPTY là transport, không phải agent loop.
+
+D2.2 Native Process Creation
+
+Dùng Windows ConPTY APIs:
+
+CreatePseudoConsole.
+
+ResizePseudoConsole.
+
+ClosePseudoConsole.
+
+PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE.
+
+STARTUPINFOEXW.
+
+CreateProcessW.
+
+Phối hợp với creation-time Job ownership đã nghiệm thu.
+
+Phải chứng minh:
+
+Pseudoconsole được tạo.
+
+Interactive process được gắn vào Job đúng.
+
+Child không thực thi ngoài required Job ownership.
+
+Input/output pipes hoạt động.
+
+Resize terminal hoạt động.
+
+Close/Stop kết thúc resources đúng.
+
+Native handles không leak.
+
+Failure paths fail-closed.
+
+Không silently fallback sang process ngoài Job nếu không phối hợp được PSEUDOCONSOLE và JOB_LIST.
+
+D2.3 Interactive I/O
+
+Hỗ trợ:
+
+UTF-8 stream.
+
+Terminal control sequences.
+
+Terminal resize.
+
+Keyboard/input forwarding.
+
+Bounded output buffering.
+
+Cancellation.
+
+Process exit.
+
+Backpressure.
+
+Session ownership.
+
+Connection status.
+
+Không xem ANSI output là structured tool-calling evidence.
+
+Terminal state và execution state phải phân biệt.
+
+D2.4 ConPTY Reliability
+
+Fault injection:
+
+Large terminal output.
+
+Terminal resize while active.
+
+Rapid input.
+
+Stop during pending read.
+
+Host crash during active session.
+
+CLI child spawning descendants.
+
+Pseudoconsole creation failure.
+
+Wrong/stale lease.
+
+Repeated close/dispose.
+
+Native handle lifetime races.
+
+Phải xác minh resource ownership và process-tree cleanup bằng Windows OS evidence.
+
+D2 Acceptance
+
+D2-A01: Real interactive CLI spawn qua ConPTY.
+
+D2-A02: Job membership được xác nhận tại OS level.
+
+D2-A03: User input đến đúng interactive CLI.
+
+D2-A04: Output render có kiểm soát và không bị nhầm thành tool events.
+
+D2-A05: Resize và terminal lifecycle hoạt động.
+
+D2-A06: Stop/cancel xác nhận OS process exit.
+
+D2-A07: Host crash không để orphan trong supported termination policy.
+
+D2-A08: Không memory/handle leak qua repeated sessions.
+
+D2-A09: Stale lease không gửi input sai worker.
+
+D2-A10: UI/Observability phản ánh terminal lifecycle thật.
+
+D2-A11: Structured stdio mode vẫn PASS.
+
+D2-A12: IDE-agnostic core không regression.
+
+Nếu ConPTY không có trên platform cụ thể, báo UNSUPPORTED với capability evidence, không tạo success giả.
+
+PRODUCT ACCEPTANCE
+
+Nghiệm thu trên Windows thật:
+
+Structured CLI session.
+
+Interactive CLI session.
+
+Model/tool execution regression.
+
+Permission deny negative path.
+
+Stop/cancel/recovery.
+
+Worker identity.
+
+Replay.
+
+Observability enabled/disabled.
+
+Light/Dark UI smoke.
+
+Handle/memory measurements.
+
+Không yêu cầu mở rộng sang 15 agents trong milestone này.
+
+ARCHITECTURE GUARDS
+
+One authoritative orchestration owner.
+
+One execution loop per attempt.
+
+One canonical journal writer.
+
+WorkerHost chỉ quản lý OS process lifecycle.
+
+Structured stdio và ConPTY là interchangeable transports theo capability.
+
+Không hardcode OpenCode/DSH/Codex vào core.
+
+Không xem Job Object hoặc worktree là security sandbox.
+
+Không ghi raw terminal output vào canonical journal.
+
+Không tự dùng paid API fallback.
+
+Không push remote.
+
+Một coding owner duy nhất.
+
+REQUIRED DELIVERY
+
+Git HEAD/tree.
+
+Changed modules.
+
+D1/D2 acceptance matrix.
+
+Real Windows subprocess evidence.
+
+ConPTY process + Job ownership proof.
+
+Native memory/handle tests.
+
+Backpressure/timeout/overflow evidence.
+
+Observability traces.
+
+UI/terminal screenshots.
+
+Build/regression.
+
+Known unsupported capabilities.
+
+Local commits.
+
+EXIT RULE
+
+G2 COMPLETE khi D1 và D2 PASS trên những supported execution paths, mọi limitation được công bố trung thực, và không regression G1.4.
+
+Sau G2:
+
+G3 — Event-Driven Recovery & Supervisor Reconciliation.
+
+Sau G3:
+
+G4 — Real Two-Worker Concurrency Acceptance.
+
+Không gộp hai-worker concurrency vào D2 acceptance để tránh đánh đồng terminal transport với orchestration concurrency.
+
+IMPLEMENT → TEST ON REAL WINDOWS → FAULT-INJECT → VERIFY → COMMIT LOCALLY → CONTINUE.
+
+3. Roadmap sau REVIEW-32
+
+Milestone
+
+	
+
+Trạng thái
+
+
+
+
+G1.4 — Journal + Product E2E
+
+	
+
+PASS
+
+
+
+
+G2 Phase A — Structured stdio
+
+	
+
+PASS
+
+
+
+
+G2 Phase B — I/O Hardening
+
+	
+
+PASS
+
+
+
+
+G2 Phase C — Hybrid Telemetry
+
+	
+
+PASS trong phạm vi C1–C4
+
+
+
+
+G2 Phase D1 — Production stdio
+
+	
+
+NEXT
+
+
+
+
+G2 Phase D2 — ConPTY
+
+	
+
+AUTHORIZED sau D1
+
+
+
+
+G3 — Recovery
+
+	
+
+PENDING
+
+
+
+
+G4 — Two-Worker Concurrency
+
+	
+
+PENDING
+
+Kết luận REVIEW-32: Chấp nhận Phase C, tiếp tục D1 rồi D2. Điểm quan trọng nhất của vòng tiếp theo là chứng minh một coding CLI thực sự có thể hoạt động qua WorkerHost mới, không chỉ một Node echo fixture. Khi đó AXIOREN sẽ có nền tảng transport đủ tốt để kết nối nhiều loại executor, trước khi tăng số lượng worker chạy đồng thời.
