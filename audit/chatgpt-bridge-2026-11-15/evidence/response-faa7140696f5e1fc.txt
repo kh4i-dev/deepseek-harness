@@ -1,0 +1,417 @@
+AXIOREN-REVIEW-30 — G1.4 Final Acceptance
+G1.4 FINAL PASS
+
+Quyết định: ACCEPT — đóng G1.4 COMPLETE và chuyển trọng tâm sang G2 Phase B: Native I/O Fault-Injection Hardening.
+
+Hai điều kiện còn lại của REVIEW-29 đã được giải quyết theo báo cáo và ảnh đính kèm.
+
+1. Kiểm chứng Replay và ảnh runtime
+
+Worker lifecycle — Attempt 2
+
+seq 30–33
+
+RUNNING
+
+seq 34
+
+STOPPING
+
+seq ≥35
+
+EXITED
+
+Worker w-16732-2, exitCode 1, theo thứ tự journal được cung cấp. Trạng thái task và worker là hai chiều độc lập.
+
+Mình đã kiểm tra hai tệp ảnh runtime đính kèm:
+
+Light và Dark đều có kích thước 1680 × 1000.
+
+Nội dung ảnh thực sự khác nhau, không còn bị trùng như REVIEW-29.
+
+Cả hai cho thấy goal ở trạng thái BLOCKED sau khi worker dừng, phù hợp kịch bản test.
+
+Báo cáo cho biết Playwright A2 đã chạy lại 6/6 PASS với assertions tại bốn mốc replay.
+
+Không còn lý do giữ G1.4 ở CONDITIONAL chỉ vì hai vấn đề trên.
+
+Gate
+
+	
+
+Verdict
+
+
+
+
+G1.4 A1 — Production single writer
+
+	
+
+PASS theo 14/14 acceptance
+
+
+
+
+G1.4 A2 — Real user → OS E2E
+
+	
+
+PASS theo 6/6 Playwright
+
+
+
+
+Historical worker replay
+
+	
+
+PASS theo sequence evidence
+
+
+
+
+Dark/Light screenshots
+
+	
+
+PASS — đã kiểm tra hai ảnh
+
+
+
+
+Bridge regression
+
+	
+
+245/245 theo báo cáo
+
+
+
+
+G1.4 tổng thể
+
+	
+
+COMPLETE
+
+Đây là nghiệm thu reviewer dựa trên bộ evidence được gửi, không phải tuyên bố mình đã chạy lại source trên Windows.
+
+2. Phát hiện UI cần ghi vào backlog
+
+Hai ảnh runtime còn cho thấy UNKNOWN goal · UNKNOWN task · UNKNOWN executor, trong khi goal card bên dưới có thông tin cụ thể. Ngoài ra, nút Pause new tasks xuất hiện cạnh admission state UNKNOWN.
+
+Đây là vấn đề về tính nhất quán của UI state, không phải lỗi G1.4 đã được chứng minh. Agent cần kiểm tra xem nút Pause có thực sự được phép thao tác ở trạng thái UNKNOWN hay không và không được suy đoán trạng thái nếu thiếu dữ liệu.
+
+Không mở lại Graph V2 hoặc redesign để sửa những điểm này.
+
+3. GOAL tiếp theo — G2 Phase B
+Writing
+/goal AXIOREN G4-G2 PHASE B — NATIVE I/O RELIABILITY & FAULT-INJECTION
+
+Review: AXIOREN-REVIEW-30
+Decision: G1.4 FINAL PASS → G2 PHASE B AUTHORIZED
+Project: E:\Workspace\Projects\Axioren
+Baseline: Verify actual HEAD after REVIEW-30
+Coding Owner: ONE
+Authorization: FULL DEVELOPMENT AUTONOMY
+
+OBJECTIVE
+
+Hoàn thiện độ tin cậy của Structured stdio trên Windows WorkerHost dưới các tình huống I/O lỗi, timeout, cancellation, overflow và host/process crash.
+
+Mục tiêu là không thất lạc worker, không sai execution state, không ghi dữ liệu nhạy cảm, không làm hỏng native memory và không thực thi stale input.
+
+Không tạo agent loop, process supervisor hoặc journal mới.
+
+PHASE B1 — NATIVE I/O LIFETIME SAFETY
+
+Audit và harden:
+
+PipeReader
+
+writePipe
+
+CancelIoEx
+
+Pending ReadFile / WriteFile
+
+Koffi callback/native allocations
+
+stopWorker
+
+dispose
+
+Test:
+
+Timeout khi native write còn pending.
+
+Stop đồng thời với write.
+
+Dispose khi ReadFile chưa hoàn tất.
+
+Process exit khi callback chưa trả về.
+
+Repeated cancel/stop/dispose.
+
+Native buffer cleanup trên success/error paths.
+
+Host termination khi pipes đang hoạt động.
+
+Acceptance B1
+
+Không double-free/use-after-free trong các bài test đã xác định.
+
+Không double-settle Promise.
+
+Không giải phóng native buffer trước khi operation kết thúc hoặc ownership được giải quyết an toàn.
+
+Timeout không được đồng nghĩa một cách sai lệch với I/O đã bị hủy thành công.
+
+Không để child process bị orphan.
+
+Không terminate unrelated processes.
+
+PHASE B2 — BUFFERING & BACKPRESSURE
+
+Sử dụng giới hạn đang có làm baseline:
+
+Max JSONL frame: 1 MiB mặc định.
+
+Bounded inbound queue: 4096 mặc định.
+
+Kiểm tra:
+
+Partial-frame buffering.
+
+Oversized frame.
+
+5.000+ frames flood.
+
+Slow consumer.
+
+Reader overflow.
+
+Writer queue saturation.
+
+EOF giữa frame.
+
+Process tiếp tục chạy sau overflow.
+
+Acceptance B2
+
+Memory usage bounded trong các workload được kiểm thử.
+
+Overflow phát structured error.
+
+Không drop output quan trọng một cách im lặng.
+
+Có dropped/gap counters nếu mất dữ liệu.
+
+Worker không tiếp tục ACTIVE không kiểm soát khi mất khả năng quan sát thiết yếu.
+
+Recovery/cancellation đúng policy.
+
+Không tự coi protocol error là task VERIFIED.
+
+PHASE B3 — INPUT OWNERSHIP & FENCING
+
+Mọi sendInput() phải validate:
+
+workerId
+
+attemptId
+
+leaseGeneration
+
+Current worker state
+
+Input capability
+
+Write queue ownership
+
+Test:
+
+Stale lease.
+
+Wrong attempt.
+
+Worker EXITED.
+
+Worker STOPPING.
+
+Concurrent writes.
+
+Timeout rồi retry.
+
+Process exit trong write.
+
+Duplicate requestId khi contract hỗ trợ.
+
+Acceptance B3
+
+Stale lease → zero new writes.
+
+Input không bị gửi sang process/attempt khác.
+
+Serialized write order đúng.
+
+Không có late write được áp dụng cho execution mới.
+
+Timeout với side effect chưa xác định phải được đánh dấu trung thực.
+
+Không sinh agent execution loop thứ hai.
+
+PHASE B4 — STDERR & SECRET REDACTION
+
+Giữ stdout và stderr tách biệt.
+
+Redact secrets theo policy.
+
+Kiểm redaction qua chunk boundaries.
+
+Không đưa raw environment variables vào telemetry.
+
+Không log nguyên bản tool arguments chứa credentials.
+
+Không lưu raw stdin/stdout/stderr vào canonical journal theo mặc định.
+
+Acceptance B4
+
+Secret fixtures không xuất hiện trong logs, journal hoặc spans.
+
+Redaction không làm hỏng protocol parser.
+
+Output không thể parse được trả structured error có nguồn gốc rõ.
+
+Có tests cho token bị chia qua nhiều chunks.
+
+PHASE B5 — CANONICAL ERROR EVENTS
+
+Giữ Hybrid Persistence đã được phê duyệt.
+
+Canonical journal ghi những sự kiện có ý nghĩa:
+
+Protocol invalid.
+
+Frame overflow.
+
+I/O timeout.
+
+Stream EOF.
+
+Worker input rejected.
+
+Worker error/exit.
+
+Chỉ ghi metadata tối thiểu:
+
+workerId / attemptId
+
+eventId / causationId
+
+error code
+
+byte count
+
+timestamp
+
+protocol status
+
+Không ghi toàn bộ raw frames.
+
+Mọi canonical event vẫn đi qua BridgeStore single writer.
+
+Observability chỉ là derived consumer.
+
+Acceptance B5
+
+Events có correlation IDs đúng.
+
+Không có second journal writer.
+
+Không double-count sau replay/re-poll.
+
+Không phình journal theo từng frame trong flood test.
+
+Plugin disabled không ảnh hưởng worker execution.
+
+Structured I/O errors phản ánh đúng trong task evidence.
+
+PHASE B6 — PRODUCT STATE CORRECTNESS
+
+Sửa tối thiểu các bất nhất nhìn thấy trong ảnh REVIEW-30.
+
+Kiểm tra UNKNOWN goal/task/executor so với projection thật.
+
+Khi có metadata hợp lệ, UI phải hiển thị đúng.
+
+Khi admission state UNKNOWN, không cho thao tác nguy hiểm dựa trên state suy đoán.
+
+Phân biệt số lần spawn với số attempts.
+
+Không trộn lifecycle events của attempt cũ vào trạng thái attempt hiện hành.
+
+Bảo toàn Graph/Replay sequence semantics đã PASS.
+
+Không redesign Board/Inspector.
+
+REGRESSION
+
+Bắt buộc:
+
+G1.3 Win32 Job Object tests.
+
+G1.4 Native WorkerHost E2E.
+
+WorkerHost stdio suite.
+
+Bridge command-plane tests.
+
+Canonical journal replay.
+
+Observability composition.
+
+Fault-injection Windows real processes.
+
+TypeScript/build.
+
+Playwright state regression.
+
+Không thay OS-level tests bằng mocks.
+
+REQUIRED DELIVERY
+
+Exact Git HEAD/tree.
+
+Native I/O fault-injection matrix.
+
+Logs của blocked write/cancel/timeout.
+
+Native buffer lifetime evidence.
+
+Memory/handle measurements.
+
+Stale-input rejection proof.
+
+Journal error-event examples không chứa raw secrets.
+
+UI state before/after nếu có sửa.
+
+Test commands/results.
+
+Local commits và known limitations.
+
+EXIT RULE
+
+G2 Phase B PASS khi native I/O có bounded resource usage, deterministic error handling và không làm hỏng WorkerHost lifecycle hoặc canonical state trong các fault scenarios đã nghiệm thu.
+
+Sau B PASS, tự động tiếp tục:
+
+Phase C — Selective I/O Telemetry → Phase D — Structured stdio completion → ConPTY → Two-worker concurrency.
+
+Không cần xin lại owner approval cho development thông thường.
+
+EXECUTE → FAULT-INJECT → OBSERVE → FIX → REGRESSION → COMMIT LOCALLY → CONTINUE.
+
+Kết luận REVIEW-30: G1.4 COMPLETE. Đóng milestone này, không tiếp tục vòng lặp yêu cầu lại bằng chứng đã đạt. Phần việc có giá trị cao nhất bây giờ là làm cho Windows WorkerHost giao tiếp ổn định với CLI thực, kể cả khi đường ống bị nghẽn, process chết hoặc lệnh bị hủy giữa chừng.
