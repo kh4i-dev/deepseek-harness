@@ -61,6 +61,36 @@ export interface StructuredStdioAdapterOptions {
   readonly redactSecrets?: readonly string[]
   /** Default write timeout for one input frame. */
   readonly inputTimeoutMs?: number
+  /**
+   * G2 Phase C (C2): per-channel byte quota for the RETAINED raw output ring
+   * buffer. Beyond the quota the oldest bytes are evicted and counted — raw
+   * output never goes to the canonical journal, only counters do.
+   */
+  readonly maxRetainedOutputBytes?: number
+}
+
+export const STDIO_DEFAULT_MAX_RETAINED_OUTPUT_BYTES = 256 * 1024
+
+/** Bounded retained-output snapshot of one channel (C2 hybrid persistence). */
+export interface OutputChannelSnapshot {
+  readonly channel: 'stdout' | 'stderr'
+  /** Retained text (oldest evicted first when the quota was exceeded). */
+  readonly text: string
+  readonly retainedBytes: number
+  readonly totalBytes: number
+  /** Bytes evicted because the quota was exceeded — a real gap indicator. */
+  readonly droppedBytes: number
+  /** True when nothing was ever evicted (the snapshot is complete). */
+  readonly complete: boolean
+}
+
+/** Adapter-level I/O counters (C4 observability source). */
+export interface StdioStats {
+  readonly bytesRead: number
+  readonly bytesWritten: number
+  readonly framesReceived: number
+  readonly droppedFrames: number
+  readonly droppedBytes: number
 }
 
 interface QueuedWrite {
@@ -97,6 +127,16 @@ export class StructuredStdioAdapter extends EventEmitter {
   /** Bounded memory of submitted input frame ids (duplicate rejection, B3). */
   readonly #seenInputIds = new Set<string>()
   readonly #inputIdOrder: string[] = []
+  readonly #maxRetainedOutputBytes: number
+  /** C2: retained raw output per channel, oldest evicted beyond quota. */
+  readonly #retained: Record<'stdout' | 'stderr', Buffer[]> = { stdout: [], stderr: [] }
+  #retainedBytes: Record<'stdout' | 'stderr', number> = { stdout: 0, stderr: 0 }
+  #totalBytes: Record<'stdout' | 'stderr', number> = { stdout: 0, stderr: 0 }
+  #droppedBytes: Record<'stdout' | 'stderr', number> = { stdout: 0, stderr: 0 }
+  #bytesRead = 0
+  #bytesWritten = 0
+  #framesReceived = 0
+  #droppedFrames = 0
 
   constructor(
     api: CurrentTokenProcessBindings,
@@ -110,6 +150,7 @@ export class StructuredStdioAdapter extends EventEmitter {
     this.#maxBufferedFrames = options.maxBufferedFrames ?? STDIO_DEFAULT_MAX_BUFFERED_FRAMES
     this.#inputTimeoutMs = options.inputTimeoutMs ?? STDIO_DEFAULT_INPUT_TIMEOUT_MS
     this.#redact = options.redactSecrets ?? []
+    this.#maxRetainedOutputBytes = options.maxRetainedOutputBytes ?? STDIO_DEFAULT_MAX_RETAINED_OUTPUT_BYTES
     this.#stdout = new PipeReader(api, handles.stdoutRead, chunk => this.#onStdout(chunk), () => this.#onChannelEnd('stdout'))
     this.#stderr = new PipeReader(api, handles.stderrRead, chunk => this.#onStderr(chunk), () => this.#onChannelEnd('stderr'))
     this.#stdout.start()
@@ -189,6 +230,7 @@ export class StructuredStdioAdapter extends EventEmitter {
     this.#writing = true
     try {
       await writePipe(this.#api, this.#stdinWrite, next.data)
+      this.#bytesWritten += next.data.length
       clearTimeout(next.timer)
       const index = this.#writeQueue.indexOf(next)
       if (index >= 0) this.#writeQueue.splice(index, 1)
@@ -214,6 +256,8 @@ export class StructuredStdioAdapter extends EventEmitter {
   }
 
   #onStdout(chunk: Buffer): void {
+    this.#bytesRead += chunk.length
+    this.#retain('stdout', chunk)
     // StringDecoder keeps multibyte UTF-8 intact across chunk boundaries (B4).
     this.#stdoutBuffer += this.#stdoutDecoder.write(chunk)
     let newline = this.#stdoutBuffer.indexOf('\n')
@@ -225,13 +269,74 @@ export class StructuredStdioAdapter extends EventEmitter {
     }
     if (Buffer.byteLength(this.#stdoutBuffer) > this.#maxFrameBytes) {
       this.#stdoutBuffer = ''
+      this.#droppedFrames += 1
       this.#emitError(`frame exceeded ${this.#maxFrameBytes} bytes`)
+    }
+  }
+
+  /**
+   * C2: retain raw bytes in a bounded per-channel ring; eviction is counted
+   * and reported (never silent) via the `output.dropped` event.
+   */
+  #retain(channel: 'stdout' | 'stderr', chunk: Buffer): void {
+    this.#totalBytes[channel] += chunk.length
+    const chunks = this.#retained[channel]
+    chunks.push(chunk)
+    this.#retainedBytes[channel] += chunk.length
+    while (this.#retainedBytes[channel] > this.#maxRetainedOutputBytes && chunks.length > 0) {
+      const evicted = chunks.shift()
+      if (evicted === undefined) break
+      this.#retainedBytes[channel] -= evicted.length
+      this.#droppedBytes[channel] += evicted.length
+      this.emit('output.dropped', { channel, droppedBytes: this.#droppedBytes[channel], retainedBytes: this.#retainedBytes[channel] })
+    }
+  }
+
+  /**
+   * C2: bounded retained-output snapshot. Raw bytes NEVER enter the canonical
+   * journal; only the counters (via output.overflow/output.dropped events) do.
+   */
+  readOutput(channel: 'stdout' | 'stderr'): OutputChannelSnapshot {
+    const text = Buffer.concat(this.#retained[channel]).toString('utf8')
+    return {
+      channel,
+      text,
+      retainedBytes: this.#retainedBytes[channel],
+      totalBytes: this.#totalBytes[channel],
+      droppedBytes: this.#droppedBytes[channel],
+      complete: this.#droppedBytes[channel] === 0,
+    }
+  }
+
+  /** C4: adapter-level counters; the observability layer derives spans from these. */
+  stats(): StdioStats {
+    return {
+      bytesRead: this.#bytesRead,
+      bytesWritten: this.#bytesWritten,
+      framesReceived: this.#framesReceived,
+      droppedFrames: this.#droppedFrames,
+      droppedBytes: this.#droppedBytes.stdout + this.#droppedBytes.stderr,
     }
   }
 
   /** Genuine EOF from the worker side (not our own close) is a journal event. */
   #onChannelEnd(channel: 'stdout' | 'stderr'): void {
     if (!this.#closed) this.emit('io.eof', { channel })
+    // C3: a trailing line without '\n' is still output — flush it even when the
+    // host closed us on process exit (stderr is redacted; a stdout tail without
+    // newline is a protocol error, counted not silent).
+    if (channel === 'stderr') {
+      const rest = this.#stderrDecoder.end() + this.#stderrBuffer
+      this.#stderrBuffer = ''
+      if (rest.trim() !== '') this.emit('stderr', this.#redactLine(rest.replace(/\n+$/, '')))
+    } else {
+      const rest = this.#stdoutDecoder.end() + this.#stdoutBuffer
+      this.#stdoutBuffer = ''
+      if (rest.trim() !== '') {
+        this.#droppedFrames += 1
+        this.#emitError('trailing stdout without newline is not a complete frame')
+      }
+    }
     this.#maybeClosed()
   }
 
@@ -241,20 +346,24 @@ export class StructuredStdioAdapter extends EventEmitter {
     try {
       frame = JSON.parse(line)
     } catch {
+      this.#droppedFrames += 1
       this.#emitError('stdout line is not valid JSON')
       return
     }
     if (typeof frame !== 'object' || frame === null || typeof (frame as { type?: unknown }).type !== 'string') {
+      this.#droppedFrames += 1
       this.#emitError('stdout frame missing string type')
       return
     }
     if (this.#bufferedFrames >= this.#maxBufferedFrames) {
       this.#stdout.close()
+      this.#droppedFrames += 1
       this.emit('overflow')
-      this.emit('output.overflow', { maxBufferedFrames: this.#maxBufferedFrames })
+      this.emit('output.overflow', { maxBufferedFrames: this.#maxBufferedFrames, droppedFrames: this.#droppedFrames })
       return
     }
     this.#bufferedFrames += 1
+    this.#framesReceived += 1
     this.emit('frame', frame as StdioFrame)
   }
 
@@ -266,6 +375,8 @@ export class StructuredStdioAdapter extends EventEmitter {
   }
 
   #onStderr(chunk: Buffer): void {
+    this.#bytesRead += chunk.length
+    this.#retain('stderr', chunk)
     this.#stderrBuffer += this.#stderrDecoder.write(chunk)
     let newline = this.#stderrBuffer.indexOf('\n')
     while (newline >= 0) {

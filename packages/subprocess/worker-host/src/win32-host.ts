@@ -20,7 +20,7 @@ import type { CanonicalJournalEvent } from './journal.ts'
 import { WorkerLifecycleProjection } from './projection.ts'
 import { WorkerRegistry } from './registry.ts'
 import { StructuredStdioAdapter } from './stdio.ts'
-import type { StructuredStdioAdapterOptions } from './stdio.ts'
+import type { OutputChannelSnapshot, StdioStats, StructuredStdioAdapterOptions } from './stdio.ts'
 import type {
   AttemptId,
   HostInstanceId,
@@ -342,8 +342,13 @@ export class Win32ProcessWorkerHost implements WorkerHost {
       adapter.on('frame.invalid', (error: { code: string; message: string }) => {
         this.#notifyIo('worker.frame.invalid', { code: error.code, reason: error.message }, record, intent)
       })
-      adapter.on('output.overflow', (info: { maxBufferedFrames: number }) => {
-        this.#notifyIo('worker.output.overflow', { maxBufferedFrames: info.maxBufferedFrames }, record, intent)
+      adapter.on('output.overflow', (info: { maxBufferedFrames: number; droppedFrames?: number }) => {
+        this.#notifyIo('worker.output.overflow', { maxBufferedFrames: info.maxBufferedFrames, ...(info.droppedFrames !== undefined ? { droppedFrames: info.droppedFrames } : {}) }, record, intent)
+      })
+      // C2: retained-output eviction is a real gap — reuse the overflow
+      // contract with the channel + dropped byte counters as detail.
+      adapter.on('output.dropped', (info: { channel: string; droppedBytes: number; retainedBytes: number }) => {
+        this.#notifyIo('worker.output.overflow', { channel: info.channel, droppedBytes: info.droppedBytes, retainedBytes: info.retainedBytes }, record, intent)
       })
       adapter.on('io.timeout', (info: { sideEffect: string; timeoutMs: number }) => {
         this.#notifyIo('worker.io.timeout', { sideEffect: info.sideEffect, timeoutMs: info.timeoutMs }, record, intent)
@@ -391,6 +396,27 @@ export class Win32ProcessWorkerHost implements WorkerHost {
    * BEFORE a single byte is written (zero writes on stale lease). The frame is
    * serialized through the adapter's per-worker write queue with a timeout.
    */
+  /**
+   * G2 Phase C (C2): bounded retained raw output + I/O counters. Raw bytes
+   * never enter the canonical journal — only the overflow/dropped counters do.
+   * @param command - lease-checked worker command.
+   * @returns per-channel snapshots plus adapter stats.
+   */
+  readWorkerOutput(command: WorkerCommand): {
+    readonly stdout: OutputChannelSnapshot
+    readonly stderr: OutputChannelSnapshot
+    readonly stats: StdioStats
+  } {
+    const current = this.#registry.get(command)
+    const owned = this.#owned.get(current.workerId)
+    if (owned?.adapter === undefined) throw new WorkerInputUnsupported(current.workerId)
+    return {
+      stdout: owned.adapter.readOutput('stdout'),
+      stderr: owned.adapter.readOutput('stderr'),
+      stats: owned.adapter.stats(),
+    }
+  }
+
   async sendInput(command: WorkerCommand, input: string): Promise<void> {
     const current = this.#registry.get(command)
     // B3: zero writes unless the worker is running — a stale lease is already

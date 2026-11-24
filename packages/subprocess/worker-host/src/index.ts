@@ -25,10 +25,11 @@ export {
   STDIO_DEFAULT_INPUT_TIMEOUT_MS,
   STDIO_DEFAULT_MAX_BUFFERED_FRAMES,
   STDIO_DEFAULT_MAX_FRAME_BYTES,
+  STDIO_DEFAULT_MAX_RETAINED_OUTPUT_BYTES,
   STDIO_MAX_REMEMBERED_INPUT_IDS,
   StdioDuplicateInput,
   StdioFrameInvalid,
   StdioIoTimeout,
   StructuredStdioAdapter,
 } from './stdio.ts'
-export type { StdioFrame, StructuredStdioAdapterOptions } from './stdio.ts'
+export type { OutputChannelSnapshot, StdioFrame, StdioStats, StructuredStdioAdapterOptions } from './stdio.ts'
