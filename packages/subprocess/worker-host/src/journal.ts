@@ -90,6 +90,8 @@ export interface WorkerJournalAppend {
   readonly processCreationTime?: bigint
   readonly exitCode?: number
   readonly reason?: string
+  /** G2 Phase B fault metadata (code/reason/channel/sideEffect) — never raw I/O. */
+  readonly detail?: Record<string, string | number>
 }
 
 interface MutableState {
@@ -212,6 +214,7 @@ export class WorkerJournal implements WorkerLifecycleSink {
       ...(notification.processCreationTime !== undefined ? { processCreationTime: notification.processCreationTime } : {}),
       ...(notification.exitCode !== undefined ? { exitCode: notification.exitCode } : {}),
       ...(notification.reason !== undefined ? { reason: notification.reason } : {}),
+      ...(notification.detail !== undefined ? { detail: notification.detail } : {}),
     })
   }
 
@@ -279,6 +282,7 @@ export class WorkerJournal implements WorkerLifecycleSink {
         ...(input.processCreationTime !== undefined ? { processCreationTime: input.processCreationTime.toString() } : {}),
         ...(input.exitCode !== undefined ? { exitCode: input.exitCode } : {}),
         ...(input.reason !== undefined ? { reason: input.reason } : {}),
+        ...(input.detail !== undefined ? { detail: input.detail } : {}),
       },
     }
     writeSync(this.#fd, `${JSON.stringify(event)}\n`)

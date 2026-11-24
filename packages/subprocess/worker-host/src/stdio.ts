@@ -6,6 +6,7 @@
  * serialized per worker; configured secrets are redacted from stderr lines.
  */
 import { EventEmitter } from 'node:events'
+import { StringDecoder } from 'node:string_decoder'
 import { closePipeWrite, PipeReader, writePipe } from '@deepseek-ai/dsh-win32-process'
 import type { CurrentTokenProcessBindings, NativePtr } from '@deepseek-ai/dsh-win32-process'
 import { HarnessError } from '@deepseek-ai/dsh-error'
@@ -13,11 +14,33 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 export const STDIO_DEFAULT_MAX_FRAME_BYTES = 1024 * 1024
 export const STDIO_DEFAULT_MAX_BUFFERED_FRAMES = 4096
 export const STDIO_DEFAULT_INPUT_TIMEOUT_MS = 10_000
+/** Bound on remembered input frame ids for duplicate detection (B3). */
+export const STDIO_MAX_REMEMBERED_INPUT_IDS = 4096
 
 /** Malformed frame: invalid JSON, over the size cap, or a write failure. */
 export class StdioFrameInvalid extends HarnessError {
   constructor(reason: string) {
     super(`structured stdio frame invalid: ${reason}`, 'STDIO_FRAME_INVALID')
+  }
+}
+
+/**
+ * A queued input write expired. `sideEffect` is honest about what may have
+ * happened on the pipe: 'unknown' when the write was already in-flight (bytes
+ * may have landed), 'not-written' when the entry was still queued (zero bytes).
+ */
+export class StdioIoTimeout extends HarnessError {
+  readonly sideEffect: 'unknown' | 'not-written'
+  constructor(timeoutMs: number, sideEffect: 'unknown' | 'not-written') {
+    super(`structured stdio input write timed out after ${timeoutMs}ms (side effect: ${sideEffect})`, 'STDIO_IO_TIMEOUT')
+    this.sideEffect = sideEffect
+  }
+}
+
+/** Same input frame id submitted twice: the second call writes nothing (B3). */
+export class StdioDuplicateInput extends HarnessError {
+  constructor(id: string) {
+    super(`structured stdio input id ${id} already submitted`, 'STDIO_DUPLICATE_INPUT')
   }
 }
 
@@ -45,6 +68,8 @@ interface QueuedWrite {
   readonly resolve: () => void
   readonly reject: (error: unknown) => void
   readonly timer: NodeJS.Timeout
+  /** Set when the timeout fired while the write was already in-flight. */
+  timedOut?: boolean
 }
 
 /**
@@ -63,10 +88,15 @@ export class StructuredStdioAdapter extends EventEmitter {
   readonly #redact: readonly string[]
   readonly #writeQueue: QueuedWrite[] = []
   #writing = false
+  #stdoutDecoder = new StringDecoder('utf8')
+  #stderrDecoder = new StringDecoder('utf8')
   #stdoutBuffer = ''
   #stderrBuffer = ''
   #bufferedFrames = 0
   #closed = false
+  /** Bounded memory of submitted input frame ids (duplicate rejection, B3). */
+  readonly #seenInputIds = new Set<string>()
+  readonly #inputIdOrder: string[] = []
 
   constructor(
     api: CurrentTokenProcessBindings,
@@ -80,20 +110,33 @@ export class StructuredStdioAdapter extends EventEmitter {
     this.#maxBufferedFrames = options.maxBufferedFrames ?? STDIO_DEFAULT_MAX_BUFFERED_FRAMES
     this.#inputTimeoutMs = options.inputTimeoutMs ?? STDIO_DEFAULT_INPUT_TIMEOUT_MS
     this.#redact = options.redactSecrets ?? []
-    this.#stdout = new PipeReader(api, handles.stdoutRead, chunk => this.#onStdout(chunk), () => this.#maybeClosed())
-    this.#stderr = new PipeReader(api, handles.stderrRead, chunk => this.#onStderr(chunk), () => this.#maybeClosed())
+    this.#stdout = new PipeReader(api, handles.stdoutRead, chunk => this.#onStdout(chunk), () => this.#onChannelEnd('stdout'))
+    this.#stderr = new PipeReader(api, handles.stderrRead, chunk => this.#onStderr(chunk), () => this.#onChannelEnd('stderr'))
     this.#stdout.start()
     this.#stderr.start()
   }
 
   /**
    * Serialize one input frame onto stdin. Writes are queued per worker so two
-   * sendInput calls can never interleave bytes on the pipe.
+   * sendInput calls can never interleave bytes on the pipe. A frame `id` that
+   * was already submitted is rejected without writing (duplicate input, B3).
    * @param frame - typed frame; `type` is required.
-   * @param timeoutMs - write timeout; the queued write rejects on expiry.
+   * @param timeoutMs - write timeout; the queued write rejects on expiry with
+   *   an honest `StdioIoTimeout.sideEffect` ('unknown' when the write was
+   *   already in-flight and may have landed on the pipe).
    */
   sendInput(frame: { readonly type: string } & Record<string, unknown>, timeoutMs?: number): Promise<void> {
     if (this.#closed) return Promise.reject(new StdioFrameInvalid('adapter closed'))
+    const id = typeof frame.id === 'string' ? frame.id : undefined
+    if (id !== undefined) {
+      if (this.#seenInputIds.has(id)) return Promise.reject(new StdioDuplicateInput(id))
+      this.#seenInputIds.add(id)
+      this.#inputIdOrder.push(id)
+      if (this.#inputIdOrder.length > STDIO_MAX_REMEMBERED_INPUT_IDS) {
+        const oldest = this.#inputIdOrder.shift()
+        if (oldest !== undefined) this.#seenInputIds.delete(oldest)
+      }
+    }
     const line = `${JSON.stringify(frame)}\n`
     const data = Buffer.from(line, 'utf8')
     if (data.length > this.#maxFrameBytes) {
@@ -106,9 +149,18 @@ export class StructuredStdioAdapter extends EventEmitter {
         resolve,
         reject,
         timer: setTimeout(() => {
-          const index = this.#writeQueue.indexOf(entry)
-          if (index >= 0) this.#writeQueue.splice(index, 1)
-          reject(new StdioFrameInvalid(`input write timed out after ${timeout}ms`))
+          if (this.#writing && this.#writeQueue[0] === entry) {
+            // In-flight: bytes may still land when the OS write settles. Mark
+            // honestly instead of splicing — the pump reports the outcome.
+            entry.timedOut = true
+            reject(new StdioIoTimeout(timeout, 'unknown'))
+          } else {
+            const index = this.#writeQueue.indexOf(entry)
+            if (index >= 0) this.#writeQueue.splice(index, 1)
+            clearTimeout(entry.timer)
+            reject(new StdioIoTimeout(timeout, 'not-written'))
+            this.emit('io.timeout', { sideEffect: 'not-written' as const, timeoutMs: timeout })
+          }
         }, timeout),
       }
       this.#writeQueue.push(entry)
@@ -140,19 +192,30 @@ export class StructuredStdioAdapter extends EventEmitter {
       clearTimeout(next.timer)
       const index = this.#writeQueue.indexOf(next)
       if (index >= 0) this.#writeQueue.splice(index, 1)
-      next.resolve()
+      if (next.timedOut === true) {
+        // Timeout already rejected the caller; the late write DID land, so the
+        // honest report is sideEffect 'unknown' — never a silent late apply.
+        this.emit('io.timeout', { sideEffect: 'unknown' as const, timeoutMs: this.#inputTimeoutMs })
+      } else {
+        next.resolve()
+      }
     } catch (error) {
       clearTimeout(next.timer)
       const index = this.#writeQueue.indexOf(next)
       if (index >= 0) this.#writeQueue.splice(index, 1)
-      next.reject(error)
+      if (next.timedOut === true) {
+        this.emit('io.timeout', { sideEffect: 'unknown' as const, timeoutMs: this.#inputTimeoutMs })
+      } else {
+        next.reject(error)
+      }
     }
     this.#writing = false
     await this.#pump()
   }
 
   #onStdout(chunk: Buffer): void {
-    this.#stdoutBuffer += chunk.toString('utf8')
+    // StringDecoder keeps multibyte UTF-8 intact across chunk boundaries (B4).
+    this.#stdoutBuffer += this.#stdoutDecoder.write(chunk)
     let newline = this.#stdoutBuffer.indexOf('\n')
     while (newline >= 0) {
       const line = this.#stdoutBuffer.slice(0, newline)
@@ -164,6 +227,12 @@ export class StructuredStdioAdapter extends EventEmitter {
       this.#stdoutBuffer = ''
       this.#emitError(`frame exceeded ${this.#maxFrameBytes} bytes`)
     }
+  }
+
+  /** Genuine EOF from the worker side (not our own close) is a journal event. */
+  #onChannelEnd(channel: 'stdout' | 'stderr'): void {
+    if (!this.#closed) this.emit('io.eof', { channel })
+    this.#maybeClosed()
   }
 
   #handleFrameLine(line: string): void {
@@ -182,6 +251,7 @@ export class StructuredStdioAdapter extends EventEmitter {
     if (this.#bufferedFrames >= this.#maxBufferedFrames) {
       this.#stdout.close()
       this.emit('overflow')
+      this.emit('output.overflow', { maxBufferedFrames: this.#maxBufferedFrames })
       return
     }
     this.#bufferedFrames += 1
@@ -189,11 +259,14 @@ export class StructuredStdioAdapter extends EventEmitter {
   }
 
   #emitError(message: string): void {
-    this.emit('frame', { type: 'error', error: { code: 'STDIO_FRAME_INVALID', message } } satisfies StdioFrame)
+    const error = { code: 'STDIO_FRAME_INVALID', message }
+    this.emit('frame', { type: 'error', error } satisfies StdioFrame)
+    // Journal-mappable event (B5): reason only, never the raw line.
+    this.emit('frame.invalid', error)
   }
 
   #onStderr(chunk: Buffer): void {
-    this.#stderrBuffer += chunk.toString('utf8')
+    this.#stderrBuffer += this.#stderrDecoder.write(chunk)
     let newline = this.#stderrBuffer.indexOf('\n')
     while (newline >= 0) {
       const line = this.#stderrBuffer.slice(0, newline)

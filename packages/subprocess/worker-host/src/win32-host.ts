@@ -34,6 +34,7 @@ import type {
   WorkerHost,
   WorkerId,
   WorkerCapability,
+  WorkerLifecycleNotification,
   WorkerLifecycleSink,
   WorkerRecord,
 } from './types.ts'
@@ -56,6 +57,13 @@ export class AtomicJobUnsupported extends HarnessError {
 export class WorkerLifecycleSinkRequired extends HarnessError {
   constructor() {
     super('requireLifecycleSink is set but no WorkerLifecycleSink is configured; refusing spawn without durable lifecycle', 'WORKER_LIFECYCLE_SINK_REQUIRED')
+  }
+}
+
+/** G2 Phase B: input rejected because the worker is not in `running` (B3). */
+export class WorkerInputNotRunning extends HarnessError {
+  constructor(workerId: WorkerId, state: string) {
+    super(`worker ${workerId}: input rejected in state ${state} (only running accepts input)`, 'WORKER_INPUT_NOT_RUNNING')
   }
 }
 
@@ -121,6 +129,8 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   #sinkFailure: unknown
   /** attemptId -> spawn-intent eventId, used as causationId on real events. */
   readonly #intents = new Map<AttemptId, string>()
+  /** Sequence for journal-mappable stdio fault event ids (B5). */
+  #ioEventSeq = 0
 
   constructor(options: Win32ProcessWorkerHostOptions) {
     this.hostInstanceId = options.hostInstanceId
@@ -148,7 +158,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     if (this.#sink === undefined) return
     const record = this.#registry.snapshot(event.workerId)
     const intent = this.#intents.get(event.attemptId)
-    const emitted = this.#sink.emit({
+    this.#emitSink({
       type: event.type,
       workerId: event.workerId,
       attemptId: event.attemptId,
@@ -163,6 +173,41 @@ export class Win32ProcessWorkerHost implements WorkerHost {
       ...(record !== undefined ? { processCreationTime: record.identity.processCreationTime } : {}),
       ...(event.exitCode !== undefined ? { exitCode: event.exitCode } : {}),
     })
+  }
+
+  /**
+   * G2 Phase B (B5): forward one structured-stdio fault to the canonical
+   * journal. Metadata only — codes/reasons/channel/sideEffect, NEVER raw
+   * stdout/stderr/stdin bytes (hybrid persistence ruling, REVIEW-27).
+   */
+  #notifyIo(
+    type: 'worker.frame.invalid' | 'worker.output.overflow' | 'worker.io.timeout' | 'worker.io.eof' | 'worker.protocol.error',
+    detail: Record<string, string | number>,
+    record: WorkerRecord,
+    intent: string | undefined,
+  ): void {
+    if (this.#sink === undefined) return
+    this.#ioEventSeq += 1
+    this.#emitSink({
+      type,
+      workerId: record.workerId,
+      attemptId: record.attemptId,
+      leaseGeneration: record.identity.leaseGeneration,
+      at: new Date().toISOString(),
+      hostInstanceId: this.hostInstanceId,
+      taskId: record.taskId,
+      pid: record.identity.pid,
+      processCreationTime: record.identity.processCreationTime,
+      ...(intent !== undefined
+        ? { eventId: `${intent}:io-${this.#ioEventSeq}`, causationId: intent }
+        : { eventId: `io-${record.workerId}-${this.#ioEventSeq}` }),
+      detail,
+    })
+  }
+
+  #emitSink(notification: WorkerLifecycleNotification): void {
+    if (this.#sink === undefined) return
+    const emitted = this.#sink.emit(notification)
     this.#sinkTail = emitted.catch((error: unknown) => {
       this.#sinkFailure = error
     })
@@ -290,6 +335,23 @@ export class Win32ProcessWorkerHost implements WorkerHost {
       ...(adapter !== undefined ? { adapter } : {}),
     })
     this.#commands.set(workerId, cmd)
+    // G2 Phase B (B5): stdio fault events flow to the canonical journal through
+    // the same single-writer sink — metadata only, never raw pipe bytes.
+    if (adapter !== undefined) {
+      const intent = this.#intents.get(command.attemptId)
+      adapter.on('frame.invalid', (error: { code: string; message: string }) => {
+        this.#notifyIo('worker.frame.invalid', { code: error.code, reason: error.message }, record, intent)
+      })
+      adapter.on('output.overflow', (info: { maxBufferedFrames: number }) => {
+        this.#notifyIo('worker.output.overflow', { maxBufferedFrames: info.maxBufferedFrames }, record, intent)
+      })
+      adapter.on('io.timeout', (info: { sideEffect: string; timeoutMs: number }) => {
+        this.#notifyIo('worker.io.timeout', { sideEffect: info.sideEffect, timeoutMs: info.timeoutMs }, record, intent)
+      })
+      adapter.on('io.eof', (info: { channel: string }) => {
+        this.#notifyIo('worker.io.eof', { channel: info.channel }, record, intent)
+      })
+    }
     const running = this.#registry.apply(cmd, 'worker.running')
     try {
       await this.#flushSink()
@@ -331,6 +393,9 @@ export class Win32ProcessWorkerHost implements WorkerHost {
    */
   async sendInput(command: WorkerCommand, input: string): Promise<void> {
     const current = this.#registry.get(command)
+    // B3: zero writes unless the worker is running — a stale lease is already
+    // rejected by the registry; stopping/exited reject here before any byte.
+    if (current.state !== 'running') throw new WorkerInputNotRunning(current.workerId, current.state)
     const owned = this.#owned.get(current.workerId)
     if (owned?.adapter === undefined) throw new WorkerInputUnsupported(current.workerId)
     await owned.adapter.sendInput({ type: 'input', id: randomUUID(), payload: { text: input } })

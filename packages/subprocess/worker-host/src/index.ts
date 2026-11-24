@@ -9,7 +9,7 @@ export {
   WorkerHostError,
   WorkerRegistry,
 } from './registry.ts'
-export { Win32ProcessWorkerHost, WorkerInputUnsupported, AtomicJobUnsupported, WorkerLifecycleSinkRequired } from './win32-host.ts'
+export { Win32ProcessWorkerHost, WorkerInputUnsupported, WorkerInputNotRunning, AtomicJobUnsupported, WorkerLifecycleSinkRequired } from './win32-host.ts'
 export type { Win32ProcessWorkerHostOptions } from './win32-host.ts'
 export {
   WORKER_JOURNAL_SCHEMA_VERSION,
@@ -25,7 +25,10 @@ export {
   STDIO_DEFAULT_INPUT_TIMEOUT_MS,
   STDIO_DEFAULT_MAX_BUFFERED_FRAMES,
   STDIO_DEFAULT_MAX_FRAME_BYTES,
+  STDIO_MAX_REMEMBERED_INPUT_IDS,
+  StdioDuplicateInput,
   StdioFrameInvalid,
+  StdioIoTimeout,
   StructuredStdioAdapter,
 } from './stdio.ts'
 export type { StdioFrame, StructuredStdioAdapterOptions } from './stdio.ts'

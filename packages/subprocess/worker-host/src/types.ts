@@ -63,6 +63,12 @@ export type WorkerEventType =
   | 'worker.exited'
   | 'worker.lost'
   | 'worker.reconciliation-required'
+  /** G2 Phase B: structured-stdio fault events — metadata only, never raw I/O. */
+  | 'worker.frame.invalid'
+  | 'worker.output.overflow'
+  | 'worker.io.timeout'
+  | 'worker.io.eof'
+  | 'worker.protocol.error'
 
 export interface WorkerEvent {
   readonly type: WorkerEventType
@@ -101,6 +107,11 @@ export interface WorkerLifecycleNotification extends WorkerEvent {
   /** Correlation of this event to the originating command/intent. */
   readonly causationId?: string
   readonly reason?: string
+  /**
+   * G2 Phase B fault events: structured metadata only (code/reason/channel/
+   * sideEffect) — never raw stdin/stdout/stderr bytes.
+   */
+  readonly detail?: Record<string, string | number>
 }
 
 /**
