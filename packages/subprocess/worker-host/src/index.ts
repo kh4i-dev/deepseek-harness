@@ -20,3 +20,4 @@ export {
 export type { WorkerJournalAppend, WorkerJournalEvent } from './journal.ts'
 export { WorkerLifecycleProjection } from './projection.ts'
 export type { WorkerProjectionEntry } from './projection.ts'
+export type { WorkerLifecycleNotification, WorkerLifecycleSink } from './types.ts'

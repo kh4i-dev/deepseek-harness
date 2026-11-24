@@ -339,6 +339,48 @@ export default class AxiorenService extends Service {
     }
 
     switch (event.type) {
+      // G1.4: worker lifecycle events from the canonical journal map to spans
+      // keyed by the real worker identity (workerId/attemptId/pid), never a
+      // fabricated one. Terminal `lost` is an error span; `exited` carries the
+      // OS-observed exit code.
+      case 'worker.spawn-requested':
+      case 'worker.running':
+      case 'worker.stopping':
+      case 'worker.reconciliation-required': {
+        const workerId = typeof payload.workerId === 'string' ? payload.workerId : 'unknown'
+        emitSpan('ok', {
+          eventType: event.type,
+          fields: {
+            workerId,
+            attemptId: typeof payload.attemptId === 'string' ? payload.attemptId : 'unknown',
+            ...(typeof payload.pid === 'number' ? { pid: payload.pid } : {}),
+            ...(typeof payload.reason === 'string' ? { reason: payload.reason } : {}),
+          },
+        })
+        break
+      }
+      case 'worker.exited': {
+        const workerId = typeof payload.workerId === 'string' ? payload.workerId : 'unknown'
+        emitSpan('ok', {
+          eventType: 'worker.exited',
+          fields: {
+            workerId,
+            ...(typeof payload.exitCode === 'number' ? { exitCode: payload.exitCode } : {}),
+          },
+        })
+        break
+      }
+      case 'worker.lost': {
+        const workerId = typeof payload.workerId === 'string' ? payload.workerId : 'unknown'
+        emitSpan('error', {
+          eventType: 'worker.lost',
+          fields: {
+            workerId,
+            reason: typeof payload.reason === 'string' ? payload.reason : 'unknown',
+          },
+        })
+        break
+      }
       case 'axio.dispatcher.run': {
         emitSpan(payload.stoppedBy === 'final' ? 'ok' : 'error', {
           eventType: 'axio.dispatcher.run',

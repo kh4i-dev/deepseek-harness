@@ -182,6 +182,34 @@ describe('AXIOREN observability — real Loader composition', () => {
     await teardown()
   }, 30_000)
 
+  // G1.4 E2E: canonical worker lifecycle events (worker.* in the journal
+  // envelope written by the single journal owner) map to spans keyed by the
+  // real worker identity; `lost` is an error span, `exited` carries exitCode.
+  it('worker.* journal events map to worker spans with real worker identity', async () => {
+    const { ctx, teardown } = await boot({ enabled: true })
+    const service = ctx.get('axiorenObservability')
+    expect(service.isActive).toBe(true)
+
+    const base = { goalId: 'axio-goal-w', taskId: 'axio-goal-w-t1', payload: { workerId: 'w-42', attemptId: 'att-1', hostInstanceId: 'host-a', leaseGeneration: 1 } }
+    ctx.emit('axio:journal-event', { seq: 601, type: 'worker.spawn-requested', ...base, payload: { ...base.payload, pid: 4242, reason: 'spawn-intent' } })
+    ctx.emit('axio:journal-event', { seq: 602, type: 'worker.running', ...base, payload: { ...base.payload, pid: 4242 } })
+    ctx.emit('axio:journal-event', { seq: 603, type: 'worker.exited', ...base, payload: { ...base.payload, pid: 4242, exitCode: 1 } })
+    ctx.emit('axio:journal-event', { seq: 604, type: 'worker.lost', goalId: 'axio-goal-w', payload: { workerId: 'w-43', attemptId: 'att-9', hostInstanceId: 'host-a', leaseGeneration: 2, reason: 'spawn-failed' } })
+
+    await new Promise(resolve => setTimeout(resolve, FLUSH_MS * 3))
+    expect(service.queryCountSpans()).toBe(4)
+    const spans = service.querySpans('bridge-axio-goal-w') as Array<{ status: string; data: { eventType: string; fields?: Record<string, unknown> } }>
+    expect(spans).toHaveLength(4)
+    const byType = new Map(spans.map(span => [span.data.eventType, span]))
+    expect(byType.get('worker.spawn-requested')?.data.fields?.workerId).toBe('w-42')
+    expect(byType.get('worker.spawn-requested')?.data.fields?.pid).toBe(4242)
+    expect(byType.get('worker.running')?.status).toBe('ok')
+    expect(byType.get('worker.exited')?.data.fields?.exitCode).toBe(1)
+    expect(byType.get('worker.lost')?.status).toBe('error')
+    expect(byType.get('worker.lost')?.data.fields?.reason).toBe('spawn-failed')
+    await teardown()
+  }, 30_000)
+
   // P4 E02-A memory mode: with no storagePath the collector's periodic flush
   // must NOT discard spans — the rpc reads the retained history, which is what
   // the live harness (memory-only) dashboard depends on.

@@ -85,6 +85,33 @@ export interface WorkerRecord {
 }
 
 /**
+ * Typed lifecycle notification emitted by the host (G1.4 P0). The host NEVER
+ * writes the canonical journal itself: it forwards these notifications to the
+ * single journal owner through a `WorkerLifecycleSink`, so exactly one
+ * authoritative append owner exists per journal file.
+ */
+export interface WorkerLifecycleNotification extends WorkerEvent {
+  readonly taskId?: TaskId
+  readonly hostInstanceId: HostInstanceId
+  readonly pid?: number
+  /** FILETIME, serialized losslessly (decimal string) by the journal owner. */
+  readonly processCreationTime?: bigint
+  /** Caller idempotency key: repeating a command with the same eventId is deduped. */
+  readonly eventId?: string
+  /** Correlation of this event to the originating command/intent. */
+  readonly causationId?: string
+  readonly reason?: string
+}
+
+/**
+ * The canonical journal owner's receive side. Implementations own the seq
+ * allocator, the append path, dedup and fencing; the host only emits.
+ */
+export interface WorkerLifecycleSink {
+  emit(notification: WorkerLifecycleNotification): Promise<unknown>
+}
+
+/**
  * The G1.1 WorkerHost contract. One host instance owns its workers' OS process
  * trees; it never creates an execution loop. All commands carry the lease and
  * are rejected when stale. dispose() stops every owned worker (TERMINATE_ON_HOST_EXIT).

@@ -1,4 +1,5 @@
-// G1.4 canonical journal integration: real JSONL journal file + real worker processes.
+// G1.4 canonical journal integration: real JSONL journal (owner-side WorkerJournal
+// used as the injected sink) + real worker processes.
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +12,7 @@ import {
   WorkerJournalStaleLease,
   WorkerLifecycleProjection,
 } from '../src/index.ts'
-import type { WorkerJournalEvent } from '../src/index.ts'
+import type { WorkerJournalEvent, WorkerLifecycleSink } from '../src/index.ts'
 import type {
   AttemptId,
   HostInstanceId,
@@ -31,13 +32,20 @@ function tmpJournal(): string {
   return join(mkdtempSync(join(tmpdir(), 'dsh-g14-journal-')), 'events.jsonl')
 }
 
-function host(journalPath: string, hostId: string): Win32ProcessWorkerHost {
-  return new Win32ProcessWorkerHost({
+interface Hosted {
+  host: Win32ProcessWorkerHost
+  journal: WorkerJournal
+}
+
+function host(path: string, hostId: string): Hosted {
+  const journal = new WorkerJournal(path)
+  const h = new Win32ProcessWorkerHost({
     hostInstanceId: brandString<HostInstanceId>(hostId),
     runtimeAdapterId: brandString<RuntimeAdapterId>('win32-job'),
     cwd: process.cwd(),
-    journalPath,
+    lifecycleSink: journal,
   })
+  return { host: h, journal }
 }
 
 function spawnCmd(task: string, attempt: string): SpawnWorkerCommand {
@@ -73,15 +81,16 @@ function typeList(events: readonly WorkerJournalEvent[]): string[] {
   return events.map(event => event.type)
 }
 
-describeWin('G1.4 canonical journal', () => {
-  it('A01/A03: real spawn -> running -> exited appended durably with seq/schema', async () => {
+describeWin('G1.4 canonical journal (single-writer sink)', () => {
+  it('A01/A03: real spawn -> running -> exited journalled durably with seq/schema', async () => {
     const path = tmpJournal()
-    const h = host(path, 'host-a')
+    const { host: h, journal } = host(path, 'host-a')
     const cmd = spawnCmd('task-1', 'att-1')
     const record = await h.spawnWorker(cmd)
     const stop = await h.stopWorker(stopCmd(record, 'att-1'))
     expect(stop.state).toBe('exited')
     await h.dispose()
+    journal.close()
     const events = readLines(path)
     const types = typeList(events)
     expect(types).toContain('worker.spawn-requested')
@@ -103,7 +112,33 @@ describeWin('G1.4 canonical journal', () => {
     expect(exited?.payload.exitCode).toBe(1)
   }, 60_000)
 
-  it('A05: duplicate eventId append is a no-op, no double line', async () => {
+  it('P0: the host never opens the journal file; only the owner-side sink appends', async () => {
+    const path = tmpJournal()
+    // Host WITHOUT a sink: no file is created by the host at all.
+    const bare = new Win32ProcessWorkerHost({
+      hostInstanceId: brandString<HostInstanceId>('host-bare'),
+      runtimeAdapterId: brandString<RuntimeAdapterId>('win32-job'),
+      cwd: process.cwd(),
+    })
+    const record = await bare.spawnWorker(spawnCmd('task-bare', 'att-bare'))
+    await bare.stopWorker(stopCmd(record, 'att-bare'))
+    await bare.dispose()
+    expect(existsSync(path)).toBe(false)
+    // Owner-side sink alone writes the file.
+    const journal = new WorkerJournal(path)
+    await journal.emit({
+      type: 'worker.running',
+      workerId: brandString<WorkerId>('w-owner'),
+      attemptId: brandString<AttemptId>('att-owner'),
+      leaseGeneration: brandNumber<LeaseGeneration>(1),
+      at: new Date().toISOString(),
+      hostInstanceId: brandString<HostInstanceId>('owner'),
+    })
+    expect(readLines(path)).toHaveLength(1)
+    journal.close()
+  }, 60_000)
+
+  it('A05/P1: duplicate eventId (repeated request) is deduped, no double line', async () => {
     const path = tmpJournal()
     const journal = new WorkerJournal(path)
     const base = {
@@ -112,9 +147,10 @@ describeWin('G1.4 canonical journal', () => {
       leaseGeneration: brandNumber<LeaseGeneration>(1),
       hostInstanceId: brandString<HostInstanceId>('host-a'),
       eventId: 'dup-1',
+      at: '2026-11-24T00:00:00.000Z',
     }
-    const first = await journal.append({ type: 'worker.running', ...base })
-    const second = await journal.append({ type: 'worker.running', ...base })
+    const first = await journal.emit({ type: 'worker.running', ...base })
+    const second = await journal.emit({ type: 'worker.running', ...base })
     expect(second.seq).toBe(first.seq)
     expect(readLines(path)).toHaveLength(1)
     journal.close()
@@ -128,80 +164,139 @@ describeWin('G1.4 canonical journal', () => {
       attemptId: brandString<AttemptId>('att-fence'),
       leaseGeneration: brandNumber<LeaseGeneration>(lease),
       hostInstanceId: brandString<HostInstanceId>('host-a'),
+      at: new Date().toISOString(),
     })
-    await journal.append({ type: 'worker.running', ...mk(5) })
-    expect(() => journal.append({ type: 'worker.stopping', ...mk(3) })).toThrow(WorkerJournalStaleLease)
-    // equal lease is allowed (idempotent command events)
-    await journal.append({ type: 'worker.stopping', ...mk(5) })
+    await journal.emit({ type: 'worker.running', ...mk(5) })
+    expect(() => journal.emit({ type: 'worker.stopping', ...mk(3) })).toThrow(WorkerJournalStaleLease)
+    await journal.emit({ type: 'worker.stopping', ...mk(5) })
     expect(typeList(readLines(path))).toEqual(['worker.running', 'worker.stopping'])
     journal.close()
   })
 
+  it('P1: FILETIME creationTime round-trips losslessly as 64-bit (no float loss)', async () => {
+    const path = tmpJournal()
+    const journal = new WorkerJournal(path)
+    // Full 64-bit FILETIME, far above 2^53 to prove no double conversion.
+    const filetime = 134_567_890_123_456_789n
+    await journal.emit({
+      type: 'worker.spawn-requested',
+      workerId: brandString<WorkerId>('w-ft'),
+      attemptId: brandString<AttemptId>('att-ft'),
+      leaseGeneration: brandNumber<LeaseGeneration>(1),
+      at: new Date().toISOString(),
+      hostInstanceId: brandString<HostInstanceId>('host-a'),
+      eventId: 'ft-intent',
+    })
+    await journal.emit({
+      type: 'worker.running',
+      workerId: brandString<WorkerId>('w-ft'),
+      attemptId: brandString<AttemptId>('att-ft'),
+      leaseGeneration: brandNumber<LeaseGeneration>(1),
+      at: new Date().toISOString(),
+      hostInstanceId: brandString<HostInstanceId>('host-a'),
+      pid: 4242,
+      processCreationTime: filetime,
+    })
+    journal.close()
+    const events = readLines(path)
+    const running = events.find(e => e.type === 'worker.running')
+    expect(running?.payload.processCreationTime).toBe(filetime.toString())
+    expect(BigInt(running?.payload.processCreationTime as string)).toBe(filetime)
+    const proj = WorkerLifecycleProjection.rebuild(events)
+    expect(proj.get(brandString<WorkerId>('w-ft'))?.processCreationTime).toBe(filetime)
+  })
+
+  it('P1: journal sink failure is reported honestly (spawnWorker rejects, no orphan)', async () => {
+    const path = tmpJournal()
+    const good = new WorkerJournal(path)
+    let failNext = false
+    const flaky: WorkerLifecycleSink = {
+      emit: (n) => {
+        if (failNext && n.type === 'worker.running') return Promise.reject(new Error('journal down'))
+        return good.emit(n)
+      },
+    }
+    const h = new Win32ProcessWorkerHost({
+      hostInstanceId: brandString<HostInstanceId>('host-flaky'),
+      runtimeAdapterId: brandString<RuntimeAdapterId>('win32-job'),
+      cwd: process.cwd(),
+      lifecycleSink: flaky,
+    })
+    failNext = true
+    const cmd = spawnCmd('task-flaky', 'att-flaky')
+    await expect(h.spawnWorker(cmd)).rejects.toThrow('journal down')
+    expect(h.activeWorkerCount).toBe(0)
+    await h.dispose()
+    good.close()
+  }, 60_000)
+
   it('A04: projection rebuild from journal is deterministic across restart', async () => {
     const path = tmpJournal()
-    const h = host(path, 'host-a')
+    const { host: h, journal } = host(path, 'host-a')
     const record = await h.spawnWorker(spawnCmd('task-r', 'att-r'))
     await h.stopWorker(stopCmd(record, 'att-r'))
     await h.dispose()
-    const events = readLines(path)
+    const events = journal.readAll()
+    journal.close()
     const p1 = WorkerLifecycleProjection.rebuild(events)
     const p2 = WorkerLifecycleProjection.rebuild(readLines(path))
     const e1 = p1.get(record.workerId)
-    const e2 = p2.get(record.workerId)
     expect(e1?.state).toBe('exited')
-    expect(e2).toEqual(e1)
+    expect(p2.get(record.workerId)).toEqual(e1)
     expect(p1.pendingReconciliation()).toHaveLength(0)
   }, 60_000)
 
-  it('A07: crash after spawn-intent replays as reconciliation-required -> lost, NO respawn', async () => {
+  it('A07: crash after spawn-intent -> reconciliation-required -> lost, NO respawn, idempotent replay', async () => {
     const path = tmpJournal()
-    // Simulate a host that died right after persisting the intent (before create).
     const journal = new WorkerJournal(path)
-    await journal.append({
+    await journal.emit({
       type: 'worker.spawn-requested',
       workerId: brandString<WorkerId>('pending-intent-crash-1'),
       attemptId: brandString<AttemptId>('att-crash'),
       leaseGeneration: brandNumber<LeaseGeneration>(1),
+      at: new Date().toISOString(),
       hostInstanceId: brandString<HostInstanceId>('host-dead'),
       taskId: brandString<TaskId>('task-crash'),
       eventId: 'intent-crash-1',
-      causationId: 'intent-crash-1',
       reason: 'spawn-intent',
     })
     journal.close()
-    // New host instance recovers from the journal only.
-    const h = host(path, 'host-restarted')
-    const results = await h.recoverFromJournal()
+    const { host: h, journal: j2 } = host(path, 'host-restarted')
+    const events = j2.readAll()
+    const results = await h.recoverFromJournal(events)
     expect(results).toHaveLength(1)
     expect(results[0].state).toBe('lost')
+    // Repeating recovery with the same journal (command replay) is idempotent:
+    // the entry is terminal now, nothing new is reconciled, no duplicate verdict.
+    const again = await h.recoverFromJournal(j2.readAll())
+    expect(again).toHaveLength(0)
     await h.dispose()
+    j2.close()
     const types = typeList(readLines(path))
     expect(types).toContain('worker.reconciliation-required')
     expect(types).toContain('worker.lost')
-    // No worker.running was journalled for the crashed intent, and recovery never spawns.
     expect(types).not.toContain('worker.running')
     const proj = WorkerLifecycleProjection.rebuild(readLines(path))
-    const entry = proj.get(brandString<WorkerId>('pending-intent-crash-1'))
-    expect(entry?.state).toBe('lost')
+    expect(proj.get(brandString<WorkerId>('pending-intent-crash-1'))?.state).toBe('lost')
   }, 60_000)
 
   it('A08: pruned terminal worker stays a journal tombstone, no resurrection on replay', async () => {
     const path = tmpJournal()
-    const h = host(path, 'host-a')
+    const { host: h, journal } = host(path, 'host-a')
     const record = await h.spawnWorker(spawnCmd('task-t', 'att-t'))
     await h.stopWorker(stopCmd(record, 'att-t'))
     expect(h.pruneTerminal()).toBe(1)
     expect(h.activeWorkerCount).toBe(0)
     await h.dispose()
-    const proj = WorkerLifecycleProjection.rebuild(readLines(path))
-    expect(proj.get(record.workerId)?.state).toBe('exited')
-    const proj2 = WorkerLifecycleProjection.rebuild(readLines(path))
-    expect(proj2.get(record.workerId)?.state).toBe('exited')
+    const events = journal.readAll()
+    journal.close()
+    expect(WorkerLifecycleProjection.rebuild(events).get(record.workerId)?.state).toBe('exited')
+    expect(WorkerLifecycleProjection.rebuild(readLines(path)).get(record.workerId)?.state).toBe('exited')
   }, 60_000)
 
   it('A09: persisted identity never adopts a foreign live process', async () => {
     const path = tmpJournal()
-    const h = host(path, 'host-new')
+    const { host: h, journal } = host(path, 'host-new')
     // This test runner's own pid is alive but the creation time is deliberately
     // wrong, so the identity probe must report a mismatch and mark the worker lost.
     const foreign = {
@@ -224,19 +319,7 @@ describeWin('G1.4 canonical journal', () => {
     expect(result.osAlive).toBe(true)
     expect(result.identityMatch).toBe(false)
     await h.dispose()
+    journal.close()
     expect(typeList(readLines(path))).toContain('worker.lost')
-  }, 60_000)
-
-  it('A13: without journalPath the host behaves as before and writes no journal', async () => {
-    const h = new Win32ProcessWorkerHost({
-      hostInstanceId: brandString<HostInstanceId>('host-nojournal'),
-      runtimeAdapterId: brandString<RuntimeAdapterId>('win32-job'),
-      cwd: process.cwd(),
-    })
-    const record = await h.spawnWorker(spawnCmd('task-n', 'att-n'))
-    expect(record.state).toBe('running')
-    expect(h.events.length).toBeGreaterThan(0)
-    await h.stopWorker(stopCmd(record, 'att-n'))
-    await h.dispose()
   }, 60_000)
 })

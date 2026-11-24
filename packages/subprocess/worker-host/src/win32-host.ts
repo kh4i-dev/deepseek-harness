@@ -14,7 +14,7 @@ import {
   waitForProcessExit,
 } from '@deepseek-ai/dsh-win32-process'
 import type { CurrentTokenProcessBindings, NativePtr } from '@deepseek-ai/dsh-win32-process'
-import { WorkerJournal } from './journal.ts'
+import type { WorkerJournalEvent } from './journal.ts'
 import { WorkerLifecycleProjection } from './projection.ts'
 import { WorkerRegistry } from './registry.ts'
 import type {
@@ -29,6 +29,7 @@ import type {
   WorkerEvent,
   WorkerHost,
   WorkerId,
+  WorkerLifecycleSink,
   WorkerRecord,
 } from './types.ts'
 
@@ -54,11 +55,12 @@ export interface Win32ProcessWorkerHostOptions {
   readonly cwd: string
   readonly env?: Readonly<Record<string, string>>
   /**
-   * Canonical journal file for worker lifecycle events (G1.4). When set, every
-   * registry event is appended durably by this host as the single writer; when
-   * absent, lifecycle stays in-memory only (no behavior change).
+   * Canonical journal owner's sink (G1.4 P0). The host NEVER opens or appends
+   * the journal file itself: it forwards typed lifecycle notifications here,
+   * and the sink's single writer owns seq allocation, append, dedup and fencing.
+   * When absent, lifecycle stays in-memory only (no behavior change).
    */
-  readonly journalPath?: string
+  readonly lifecycleSink?: WorkerLifecycleSink
 }
 
 interface OwnedProcess {
@@ -83,8 +85,9 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   #nextLease = 0
   readonly #cwd: string
   readonly #env: Readonly<Record<string, string>>
-  readonly #journal: WorkerJournal | undefined
-  #journalTail: Promise<void> = Promise.resolve()
+  readonly #sink: WorkerLifecycleSink | undefined
+  #sinkTail: Promise<unknown> = Promise.resolve()
+  #sinkFailure: unknown
   /** attemptId -> spawn-intent eventId, used as causationId on real events. */
   readonly #intents = new Map<AttemptId, string>()
 
@@ -94,39 +97,51 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     this.#api = options.bindings ?? loadWin32ProcessBindings()
     this.#cwd = options.cwd
     this.#env = options.env ?? process.env as Record<string, string>
-    this.#journal = options.journalPath !== undefined ? new WorkerJournal(options.journalPath) : undefined
+    this.#sink = options.lifecycleSink
     this.#registry = new WorkerRegistry({
       onEvent: (event) => {
-        this.#journalEvent(event)
+        this.#notify(event)
       },
     })
   }
 
   /**
-   * Append one registry event to the canonical journal as the single writer.
-   * Enriched with the OS identity when the worker record is known.
+   * Forward one registry event to the canonical journal owner. The sink error
+   * is captured and rethrown by the next awaited command: a journal append
+   * failure must never be reported as command success.
    */
-  #journalEvent(event: WorkerEvent): void {
-    if (this.#journal === undefined) return
+  #notify(event: WorkerEvent): void {
+    if (this.#sink === undefined) return
     const record = this.#registry.snapshot(event.workerId)
-    const append = this.#journal.append({
+    const intent = this.#intents.get(event.attemptId)
+    const emitted = this.#sink.emit({
       type: event.type,
       workerId: event.workerId,
       attemptId: event.attemptId,
       leaseGeneration: event.leaseGeneration,
+      at: event.at,
       hostInstanceId: this.hostInstanceId,
-      causationId: this.#intents.get(event.attemptId) ?? event.attemptId,
+      ...(intent !== undefined
+        ? { eventId: `${intent}:${event.type}`, causationId: intent }
+        : {}),
       ...(record !== undefined ? { taskId: record.taskId } : {}),
       ...(record !== undefined ? { pid: record.identity.pid } : {}),
       ...(record !== undefined ? { processCreationTime: record.identity.processCreationTime } : {}),
       ...(event.exitCode !== undefined ? { exitCode: event.exitCode } : {}),
     })
-    this.#journalTail = append.then(() => undefined, () => undefined)
+    this.#sinkTail = emitted.catch((error: unknown) => {
+      this.#sinkFailure = error
+    })
   }
 
-  /** Wait until every emitted lifecycle event is durably appended. */
-  #flushJournal(): Promise<void> {
-    return this.#journalTail
+  /** Await all pending sink emissions; rethrow the first sink failure (honest failure). */
+  async #flushSink(): Promise<void> {
+    await this.#sinkTail
+    if (this.#sinkFailure !== undefined) {
+      const failure = this.#sinkFailure
+      this.#sinkFailure = undefined
+      throw failure
+    }
   }
 
   /** Events emitted by the registry, for canonical journal mapping (G1.4). */
@@ -150,19 +165,20 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     // G1.4.3: persist the spawn intent BEFORE CreateProcessW so a host crash in
     // the create window replays as reconciliation-required, never a blind respawn.
     const intentId = `intent-${command.attemptId}-${lease}`
-    if (this.#journal !== undefined) {
+    if (this.#sink !== undefined) {
       this.#intents.set(command.attemptId, intentId)
-      await this.#journal.append({
+      await this.#sink.emit({
         type: 'worker.spawn-requested',
         workerId: brandString<WorkerId>(`pending-${intentId}`),
         attemptId: command.attemptId,
         leaseGeneration: lease,
+        at: new Date().toISOString(),
         hostInstanceId: this.hostInstanceId,
         taskId: command.taskId,
         eventId: intentId,
-        causationId: intentId,
         reason: 'spawn-intent',
       })
+      await this.#flushSink()
     }
     let spawned: ReturnType<typeof spawnCurrentTokenJobProcessAtomic>
     try {
@@ -181,15 +197,16 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     } catch (error) {
       // Spawn failed after the intent was persisted: mark the intent terminal so
       // replay never treats it as a live worker needing reconciliation.
-      if (this.#journal !== undefined) {
-        await this.#journal.append({
+      if (this.#sink !== undefined) {
+        await this.#sink.emit({
           type: 'worker.lost',
           workerId: brandString<WorkerId>(`pending-${intentId}`),
           attemptId: command.attemptId,
           leaseGeneration: lease,
+          at: new Date().toISOString(),
           hostInstanceId: this.hostInstanceId,
           taskId: command.taskId,
-          causationId: intentId,
+          eventId: `${intentId}:failed`,
           reason: 'spawn-failed',
         }).catch(() => undefined)
       }
@@ -217,7 +234,19 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     this.#owned.set(workerId, { process: spawned.process, job: spawned.job })
     this.#commands.set(workerId, cmd)
     const running = this.#registry.apply(cmd, 'worker.running')
-    await this.#flushJournal()
+    try {
+      await this.#flushSink()
+    } catch (error) {
+      // Journal append failed: report failure honestly and do not leak the process.
+      terminateJob(this.#api, spawned.job, 1)
+      waitForProcessExit(this.#api, spawned.process)
+      closeHandleChecked(this.#api, spawned.job, `worker ${workerId} job (sink failure)`)
+      this.#owned.delete(workerId)
+      try {
+        this.#registry.apply(cmd, 'worker.lost')
+      } catch { /* terminal already */ }
+      throw error
+    }
     return running
   }
 
@@ -256,7 +285,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     closeHandleChecked(this.#api, owned.job, `worker ${current.workerId} job`)
     this.#owned.delete(current.workerId)
     const exited = this.#registry.apply(command, 'worker.exited', exitCode)
-    await this.#flushJournal()
+    await this.#flushSink()
     return exited
   }
 
@@ -301,16 +330,19 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   }
 
   /**
-   * G1.4.3/G1.4.4 restart recovery: rebuild the lifecycle projection from the
-   * canonical journal, then reconcile every non-terminal entry against the OS.
-   * A spawn intent without a terminal event becomes `worker.reconciliation-required`
-   * and is resolved by probing the recorded pid — the host NEVER respawns on its
-   * own (A07). Foreign processes (pid alive, creation time differs) are `lost`.
+   * G1.4.3/G1.4.4 restart recovery: the caller (canonical journal owner) passes
+   * the durable journal events; the host rebuilds the lifecycle projection and
+   * reconciles every non-terminal entry against the OS. A spawn intent without
+   * a terminal event becomes `worker.reconciliation-required` and is resolved by
+   * probing the recorded pid — the host NEVER respawns on its own (A07). Foreign
+   * processes (pid alive, creation time differs) are `lost`.
+   * @param events - durable canonical journal events, supplied by the journal owner.
    * @returns one reconciliation result per pending journal entry.
    */
-  async recoverFromJournal(): Promise<Array<{ workerId: WorkerId; osAlive: boolean; identityMatch: boolean; state: string }>> {
-    if (this.#journal === undefined) return []
-    const projection = WorkerLifecycleProjection.rebuild(this.#journal.readAll())
+  async recoverFromJournal(
+    events: readonly WorkerJournalEvent[],
+  ): Promise<Array<{ workerId: WorkerId; osAlive: boolean; identityMatch: boolean; state: string }>> {
+    const projection = WorkerLifecycleProjection.rebuild(events)
     const results: Array<{ workerId: WorkerId; osAlive: boolean; identityMatch: boolean; state: string }> = []
     for (const entry of projection.pendingReconciliation()) {
       const workerId = entry.workerId
@@ -345,7 +377,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
       const reconciled = this.#registry.apply(cmd, 'worker.lost')
       results.push({ workerId, osAlive, identityMatch, state: reconciled.state })
     }
-    await this.#flushJournal()
+    await this.#flushSink()
     return results
   }
 
@@ -369,8 +401,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     }
     this.#owned.clear()
     this.#commands.clear()
-    await this.#flushJournal()
-    this.#journal?.close()
+    await this.#flushSink()
   }
 
   #cmd(workerId: WorkerId, attemptId: AttemptId, lease: LeaseGeneration): WorkerCommand {

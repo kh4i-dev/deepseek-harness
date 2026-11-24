@@ -11,7 +11,16 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, writeSync } from 'node:fs'
 import { HarnessError } from '@deepseek-ai/dsh-error'
-import type { AttemptId, HostInstanceId, LeaseGeneration, TaskId, WorkerEventType, WorkerId } from './types.ts'
+import type {
+  AttemptId,
+  HostInstanceId,
+  LeaseGeneration,
+  TaskId,
+  WorkerEventType,
+  WorkerId,
+  WorkerLifecycleNotification,
+  WorkerLifecycleSink,
+} from './types.ts'
 
 export const WORKER_JOURNAL_SCHEMA_VERSION = 1
 
@@ -97,7 +106,13 @@ function parseJournalLines(raw: string): WorkerJournalEvent[] {
   return events
 }
 
-export class WorkerJournal {
+/**
+ * Canonical-side journal writer (G1.4 P0). This class is owned by the journal
+ * owner component — never by the WorkerHost — and implements the host-facing
+ * `WorkerLifecycleSink`, so there is exactly one append owner per journal file.
+ * Kept usable standalone for isolated owner-side tests.
+ */
+export class WorkerJournal implements WorkerLifecycleSink {
   readonly #path: string
   #fd: number | undefined
   #state: MutableState
@@ -138,6 +153,25 @@ export class WorkerJournal {
     const run = this.#tail.then(() => this.#appendNow(input))
     this.#tail = run.then(() => undefined, () => undefined)
     return run
+  }
+
+  /** Sink entry point: one host notification becomes one deduped durable event. */
+  emit(notification: WorkerLifecycleNotification): Promise<WorkerJournalEvent> {
+    return this.append({
+      type: notification.type,
+      workerId: notification.workerId,
+      attemptId: notification.attemptId,
+      leaseGeneration: notification.leaseGeneration,
+      hostInstanceId: notification.hostInstanceId,
+      ...(notification.taskId !== undefined ? { taskId: notification.taskId } : {}),
+      ...(notification.eventId !== undefined ? { eventId: notification.eventId } : {}),
+      causationId: notification.causationId ?? notification.eventId ?? notification.attemptId,
+      at: notification.at,
+      ...(notification.pid !== undefined ? { pid: notification.pid } : {}),
+      ...(notification.processCreationTime !== undefined ? { processCreationTime: notification.processCreationTime } : {}),
+      ...(notification.exitCode !== undefined ? { exitCode: notification.exitCode } : {}),
+      ...(notification.reason !== undefined ? { reason: notification.reason } : {}),
+    })
   }
 
   /** All durable events, oldest first; torn tail lines are skipped. */
