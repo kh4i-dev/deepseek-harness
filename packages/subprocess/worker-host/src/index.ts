@@ -30,6 +30,14 @@ export {
   StdioDuplicateInput,
   StdioFrameInvalid,
   StdioIoTimeout,
+  StdioProcessExited,
   StructuredStdioAdapter,
 } from './stdio.ts'
-export type { OutputChannelSnapshot, StdioFrame, StdioStats, StructuredStdioAdapterOptions } from './stdio.ts'
+export type {
+  InputDelivery,
+  InputDeliveryStatus,
+  OutputChannelSnapshot,
+  StdioFrame,
+  StdioStats,
+  StructuredStdioAdapterOptions,
+} from './stdio.ts'

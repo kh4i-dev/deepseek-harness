@@ -58,14 +58,14 @@ function makeHost(
   })
 }
 
-function spawnCmd(attempt: string): SpawnWorkerCommand {
+function spawnCmd(attempt: string, args: string[] = ['-e', CHILD]): SpawnWorkerCommand {
   return {
     workerId: brandString<WorkerId>('g2c-w'),
     attemptId: brandString<AttemptId>(attempt),
     leaseGeneration: brandNumber<LeaseGeneration>(1),
     taskId: brandString<TaskId>('task-g2c'),
     commandLine: process.execPath,
-    args: ['-e', CHILD],
+    args,
   }
 }
 
@@ -165,6 +165,47 @@ describeWin('G2 Phase C telemetry (real piped workers)', () => {
     await host.dispose()
     journal.close()
   }, 90_000)
+
+  it('D1.1: retention cap is byte-accurate (retained ≤ quota exactly, dropped = total - retained)', async () => {
+    const host = makeHost(undefined, { maxRetainedOutputBytes: 1000 })
+    const record = await host.spawnWorker(spawnCmd('d11-byte'))
+    await host.sendInput(cmdOf(record), 'spam 20') // ~20 frames * ~560B ≈ 11KB >> 1000B quota
+    await waitFor(() => host.readWorkerOutput(cmdOf(record)).stats.framesReceived >= 20, 30_000)
+    const snap = host.readWorkerOutput(cmdOf(record)).stdout
+    expect(snap.retainedBytes).toBeLessThanOrEqual(1000)
+    expect(snap.retainedBytes).toBe(1000) // byte-accurate: fills the quota exactly
+    expect(snap.droppedBytes).toBe(snap.totalBytes - snap.retainedBytes)
+    expect(snap.complete).toBe(false)
+    await host.stopWorker(stopCmdOf(record))
+    await host.dispose()
+  }, 60_000)
+
+  it('D1.1: stderr line without newline is capped at the frame cap (bounded memory, counted loss)', async () => {
+    const journal = new WorkerJournal(tmpJournal())
+    const host = makeHost(journal, { maxFrameBytes: 512 })
+    const record = await host.spawnWorker(spawnCmd('d11-stderr', ['-e', `
+      const rl = require('readline').createInterface({ input: process.stdin })
+      rl.on('line', (line) => {
+        const f = JSON.parse(line)
+        if (String(f.payload?.text ?? '') === 'spamline') {
+          // one 100KB stderr line with NO newline
+          process.stderr.write('z'.repeat(100 * 1024))
+          setTimeout(() => process.exit(0), 200)
+        }
+      })
+    `]))
+    const lines: string[] = []
+    host.stdioAdapter(cmdOf(record))?.on('stderr', (l: string) => lines.push(l))
+    await host.sendInput(cmdOf(record), 'spamline')
+    await waitFor(() => host.readWorkerOutput(cmdOf(record)).stats.droppedBytes > 0, 30_000)
+    const snap = host.readWorkerOutput(cmdOf(record)).stderr
+    await waitFor(() => host.getStatus(cmdOf(record)).state === 'exited', 30_000)
+    expect(snap.droppedBytes).toBeGreaterThanOrEqual(100 * 1024 - 512)
+    expect(lines.some(l => l.includes('truncated'))).toBe(true)
+    expect(JSON.stringify(journal.readWorkerEvents().map(e => e.payload))).not.toContain('zzz')
+    await host.dispose()
+    journal.close()
+  }, 60_000)
 
   it('C3: stop while telemetry is still arriving completes cleanly (no hang, no throw)', async () => {
     const host = makeHost(undefined, { maxBufferedFrames: 50 })

@@ -44,6 +44,32 @@ export class StdioDuplicateInput extends HarnessError {
   }
 }
 
+/** The worker is gone: no further bytes can be delivered (D1.2). */
+export class StdioProcessExited extends HarnessError {
+  constructor(reason: string) {
+    super(`structured stdio input rejected: ${reason}`, 'STDIO_PROCESS_EXITED')
+  }
+}
+
+/**
+ * D1.2 delivery state of one input frame. `write-completed` means the bytes
+ * were handed to the OS pipe — NOT that the worker read or applied them, so it
+ * is never reported as delivered.
+ */
+export type InputDeliveryStatus =
+  | 'queued'
+  | 'write-completed'
+  | 'delivery-unknown'
+  | 'rejected'
+  | 'process-exited'
+
+/** Outcome of one accepted input frame. */
+export interface InputDelivery {
+  readonly id: string | undefined
+  readonly status: InputDeliveryStatus
+  readonly bytes: number
+}
+
 /** One typed frame on the worker's stdout. */
 export interface StdioFrame {
   readonly type: string
@@ -95,7 +121,8 @@ export interface StdioStats {
 
 interface QueuedWrite {
   readonly data: Buffer
-  readonly resolve: () => void
+  readonly id: string | undefined
+  readonly resolve: (delivery: InputDelivery) => void
   readonly reject: (error: unknown) => void
   readonly timer: NodeJS.Timeout
   /** Set when the timeout fired while the write was already in-flight. */
@@ -165,9 +192,11 @@ export class StructuredStdioAdapter extends EventEmitter {
    * @param timeoutMs - write timeout; the queued write rejects on expiry with
    *   an honest `StdioIoTimeout.sideEffect` ('unknown' when the write was
    *   already in-flight and may have landed on the pipe).
+   * @returns the delivery outcome: `write-completed` means the bytes reached the
+   *   OS pipe, which is NOT proof the worker read or applied them.
    */
-  sendInput(frame: { readonly type: string } & Record<string, unknown>, timeoutMs?: number): Promise<void> {
-    if (this.#closed) return Promise.reject(new StdioFrameInvalid('adapter closed'))
+  sendInput(frame: { readonly type: string } & Record<string, unknown>, timeoutMs?: number): Promise<InputDelivery> {
+    if (this.#closed) return Promise.reject(new StdioProcessExited('adapter closed'))
     const id = typeof frame.id === 'string' ? frame.id : undefined
     if (id !== undefined) {
       if (this.#seenInputIds.has(id)) return Promise.reject(new StdioDuplicateInput(id))
@@ -184,9 +213,10 @@ export class StructuredStdioAdapter extends EventEmitter {
       return Promise.reject(new StdioFrameInvalid(`input frame exceeds ${this.#maxFrameBytes} bytes`))
     }
     const timeout = timeoutMs ?? this.#inputTimeoutMs
-    return new Promise<void>((resolve, reject) => {
+    return new Promise<InputDelivery>((resolve, reject) => {
       const entry: QueuedWrite = {
         data,
+        id,
         resolve,
         reject,
         timer: setTimeout(() => {
@@ -205,6 +235,7 @@ export class StructuredStdioAdapter extends EventEmitter {
         }, timeout),
       }
       this.#writeQueue.push(entry)
+      this.emit('input.accepted', { id, status: 'queued' as const, bytes: data.length, queuedWrites: this.#writeQueue.length })
       void this.#pump()
     })
   }
@@ -215,7 +246,7 @@ export class StructuredStdioAdapter extends EventEmitter {
     this.#closed = true
     for (const entry of this.#writeQueue.splice(0)) {
       clearTimeout(entry.timer)
-      entry.reject(new StdioFrameInvalid('adapter closed during write'))
+      entry.reject(new StdioProcessExited('adapter closed during write'))
     }
     this.#stdout.close()
     this.#stderr.close()
@@ -238,8 +269,12 @@ export class StructuredStdioAdapter extends EventEmitter {
         // Timeout already rejected the caller; the late write DID land, so the
         // honest report is sideEffect 'unknown' — never a silent late apply.
         this.emit('io.timeout', { sideEffect: 'unknown' as const, timeoutMs: this.#inputTimeoutMs })
+        this.emit('input.delivery-unknown', { id: next.id, status: 'delivery-unknown' as const, bytes: next.data.length })
       } else {
-        next.resolve()
+        // Bytes reached the OS pipe. This is NOT delivery: the worker may not
+        // have read or applied them yet (D1.2).
+        this.emit('input.written', { id: next.id, status: 'write-completed' as const, bytes: next.data.length })
+        next.resolve({ id: next.id, status: 'write-completed', bytes: next.data.length })
       }
     } catch (error) {
       clearTimeout(next.timer)
@@ -247,6 +282,7 @@ export class StructuredStdioAdapter extends EventEmitter {
       if (index >= 0) this.#writeQueue.splice(index, 1)
       if (next.timedOut === true) {
         this.emit('io.timeout', { sideEffect: 'unknown' as const, timeoutMs: this.#inputTimeoutMs })
+        this.emit('input.delivery-unknown', { id: next.id, status: 'delivery-unknown' as const, bytes: next.data.length })
       } else {
         next.reject(error)
       }
@@ -275,19 +311,34 @@ export class StructuredStdioAdapter extends EventEmitter {
   }
 
   /**
-   * C2: retain raw bytes in a bounded per-channel ring; eviction is counted
-   * and reported (never silent) via the `output.dropped` event.
+   * C2/D1.1: retain raw bytes in a bounded per-channel ring with a
+   * BYTE-ACCURATE cap — eviction trims the oldest bytes (not whole chunks).
+   * Eviction is counted and reported (never silent) via `output.dropped`.
    */
   #retain(channel: 'stdout' | 'stderr', chunk: Buffer): void {
     this.#totalBytes[channel] += chunk.length
     const chunks = this.#retained[channel]
     chunks.push(chunk)
     this.#retainedBytes[channel] += chunk.length
-    while (this.#retainedBytes[channel] > this.#maxRetainedOutputBytes && chunks.length > 0) {
-      const evicted = chunks.shift()
-      if (evicted === undefined) break
-      this.#retainedBytes[channel] -= evicted.length
-      this.#droppedBytes[channel] += evicted.length
+    let excess = this.#retainedBytes[channel] - this.#maxRetainedOutputBytes
+    let evictedThisCall = 0
+    while (excess > 0 && chunks.length > 0) {
+      const first = chunks[0]
+      if (first === undefined) break
+      if (first.length <= excess) {
+        chunks.shift()
+        this.#retainedBytes[channel] -= first.length
+        evictedThisCall += first.length
+        excess -= first.length
+      } else {
+        chunks[0] = first.subarray(excess)
+        this.#retainedBytes[channel] -= excess
+        evictedThisCall += excess
+        excess = 0
+      }
+    }
+    if (evictedThisCall > 0) {
+      this.#droppedBytes[channel] += evictedThisCall
       this.emit('output.dropped', { channel, droppedBytes: this.#droppedBytes[channel], retainedBytes: this.#retainedBytes[channel] })
     }
   }
@@ -384,6 +435,16 @@ export class StructuredStdioAdapter extends EventEmitter {
       this.#stderrBuffer = this.#stderrBuffer.slice(newline + 1)
       this.emit('stderr', this.#redactLine(line))
       newline = this.#stderrBuffer.indexOf('\n')
+    }
+    // D1.1: a stderr line without newline must not grow the buffer unbounded —
+    // cap it like a frame, count the loss, report it (never silent).
+    if (Buffer.byteLength(this.#stderrBuffer) > this.#maxFrameBytes) {
+      const dropped = Buffer.byteLength(this.#stderrBuffer)
+      this.#stderrBuffer = ''
+      this.#droppedFrames += 1
+      this.#droppedBytes.stderr += dropped
+      this.emit('output.dropped', { channel: 'stderr' as const, droppedBytes: this.#droppedBytes.stderr, retainedBytes: this.#retainedBytes.stderr })
+      this.emit('stderr', '[redacted] [line truncated: no newline within frame cap]')
     }
   }
 

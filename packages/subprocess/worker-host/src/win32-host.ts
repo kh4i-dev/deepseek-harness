@@ -20,7 +20,7 @@ import type { CanonicalJournalEvent } from './journal.ts'
 import { WorkerLifecycleProjection } from './projection.ts'
 import { WorkerRegistry } from './registry.ts'
 import { StructuredStdioAdapter } from './stdio.ts'
-import type { OutputChannelSnapshot, StdioStats, StructuredStdioAdapterOptions } from './stdio.ts'
+import type { InputDelivery, OutputChannelSnapshot, StdioStats, StructuredStdioAdapterOptions } from './stdio.ts'
 import type {
   AttemptId,
   HostInstanceId,
@@ -418,13 +418,25 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   }
 
   async sendInput(command: WorkerCommand, input: string): Promise<void> {
+    await this.sendInputTracked(command, input)
+  }
+
+  /**
+   * D1.2: send one input frame and report its explicit delivery state.
+   * `write-completed` means the bytes reached the OS pipe — never treat that as
+   * proof the worker read or applied them.
+   * @param command - lease-checked worker command.
+   * @param input - text for the frame payload.
+   * @returns the delivery outcome for this frame.
+   */
+  async sendInputTracked(command: WorkerCommand, input: string): Promise<InputDelivery> {
     const current = this.#registry.get(command)
     // B3: zero writes unless the worker is running — a stale lease is already
     // rejected by the registry; stopping/exited reject here before any byte.
     if (current.state !== 'running') throw new WorkerInputNotRunning(current.workerId, current.state)
     const owned = this.#owned.get(current.workerId)
     if (owned?.adapter === undefined) throw new WorkerInputUnsupported(current.workerId)
-    await owned.adapter.sendInput({ type: 'input', id: randomUUID(), payload: { text: input } })
+    return owned.adapter.sendInput({ type: 'input', id: randomUUID(), payload: { text: input } })
   }
 
   async cancelWorker(command: StopWorkerCommand): Promise<WorkerRecord> {
