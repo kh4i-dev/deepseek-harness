@@ -1,0 +1,221 @@
+AXIOREN-REVIEW-29 — Native WorkerHost E2E Acceptance
+FUNCTIONAL PASS — FINAL CLOSURE CONDITIONAL
+
+Quyết định: Chấp nhận luồng Native WorkerHost E2E đã chạy thật. Cần đóng hai điểm kiểm chứng nhỏ trước khi đánh dấu G1.4 FINAL COMPLETE, sau đó tiếp tục G2 Phase B ngay.
+
+Báo cáo REVIEW-29 là bước tiến quan trọng: AXIOREN đã nối được UI → Command Plane → Native WorkerHost → Windows Job Object → Canonical Journal → Projection → UI.
+
+1. Kết quả nghiệm thu
+
+Acceptance
+
+	
+
+Verdict
+
+
+
+
+A2-01 — Spawn OS worker thật
+
+	
+
+PASS theo báo cáo
+
+
+
+
+A2-02 — Stop qua UI, quan sát exit
+
+	
+
+PASS
+
+
+
+
+A2-03 — Board/Graph/Inspector
+
+	
+
+PASS theo Playwright
+
+
+
+
+A2-04 — Historical Replay
+
+	
+
+Cần đối chiếu sequence
+
+
+
+
+A2-05 — Observability spans
+
+	
+
+PASS
+
+
+
+
+A2-06 — Idempotency/reload
+
+	
+
+PASS
+
+6/6 E2E tests
+245/245 Bridge
+14/14 A1
+Hai điểm cần xác minh
+
+1. Replay có dấu hiệu không khớp trạng thái.
+
+Báo cáo ghi replay tại exitSeq - 1 trả running, trong khi journal có worker.stopping trước worker.exited.
+
+Nếu worker.stopping nằm trước exitSeq, worker-state tại exitSeq - 1 phải là STOPPING, trừ khi có contract hoặc event ordering khác được chứng minh.
+
+Cần kiểm tra chính xác stopSeq, exitSeq, reducer và worker-state, không nhầm với task-state.
+
+2. Hai ảnh đính kèm thực tế giống hệt nhau.
+
+Mình đã so sánh hai file ảnh: cùng kích thước 1200 × 1732 và nội dung trùng khớp. Cả hai đều là ảnh báo cáo REVIEW-29, không phải screenshot trực tiếp A2-UI-LIGHT.png và A2-UI-DARK.png.
+
+Đây là thiếu bằng chứng trực quan trong lần gửi, không phải bằng chứng Playwright chưa chạy.
+
+2. Quyết định tiếp tục
+
+Không mở lại G1.4 để audit toàn bộ. Agent chỉ cần kiểm tra replay sequence, đính kèm đúng hai ảnh runtime và chốt nghiệm thu. Đồng thời giữ nguyên toàn bộ acceptance đã PASS.
+
+Writing
+AXIOREN-REVIEW-29 — FINAL REPLAY CHECK & G2 PHASE B
+
+Decision: CONTINUE
+Scope: G1.4 final evidence closure → G2 I/O Hardening
+Project: E:\Workspace\Projects\Axioren
+Coding owner: ONE
+Autonomy: FULL DEVELOPMENT
+
+STEP 1 — CLOSE G1.4
+Replay sequence consistency
+
+Đối chiếu canonical journal:
+
+runningSeq
+
+stoppingSeq
+
+exitSeq
+
+Kiểm tra:
+
+Replay trước stoppingSeq → RUNNING.
+
+Replay từ stoppingSeq đến trước exitSeq → STOPPING.
+
+Replay từ exitSeq trở đi → EXITED.
+
+Worker state và Task state không bị nhầm.
+
+Live UI và Historical Replay dùng đúng canonical reducer.
+
+Nếu có lỗi, sửa tại projection/replay builder, không tạo state engine mới.
+
+Bổ sung assertion chống regression.
+
+Runtime screenshots
+
+Bàn giao screenshot thật:
+
+A2-UI-LIGHT.png
+
+A2-UI-DARK.png
+
+Ảnh cần thể hiện worker terminal, Board/Inspector và dữ liệu có thể đối chiếu với journal.
+
+Acceptance
+
+Replay state khớp event ordering.
+
+Playwright 6/6 vẫn PASS.
+
+A1 14/14 vẫn PASS.
+
+Bridge regression PASS.
+
+Không console errors mới.
+
+Git HEAD/tree và local commit được báo rõ.
+
+Khi PASS: G1.4 FINAL COMPLETE. Không cần review gate mới để xin tiếp tục.
+
+STEP 2 — G2 PHASE B: NATIVE I/O HARDENING
+
+Tiếp tục Structured stdio, không redesign UI.
+
+Ưu tiên:
+
+WriteFile blocking/timeout.
+
+CancelIoEx completion race.
+
+Koffi native-buffer lifetime.
+
+Reader overflow khi child còn ACTIVE.
+
+Partial frame + EOF.
+
+Stale lease zero writes.
+
+Stop/dispose khi callbacks chưa hoàn tất.
+
+Process-tree cleanup khi I/O lỗi.
+
+Acceptance
+
+Native I/O không use-after-free hoặc double-free.
+
+Timeout không cho stale writes vượt fencing.
+
+Overflow có bounded cleanup và structured error.
+
+Không để unobserved ACTIVE worker treo vô thời hạn.
+
+Không orphan subprocess.
+
+Resource handles không tăng trưởng không giới hạn.
+
+Relevant Windows tests và builds PASS.
+
+STEP 3 — G2 PHASE C: HYBRID TELEMETRY
+
+Giữ kiến trúc đã duyệt:
+
+Canonical journal: lifecycle và protocol events quan trọng.
+
+Raw stdout/stderr: bounded buffer hoặc scoped artifact.
+
+Observability: derived counters/spans.
+
+Không ghi từng stdout frame vào journal.
+
+Không lưu secrets mặc định.
+
+Một journal owner, một execution loop.
+
+Sau Phase B/C PASS, tiếp tục Phase D và ConPTY.
+
+VERIFY REPLAY → CLOSE G1.4 → HARDEN G2 → TEST → COMMIT → CONTINUE.
+
+3. Kết luận
+
+REVIEW-29: A2 FUNCTIONAL PASS; G1.4 còn một kiểm tra replay correctness và bổ sung đúng screenshot evidence.
+
+Mình không muốn giữ agent ở vòng review thêm lâu. Đây là hai việc rất nhỏ so với toàn bộ native runtime đã hoàn thành.
+
+Sau khi đóng chúng, trọng tâm phải chuyển hẳn sang G2 Structured stdio reliability, rồi ConPTY và hai-worker concurrency.
+
+Điều đáng giá nhất lúc này không phải thêm tính năng vào Graph, mà là giúp AXIOREN giao tiếp, giám sát, hủy và phục hồi nhiều coding CLI thực sự mà không sai state hoặc thất lạc process.

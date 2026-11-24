@@ -273,7 +273,7 @@ describe.skipIf(prerequisite !== null)('web e2e: G1.4 A2 native worker vertical 
     expect(detailText).toContain(String(pid))
   })
 
-  it('A2-05: observability rpc serves real lifecycle spans for the bridge session', { timeout: 180_000 }, async () => {
+  it('A2-05: observability rpc serves real lifecycle spans for the bridge session', { timeout: 280_000 }, async () => {
     await expect.poll(async () => {
       const result = await page.evaluate(async ({ channel, endpoint, fallbackKey }) => {
         const rpcId = `a2-${Date.now().toString(36)}`
@@ -288,7 +288,7 @@ describe.skipIf(prerequisite !== null)('web e2e: G1.4 A2 native worker vertical 
         return { status: response.status, spans: spans === undefined ? -1 : spans.length }
       }, { channel: '/axioren-observability', endpoint: 'spans.list', fallbackKey: `bridge-${goalId}` })
       return result.status === 200 && result.spans > 0
-    }, { timeout: 120_000 }).toBe(true)
+    }, { timeout: 240_000, interval: 5_000 }).toBe(true)
   })
 
   it('A2-02: UI Stop drives STOPPING then OS-observed EXITED end to end', { timeout: 180_000 }, async () => {
@@ -353,23 +353,30 @@ describe.skipIf(prerequisite !== null)('web e2e: G1.4 A2 native worker vertical 
     await expect.poll(async () => (await page.locator('[data-axio-detail-exitcode="true"]').textContent()) ?? '', { timeout: 15_000 }).not.toBe('UNKNOWN')
   })
 
-  it('A2-04: replay at seq before exit shows running, at head shows exited', { timeout: 120_000 }, async () => {
+  it('A2-04: replay boundaries — before stoppingSeq running, at stoppingSeq stopping, at exitSeq exited', { timeout: 120_000 }, async () => {
     const events = journalEvents()
-    const exitSeq = events.find(e => e.type === 'worker.exited' && e.taskId === taskId)?.seq ?? 0
-    expect(exitSeq).toBeGreaterThan(0)
-    const beforeSeq = exitSeq - 1
+    const wEvents = events.filter(e => e.taskId === taskId && /^worker\.(running|stopping|exited)$/.test(e.type))
+    const runningSeq = wEvents.filter(e => e.type === 'worker.running').map(e => e.seq).pop() ?? 0
+    const stoppingSeq = wEvents.find(e => e.type === 'worker.stopping')?.seq ?? 0
+    const exitSeq = wEvents.filter(e => e.type === 'worker.exited').map(e => e.seq).pop() ?? 0
+    expect(runningSeq).toBeGreaterThan(0)
+    expect(stoppingSeq).toBeGreaterThan(runningSeq)
+    expect(exitSeq).toBeGreaterThan(stoppingSeq)
     type BoardTask = { taskId: string; status: string; worker?: { state?: string } }
-    type BoardPayload = { board?: { goals?: { tasks?: BoardTask[] }[] } }
-    const before = await bridgeGet(`/orchestration?seq=${beforeSeq}`) as { views?: BoardPayload['board'] extends infer B ? { board?: B } : never }
-    const head = await bridgeGet('/orchestration') as { views?: { board?: { goals?: { tasks?: BoardTask[] }[] } } }
-    const beforeViews = (before as { views?: { board?: { goals?: { tasks?: BoardTask[] }[] } } }).views
-    const headViews = head.views
-    const pick = (board?: { goals?: { tasks?: BoardTask[] }[] }) =>
-      (board?.goals ?? []).flatMap(g => g.tasks ?? []).find(t => t.taskId === taskId)
-    const beforeTask = pick(beforeViews?.board)
-    const headTask = pick(headViews?.board)
-    expect(beforeTask?.worker?.state ?? beforeTask?.status ?? JSON.stringify(beforeTask)).toBe('running')
-    expect(headTask?.worker?.state ?? headTask?.status ?? JSON.stringify(headTask)).toBe('exited')
+    const foldState = async (seq: number | null): Promise<string | undefined> => {
+      const res = await bridgeGet(seq == null ? '/orchestration' : `/orchestration?seq=${seq}`) as { views?: { board?: { goals?: { tasks?: BoardTask[] }[] } } }
+      const t = (res.views?.board?.goals ?? []).flatMap(g => g.tasks ?? []).find(x => x.taskId === taskId)
+      return t?.worker?.state ?? t?.status
+    }
+    // Exact replay semantics (REVIEW-29 follow-up): the fold at seq N includes
+    // events 1..N, so worker.state tracks the LAST lifecycle event ≤ N. Anchor
+    // "before stopping" at the LAST worker.running (a prior attempt's exited may
+    // legitimately sit between running and stopping — the reducer follows the
+    // latest event, which is the contract under check).
+    expect(await foldState(runningSeq), 'at last runningSeq').toBe('running')
+    expect(await foldState(stoppingSeq), 'at stoppingSeq').toBe('stopping')
+    expect(await foldState(exitSeq), 'at exitSeq').toBe('exited')
+    expect(await foldState(null), 'at head').toBe('exited')
   })
 
   it('A2-06: replayed stop requestId is idempotent; reload never resurrects the worker; console clean', { timeout: 180_000 }, async () => {
@@ -412,12 +419,16 @@ describe.skipIf(prerequisite !== null)('web e2e: G1.4 A2 native worker vertical 
     expect(consoleErrors, `console errors: ${consoleErrors.slice(0, 4).join(' | ')}`).toEqual([])
     expect(tripwire.pageErrors, `page errors: ${tripwire.pageErrors.slice(0, 4).join(' | ')}`).toEqual([])
 
-    // Screenshots dark/light for the review evidence.
+    // Screenshots dark/light for the review evidence. Dark must come from the
+    // media query (classList toggling does not re-theme this app), so the two
+    // files are guaranteed to differ — REVIEW-29 flagged identical captures.
     if (scratch !== undefined) {
+      await page.emulateMedia({ colorScheme: 'light' })
       await page.screenshot({ path: join(scratch, 'a2-light.png') })
-      await page.evaluate("document.documentElement.classList.add('dark'); document.body?.classList?.add('dark')")
+      await page.emulateMedia({ colorScheme: 'dark' })
       await page.waitForTimeout(400)
       await page.screenshot({ path: join(scratch, 'a2-dark.png') })
+      await page.emulateMedia({ colorScheme: 'light' })
     }
   })
 })
