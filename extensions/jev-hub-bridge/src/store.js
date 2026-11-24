@@ -162,6 +162,38 @@ function applyEventToState(state, e) {
       }
       break
     }
+    // G2 Phase D1.3: structured-stdio I/O faults fold into per-task counters the
+    // Inspector renders. Only journaled metadata (counts, codes) — never bytes.
+    case 'worker.frame.invalid':
+    case 'worker.output.overflow':
+    case 'worker.io.timeout':
+    case 'worker.io.eof':
+    case 'worker.protocol.error':
+    case 'worker.io.stats': {
+      if (task) {
+        const io = task.dsh?.io ?? { invalidFrames: 0, droppedFrames: 0, droppedBytes: 0, timeouts: 0, eofs: 0, bytesRead: 0, bytesWritten: 0, framesReceived: 0, degraded: false, lastType: null, lastAt: null }
+        if (e.type === 'worker.frame.invalid' || e.type === 'worker.protocol.error') io.invalidFrames += 1
+        if (e.type === 'worker.output.overflow') {
+          io.droppedFrames += Number(p.detail?.droppedFrames ?? 0)
+          io.droppedBytes += Number(p.detail?.droppedBytes ?? 0)
+        }
+        if (e.type === 'worker.io.timeout') io.timeouts += 1
+        if (e.type === 'worker.io.eof') io.eofs += 1
+        if (e.type === 'worker.io.stats') {
+          // Terminal summary: authoritative totals for this attempt.
+          io.bytesRead = Number(p.detail?.bytesRead ?? 0)
+          io.bytesWritten = Number(p.detail?.bytesWritten ?? 0)
+          io.framesReceived = Number(p.detail?.framesReceived ?? 0)
+          io.droppedFrames = Math.max(io.droppedFrames, Number(p.detail?.droppedFrames ?? 0))
+          io.droppedBytes = Math.max(io.droppedBytes, Number(p.detail?.droppedBytes ?? 0))
+        }
+        io.degraded = io.invalidFrames > 0 || io.droppedFrames > 0 || io.droppedBytes > 0 || io.timeouts > 0
+        io.lastType = e.type
+        io.lastAt = e.at
+        task.dsh = { ...(task.dsh ?? {}), io }
+      }
+      break
+    }
     case 'axio.task.worker.exit': {
       if (task) {
         task.dsh ??= {}

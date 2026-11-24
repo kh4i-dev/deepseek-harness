@@ -37,6 +37,14 @@
       const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
 
       const UNKNOWN = 'UNKNOWN'
+      /** Compact byte count for telemetry rows (Inspector Worker I/O). */
+      const fmtBytes = (value) => {
+        const n = Number(value ?? 0)
+        if (!Number.isFinite(n) || n <= 0) return '0 B'
+        if (n < 1024) return `${n} B`
+        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`
+        return `${(n / (1024 * 1024)).toFixed(1)} MiB`
+      }
       // Theme-aware roles, declared before every table that reads them: these
       // are consts, so a reference above this point is a temporal-dead-zone
       // ReferenceError that takes the whole plugin half down. The host publishes
@@ -1248,6 +1256,28 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                   { key: 'pid', value: task.worker.pid ?? UNKNOWN },
                   { key: 'state', value: task.worker.state ?? UNKNOWN },
                   { key: 'exitCode', value: h('span', { 'data-axio-detail-exitcode': 'true' }, task.worker.exitCode ?? UNKNOWN) },
+                ],
+              }))
+            : null,
+          // G2 D1.3: structured-stdio health folded from worker.io.* fault events.
+          // Counts and codes only — the journal never carries raw pipe bytes.
+          task.io
+            ? h('div', { className: 'ax-inspector-section', 'data-axio-detail-io': 'true' },
+              h('h4', null, 'Worker I/O'),
+              h(KeyVal, {
+                rows: [
+                  { key: 'health', value: h('span', { 'data-axio-detail-io-health': 'true', className: task.io.degraded ? 'ax-tone-warn' : undefined }, task.io.degraded ? 'degraded' : 'clean') },
+                  { key: 'bytes in', value: h('span', { 'data-axio-detail-io-bytes': 'true' }, fmtBytes(task.io.bytesRead)) },
+                  { key: 'bytes out', value: fmtBytes(task.io.bytesWritten) },
+                  { key: 'frames', value: String(task.io.framesReceived ?? 0) },
+                  { key: 'invalid frames', value: h('span', { 'data-axio-detail-io-invalid': 'true' }, String(task.io.invalidFrames ?? 0)) },
+                  { key: 'dropped frames', value: String(task.io.droppedFrames ?? 0) },
+                  { key: 'dropped bytes', value: fmtBytes(task.io.droppedBytes) },
+                  { key: 'write timeouts', value: String(task.io.timeouts ?? 0) },
+                  { key: 'channel EOFs', value: String(task.io.eofs ?? 0) },
+                  // Only a real fault is called out; the terminal stats summary is
+                  // normal traffic, not a fault.
+                  ...(task.io.degraded && task.io.lastType ? [{ key: 'last fault', value: `${task.io.lastType} @ ${task.io.lastAt ?? UNKNOWN}` }] : []),
                 ],
               }))
             : null,

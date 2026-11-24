@@ -129,6 +129,8 @@ function boardTaskView(t, events, uptoSeq) {
     // G1.4 A2: native worker lifecycle folded from canonical worker.* events
     // (store.js) — carried on the projection task as `worker` for the Inspector.
     worker: t.worker ?? null,
+    // G2 D1.3: structured-stdio fault counters the Inspector renders.
+    io: t.io ?? null,
     gates: t.gates ?? null,
     // Bằng chứng click-node (acceptance 5): dựng từ events TẠI seq — cùng nguồn.
     detail: buildTaskDetailFromEvents(events, t.taskId, uptoSeq),

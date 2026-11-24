@@ -181,7 +181,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
    * stdout/stderr/stdin bytes (hybrid persistence ruling, REVIEW-27).
    */
   #notifyIo(
-    type: 'worker.frame.invalid' | 'worker.output.overflow' | 'worker.io.timeout' | 'worker.io.eof' | 'worker.protocol.error',
+    type: 'worker.frame.invalid' | 'worker.output.overflow' | 'worker.io.timeout' | 'worker.io.eof' | 'worker.protocol.error' | 'worker.io.stats',
     detail: Record<string, string | number>,
     record: WorkerRecord,
     intent: string | undefined,
@@ -456,6 +456,12 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     const current = this.#registry.apply(command, 'worker.stopping')
     const owned = this.#owned.get(current.workerId)
     if (owned === undefined) return current
+    // D1.3: publish ONE bounded counter summary before closing the adapter, so
+    // the Inspector/observability see real I/O numbers without per-frame events.
+    if (owned.adapter !== undefined) {
+      const stats = owned.adapter.stats()
+      this.#notifyIo('worker.io.stats', { bytesRead: stats.bytesRead, bytesWritten: stats.bytesWritten, framesReceived: stats.framesReceived, droppedFrames: stats.droppedFrames, droppedBytes: stats.droppedBytes }, current, this.#intents.get(current.attemptId))
+    }
     // G2: close the pipe ends first so a blocked reader/writer wakes up (A07).
     owned.adapter?.close()
     // Kill-on-close Job: terminating the Job stops the whole owned process tree.

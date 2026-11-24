@@ -127,9 +127,10 @@ test('P2.1 — shape chuẩn hoá: goal + dependencies + executor identity + att
   assert.deepEqual(
     // GATE 3.5 mục 9: + hubSubtasks (census — quan hệ bridge-task ↔ Hub-subtask)
     // G1.4 A2: + worker (native worker lifecycle folded từ worker.* events)
-    ['taskId', 'goalId', 'name', 'kind', 'status', 'statusReason', 'verdict', 'dependencies', 'executor', 'attempts', 'review', 'recovery', 'usage', 'verify', 'gates', 'hubSubtasks', 'dispatcher', 'worker'].sort(),
+    // G2 D1.3: + io (structured-stdio fault counters — metadata only)
+    ['taskId', 'goalId', 'name', 'kind', 'status', 'statusReason', 'verdict', 'dependencies', 'executor', 'attempts', 'review', 'recovery', 'usage', 'verify', 'gates', 'hubSubtasks', 'dispatcher', 'worker', 'io'].sort(),
     Object.keys(b).sort(),
-    'task shape cố định v1 (+hubSubtasks GATE 3.5, +worker G1.4 A2)',
+    'task shape cố định v1 (+hubSubtasks GATE 3.5, +worker G1.4 A2, +io G2 D1.3)',
   )
   // Task DSH không có Hub subtask; Task Hub có — event cũ không mang ⇒ count null (UNKNOWN)
   assert.equal(b.hubSubtasks, null)

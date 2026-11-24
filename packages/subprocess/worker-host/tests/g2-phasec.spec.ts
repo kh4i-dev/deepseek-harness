@@ -197,7 +197,8 @@ describeWin('G2 Phase C telemetry (real piped workers)', () => {
     const lines: string[] = []
     host.stdioAdapter(cmdOf(record))?.on('stderr', (l: string) => lines.push(l))
     await host.sendInput(cmdOf(record), 'spamline')
-    await waitFor(() => host.readWorkerOutput(cmdOf(record)).stats.droppedBytes > 0, 30_000)
+    // Wait for BOTH chunks to be capped (the 100 KiB line arrives in >1 read).
+    await waitFor(() => host.readWorkerOutput(cmdOf(record)).stats.droppedBytes >= 100 * 1024 - 2048, 30_000)
     const snap = host.readWorkerOutput(cmdOf(record)).stderr
     await waitFor(() => host.getStatus(cmdOf(record)).state === 'exited', 30_000)
     expect(snap.droppedBytes).toBeGreaterThanOrEqual(100 * 1024 - 512)

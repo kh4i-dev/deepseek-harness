@@ -144,6 +144,22 @@ export function buildOrchestrationProjection(rawEvents, { generatedAt = new Date
             state: t.dsh.workerState ?? null,
           }
         : null,
+      // G2 D1.3: structured-stdio fault counters (counts/codes only, no bytes).
+      io: t.dsh?.io
+        ? {
+            invalidFrames: t.dsh.io.invalidFrames ?? 0,
+            droppedFrames: t.dsh.io.droppedFrames ?? 0,
+            droppedBytes: t.dsh.io.droppedBytes ?? 0,
+            timeouts: t.dsh.io.timeouts ?? 0,
+            eofs: t.dsh.io.eofs ?? 0,
+            bytesRead: t.dsh.io.bytesRead ?? 0,
+            bytesWritten: t.dsh.io.bytesWritten ?? 0,
+            framesReceived: t.dsh.io.framesReceived ?? 0,
+            degraded: t.dsh.io.degraded === true,
+            lastType: t.dsh.io.lastType ?? null,
+            lastAt: t.dsh.io.lastAt ?? null,
+          }
+        : null,
       // GATE 3.5 mục 9 (census): subtask nội bộ của run Hub (từ event
       // `axio.task.hub.subtasks` — status Hub). Thiếu event (task cũ) ⇒ null
       // (UNKNOWN — luật §2), KHÔNG suy từ số khác.

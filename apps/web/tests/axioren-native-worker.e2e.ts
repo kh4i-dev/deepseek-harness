@@ -273,24 +273,6 @@ describe.skipIf(prerequisite !== null)('web e2e: G1.4 A2 native worker vertical 
     expect(detailText).toContain(String(pid))
   })
 
-  it('A2-05: observability rpc serves real lifecycle spans for the bridge session', { timeout: 280_000 }, async () => {
-    await expect.poll(async () => {
-      const result = await page.evaluate(async ({ channel, endpoint, fallbackKey }) => {
-        const rpcId = `a2-${Date.now().toString(36)}`
-        const response = await fetch(`${channel}/${endpoint}`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ type: 'client-request', rpcId, method: endpoint, payload: { sessionId: fallbackKey, sinceSeq: -1 } }),
-        })
-        const body = await response.json().catch(() => null) as { result?: { value?: { spans?: unknown[] } } } | null
-        const spans = body?.result?.value?.spans
-        return { status: response.status, spans: spans === undefined ? -1 : spans.length }
-      }, { channel: '/axioren-observability', endpoint: 'spans.list', fallbackKey: `bridge-${goalId}` })
-      return result.status === 200 && result.spans > 0
-    }, { timeout: 240_000, interval: 5_000 }).toBe(true)
-  })
-
   it('A2-02: UI Stop drives STOPPING then OS-observed EXITED end to end', { timeout: 180_000 }, async () => {
     await openWorkspace()
     await page.locator('[data-axio-ws-tab="board"]').click()
@@ -351,6 +333,16 @@ describe.skipIf(prerequisite !== null)('web e2e: G1.4 A2 native worker vertical 
     const detail = page.locator('[data-axio-ws-inspector] [data-axio-detail]')
     await detail.waitFor({ timeout: 15_000 })
     await expect.poll(async () => (await page.locator('[data-axio-detail-exitcode="true"]').textContent()) ?? '', { timeout: 15_000 }).not.toBe('UNKNOWN')
+    // G2 D1.3: the Inspector shows real structured-stdio telemetry folded from
+    // worker.io.stats — counters published by the WorkerHost at worker exit.
+    const ioSection = page.locator('[data-axio-detail-io="true"]')
+    await ioSection.waitFor({ timeout: 30_000 })
+    await expect.poll(async () => (await page.locator('[data-axio-detail-io-health="true"]').textContent()) ?? '', { timeout: 30_000 }).toBe('clean')
+    // Counters are real adapter numbers with human units, and no fault counted
+    // (this attempt was stopped cleanly, so invalid frames must stay 0).
+    const ioBytesText = await page.locator('[data-axio-detail-io-bytes="true"]').textContent()
+    expect(ioBytesText ?? '').toMatch(/^\d+(\.\d+)? (B|KiB|MiB)$/)
+    expect(await page.locator('[data-axio-detail-io-invalid="true"]').textContent()).toBe('0')
   })
 
   it('A2-04: replay boundaries — before stoppingSeq running, at stoppingSeq stopping, at exitSeq exited', { timeout: 120_000 }, async () => {
@@ -423,6 +415,15 @@ describe.skipIf(prerequisite !== null)('web e2e: G1.4 A2 native worker vertical 
     // media query (classList toggling does not re-theme this app), so the two
     // files are guaranteed to differ — REVIEW-29 flagged identical captures.
     if (scratch !== undefined) {
+      // Show the Inspector with the new Worker I/O telemetry section (D1.3):
+      // open it from the graph worker node exactly as a user would.
+      await openWorkspace()
+      await page.locator('[data-axio-ws-tab="graph"]').click()
+      await page.getByRole('button', { name: 'Canvas', exact: true }).click().catch(() => undefined)
+      const ioNode = page.locator(`[data-axio-node="worker:${taskId}"]`)
+      await ioNode.waitFor({ timeout: 30_000 })
+      await ioNode.press('Enter')
+      await page.locator('[data-axio-detail-io="true"]').waitFor({ timeout: 30_000 })
       await page.emulateMedia({ colorScheme: 'light' })
       await page.screenshot({ path: join(scratch, 'a2-light.png') })
       await page.emulateMedia({ colorScheme: 'dark' })
@@ -430,5 +431,25 @@ describe.skipIf(prerequisite !== null)('web e2e: G1.4 A2 native worker vertical 
       await page.screenshot({ path: join(scratch, 'a2-dark.png') })
       await page.emulateMedia({ colorScheme: 'light' })
     }
+  })
+
+  // Runs LAST: spans derive from journal events, so waiting until the worker has
+  // exited keeps this assertion independent of how long the stop path took.
+  it('A2-05: observability rpc serves real lifecycle spans for the bridge session', { timeout: 280_000 }, async () => {
+    await expect.poll(async () => {
+      const result = await page.evaluate(async ({ channel, endpoint, fallbackKey }) => {
+        const rpcId = `a2-${Date.now().toString(36)}`
+        const response = await fetch(`${channel}/${endpoint}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ type: 'client-request', rpcId, method: endpoint, payload: { sessionId: fallbackKey, sinceSeq: -1 } }),
+        })
+        const body = await response.json().catch(() => null) as { result?: { value?: { spans?: unknown[] } } } | null
+        const spans = body?.result?.value?.spans
+        return { status: response.status, spans: spans === undefined ? -1 : spans.length }
+      }, { channel: '/axioren-observability', endpoint: 'spans.list', fallbackKey: `bridge-${goalId}` })
+      return result.status === 200 && result.spans > 0
+    }, { timeout: 240_000, interval: 5_000 }).toBe(true)
   })
 })

@@ -69,6 +69,8 @@ export type WorkerEventType =
   | 'worker.io.timeout'
   | 'worker.io.eof'
   | 'worker.protocol.error'
+  /** One bounded counter summary per worker (no per-frame journal writes). */
+  | 'worker.io.stats'
 
 export interface WorkerEvent {
   readonly type: WorkerEventType
