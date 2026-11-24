@@ -493,6 +493,7 @@
     { "path": "./packages/ssh/subprocess-ssh" },
     { "path": "./packages/ssh/sandbox-ssh" },
     { "path": "./packages/subprocess/win32-process" },
+    { "path": "./packages/subprocess/worker-host" },
     { "path": "./packages/shell/shell" },
     { "path": "./packages/terminal/terminal" },
     { "path": "./packages/terminal/terminal-bash" },

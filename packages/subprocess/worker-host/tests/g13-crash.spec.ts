@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { loadWin32ProcessBindings, probeProcessIdentity } from '@deepseek-ai/dsh-win32-process'
-import type { WorkerRecord } from '../src/types.ts'
+import type { WorkerRecord, HostInstanceId, RuntimeAdapterId, WorkerId } from '../src/types.ts'
 import { Win32ProcessWorkerHost } from '../src/win32-host.ts'
 
 const describeWin = describe.skipIf(process.platform !== 'win32')
@@ -67,8 +67,8 @@ describeWin('G1.3 P4 host-crash matrix (real processes)', () => {
 
         // Restarted host reconciles the persisted record → lost, OS says gone.
         const host2 = new Win32ProcessWorkerHost({
-          hostInstanceId: brandString<'HostInstanceId'>('p4-host-2'),
-          runtimeAdapterId: brandString<'RuntimeAdapterId'>('win32-adapter'),
+          hostInstanceId: brandString<HostInstanceId>('p4-host-2'),
+          runtimeAdapterId: brandString<RuntimeAdapterId>('win32-adapter'),
           cwd: process.cwd(),
           env: { ...process.env } as Record<string, string>,
         })
@@ -82,7 +82,7 @@ describeWin('G1.3 P4 host-crash matrix (real processes)', () => {
         expect(selfProbe.alive).toBe(true)
         const r2 = host2.reconcilePersisted({
           ...record,
-          workerId: brandString<'WorkerId'>('w-pid-reuse'),
+          workerId: brandString<WorkerId>('w-pid-reuse'),
           identity: { ...record.identity, pid: process.pid, processCreationTime: (selfProbe.creationTime ?? 0n) + 1n },
         })
         expect(r2.record.state).toBe('lost')
@@ -92,7 +92,7 @@ describeWin('G1.3 P4 host-crash matrix (real processes)', () => {
         // (c) Live foreign process with MATCHING identity is still lost (no Job handle).
         const r3 = host2.reconcilePersisted({
           ...record,
-          workerId: brandString<'WorkerId'>('w-foreign-live'),
+          workerId: brandString<WorkerId>('w-foreign-live'),
           identity: { ...record.identity, pid: process.pid, processCreationTime: selfProbe.creationTime ?? 0n },
         })
         expect(r3.record.state).toBe('lost')
@@ -100,7 +100,7 @@ describeWin('G1.3 P4 host-crash matrix (real processes)', () => {
         expect(r3.identityMatch).toBe(true)
 
         // Terminal after reconcile: resurrection rejected.
-        expect(() => host2.reconcilePersisted({ ...record, workerId: brandString<'WorkerId'>('w-pid-reuse') })).toThrow()
+        expect(() => host2.reconcilePersisted({ ...record, workerId: brandString<WorkerId>('w-pid-reuse') })).toThrow()
         await host2.dispose()
       } finally {
         try { child.kill() } catch { /* already dead */ }

@@ -8,14 +8,14 @@ import {
   UnknownWorkerError,
   WorkerRegistry,
 } from '../src/index.ts'
-import type { WorkerCommand, WorkerRecord } from '../src/index.ts'
+import type { WorkerCommand, WorkerRecord, WorkerId, AttemptId, TaskId, HostInstanceId, RuntimeAdapterId, LeaseGeneration } from '../src/index.ts'
 
-const workerId = brandString<'WorkerId'>('w-1')
-const attemptId = brandString<'AttemptId'>('a-1')
-const taskId = brandString<'TaskId'>('t-1')
-const hostInstanceId = brandString<'HostInstanceId'>('host-1')
-const runtimeAdapterId = brandString<'RuntimeAdapterId'>('adapter-1')
-const lease = brandNumber<'LeaseGeneration'>(1)
+const workerId = brandString<WorkerId>('w-1')
+const attemptId = brandString<AttemptId>('a-1')
+const taskId = brandString<TaskId>('t-1')
+const hostInstanceId = brandString<HostInstanceId>('host-1')
+const runtimeAdapterId = brandString<RuntimeAdapterId>('adapter-1')
+const lease = brandNumber<LeaseGeneration>(1)
 
 function record(overrides: Partial<WorkerRecord> = {}): WorkerRecord {
   return {
@@ -46,7 +46,7 @@ describe('WorkerRegistry', () => {
   it('rejects a duplicate worker id with a different lease', () => {
     const registry = new WorkerRegistry()
     registry.register(record())
-    expect(() => registry.register(record({ identity: { ...record().identity, leaseGeneration: brandNumber<'LeaseGeneration'>(2) } }))).toThrow(DuplicateWorkerError)
+    expect(() => registry.register(record({ identity: { ...record().identity, leaseGeneration: brandNumber<LeaseGeneration>(2) } }))).toThrow(DuplicateWorkerError)
   })
 
   it('treats a duplicate register with the same lease as an idempotent no-op', () => {
@@ -59,14 +59,14 @@ describe('WorkerRegistry', () => {
 
   it('rejects commands from an unknown worker', () => {
     const registry = new WorkerRegistry()
-    expect(() => registry.get(command({ workerId: brandString<'WorkerId'>('w-x') }))).toThrow(UnknownWorkerError)
+    expect(() => registry.get(command({ workerId: brandString<WorkerId>('w-x') }))).toThrow(UnknownWorkerError)
   })
 
   it('rejects commands with a stale lease generation (A07)', () => {
     const registry = new WorkerRegistry()
     registry.register(record())
-    expect(() => registry.get(command({ leaseGeneration: brandNumber<'LeaseGeneration'>(0) }))).toThrow(StaleLeaseError)
-    expect(() => registry.apply(command({ leaseGeneration: brandNumber<'LeaseGeneration'>(2) }), 'worker.stopping')).toThrow(StaleLeaseError)
+    expect(() => registry.get(command({ leaseGeneration: brandNumber<LeaseGeneration>(0) }))).toThrow(StaleLeaseError)
+    expect(() => registry.apply(command({ leaseGeneration: brandNumber<LeaseGeneration>(2) }), 'worker.stopping')).toThrow(StaleLeaseError)
   })
 
   it('walks spawning → running → stopping → exited and records the exit code', () => {

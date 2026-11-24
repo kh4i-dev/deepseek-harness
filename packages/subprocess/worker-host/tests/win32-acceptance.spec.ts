@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest'
 import { brandNumber, brandString } from '@deepseek-ai/dsh-brand'
 import { StaleLeaseError } from '../src/registry.ts'
 import { Win32ProcessWorkerHost, WorkerInputUnsupported } from '../src/win32-host.ts'
-import type { SpawnWorkerCommand, StopWorkerCommand, WorkerCommand } from '../src/types.ts'
+import type { SpawnWorkerCommand, StopWorkerCommand, WorkerCommand, HostInstanceId, RuntimeAdapterId, AttemptId, TaskId, WorkerId, LeaseGeneration } from '../src/types.ts'
 
 const describeWin = describe.skipIf(process.platform !== 'win32')
 
-const hostInstanceId = brandString<'HostInstanceId'>('acceptance-host')
-const runtimeAdapterId = brandString<'RuntimeAdapterId'>('win32-adapter')
-const attemptId = brandString<'AttemptId'>('a-accept')
-const taskId = brandString<'TaskId'>('t-accept')
+const hostInstanceId = brandString<HostInstanceId>('acceptance-host')
+const runtimeAdapterId = brandString<RuntimeAdapterId>('win32-adapter')
+const attemptId = brandString<AttemptId>('a-accept')
+const taskId = brandString<TaskId>('t-accept')
 
 const COMSPEC = process.env.ComSpec ?? 'C:\\Windows\\System32\\cmd.exe'
 
@@ -24,23 +24,23 @@ function makeHost(): Win32ProcessWorkerHost {
   })
 }
 
-function spawnCmd(host: Win32ProcessWorkerHost, args: readonly string[]): SpawnWorkerCommand & { workerId: ReturnType<typeof brandString<'WorkerId'>> } {
+function spawnCmd(args: readonly string[]): SpawnWorkerCommand & { workerId: WorkerId } {
   const cmd: SpawnWorkerCommand = {
-    workerId: brandString<'WorkerId'>('pending'),
+    workerId: brandString<WorkerId>('pending'),
     attemptId,
-    leaseGeneration: brandNumber<'LeaseGeneration'>(0),
+    leaseGeneration: brandNumber<LeaseGeneration>(0),
     taskId,
     commandLine: COMSPEC,
     args,
     capabilities: ['force-terminate'],
   }
-  return cmd as SpawnWorkerCommand & { workerId: ReturnType<typeof brandString<'WorkerId'>> }
+  return cmd as SpawnWorkerCommand & { workerId: WorkerId }
 }
 
 describeWin('Win32ProcessWorkerHost real acceptance (G1.2)', () => {
   it('A01+A02+A04: spawns a real subprocess, reads OS identity, observes the real exit code', async () => {
     const host = makeHost()
-    const spawned = await host.spawnWorker(spawnCmd(host, ['/c', 'exit', '3']))
+    const spawned = await host.spawnWorker(spawnCmd(['/c', 'exit', '3']))
     expect(spawned.identity.pid).toBeGreaterThan(0)
     expect(spawned.identity.processCreationTime).toBeGreaterThan(0n)
     expect(spawned.identity.hostInstanceId).toBe(hostInstanceId)
@@ -59,7 +59,7 @@ describeWin('Win32ProcessWorkerHost real acceptance (G1.2)', () => {
 
   it('A05: stopWorker terminates the owned process tree and only reports terminal after the observed exit', async () => {
     const host = makeHost()
-    const spawned = await host.spawnWorker(spawnCmd(host, ['/c', 'ping', '-n', '30', '127.0.0.1']))
+    const spawned = await host.spawnWorker(spawnCmd(['/c', 'ping', '-n', '30', '127.0.0.1']))
     const stop: StopWorkerCommand = {
       workerId: spawned.workerId,
       attemptId,
@@ -74,15 +74,15 @@ describeWin('Win32ProcessWorkerHost real acceptance (G1.2)', () => {
 
   it('A07: stale lease is rejected on every command', async () => {
     const host = makeHost()
-    const spawned = await host.spawnWorker(spawnCmd(host, ['/c', 'exit', '0']))
-    const stale: WorkerCommand = { workerId: spawned.workerId, attemptId, leaseGeneration: brandNumber<'LeaseGeneration'>(999) }
+    const spawned = await host.spawnWorker(spawnCmd(['/c', 'exit', '0']))
+    const stale: WorkerCommand = { workerId: spawned.workerId, attemptId, leaseGeneration: brandNumber<LeaseGeneration>(999) }
     expect(() => host.getStatus(stale)).toThrow(StaleLeaseError)
     await host.dispose()
   })
 
   it('A08: duplicate stop after exit is an idempotent no-op', async () => {
     const host = makeHost()
-    const spawned = await host.spawnWorker(spawnCmd(host, ['/c', 'ping', '-n', '30', '127.0.0.1']))
+    const spawned = await host.spawnWorker(spawnCmd(['/c', 'ping', '-n', '30', '127.0.0.1']))
     const stop: StopWorkerCommand = {
       workerId: spawned.workerId,
       attemptId,
@@ -99,16 +99,17 @@ describeWin('Win32ProcessWorkerHost real acceptance (G1.2)', () => {
 
   it('A09: failed spawn leaves no active worker and no orphan', async () => {
     const host = makeHost()
-    const bad = spawnCmd(host, [])
-    bad.commandLine = 'C:\\definitely-not-existing-axioren-worker\\missing.exe'
-    await expect(host.spawnWorker(bad)).rejects.toThrow()
+    const bad = spawnCmd([])
+    // SpawnWorkerCommand.commandLine is readonly; create a new object with the bad path instead.
+    const badCmd = { ...bad, commandLine: 'C:\\definitely-not-existing-axioren-worker\\missing.exe' }
+    await expect(host.spawnWorker(badCmd)).rejects.toThrow()
     expect(host.events.filter(e => e.type === 'worker.running')).toHaveLength(0)
     await host.dispose()
   })
 
   it('sendInput is explicitly unsupported before G2 (no silent no-op)', async () => {
     const host = makeHost()
-    const spawned = await host.spawnWorker(spawnCmd(host, ['/c', 'exit', '0']))
+    const spawned = await host.spawnWorker(spawnCmd(['/c', 'exit', '0']))
     const cmd: WorkerCommand = { workerId: spawned.workerId, attemptId, leaseGeneration: spawned.identity.leaseGeneration }
     await expect(host.sendInput(cmd, 'hello')).rejects.toThrow(WorkerInputUnsupported)
     await host.dispose()
@@ -116,8 +117,8 @@ describeWin('Win32ProcessWorkerHost real acceptance (G1.2)', () => {
 
   it('dispose stops every owned worker (TERMINATE_ON_HOST_EXIT)', async () => {
     const host = makeHost()
-    const a = await host.spawnWorker(spawnCmd(host, ['/c', 'ping', '-n', '30', '127.0.0.1']))
-    const b = await host.spawnWorker(spawnCmd(host, ['/c', 'ping', '-n', '30', '127.0.0.1']))
+    const a = await host.spawnWorker(spawnCmd(['/c', 'ping', '-n', '30', '127.0.0.1']))
+    const b = await host.spawnWorker(spawnCmd(['/c', 'ping', '-n', '30', '127.0.0.1']))
     await host.dispose()
     const cmdA: WorkerCommand = { workerId: a.workerId, attemptId, leaseGeneration: a.identity.leaseGeneration }
     const cmdB: WorkerCommand = { workerId: b.workerId, attemptId, leaseGeneration: b.identity.leaseGeneration }

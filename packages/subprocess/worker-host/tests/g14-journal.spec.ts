@@ -272,7 +272,7 @@ describeWin('G1.4 canonical journal (single-writer sink)', () => {
     const events = j2.readAll()
     const results = await h.recoverFromJournal(events)
     expect(results).toHaveLength(1)
-    expect(results[0].state).toBe('lost')
+    expect(results[0]?.state).toBe('lost')
     // Repeating recovery with the same journal (command replay) is idempotent:
     // the entry is terminal now, nothing new is reconciled, no duplicate verdict.
     const again = await h.recoverFromJournal(j2.readAll())

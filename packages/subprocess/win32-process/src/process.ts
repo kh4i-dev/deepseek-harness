@@ -868,6 +868,15 @@ function packCoord(x: number, y: number): number {
   return (x & 0xffff) | ((y & 0xffff) << 16)
 }
 
+/** Release a proc-thread attribute list allocated for one spawn. */
+function releaseAttributeList(api: Win32ProcessBindings, list: NativePtr | null): null {
+  if (list !== null) {
+    api.deleteProcThreadAttributeList(list)
+    freeNative(list)
+  }
+  return null
+}
+
 /**
  * Whether this OS exposes the ConPTY API family (Windows 10 1809+).
  * @param api - active binding table.

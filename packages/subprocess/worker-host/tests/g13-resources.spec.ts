@@ -5,7 +5,7 @@ import koffi from 'koffi'
 import { describe, expect, it } from 'vitest'
 import { brandNumber, brandString } from '@deepseek-ai/dsh-brand'
 import { Win32ProcessWorkerHost } from '../src/win32-host.ts'
-import type { WorkerCommand } from '../src/types.ts'
+import type { WorkerCommand, HostInstanceId, RuntimeAdapterId, AttemptId, TaskId, WorkerId, LeaseGeneration } from '../src/types.ts'
 
 const describeWin = describe.skipIf(process.platform !== 'win32')
 const COMSPEC = process.env.ComSpec ?? 'C:\\Windows\\System32\\cmd.exe'
@@ -27,18 +27,18 @@ describeWin('G1.3 P3 resource lifecycle (100 real cycles)', () => {
     { timeout: 120000 },
     async () => {
       const host = new Win32ProcessWorkerHost({
-        hostInstanceId: brandString<'HostInstanceId'>('p3-host'),
-        runtimeAdapterId: brandString<'RuntimeAdapterId'>('win32-adapter'),
+        hostInstanceId: brandString<HostInstanceId>('p3-host'),
+        runtimeAdapterId: brandString<RuntimeAdapterId>('win32-adapter'),
         cwd: process.cwd(),
         env: { ...process.env } as Record<string, string>,
       })
       // Warmup: one-time costs (koffi lib load, JIT, caches) must not count as leak.
       for (let i = 0; i < 20; i += 1) {
         const w = await host.spawnWorker({
-          workerId: brandString<'WorkerId'>('pending'),
-          attemptId: brandString<'AttemptId'>(`warm-${i}`),
-          leaseGeneration: brandNumber<'LeaseGeneration'>(0),
-          taskId: brandString<'TaskId'>(`warm-${i}`),
+          workerId: brandString<WorkerId>('pending'),
+          attemptId: brandString<AttemptId>(`warm-${i}`),
+          leaseGeneration: brandNumber<LeaseGeneration>(0),
+          taskId: brandString<TaskId>(`warm-${i}`),
           commandLine: COMSPEC,
           args: ['/c', 'exit', '0'],
           capabilities: ['force-terminate'],
@@ -59,10 +59,10 @@ describeWin('G1.3 P3 resource lifecycle (100 real cycles)', () => {
       for (let i = 0; i < CYCLES; i += 1) {
         if (i % 10 === 9) {
           await host.spawnWorker({
-            workerId: brandString<'WorkerId'>('pending'),
-            attemptId: brandString<'AttemptId'>(`a-${i}`),
-            leaseGeneration: brandNumber<'LeaseGeneration'>(0),
-            taskId: brandString<'TaskId'>(`t-${i}`),
+            workerId: brandString<WorkerId>('pending'),
+            attemptId: brandString<AttemptId>(`a-${i}`),
+            leaseGeneration: brandNumber<LeaseGeneration>(0),
+            taskId: brandString<TaskId>(`t-${i}`),
             commandLine: 'C:\\no-such-axioren-worker\\missing.exe',
             args: [],
           }).then(
@@ -72,10 +72,10 @@ describeWin('G1.3 P3 resource lifecycle (100 real cycles)', () => {
           continue
         }
         const spawned = await host.spawnWorker({
-          workerId: brandString<'WorkerId'>('pending'),
-          attemptId: brandString<'AttemptId'>(`a-${i}`),
-          leaseGeneration: brandNumber<'LeaseGeneration'>(0),
-          taskId: brandString<'TaskId'>(`t-${i}`),
+          workerId: brandString<WorkerId>('pending'),
+          attemptId: brandString<AttemptId>(`a-${i}`),
+          leaseGeneration: brandNumber<LeaseGeneration>(0),
+          taskId: brandString<TaskId>(`t-${i}`),
           commandLine: COMSPEC,
           args: ['/c', 'exit', '0'],
           capabilities: ['force-terminate'],

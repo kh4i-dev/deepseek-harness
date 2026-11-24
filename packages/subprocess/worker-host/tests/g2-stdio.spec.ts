@@ -160,7 +160,7 @@ describeWin('G2 structured stdio (real piped worker)', () => {
     await waitFor(() => frames.some(f => f.type === 'response'))
     const responses = frames.filter(f => f.type === 'response')
     expect(responses).toHaveLength(1)
-    expect(responses[0].payload).toEqual({ echo: 'count-check' })
+    expect(responses[0]?.payload).toEqual({ echo: 'count-check' })
     await host.stopWorker(stopCmdOf(record))
     await host.dispose()
   }, 60_000)

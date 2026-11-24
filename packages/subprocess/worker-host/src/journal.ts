@@ -57,7 +57,8 @@ export interface WorkerJournalEvent extends CanonicalJournalEvent {
     readonly processCreationTime?: string
     readonly exitCode?: number
     readonly reason?: string
-  } & Record<string, unknown>
+    readonly detail?: Record<string, string | number>
+  }
 }
 
 /** Append input for a non-worker canonical event (goal/task plane) via the same owner. */

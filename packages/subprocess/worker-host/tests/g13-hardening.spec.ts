@@ -5,14 +5,14 @@ import { describe, expect, it } from 'vitest'
 import { brandNumber, brandString } from '@deepseek-ai/dsh-brand'
 import { StaleLeaseError, UnknownWorkerError } from '../src/registry.ts'
 import { Win32ProcessWorkerHost } from '../src/win32-host.ts'
-import type { StopWorkerCommand, WorkerCommand } from '../src/types.ts'
+import type { StopWorkerCommand, WorkerCommand, HostInstanceId, RuntimeAdapterId, AttemptId, TaskId, WorkerId, LeaseGeneration } from '../src/types.ts'
 
 const describeWin = describe.skipIf(process.platform !== 'win32')
 const COMSPEC = process.env.ComSpec ?? 'C:\\Windows\\System32\\cmd.exe'
-const hostInstanceId = brandString<'HostInstanceId'>('g13-host')
-const runtimeAdapterId = brandString<'RuntimeAdapterId'>('win32-adapter')
-const attemptId = brandString<'AttemptId'>('a-g13')
-const taskId = brandString<'TaskId'>('t-g13')
+const hostInstanceId = brandString<HostInstanceId>('g13-host')
+const runtimeAdapterId = brandString<RuntimeAdapterId>('win32-adapter')
+const attemptId = brandString<AttemptId>('a-g13')
+const taskId = brandString<TaskId>('t-g13')
 
 function makeHost(): Win32ProcessWorkerHost {
   return new Win32ProcessWorkerHost({
@@ -49,9 +49,9 @@ describeWin('G1.3 P1+P2 real hardening', () => {
       const host = makeHost()
       // Outer cmd (parent) → inner cmd (child) → ping (grandchild); all inherit the Job.
       const spawned = await host.spawnWorker({
-        workerId: brandString<'WorkerId'>('pending'),
+        workerId: brandString<WorkerId>('pending'),
         attemptId,
-        leaseGeneration: brandNumber<'LeaseGeneration'>(0),
+        leaseGeneration: brandNumber<LeaseGeneration>(0),
         taskId,
         commandLine: COMSPEC,
         args: ['/c', `${COMSPEC} /c ping -n 60 127.0.0.1`],
@@ -91,9 +91,9 @@ describeWin('G1.3 P1+P2 real hardening', () => {
       try {
         expect(alive(controlPid)).toBe(true)
         const spawned = await host.spawnWorker({
-          workerId: brandString<'WorkerId'>('pending'),
+          workerId: brandString<WorkerId>('pending'),
           attemptId,
-          leaseGeneration: brandNumber<'LeaseGeneration'>(0),
+          leaseGeneration: brandNumber<LeaseGeneration>(0),
           taskId,
           commandLine: COMSPEC,
           args: ['/c', 'ping -n 60 127.0.0.1'],
@@ -105,10 +105,10 @@ describeWin('G1.3 P1+P2 real hardening', () => {
           leaseGeneration: spawned.identity.leaseGeneration,
         }
         // Stale lease must be rejected and must not signal anything.
-        expect(() => host.getStatus({ ...cmd, leaseGeneration: brandNumber<'LeaseGeneration'>(999) })).toThrow(StaleLeaseError)
+        expect(() => host.getStatus({ ...cmd, leaseGeneration: brandNumber<LeaseGeneration>(999) })).toThrow(StaleLeaseError)
         // Forged worker id must be rejected.
         await expect(host.stopWorker({
-          workerId: brandString<'WorkerId'>('w-forged'),
+          workerId: brandString<WorkerId>('w-forged'),
           attemptId,
           leaseGeneration: cmd.leaseGeneration,
           graceful: false,
