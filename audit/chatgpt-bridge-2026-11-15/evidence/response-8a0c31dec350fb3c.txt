@@ -1,0 +1,382 @@
+request: AXIOREN-REVIEW-25
+response-id: response-8a0c31dec350fb3c
+saved-at: 2026-11-24T02:56:32.306Z
+
+AXIOREN-REVIEW-25 — G4 G1.4 Final Integration Review
+CORE PASS — PRODUCT CONDITIONAL PASS
+
+Quyết định: ACCEPT phần sửa P0/P1 và Observability integration. Cho phép tiếp tục G2 Structured stdio, nhưng G1.4 chưa được đánh dấu FINAL PASS cho toàn bộ ứng dụng.
+
+Tại HEAD 2d87166b, theo báo cáo và ảnh đính kèm, agent đã sửa đúng nguyên nhân quan trọng nhất của REVIEW-24: Win32ProcessWorkerHost không còn tự ghi journal mà chuyển sang phát typed lifecycle notifications.
+
+Đây là một thay đổi kiến trúc đáng giữ nguyên.
+
+1. Đánh giá ba yêu cầu REVIEW-24
+
+Hạng mục
+
+	
+
+Verdict
+
+	
+
+Nhận xét
+
+
+
+
+P0 — WorkerHost không tự ghi journal
+
+	
+
+PASS
+
+	
+
+Đã tách WorkerLifecycleSink
+
+
+
+
+P0 — Một canonical owner trên toàn ứng dụng
+
+	
+
+CẦN XÁC NHẬN
+
+	
+
+Chưa thấy test Bridge + Worker interleaved append
+
+
+
+
+P1 — EventId dedup, lease, replay
+
+	
+
+PASS
+
+	
+
+Có test và báo cáo failure injection
+
+
+
+
+P1 — FILETIME 64-bit lossless
+
+	
+
+PASS
+
+	
+
+Decimal string vượt giới hạn số nguyên an toàn của JS
+
+
+
+
+P1 — Sink failure không tạo success giả
+
+	
+
+PASS trong spawn path
+
+	
+
+Nên test thêm failure sau khi process đã chạy
+
+
+
+
+P2 — Worker events thành Observability spans
+
+	
+
+PASS
+
+	
+
+Composition 6/6 × 3
+
+
+
+
+P2 — Board/Graph/Inspector hiển thị worker thật
+
+	
+
+CHƯA CHỨNG MINH
+
+	
+
+Cùng envelope chưa chứng minh view-model hỗ trợ
+
+
+
+
+P2 — Dashboard live click/replay
+
+	
+
+PENDING
+
+	
+
+Chưa có Playwright UI evidence trong vòng này
+
+
+
+
+Native regression
+
+	
+
+95/95 PASS
+
+	
+
+Theo báo cáo
+
+
+
+
+TypeScript
+
+	
+
+PASS
+
+	
+
+Theo báo cáo
+
+Hai khoảng trống còn lại
+
+1. Single writer trên toàn hệ thống
+
+Bài test chứng minh WorkerHost không tự mở file là đúng, nhưng chưa chứng minh Bridge và WorkerJournal đang dùng chung một authoritative append owner trong ứng dụng thật.
+
+Cần chạy một test có cả goal/task và worker.* events xen kẽ trong cùng journal, với seq duy nhất và replay deterministic.
+
+2. UI integration
+
+Observability nhận được bốn spans thực là tốt. Nhưng không thể kết luận Board/Graph/Inspector đã hiển thị đúng chỉ vì chúng đọc cùng JSONL envelope.
+
+Cần ít nhất một bài Playwright E2E đối chiếu OS state → journal → projection → UI.
+
+Không cần viết lại backend để giải quyết hai điểm này.
+
+2. Quyết định tiếp tục
+
+Mình chọn GO có điều kiện sang G2, thay vì bắt coding agent dừng thêm một vòng lớn chỉ để audit.
+
+G2 có thể bắt đầu thiết kế và triển khai structured stdio trên WorkerHost hiện có. Tuy nhiên, hai bài integration trên phải được đóng trước khi nghiệm thu G2 end-to-end.
+
+Writing
+AXIOREN-REVIEW-25 — G1.4 CLOSURE + G2 STRUCTURED STDIO
+
+Decision: CONDITIONAL GO
+Baseline: 2d87166b
+Project: E:\Workspace\Projects\Axioren
+Coding owner: ONE
+Autonomy: FULL DEVELOPMENT
+
+OBJECTIVE
+
+Hoàn thành hai acceptance integration còn thiếu của G1.4, sau đó triển khai G2 Structured stdio trên cùng Native WorkerHost contract.
+
+Không xây engine, journal, scheduler hoặc agent loop thứ hai.
+
+STEP 1 — CANONICAL OWNER INTEGRATION
+
+Kiểm tra production wiring của:
+
+Bridge canonical journal owner.
+
+WorkerLifecycleSink.
+
+Owner-side WorkerJournal.
+
+Command plane.
+
+Sequence allocator.
+
+Idempotency store.
+
+Đảm bảo không có hai writer instances độc lập cùng ghi một canonical journal file.
+
+Acceptance
+
+Goal/task và worker lifecycle events cùng ghi vào một canonical journal.
+
+Interleaved appends có unique, gap-free sequences theo contract.
+
+Một authoritative append owner.
+
+Replay deterministic.
+
+Duplicate request không tạo side effect hoặc event lặp.
+
+Sink failure sau OS spawn được xử lý trung thực, không báo success giả.
+
+Production execution yêu cầu durable lifecycle phải fail-closed nếu sink không được cấu hình.
+
+STEP 2 — UI/OBSERVABILITY E2E
+
+Dùng một Windows subprocess thật.
+
+Luồng test:
+
+Spawn → Running → Stop → OS Exit → Canonical Journal → Projection → Board/Graph/Inspector → Observability
+
+Acceptance
+
+UI hiển thị trạng thái worker đúng.
+
+Process exit code có nguồn OS.
+
+Inspector mở đúng worker/attempt.
+
+Replay tại historical seq không trộn state mới.
+
+Observability hiển thị lifecycle spans có workerId/attemptId.
+
+Disable Observability không ảnh hưởng execution.
+
+Playwright click-through thực, không chỉ composition tests.
+
+Không có duplicate journal writer.
+
+Nếu UI hiện chưa hỗ trợ một state, triển khai mapping tối thiểu theo canonical projection; không thêm dashboard mới.
+
+Khi Step 1 và Step 2 PASS, đóng G1.4 FINAL.
+
+STEP 3 — G2 STRUCTURED STDIO
+Objective
+
+Cho phép WorkerHost giao tiếp hai chiều với AI coding CLI hoặc subprocess qua structured stdio.
+
+Implementation
+
+Reuse WorkerHost contract.
+
+Typed input/output frames.
+
+JSONL hoặc length-prefixed framing theo adapter capability.
+
+Separate stdout/stderr.
+
+Bounded buffers.
+
+Backpressure.
+
+Input serialization.
+
+Lease-checked sendInput.
+
+Cancellation và timeout.
+
+Partial-frame recovery.
+
+EOF handling.
+
+Process exit propagation.
+
+Secret redaction.
+
+Không dùng stdout text tùy ý để suy luận goal VERIFIED.
+
+G2 Acceptance
+
+G2-A01: Spawn một structured CLI subprocess thật.
+
+G2-A02: Gửi input qua đúng worker/attempt/lease.
+
+G2-A03: Nhận structured response và parse đúng framing.
+
+G2-A04: Partial frames/chunk boundaries được xử lý chính xác.
+
+G2-A05: Invalid JSON/frame trả structured error.
+
+G2-A06: High-volume output không làm memory tăng không giới hạn.
+
+G2-A07: Worker cancellation đóng input/output streams an toàn.
+
+G2-A08: Stale lease không gửi input vào process mới.
+
+G2-A09: Process crash được phản ánh trong journal/projection.
+
+G2-A10: Không tạo nested agent execution loop.
+
+G2-A11: Direct/Orchestrate không regression.
+
+G2-A12: Không có credential leakage qua stdout/stderr diagnostics.
+
+STEP 4 — CONPTY CAPABILITY
+
+Chỉ triển khai ConPTY sau khi structured stdio đạt acceptance.
+
+ConPTY là transport adapter cho interactive CLI.
+
+Không mặc định dùng ConPTY cho mọi executor.
+
+Không dùng terminal parsing thay thế structured execution contracts.
+
+Unsupported capability phải được công bố đúng.
+
+REQUIRED DELIVERY
+
+Git HEAD/tree.
+
+Canonical writer integration evidence.
+
+Real worker UI E2E.
+
+Structured stdio protocol.
+
+OS subprocess tests.
+
+Backpressure/timeout/cancellation results.
+
+Journal/replay evidence.
+
+Regression suites.
+
+Local commits.
+
+Known limitations.
+
+IMPLEMENT → VERIFY G1.4 → COMPLETE G1.4 → BUILD G2 → TEST → COMMIT → CONTINUE.
+
+3. Trạng thái G4
+
+G0 — Preflight & Ownership
+
+G1.1 — WorkerHost Contract
+
+G1.2 — Win32 Process Ownership
+
+G1.3 — Job Object Hardening
+
+G1.4 — Canonical Journal
+
+CONDITIONAL
+
+G2 — stdio / ConPTY
+
+AUTHORIZED
+
+G3 — Event-Driven Recovery
+
+PENDING
+
+G4 — Two-Worker Concurrency
+
+PENDING
+
+Kết luận REVIEW-25: Phần backend WorkerHost đã tiến rất tốt và các lỗi của REVIEW-24 được sửa đúng hướng. Không cần thêm vòng redesign hay viết lại kiến trúc.
+
+Cho agent tiếp tục G2, đồng thời khóa hai acceptance integration còn thiếu thành điều kiện bắt buộc. Khi hai bài test đó PASS, G1.4 được đóng ngay mà không cần mở thêm một vòng audit kiến trúc.
