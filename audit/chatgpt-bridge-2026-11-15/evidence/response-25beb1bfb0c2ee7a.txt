@@ -1,0 +1,441 @@
+request: AXIOREN-REVIEW-23
+response-id: response-25beb1bfb0c2ee7a
+saved-at: 2026-11-24T01:21:28.665Z
+user-bubbles: 2
+
+AXIOREN-REVIEW-23 — G4 G1.3 Final Acceptance
+G1.3 PASS — AUTHORIZE G1.4
+
+Quyết định: ACCEPT P0, đóng G1.3 trong phạm vi Windows runtime đã nghiệm thu và cho phép coding agent tự động chuyển sang G1.4 Canonical Journal Integration.
+
+Tại HEAD e0d42b58, theo báo cáo và ảnh đính kèm, AXIOREN đã giải quyết được rủi ro kiến trúc cuối cùng của G1.3: thay thế việc gắn Job sau khi tạo process bằng creation-time Job assignment.
+
+Đây là một cải tiến đúng hướng. Raymond Chen của Microsoft cũng khuyến nghị PROC_THREAD_ATTRIBUTE_JOB_LIST để loại bỏ khoảng hở giữa tạo tiến trình và đưa tiến trình vào Job Object. 
+The Old New Thing
+
+1. Nghiệm thu P0
+
+Tiêu chí
+
+	
+
+Verdict
+
+
+
+
+P0-A01 — Atomic Job assignment
+
+	
+
+PASS
+
+
+
+
+P0-A02 — Job membership trước resume
+
+	
+
+PASS
+
+
+
+
+P0-A03 — Host exit, worker được cleanup
+
+	
+
+PASS trong kịch bản đã thử
+
+
+
+
+P0-A04 — Creation failure cleanup
+
+	
+
+PASS theo test
+
+
+
+
+P0-A05 — Unrelated process isolation
+
+	
+
+PASS
+
+
+
+
+P0-A06 — Process-tree cleanup
+
+	
+
+PASS
+
+
+
+
+P0-A07 — Handle/resource lifecycle
+
+	
+
+PASS
+
+
+
+
+Regression 85/85 × 3 runs
+
+	
+
+PASS
+
+
+
+
+TypeScript builds
+
+	
+
+PASS
+
+Hai lưu ý kỹ thuật
+
+Thứ nhất — Không tuyên bố crash-safety tuyệt đối.
+
+Test process.exit(1) sau khi hàm spawn trả về chứng minh cleanup khi host chết sau thao tác đó, nhưng không trực tiếp chứng minh trường hợp host bị terminate ngay bên trong CreateProcessW.
+
+Microsoft xác nhận việc gắn Job trước khi initial thread chạy, nhưng API reference chưa bảo đảm rõ ràng tính transaction/rollback khi caller chết giữa lời gọi CreateProcessW. 
+Microsoft Q&A
+
+Điều này không chặn G1.4. Hãy ghi capability chính xác là:
+
+CREATION_TIME_JOB_ASSIGNMENT_VERIFIED
+
+Không gọi là ABSOLUTE_CRASH_SAFE.
+
+Thứ hai — Koffi memory ownership cần regression guard lâu dài.
+
+Lỗi double-free từng gây heap corruption là lỗi nghiêm trọng, không đơn thuần là một flaky test. Việc chạy 85 tests ba lần là tín hiệu tốt. Cần giữ test với GC stress, fault injection và kiểm tra lifetime của native buffers trong bộ regression.
+
+2. Trạng thái G1.3 cuối cùng
+
+P0 — Creation-time ownership
+
+P1 — Process-tree cleanup
+
+P2 — Unrelated-process isolation
+
+P3 — Handle/resource lifecycle
+
+P4 — Host-crash recovery
+
+G1.3 acceptance
+
+5/5
+PASS theo reported runtime evidence, với giới hạn Windows API được ghi nhận. Chưa phải chứng nhận độc lập từ source.
+3. Next Goal — G1.4 Canonical Journal Integration
+Writing
+/goal AXIOREN G4-G1.4 — DURABLE WORKER LIFECYCLE & CANONICAL JOURNAL INTEGRATION
+
+Decision: G1.3 PASS → CONTINUE G1.4
+Baseline: HEAD e0d42b58
+Project: E:\Workspace\Projects\Axioren
+Execution: FULL DEVELOPMENT AUTONOMY
+Coding Owner: ONE
+Architecture: IDE-AGNOSTIC · SINGLE-WRITER · EVENT-DRIVEN
+
+OBJECTIVE
+
+Tích hợp Windows Native WorkerHost đã hoàn thiện ở G1.3 vào AXIOREN canonical journal.
+
+Bảo đảm worker lifecycle có thể được ghi bền vững, tái dựng, đối chiếu với OS process state và hiển thị chính xác sau restart/crash.
+
+Không tạo execution loop, scheduler, event store hoặc authoritative state owner thứ hai.
+
+G1.4.1 — Ownership & Event Contract
+
+Giữ ownership:
+
+AXIOREN Control Plane: Task/Attempt lifecycle.
+
+AgentExecutionAdapter: One agent execution loop.
+
+Native WorkerHost: OS process lifecycle.
+
+Canonical Journal: Authoritative orchestration events.
+
+Projection: Derived state.
+
+Observability: Derived telemetry.
+
+WorkerHost không trực tiếp mở thêm journal riêng.
+
+Map worker lifecycle vào event vocabulary/version hiện có:
+
+worker.spawn.requested
+
+worker.started
+
+worker.running
+
+worker.stopping
+
+worker.exited
+
+worker.lost
+
+worker.reconciliation.required
+
+Tên event chỉ là định hướng. Phải reuse schema hiện tại trước khi bổ sung event types.
+
+Mỗi event cần:
+
+eventId.
+
+eventSeq.
+
+goalId/taskId/attemptId.
+
+workerId.
+
+leaseGeneration.
+
+hostInstanceId.
+
+PID + creationTime nếu có.
+
+causationId/correlationId.
+
+observed timestamp.
+
+reason/status/exitCode.
+
+schemaVersion.
+
+Không tạo các trường hoặc event giả nếu runtime không cung cấp nguồn tương ứng.
+
+G1.4.2 — Single Durable Writer
+
+WorkerHost phát typed lifecycle notifications.
+
+Command Plane hoặc journal owner hiện có tiếp nhận, validate và append.
+
+Yêu cầu:
+
+Một authoritative writer.
+
+Event ordering xác định.
+
+Durable append.
+
+Idempotent event handling.
+
+Duplicate event rejection/deduplication.
+
+Stale lease fencing.
+
+Versioned state transitions.
+
+Safe replay.
+
+Structured error khi append thất bại.
+
+Không để renderer, WorkerHost và Observability cùng ghi canonical events độc lập.
+
+G1.4.3 — Spawn & Journal Crash Consistency
+
+Phân tích các checkpoint:
+
+Command accepted.
+
+Spawn intent persisted.
+
+Windows Job/process created.
+
+Worker identity observed.
+
+Worker-start event appended.
+
+Command receipt returned.
+
+Inject crash ở từng checkpoint.
+
+Nếu process đã được spawn nhưng journal chưa có acknowledgment, không được tự động spawn lần thứ hai sau restart.
+
+Reconcile theo authoritative journal, recorded intent, OS evidence và termination policy.
+
+Nếu không thể chứng minh side effect an toàn, chuyển sang RECOVERY_REQUIRED/BLOCKED thay vì retry mù.
+
+Không tuyên bố exactly-once cho mọi external side effect.
+
+G1.4.4 — Durable Replay & Recovery
+
+Xây hoặc tái sử dụng projection builder:
+
+Canonical Journal → Worker Lifecycle Projection → Board / Graph / Inspector
+
+Sau restart:
+
+Rebuild lifecycle state.
+
+Reconcile worker ownership.
+
+Phân biệt process đã exit và process mất ownership.
+
+Không adopt foreign process chỉ vì PID/creationTime khớp.
+
+Không resurrect terminal workers.
+
+Không ghi duplicate terminal verdict.
+
+Không làm sai task/goal state.
+
+Phân biệt rõ:
+
+LOST ownership.
+
+EXITED observed.
+
+UNKNOWN process state.
+
+BLOCKED recovery.
+
+G1.4.5 — Registry Pruning & Tombstone Safety
+
+Kiểm tra WorkerRegistry.pruneTerminal().
+
+Yêu cầu:
+
+Pruned terminal records không được tái sinh do replay hoặc duplicate spawn.
+
+LeaseGeneration và attempt identity tiếp tục được bảo vệ.
+
+Durable journal giữ đủ lịch sử tái dựng.
+
+Có generation watermark/tombstone hoặc tương đương khi cần.
+
+Duplicate stop/cancel vẫn idempotent sau restart.
+
+G1.4.6 — UI & Observability
+
+Reuse Board, Graph V2, Inspector và Observability.
+
+Hiển thị:
+
+Worker started.
+
+Worker running.
+
+Worker stopping.
+
+Worker exited.
+
+Worker lost.
+
+Reconciliation needed.
+
+Không tạo trang Worker Dashboard mới.
+
+Stop Worker không hiển thị completed trước OS-observed exit.
+
+Replay tại seq=N phải dùng lịch sử thời điểm N, không trộn trạng thái mới nhất.
+
+Observability chỉ derive spans từ canonical events, không trở thành runtime authority.
+
+ACCEPTANCE CRITERIA
+
+A01: WorkerHost lifecycle được append vào canonical journal hiện có.
+
+A02: Không có second journal writer hoặc second orchestration engine.
+
+A03: Spawn → running → exited được ghi bằng events thật.
+
+A04: Rebuild projection sau restart cho kết quả deterministic.
+
+A05: Duplicate lifecycle event không làm double-count.
+
+A06: Stale lease/attempt không update worker hiện hành.
+
+A07: Crash giữa OS spawn và journal acknowledgment không tạo duplicate process trên recovery.
+
+A08: Pruned terminal worker không resurrect.
+
+A09: Reconcile persisted identity không adopt foreign process.
+
+A10: UI/Graph phản ánh đúng canonical lifecycle.
+
+A11: Observability hiển thị worker trace với correlation IDs thật khi plugin enabled.
+
+A12: Disable Observability không ảnh hưởng worker execution.
+
+A13: Existing G1.3 Windows process acceptance không regression.
+
+A14: GC/native-buffer regression và relevant build/typecheck PASS.
+
+A15: Có failure-injection evidence cho các checkpoint quan trọng.
+
+DEVELOPMENT GUARDS
+
+Không thay WorkerHost contract đã PASS trừ khi phát hiện lỗi thực.
+
+Không thêm local worker database làm nguồn trạng thái mới.
+
+Không hardcode coding IDE.
+
+Không mở 2-worker concurrency trước khi journal lifecycle đúng.
+
+Không dùng mock để chứng minh OS process ownership.
+
+Không push remote.
+
+Không xóa evidence hoặc unrelated files.
+
+Không sử dụng paid API fallback.
+
+REQUIRED DELIVERY
+
+HEAD / tree hash.
+
+Changed files.
+
+Canonical event mapping.
+
+Single-writer ownership proof.
+
+Real worker lifecycle journal.
+
+Replay/restart test.
+
+Duplicate/stale-event tests.
+
+Crash checkpoint matrix.
+
+Registry prune/tombstone regression.
+
+UI/Observability evidence.
+
+Existing Windows tests.
+
+Local commit.
+
+Known limitations.
+
+EXIT RULE
+
+G1.4 PASS khi WorkerHost lifecycle được ghi và phục hồi an toàn qua canonical journal, không duplicate execution hoặc state owner.
+
+Sau PASS, tự động chuyển G2 Structured stdio / ConPTY Adapters.
+
+IMPLEMENT → PERSIST → CRASH-INJECT → REPLAY → VERIFY → COMMIT LOCALLY → CONTINUE.
+
+4. Quyết định cuối
+
+AXIOREN-REVIEW-23: G1.3 COMPLETE — G1.4 AUTHORIZED.
+
+Không cần tiếp tục nghiên cứu P0 vô thời hạn. Phương án creation-time Job assignment đã đúng với hướng thiết kế Windows và đạt các runtime tests được báo cáo.
+
+Giai đoạn tiếp theo có giá trị hơn: chứng minh OS process lifecycle và AXIOREN canonical journal không bao giờ bất đồng một cách âm thầm, kể cả khi host crash, worker đã exit hoặc một command bị gửi lại.
