@@ -1,0 +1,328 @@
+AXIOREN-REVIEW-35 — G4/G2 D2: Native Windows ConPTY
+D2 Transport Core — PASS
+Product Integration — PENDING
+
+Quyết định: CHẤP NHẬN D2 Transport Core và cho coding agent tiếp tục Phase D.
+
+Theo báo cáo tại commit b3f7a2c1, AXIOREN đã có một bước tiến quan trọng: WorkerHost có thể chạy tiến trình Windows với pseudo-console thực, nhận input tương tác và đọc output, đồng thời giữ cơ chế Job Object ownership hiện có.
+
+Tuy nhiên, verdict này dựa trên báo cáo và ảnh bằng chứng do agent cung cấp; tôi chưa chạy lại mã nguồn trên máy Windows của bạn.
+
+1. Đánh giá nghiệm thu
+
+Hạng mục
+
+	
+
+Verdict
+
+	
+
+Căn cứ
+
+
+
+
+ConPTY native transport
+
+	
+
+PASS
+
+	
+
+CreatePseudoConsole, input/output hoạt động với child thực
+
+
+
+
+Atomic Job + ConPTY
+
+	
+
+PASS theo báo cáo
+
+	
+
+Hai process attributes trong cùng CreateProcessW
+
+
+
+
+WorkerHost integration
+
+	
+
+PASS
+
+	
+
+Cùng WorkerHost contract và lease validation
+
+
+
+
+Interactive CLI
+
+	
+
+PASS
+
+	
+
+Test nhập và nhận echo thực
+
+
+
+
+Stop / stale lease
+
+	
+
+PASS
+
+	
+
+Input sau stop và stale lease bị từ chối
+
+
+
+
+Regression
+
+	
+
+PASS
+
+	
+
+WorkerHost 137/137, Bridge 250/250, A2 6/6
+
+
+
+
+Resize trong runtime thực
+
+	
+
+CHƯA ĐỦ BẰNG CHỨNG
+
+	
+
+Có API nhưng chưa thấy test resize sau spawn
+
+
+
+
+Host-crash / resource cleanup
+
+	
+
+CHƯA ĐỦ BẰNG CHỨNG
+
+	
+
+Chưa thấy ConPTY-specific crash/leak matrix
+
+
+
+
+Terminal UI thực
+
+	
+
+CHƯA TRIỂN KHAI
+
+	
+
+Chưa có E2E tương tác với terminal panel
+
+
+
+
+Two-worker concurrency
+
+	
+
+CHƯA KIỂM CHỨNG
+
+	
+
+Chưa có test hai ConPTY workers đồng thời
+
+Điểm đáng khen nhất: Agent không tạo một executor hoặc orchestration loop thứ hai. ConPTY là transport adapter nằm dưới WorkerHost đã có.
+
+2. Ba rủi ro kỹ thuật cần xử lý trước khi đóng D2 hoàn toàn
+
+Thứ nhất — ConPTY output khác structured stdio. ConPTY thường đưa ra một luồng dữ liệu console kết hợp có thể chứa VT/ANSI escape sequences. Không được giả định có hai kênh stdout/stderr độc lập như pipe mode, cũng không được đưa raw terminal output vào canonical journal.
+
+Thứ hai — Terminal cleanup. ClosePseudoConsole, pending ReadFile, job termination và process exit có thể tương tác phức tạp. Test spawn/stop thành công chưa chứng minh rằng resize, host crash hoặc output flood sẽ không làm treo tiến trình.
+
+Thứ ba — Terminal rendering security. Output của child là dữ liệu không đáng tin cậy. UI không được render trực tiếp bằng HTML, tự động thực thi escape sequence nguy hiểm hoặc cho phép terminal output chiếm quyền clipboard và giao diện.
+
+3. Chỉ thị coding agent — Phase D tiếp theo
+Writing
+/goal AXIOREN — G4 G2 PHASE D: CONPTY PRODUCT INTEGRATION & CONCURRENCY
+
+Review baseline: AXIOREN-REVIEW-35
+Accepted commit: b3f7a2c1 (theo báo cáo)
+Project root: E:\Workspace\Projects\Axioren
+Decision: D2 transport core PASS. Continue implementation without additional routine approval.
+
+OBJECTIVE
+
+Hoàn thiện Native Windows ConPTY thành một khả năng vận hành thực trong AXIOREN: chạy CLI tương tác, gửi input, resize terminal, theo dõi output, quản lý lifecycle và kiểm soát hai worker đồng thời.
+
+Sản phẩm phải chứng minh chuỗi:
+
+User → AXIOREN UI → Command Plane → WorkerHost → ConPTY → Windows Process → Lifecycle Events → Canonical Journal → Projection → UI/Observability.
+
+Không được đánh dấu G2 COMPLETE chỉ vì ConPTY unit tests PASS.
+
+P0 — PREFLIGHT
+
+Kiểm tra HEAD, working tree, các commit sau b3f7a2c1 và trạng thái thực tế trước khi sửa.
+
+Không giao lại các tính năng đã triển khai và có bằng chứng PASS.
+
+Giữ một coding owner, IDE-agnostic core và một runtime loop owner cho mỗi attempt.
+
+Không viết event store mới, journal writer mới hoặc process supervisor trùng.
+
+Native WorkerHost vẫn opt-in cho đến khi production acceptance đầy đủ.
+
+D2.1 — CONPTY LIFECYCLE HARDENING
+
+Triển khai và kiểm thử thực trên Windows:
+
+Xác minh ConPTY child thuộc đúng Job Object ngay sau CreateProcessW và trước resume.
+
+resizeTerminal thực sự làm thay đổi kích thước console; kiểm chứng từ child.
+
+Input UTF-8, multiline, Ctrl+C và các trường hợp CLI chờ input.
+
+Stop khi child đang phát output liên tục.
+
+Host shutdown/crash: không để lại process tree hoặc handle mồ côi trên supported path.
+
+Đo handles/RSS qua tối thiểu 100 vòng spawn/resize/stop, xác nhận không tăng trưởng không giới hạn.
+
+Stale lease và forged worker identity không thể resize, write hoặc terminate foreign worker.
+
+ConPTY unsupported phải báo UNSUPPORTED trung thực; không âm thầm chuyển sang transport khác khi việc chuyển đổi làm thay đổi security/capabilities.
+
+D2.2 — REAL TERMINAL UI
+
+Tạo terminal panel theo thiết kế AXIOREN hiện tại, không redesign toàn bộ dashboard.
+
+Mở terminal từ một worker/task có ConPTY thật trong Board hoặc contextual Inspector.
+
+Hiển thị output từ worker đang chạy, không dùng mock hoặc fabricated streaming.
+
+Hỗ trợ input keyboard, terminal resize, scrollback giới hạn và clear-view không xóa journal.
+
+Hiển thị đúng trạng thái RUNNING, STOPPING, EXITED, LOST và DISCONNECTED.
+
+Nếu transport bị mất, giữ output cuối có thể xác minh và hiển thị trạng thái kết nối trung thực.
+
+Không hiển thị connected, healthy hoặc delivered chỉ dựa trên việc WriteFile thành công.
+
+Có khả năng xem raw I/O qua cơ chế retention riêng được kiểm soát; canonical journal chỉ chứa lifecycle, fault và telemetry metadata.
+
+Renderer phải xử lý VT/ANSI an toàn, không HTML injection, không tự thực hiện clipboard/control side effects nguy hiểm.
+
+Dark/Light, keyboard focus, accessibility names và responsive layout phải đạt chuẩn đã thiết lập.
+
+D2.3 — TWO-WORKER CONCURRENCY
+
+Thực thi hai Windows ConPTY workers trong hai attempts riêng:
+
+Hai worker có PID, creationTime, hostInstanceId và leaseGeneration riêng.
+
+Gửi input xen kẽ; output của A không xuất hiện trong terminal B.
+
+Resize A không tác động B.
+
+Stop A trong khi B đang chạy: B vẫn hoạt động.
+
+Host shutdown: cả hai process trees được dọn đúng termination policy.
+
+Canonical journal có correlation đúng goalId/taskId/attemptId/workerId và seq duy nhất.
+
+Reconcile sau crash không tạo worker mới hoặc nhận nhầm PID đã tái sử dụng.
+
+Không tạo agent loop thứ hai hoặc double dispatch.
+
+D2.4 — OBSERVABILITY & STATE INTEGRITY
+
+Derive terminal lifecycle, bytes, input status, resize, EOF, overflow và errors từ các contract hiện có.
+
+Không journal từng ký tự hay toàn bộ terminal output.
+
+Dữ liệu nhạy cảm không được đưa vào telemetry hoặc log mặc định.
+
+Không đánh đồng accepted/write-completed với delivered.
+
+UI, journal, projection và Replay phải nhất quán tại cùng seq.
+
+Mất output do giới hạn retention phải có counters và incomplete indicator, không silent drop.
+
+Disable Observability không ảnh hưởng worker execution.
+
+ACCEPTANCE GATES
+
+D2-A01: Real ConPTY spawn và OS Job membership verified.
+
+D2-A02: Input/output interactive CLI thực, UTF-8 và Ctrl+C hoạt động.
+
+D2-A03: Resize thật được child xác nhận; invalid dimensions bị từ chối.
+
+D2-A04: Stop/dispose/crash cleanup không orphan hoặc deadlock trên supported path.
+
+D2-A05: Stale/forged lease không thể tác động worker khác.
+
+D2-A06: Resource measurement ≥100 lifecycle cycles, bounded handles và memory.
+
+D2-A07: Terminal UI mở qua click thật, nhận output và gửi input thật.
+
+D2-A08: Terminal UI phản ánh RUNNING → STOPPING → EXITED, reload và disconnect đúng.
+
+D2-A09: Two-worker isolation và concurrency E2E PASS với hai process thật.
+
+D2-A10: Journal single writer, idempotency và replay giữ nguyên.
+
+D2-A11: Không có raw terminal secrets trong journal/spans; terminal rendering security tests PASS.
+
+D2-A12: Bridge, WorkerHost, Win32 process, Observability, build/typecheck và Playwright regression PASS.
+
+OUT OF SCOPE
+
+Không xây terminal emulator từ đầu nếu có thành phần tương thích có thể tích hợp.
+
+Không mở thêm orchestration engine, agent loop hoặc event store.
+
+Không triển khai remote shell/Tailscale/Telegram ở milestone này.
+
+Không thay Direct mode thành terminal.
+
+Không tự động kích hoạt native worker cho toàn bộ executors.
+
+Không tạo terminal hoạt động giả khi WorkerHost không có ConPTY capability.
+
+DELIVERY
+
+Bàn giao exact HEAD/tree, commit local, test commands + exit codes, PID/job membership evidence, journal sequence, hai-worker isolation proof, handle/RSS measurements, screenshot Dark/Light, Playwright click-through video hoặc trace, known limitations và rollback.
+
+Execution order: D2.1 hardening → D2.2 terminal UI → D2.3 concurrency → D2.4 integration & final regression.
+
+PASS gate nào thì tiếp tục gate sau, không cần xin duyệt lặp lại. Nếu một gate không đạt, sửa và kiểm thử lại; không báo COMPLETE chỉ vì test build xanh.
+
+EXIT RULE: G2 COMPLETE chỉ khi terminal UI, OS lifecycle, concurrency, single canonical journal và recovery đều được nghiệm thu bằng runtime thật.
+
+4. Quyết định cuối
+
+AXIOREN-REVIEW-35: D2 TRANSPORT CORE PASS — CONTINUE.
+
+Agent được tiếp tục triển khai Phase D theo goal trên. Lần review kế tiếp nên có bằng chứng ConPTY resize thật, cleanup khi crash và terminal UI tương tác thật, thay vì chỉ một screenshot báo test PASS.
+
+Đặc biệt, sau khi hoàn thiện terminal và two-worker concurrency, AXIOREN sẽ có một nền tảng điều phối CLI tương tác hữu ích hơn nhiều so với một giao diện graph chỉ thể hiện các node đang chạy.

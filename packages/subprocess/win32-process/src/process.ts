@@ -16,6 +16,7 @@ import {
   encodePtr,
   encodeStartupInfo,
   encodeStartupInfoEx,
+  errorText,
   isNullPtr,
   throwLastError,
   throwWin32,
@@ -167,8 +168,39 @@ function createPipe(api: Win32ProcessBindings, owned: Set<NativePtr>): PipePair 
   }
 }
 
+/**
+ * Create a pipe whose ends are inheritable. ConPTY hands these ends to the
+ * conhost it launches, so non-inheritable ends make the console fail to start
+ * and the child dies with STATUS_DLL_INIT_FAILED.
+ */
+function createInheritablePipe(api: Win32ProcessBindings, owned: Set<NativePtr>): PipePair {
+  const readSlot = allocPtrSlot()
+  let writeSlot: NativePtr | undefined
+  // SECURITY_ATTRIBUTES {DWORD nLength; LPVOID lpSecurityDescriptor; BOOL bInheritHandle}
+  const attributes = Buffer.alloc(24)
+  attributes.writeUInt32LE(24, 0)
+  attributes.writeUInt32LE(1, 16)
+  try {
+    writeSlot = allocPtrSlot()
+    if (api.createPipe(readSlot, writeSlot, attributes as never, 0) === 0) throwLastError(api, 'CreatePipe(inheritable)')
+    const read = decodePtr(readSlot)
+    const write = decodePtr(writeSlot)
+    if (read === null || write === null) {
+      closeBestEffort(api, read)
+      closeBestEffort(api, write)
+      throwLastError(api, 'CreatePipe', 'null inheritable pipe handle')
+    }
+    owned.add(read)
+    owned.add(write)
+    return { read, write }
+  } finally {
+    freeNative(writeSlot)
+    requireKoffi().free(readSlot)
+  }
+}
+
+/* v8 ignore next -- each successfully decoded pipe end is uniquely owned. */
 function closeOwned(api: Win32ProcessBindings, owned: Set<NativePtr>, handle: NativePtr): void {
-  /* v8 ignore next -- each successfully decoded pipe end is uniquely owned. */
   if (!owned.delete(handle)) return
   api.closeHandle(handle)
 }
@@ -725,18 +757,11 @@ function spawnAtomicWithHandles(
   } finally {
     freeNative(processInfo)
   }
-  const releaseAttr = (): void => {
-    if (attrList !== null) {
-      api.deleteProcThreadAttributeList(attrList)
-      freeNative(attrList)
-      attrList = null
-    }
-  }
   if (info.hProcess === null || info.hThread === null) {
     if (info.hProcess !== null) api.terminateProcess(info.hProcess, 1)
     closeBestEffort(api, info.hThread)
     closeBestEffort(api, info.hProcess)
-    releaseAttr()
+    releaseAttributeList(api, attrList)
     api.closeHandle(job)
     throw new Error(`CreateProcessW succeeded but returned null handles (pid ${info.dwProcessId})`)
   }
@@ -753,7 +778,7 @@ function spawnAtomicWithHandles(
     api.terminateProcess(info.hProcess, 1)
     closeBestEffort(api, info.hThread)
     closeBestEffort(api, info.hProcess)
-    releaseAttr()
+    releaseAttributeList(api, attrList)
     api.closeHandle(job)
     throw new Error(`process ${info.dwProcessId} created without Job membership despite PROC_THREAD_ATTRIBUTE_JOB_LIST`)
   }
@@ -761,12 +786,12 @@ function spawnAtomicWithHandles(
     const win32Code = api.getLastError()
     closeBestEffort(api, info.hThread)
     closeBestEffort(api, info.hProcess)
-    releaseAttr()
+    releaseAttributeList(api, attrList)
     api.closeHandle(job)
     throwWin32(api, 'ResumeThread', win32Code, `pid ${info.dwProcessId}`)
   }
   closeBestEffort(api, info.hThread)
-  releaseAttr()
+  releaseAttributeList(api, attrList)
   return { pid: info.dwProcessId, process: info.hProcess, job }
 }
 
@@ -778,6 +803,279 @@ export interface SpawnedJobProcessPiped extends SpawnedJobProcess {
   stdoutRead: NativePtr
   /** Parent's stderr read end; closed by the stdio adapter. */
   stderrRead: NativePtr
+}
+
+/** ConPTY spawn result: Job-owned process bound to a pseudoconsole. */
+export interface SpawnedJobProcessConPty extends SpawnedJobProcess {
+  /** Pseudoconsole handle; ClosePseudoConsole releases it exactly once. */
+  pseudoConsole: NativePtr
+  /** Parent writes keystrokes here (child's input channel). */
+  inputWrite: NativePtr
+  /** Parent reads rendered output here (child's output channel). */
+  outputRead: NativePtr
+  /** Console-side input read end; conhost owns the channel, close after ClosePseudoConsole. */
+  ptyInputRead: NativePtr
+  /** Console-side output write end; conhost owns the channel, close after ClosePseudoConsole. */
+  ptyOutputWrite: NativePtr
+  /** Initial column count of the pseudoconsole. */
+  columns: number
+  /** Initial row count of the pseudoconsole. */
+  rows: number
+}
+
+/**
+ * Release a ConPTY spawn: close the console (conhost flushes and exits), then
+ * the console-side ends and the parent channel ends.
+ * @param api - binding table the spawn used.
+ * @param spawned - result of spawnCurrentTokenJobProcessConPty.
+ */
+export function closeConPty(api: CurrentTokenProcessBindings, spawned: SpawnedJobProcessConPty): void {
+  api.closePseudoConsole(spawned.pseudoConsole)
+  api.closeHandle(spawned.ptyInputRead)
+  api.closeHandle(spawned.ptyOutputWrite)
+  closeBestEffort(api, spawned.inputWrite)
+  closeBestEffort(api, spawned.outputRead)
+}
+
+/** ConPTY spawn inputs: ordinary spawn options plus the initial console size. */
+export interface ConPtySpawnOptions extends Omit<CurrentTokenProcessSpawnOptions, 'stdio'> {
+  /** Initial pseudoconsole columns (default 120). */
+  columns?: number
+  /** Initial pseudoconsole rows (default 30). */
+  rows?: number
+  /**
+   * Create suspended and verify Job membership before the first instruction
+   * (default true). Console children can fail DLL initialization while suspended
+   * on some Windows builds, so callers may opt out; Job membership is still
+   * declared at creation through the attribute list.
+   */
+  suspended?: boolean
+}
+
+/**
+ * Resume a suspended process.
+ * @param api - binding table with ResumeThread.
+ * @param processHandle - the thread handle returned by a suspended spawn;
+ * closed by the caller after this call, matching the spawn's ownership.
+ * @returns the previous suspend count, or 0xFFFFFFFF on failure.
+ */
+export function resumeProcess(api: Win32ProcessBindings, processHandle: NativePtr): number {
+  return api.resumeThread(processHandle)
+}
+
+/** Pack COORD {SHORT X, SHORT Y} into the 32-bit word Win32 reads. */
+function packCoord(x: number, y: number): number {
+  return (x & 0xffff) | ((y & 0xffff) << 16)
+}
+
+/**
+ * Whether this OS exposes the ConPTY API family (Windows 10 1809+).
+ * @param api - active binding table.
+ * @returns true when CreatePseudoConsole/ResizePseudoConsole/ClosePseudoConsole resolved.
+ */
+export function probeConPtySupport(api: Win32ProcessBindings): boolean {
+  return typeof api.createPseudoConsole === 'function'
+    && typeof api.resizePseudoConsole === 'function'
+    && typeof api.closePseudoConsole === 'function'
+}
+
+/**
+ * Spawn a process that is BOTH Job-owned at creation time and attached to a
+ * Windows pseudoconsole: `PROC_THREAD_ATTRIBUTE_JOB_LIST` and
+ * `PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE` go into the SAME attribute list, so no
+ * child ever runs outside the kill-on-close Job and no launcher process is
+ * created outside it. The process starts suspended, membership is verified with
+ * IsProcessInJob, then it resumes.
+ * @param api - active binding table (ConPTY-capable).
+ * @param options - command, cwd, args, env, initial console size.
+ * @returns process/Job/pseudoconsole handles plus the parent's channel ends.
+ * @remarks Throws (fail-closed) when ConPTY or creation-time Job assignment is
+ * unsupported, closing every handle it allocated.
+ */
+export function spawnCurrentTokenJobProcessConPty(
+  api: CurrentTokenProcessBindings,
+  options: ConPtySpawnOptions,
+): SpawnedJobProcessConPty {
+  if (!probeConPtySupport(api)) {
+    throw new Error('ConPTY (CreatePseudoConsole) unavailable on this OS; refusing interactive spawn')
+  }
+  if (!cachedAtomicSupport(api)) {
+    throw new Error('creation-time Job assignment (PROC_THREAD_ATTRIBUTE_JOB_LIST) unsupported on this OS; refusing unsafe launch')
+  }
+  const columns = Math.max(1, Math.trunc(options.columns ?? 120))
+  const rows = Math.max(1, Math.trunc(options.rows ?? 30))
+  const koffi = requireKoffi()
+  const owned = new Set<NativePtr>()
+  const commandLine = buildCommandLine(options.command, options.args)
+  const environment = encodeWindowsEnvironment(options.env)
+  let attrList: NativePtr | null = null
+  let startupInfo: NativePtr | undefined
+  let processInfo: NativePtr | undefined
+  let pseudoConsoleSlot: NativePtr | undefined
+  let sizeSlot: NativePtr | undefined
+  let jobSlot: NativePtr | undefined
+  let ptySlot: NativePtr | undefined
+  let pseudoConsole: NativePtr | null = null
+  let job: NativePtr | null = null
+  let created = 0
+  let createFailureCode = 0
+  let info: ReturnType<typeof decodeProcessInfo> | undefined
+  let parentWrite: NativePtr | null = null
+  let parentRead: NativePtr | null = null
+  let ptyInputRead: NativePtr | null = null
+  let ptyOutputWrite: NativePtr | null = null
+  try {
+    // Two inheritable pipes: conhost inherits the console ends.
+    const inputPipe = createInheritablePipe(api, owned)
+    const outputPipe = createInheritablePipe(api, owned)
+    parentWrite = inputPipe.write
+    parentRead = outputPipe.read
+    pseudoConsoleSlot = allocPtrSlot()
+    const created2 = api.createPseudoConsole(
+      packCoord(columns, rows),
+      inputPipe.read,
+      outputPipe.write,
+      abi.PSEUDOCONSOLE_DEFAULT_FLAGS,
+      pseudoConsoleSlot,
+    )
+    if (created2 !== 0) throwWin32(api, 'CreatePseudoConsole', created2, `${columns}x${rows}`)
+    pseudoConsole = decodePtr(pseudoConsoleSlot)
+    if (pseudoConsole === null) throw new Error('CreatePseudoConsole returned a null HPCON')
+    // The console reads keystrokes from inputPipe.read and writes output to
+    // outputPipe.write; conhost uses these ends for the whole console lifetime,
+    // so ownership transfers to the caller (closeConPty) instead of being
+    // released here.
+    ptyInputRead = inputPipe.read
+    ptyOutputWrite = outputPipe.write
+    owned.delete(inputPipe.read)
+    owned.delete(outputPipe.write)
+
+    job = createKillOnCloseJob(api)
+    // Attribute list holds TWO attributes: the Job list and the pseudoconsole.
+    sizeSlot = allocUint64()
+    api.initializeProcThreadAttributeList(null, 2, 0, sizeSlot)
+    const size = Number(decodeUint64(sizeSlot))
+    if (size === 0) throwWin32(api, 'InitializeProcThreadAttributeList', api.getLastError(), 'size probe')
+    attrList = koffi.alloc('uint8', size) as NativePtr
+    if (api.initializeProcThreadAttributeList(attrList, 2, 0, sizeSlot) === 0) {
+      throwLastError(api, 'InitializeProcThreadAttributeList', 'init')
+    }
+    jobSlot = allocPtrSlot()
+    encodePtr(jobSlot, job)
+    if (api.updateProcThreadAttribute(attrList, 0, abi.PROC_THREAD_ATTRIBUTE_JOB_LIST, jobSlot, 8, null, null) === 0) {
+      throwLastError(api, 'UpdateProcThreadAttribute', 'JOB_LIST')
+    }
+    // NOTE: PSEUDOCONSOLE takes the HPCON VALUE (not a pointer to it), unlike
+    // JOB_LIST which wants a pointer to an array of handles.
+    if (api.updateProcThreadAttribute(attrList, 0, abi.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, pseudoConsole, 8, null, null) === 0) {
+      throwLastError(api, 'UpdateProcThreadAttribute', 'PSEUDOCONSOLE')
+    }
+    startupInfo = allocStartupInfoEx()
+    // ConPTY: declare STARTF_USESTDHANDLES with NULL standard handles. That is
+    // what stops this process's (often redirected) handles from leaking into the
+    // child, so the console subsystem supplies pseudoconsole handles instead —
+    // the same combination the Win32 console sample relies on.
+    encodeStartupInfoEx(startupInfo, {
+      cb: abi.STARTUPINFOEXW_SIZE,
+      dwFlags: abi.STARTF_USESTDHANDLES | abi.STARTF_USESHOWWINDOW,
+      wShowWindow: abi.SW_HIDE,
+      procThreadAttributeList: attrList,
+    })
+    processInfo = allocProcessInfo()
+    const createFlags = (options.suspended === false ? 0 : abi.CREATE_SUSPENDED)
+      | abi.CREATE_UNICODE_ENVIRONMENT
+      | abi.EXTENDED_STARTUPINFO_PRESENT
+    created = api.createProcessW(
+      options.applicationName,
+      commandLine,
+      null,
+      null,
+      // ConPTY: the console channels go to conhost, not to the child. The child
+      // must NOT inherit this process's own (often redirected) standard handles,
+      // otherwise it never binds to the pseudoconsole; with no inheritance the
+      // console subsystem supplies console handles instead.
+      0,
+      createFlags,
+      environment,
+      options.cwd,
+      startupInfo,
+      processInfo,
+    )
+    if (created === 0) createFailureCode = api.getLastError()
+  } catch (error) {
+    freeNative(processInfo)
+    if (attrList !== null) {
+      api.deleteProcThreadAttributeList(attrList)
+      freeNative(attrList)
+    }
+    if (pseudoConsole !== null) api.closePseudoConsole(pseudoConsole)
+    if (job !== null) api.closeHandle(job)
+    closeAllOwned(api, owned)
+    throw error
+  } finally {
+    freeNative(startupInfo)
+    if (sizeSlot !== undefined) koffi.free(sizeSlot)
+    if (jobSlot !== undefined) koffi.free(jobSlot)
+    if (ptySlot !== undefined) koffi.free(ptySlot)
+    if (pseudoConsoleSlot !== undefined) koffi.free(pseudoConsoleSlot)
+  }
+  if (created === 0) {
+    freeNative(processInfo)
+    releaseAttributeList(api, attrList)
+    if (pseudoConsole !== null) api.closePseudoConsole(pseudoConsole)
+    if (job !== null) api.closeHandle(job)
+    closeAllOwned(api, owned)
+    throwWin32(api, 'CreateProcessW(ConPTY)', createFailureCode, `command: ${options.command}, cwd: ${options.cwd}`)
+  }
+  try {
+    info = decodeProcessInfo(processInfo)
+  } finally {
+    freeNative(processInfo)
+  }
+  const fail = (message: string): never => {
+    if (info?.hProcess != null) api.terminateProcess(info.hProcess, 1)
+    closeBestEffort(api, info?.hThread ?? null)
+    closeBestEffort(api, info?.hProcess ?? null)
+    releaseAttributeList(api, attrList)
+    if (pseudoConsole !== null) api.closePseudoConsole(pseudoConsole)
+    if (job !== null) api.closeHandle(job)
+    closeAllOwned(api, owned)
+    throw new Error(message)
+  }
+  if (info.hProcess === null || info.hThread === null) {
+    return fail(`CreateProcessW succeeded but returned null handles (pid ${info.dwProcessId})`)
+  }
+  const inJobSlot = allocUint32()
+  let inJob = 0
+  try {
+    if (api.isProcessInJob(info.hProcess, job, inJobSlot) === 0) throwLastError(api, 'IsProcessInJob')
+    inJob = decodeUint32(inJobSlot)
+  } finally {
+    koffi.free(inJobSlot)
+  }
+  if (inJob === 0) return fail(`process ${info.dwProcessId} created without Job membership despite PROC_THREAD_ATTRIBUTE_JOB_LIST`)
+  if (options.suspended !== true && api.resumeThread(info.hThread) === 0xFFFFFFFF) {
+    const win32Code = api.getLastError()
+    return fail(`ResumeThread failed for pid ${info.dwProcessId}: Win32 ${win32Code} ${errorText(api, win32Code)}`)
+  }
+  closeBestEffort(api, info.hThread)
+  releaseAttributeList(api, attrList)
+  if (parentWrite === null || parentRead === null || ptyInputRead === null || ptyOutputWrite === null) {
+    return fail('ConPTY spawn lost its channel handles')
+  }
+  // Parent keeps only its own channel ends; anything still owned is closed.
+  return {
+    pid: info.dwProcessId,
+    process: info.hProcess,
+    job: job as NativePtr,
+    pseudoConsole: pseudoConsole as NativePtr,
+    inputWrite: parentWrite,
+    outputRead: parentRead,
+    ptyInputRead,
+    ptyOutputWrite,
+    columns,
+    rows,
+  }
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   readProcessCreationTime,
   spawnCurrentTokenJobProcessAtomic,
   spawnCurrentTokenJobProcessAtomicPiped,
+  spawnCurrentTokenJobProcessConPty,
   terminateJob,
   waitForProcessExit,
 } from '@deepseek-ai/dsh-win32-process'
@@ -21,6 +22,8 @@ import { WorkerLifecycleProjection } from './projection.ts'
 import { WorkerRegistry } from './registry.ts'
 import { StructuredStdioAdapter } from './stdio.ts'
 import type { InputDelivery, OutputChannelSnapshot, StdioStats, StructuredStdioAdapterOptions } from './stdio.ts'
+import { ConPtyTransportAdapter } from './conpty.ts'
+import type { ConPtyTransportOptions } from './conpty.ts'
 import type {
   AttemptId,
   HostInstanceId,
@@ -92,9 +95,11 @@ export interface Win32ProcessWorkerHostOptions {
    * StructuredStdioAdapter (capability `structured-stdio`); `inherit` keeps the
    * G1.x behavior and `sendInput` stays unsupported.
    */
-  readonly stdioMode?: 'inherit' | 'pipe'
+  readonly stdioMode?: 'inherit' | 'pipe' | 'conpty'
   /** Structured stdio adapter tuning (frame cap, queue bound, secrets, timeout). */
   readonly stdioOptions?: StructuredStdioAdapterOptions
+  /** ConPTY tuning (initial size, retention quota, keystroke timeout). */
+  readonly conptyOptions?: ConPtyTransportOptions
 }
 
 interface OwnedProcess {
@@ -102,6 +107,8 @@ interface OwnedProcess {
   readonly job: NativePtr
   /** G2: present when the worker was spawned with piped stdio. */
   readonly adapter?: StructuredStdioAdapter
+  /** G2 D2: present when the worker was spawned on a Windows pseudoconsole. */
+  readonly conpty?: ConPtyTransportAdapter
 }
 
 /**
@@ -123,8 +130,9 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   readonly #env: Readonly<Record<string, string>>
   readonly #sink: WorkerLifecycleSink | undefined
   readonly #requireSink: boolean
-  readonly #stdioMode: 'inherit' | 'pipe'
+  readonly #stdioMode: 'inherit' | 'pipe' | 'conpty'
   readonly #stdioOptions: StructuredStdioAdapterOptions | undefined
+  readonly #conptyOptions: ConPtyTransportOptions | undefined
   #sinkTail: Promise<unknown> = Promise.resolve()
   #sinkFailure: unknown
   /** attemptId -> spawn-intent eventId, used as causationId on real events. */
@@ -142,6 +150,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     this.#requireSink = options.requireLifecycleSink ?? false
     this.#stdioMode = options.stdioMode ?? 'inherit'
     this.#stdioOptions = options.stdioOptions
+    this.#conptyOptions = options.conptyOptions
     this.#registry = new WorkerRegistry({
       onEvent: (event) => {
         this.#notify(event)
@@ -263,10 +272,26 @@ export class Win32ProcessWorkerHost implements WorkerHost {
       await this.#flushSink()
     }
     const piped = this.#stdioMode === 'pipe'
+    const conpty = this.#stdioMode === 'conpty'
     let spawned: ReturnType<typeof spawnCurrentTokenJobProcessAtomic>
     let adapter: StructuredStdioAdapter | undefined
+    let terminal: ConPtyTransportAdapter | undefined
     try {
-      if (piped) {
+      if (conpty) {
+        // D2: pseudoconsole + creation-time Job membership in ONE attribute
+        // list, so the interactive child is kill-on-close Job owned from birth.
+        const ptySpawn = spawnCurrentTokenJobProcessConPty(this.#api, {
+          command: command.commandLine,
+          applicationName: command.commandLine,
+          args: command.args ?? [],
+          cwd: this.#cwd,
+          env: this.#env,
+          ...(this.#conptyOptions?.columns !== undefined ? { columns: this.#conptyOptions.columns } : {}),
+          ...(this.#conptyOptions?.rows !== undefined ? { rows: this.#conptyOptions.rows } : {}),
+        })
+        spawned = ptySpawn
+        terminal = new ConPtyTransportAdapter(this.#api, ptySpawn, this.#conptyOptions)
+      } else if (piped) {
         const pipedSpawn = spawnCurrentTokenJobProcessAtomicPiped(this.#api, {
           command: command.commandLine,
           applicationName: command.commandLine,
@@ -322,9 +347,11 @@ export class Win32ProcessWorkerHost implements WorkerHost {
         runtimeAdapterId: this.#runtimeAdapterId,
       },
       state: 'spawning',
-      capabilities: piped
-        ? [...new Set<WorkerCapability>([...(command.capabilities ?? ['force-terminate']), 'structured-stdio'])]
-        : (command.capabilities ?? ['force-terminate']),
+      capabilities: conpty
+        ? [...new Set<WorkerCapability>([...(command.capabilities ?? ['force-terminate']), 'conpty-transport'])]
+        : piped
+          ? [...new Set<WorkerCapability>([...(command.capabilities ?? ['force-terminate']), 'structured-stdio'])]
+          : (command.capabilities ?? ['force-terminate']),
       updatedAt: new Date().toISOString(),
     }
     const cmd = this.#cmd(workerId, command.attemptId, lease)
@@ -333,8 +360,26 @@ export class Win32ProcessWorkerHost implements WorkerHost {
       process: spawned.process,
       job: spawned.job,
       ...(adapter !== undefined ? { adapter } : {}),
+      ...(terminal !== undefined ? { conpty: terminal } : {}),
     })
     this.#commands.set(workerId, cmd)
+    // D2: pseudoconsole transport faults use the same canonical contracts as
+    // structured stdio — metadata only, never raw console bytes.
+    if (terminal !== undefined) {
+      const intent = this.#intents.get(command.attemptId)
+      terminal.on('output.dropped', (info: { channel: string; droppedBytes: number; retainedBytes: number }) => {
+        this.#notifyIo('worker.output.overflow', { channel: info.channel, droppedBytes: info.droppedBytes, retainedBytes: info.retainedBytes }, record, intent)
+      })
+      terminal.on('io.timeout', (info: { sideEffect: string; timeoutMs: number }) => {
+        this.#notifyIo('worker.io.timeout', { sideEffect: info.sideEffect, timeoutMs: info.timeoutMs }, record, intent)
+      })
+      terminal.on('io.eof', (info: { channel: string }) => {
+        this.#notifyIo('worker.io.eof', { channel: info.channel }, record, intent)
+      })
+      terminal.on('resize.failed', (info: { columns: number; rows: number; hresult: number }) => {
+        this.#notifyIo('worker.protocol.error', { code: 'CONPTY_RESIZE_FAILED', reason: `ResizePseudoConsole HRESULT ${info.hresult}`, columns: info.columns, rows: info.rows }, record, intent)
+      })
+    }
     // G2 Phase B (B5): stdio fault events flow to the canonical journal through
     // the same single-writer sink — metadata only, never raw pipe bytes.
     if (adapter !== undefined) {
@@ -409,6 +454,11 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   } {
     const current = this.#registry.get(command)
     const owned = this.#owned.get(current.workerId)
+    if (owned?.conpty !== undefined) {
+      const snapshot = owned.conpty.readOutput()
+      const empty: OutputChannelSnapshot = { channel: 'stderr', text: '', retainedBytes: 0, totalBytes: 0, droppedBytes: 0, complete: true }
+      return { stdout: snapshot, stderr: empty, stats: owned.conpty.stats() }
+    }
     if (owned?.adapter === undefined) throw new WorkerInputUnsupported(current.workerId)
     return {
       stdout: owned.adapter.readOutput('stdout'),
@@ -435,8 +485,38 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     // rejected by the registry; stopping/exited reject here before any byte.
     if (current.state !== 'running') throw new WorkerInputNotRunning(current.workerId, current.state)
     const owned = this.#owned.get(current.workerId)
+    if (owned?.conpty !== undefined) {
+      // D2: pseudoconsole input is keystrokes, not JSONL frames; the delivery
+      // states are identical (queued → write-completed → delivery-unknown).
+      return owned.conpty.write(input)
+    }
     if (owned?.adapter === undefined) throw new WorkerInputUnsupported(current.workerId)
     return owned.adapter.sendInput({ type: 'input', id: randomUUID(), payload: { text: input } })
+  }
+
+  /**
+   * G2 D2: lease-checked access to the pseudoconsole transport (output stream,
+   * counters). Undefined unless the worker was spawned in `conpty` mode.
+   * @param command - lease-checked worker command.
+   * @returns the transport adapter, or undefined for non-ConPTY workers.
+   */
+  conptyAdapter(command: WorkerCommand): ConPtyTransportAdapter | undefined {
+    const current = this.#registry.get(command)
+    return this.#owned.get(current.workerId)?.conpty
+  }
+
+  /**
+   * G2 D2: resize a pseudoconsole worker's terminal. Only a running worker can
+   * be resized; a stale lease is rejected by the registry before any call.
+   * @param command - lease-checked worker command.
+   * @param size - target columns and rows.
+   */
+  resizeTerminal(command: WorkerCommand, size: { readonly columns: number; readonly rows: number }): void {
+    const current = this.#registry.get(command)
+    if (current.state !== 'running') throw new WorkerInputNotRunning(current.workerId, current.state)
+    const owned = this.#owned.get(current.workerId)
+    if (owned?.conpty === undefined) throw new WorkerInputUnsupported(current.workerId)
+    owned.conpty.resize(size.columns, size.rows)
   }
 
   async cancelWorker(command: StopWorkerCommand): Promise<WorkerRecord> {
@@ -458,12 +538,13 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     if (owned === undefined) return current
     // D1.3: publish ONE bounded counter summary before closing the adapter, so
     // the Inspector/observability see real I/O numbers without per-frame events.
-    if (owned.adapter !== undefined) {
-      const stats = owned.adapter.stats()
+    const stats = owned.adapter?.stats() ?? owned.conpty?.stats()
+    if (stats !== undefined) {
       this.#notifyIo('worker.io.stats', { bytesRead: stats.bytesRead, bytesWritten: stats.bytesWritten, framesReceived: stats.framesReceived, droppedFrames: stats.droppedFrames, droppedBytes: stats.droppedBytes }, current, this.#intents.get(current.attemptId))
     }
-    // G2: close the pipe ends first so a blocked reader/writer wakes up (A07).
+    // G2: close the transport ends first so a blocked reader/writer wakes up (A07).
     owned.adapter?.close()
+    owned.conpty?.close()
     // Kill-on-close Job: terminating the Job stops the whole owned process tree.
     terminateJob(this.#api, owned.job, 1)
     const exitCode = waitForProcessExit(this.#api, owned.process)
@@ -481,6 +562,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     const exitCode = pollProcessExit(this.#api, owned.process)
     if (exitCode === undefined) return current
     owned.adapter?.close()
+    owned.conpty?.close()
     closeHandleChecked(this.#api, owned.job, `worker ${current.workerId} job`)
     this.#api.closeHandle(owned.process)
     this.#owned.delete(current.workerId)
@@ -572,6 +654,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     for (const [workerId, owned] of this.#owned) {
       const cmd = this.#commands.get(workerId)
       owned.adapter?.close()
+      owned.conpty?.close()
       try {
         terminateJob(this.#api, owned.job, 1)
         const exitCode = waitForProcessExit(this.#api, owned.process)

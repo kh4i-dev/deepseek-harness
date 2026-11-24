@@ -115,6 +115,51 @@ test('the Agents tab renders agents, and members stay reachable beneath it', () 
   assert.ok(body.indexOf('AgentsView') < body.indexOf('MembersView'), 'agents render above members')
 })
 
+test('the review empty state provides a route to create a goal', () => {
+  const source = readFileSync(BUNDLE, 'utf8')
+  assert.match(source, /h\(ReviewWorkspace, \{ data, onCreateGoal: \(\) => setTab\('work'\)/)
+  const review = source.slice(source.indexOf('function ReviewWorkspace'), source.indexOf('function WorkspaceStatusStrip'))
+  assert.match(review, /label: 'Go to Work', variant: 'primary', onClick: onCreateGoal/)
+  assert.match(review, /Create a goal in Work/)
+})
+
+test('empty graph views offer a route to Work without empty controls', () => {
+  const source = readFileSync(BUNDLE, 'utf8')
+  const overview = source.slice(source.indexOf('function GraphV2View'), source.indexOf('function GraphView'))
+  const canvas = source.slice(source.indexOf('function GraphView'), source.indexOf('function ReplayView'))
+  for (const view of [overview, canvas]) {
+    assert.match(view, /label: 'Go to Work', variant: 'primary', onClick: onCreateGoal/)
+  }
+  assert.match(overview, /nodes\.length > 0 \? h\('div', \{ 'data-axio-graphv2-filter'/)
+  assert.match(canvas, /nodes\.length > 0 \? h\('div', \{ 'data-axio-graph-legend'/)
+  assert.match(source, /h\(GraphV2View, \{ graphV2: data\?\.graphV2 \?\? null, onCreateGoal: \(\) => setTab\('work'\)/)
+  assert.match(source, /h\(GraphView, \{ data, onCreateGoal: \(\) => setTab\('work'\)/)
+})
+
+test('graph arrowheads use their edge tone and visible stroke width', () => {
+  const source = readFileSync(BUNDLE, 'utf8')
+  const graph = source.slice(source.indexOf('function GraphView'), source.indexOf('function ReplayView'))
+  assert.match(graph, /className: 'ax-edge-marker', 'data-tone': style\.stroke/)
+  assert.match(graph, /strokeWidth: e\.kind === 'recovery' \? 2\.5 : 2/)
+  assert.match(source, /\.ax-edge-marker\[data-tone='accent'\] \{ fill: var\(--axio-accent-ink\); \}/)
+})
+
+test('replay controls respect the current event and do not claim a recovery marker', () => {
+  const source = readFileSync(BUNDLE, 'utf8')
+  const replay = source.slice(source.indexOf('function ReplayView'), source.indexOf('function AgentsView'))
+  assert.match(replay, /const currentSeq = replaySeq \?\? headSeq/)
+  assert.match(replay, /Math\.min\(headSeq, currentSeq \+ 1\).*currentSeq >= headSeq/)
+  assert.match(replay, /Math\.max\(0, currentSeq - 1\).*currentSeq === 0/)
+  assert.doesNotMatch(replay, /After recovery/)
+})
+
+test('active task counts are not labelled as running', () => {
+  const source = readFileSync(BUNDLE, 'utf8')
+  assert.match(source, /\['Active', summary\.active, 'active'\]/)
+  assert.match(source, /`\$\{active\} active`/)
+  assert.doesNotMatch(source, /\['Running', summary\.active/)
+})
+
 test('the workspace opens the goal composer first', () => {
   const source = readFileSync(BUNDLE, 'utf8')
   const workspace = source.slice(source.indexOf('function WorkspacePanel'))

@@ -48,16 +48,23 @@ function host(path: string, hostId: string): Hosted {
   return { host: h, journal }
 }
 
-function spawnCmd(task: string, attempt: string): SpawnWorkerCommand {
+function spawnCmd(task: string, attempt: string, args: readonly string[] = ['/c', 'exit', '0']): SpawnWorkerCommand {
   return {
     workerId: brandString<WorkerId>('cmd-w'),
     attemptId: brandString<AttemptId>(attempt),
     leaseGeneration: brandNumber<LeaseGeneration>(1),
     taskId: brandString<TaskId>(task),
     commandLine: COMSPEC,
-    args: ['/c', 'exit', '0'],
+    args: [...args],
   }
 }
+
+/**
+ * A child that OUTLIVES a stop issued right after spawn. Instant-exit commands
+ * race the Job termination, so the OS-reported code may be the child's own 0
+ * instead of the termination code; tests asserting the kill code use this.
+ */
+const LONG_LIVED_ARGS = ['/c', 'ping', '-n', '20', '127.0.0.1']
 
 function stopCmd(record: WorkerRecord, attempt: string): StopWorkerCommand {
   return {
@@ -85,7 +92,7 @@ describeWin('G1.4 canonical journal (single-writer sink)', () => {
   it('A01/A03: real spawn -> running -> exited journalled durably with seq/schema', async () => {
     const path = tmpJournal()
     const { host: h, journal } = host(path, 'host-a')
-    const cmd = spawnCmd('task-1', 'att-1')
+    const cmd = spawnCmd('task-1', 'att-1', LONG_LIVED_ARGS)
     const record = await h.spawnWorker(cmd)
     const stop = await h.stopWorker(stopCmd(record, 'att-1'))
     expect(stop.state).toBe('exited')

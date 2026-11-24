@@ -11,6 +11,8 @@ export {
 } from './registry.ts'
 export { Win32ProcessWorkerHost, WorkerInputUnsupported, WorkerInputNotRunning, AtomicJobUnsupported, WorkerLifecycleSinkRequired } from './win32-host.ts'
 export type { Win32ProcessWorkerHostOptions } from './win32-host.ts'
+export { ConPtyClosed, ConPtyIoTimeout, ConPtyTransportAdapter } from './conpty.ts'
+export type { ConPtyTransportOptions } from './conpty.ts'
 export {
   WORKER_JOURNAL_SCHEMA_VERSION,
   WorkerJournal,

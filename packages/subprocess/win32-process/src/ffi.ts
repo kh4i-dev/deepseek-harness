@@ -23,6 +23,13 @@ export interface Win32BindingContext {
     result: Ptr | string,
     args: Array<Ptr | string>,
   ) => unknown
+  /** Bind an export that may be absent (ConPTY on older Windows). */
+  readonly optionalBind: (
+    library: ReturnType<Koffi['load']>,
+    name: string,
+    result: Ptr | string,
+    args: Array<Ptr | string>,
+  ) => unknown
 }
 
 /**
@@ -39,9 +46,10 @@ export interface StartupInfoInput {
   cb: number
   dwFlags: number
   wShowWindow: number
-  hStdInput: NativePtr
-  hStdOutput: NativePtr
-  hStdError: NativePtr
+  /** Standard handles; a pseudoconsole child leaves these unset. */
+  hStdInput?: NativePtr
+  hStdOutput?: NativePtr
+  hStdError?: NativePtr
   cbReserved2?: number
   lpReserved2?: NativePtr
 }
@@ -150,6 +158,15 @@ export interface Win32ProcessBindings {
   isProcessInJob(process: NativePtr, job: NativePtr, result: NativePtr): number
   /** WriteFile; `.async` variant runs on the libuv threadpool (pipe streaming). */
   writeFile: KoffiCall<[NativePtr, Buffer, number, NativePtr, null], number>
+  /**
+   * CreatePseudoConsole (ConPTY). `size` packs COORD {SHORT X, SHORT Y} into one
+   * 32-bit word (X low, Y high), which is exactly the struct's memory layout.
+   */
+  createPseudoConsole(size: number, hInput: NativePtr, hOutput: NativePtr, flags: number, pseudoConsole: NativePtr): number
+  /** ResizePseudoConsole: same COORD packing as CreatePseudoConsole. */
+  resizePseudoConsole(pseudoConsole: NativePtr, size: number): number
+  /** ClosePseudoConsole: releases the console; safe to call once per handle. */
+  closePseudoConsole(pseudoConsole: NativePtr): void
 }
 
 /** Koffi callable: sync call plus threadpool `async` variant (callback appended). */
@@ -358,7 +375,20 @@ function bindingContext(): Win32BindingContext {
     result: Ptr | string,
     args: Array<Ptr | string>,
   ): unknown => lib.func('__stdcall', name, result, args)
-  cachedContext = { kernel32, advapi32, bind }
+  // Optional export: an OS without ConPTY must still load the process table.
+  const optionalBind = (
+    lib: ReturnType<typeof koffi.load>,
+    name: string,
+    result: Ptr | string,
+    args: Array<Ptr | string>,
+  ): unknown => {
+    try {
+      return lib.func('__stdcall', name, result, args)
+    } catch {
+      return undefined
+    }
+  }
+  cachedContext = { kernel32, advapi32, bind, optionalBind }
   return cachedContext
 }
 
@@ -366,7 +396,7 @@ function bindings(): CurrentTokenProcessBindings {
   if (cached !== undefined) return cached
   const koffi = requireKoffi()
   const { PVOID, PPVOID, STARTUPINFOW, PROCESS_INFORMATION } = win32Types()
-  const { kernel32, advapi32, bind } = bindingContext()
+  const { kernel32, advapi32, bind, optionalBind } = bindingContext()
   const node = koffi.load(null)
   cached = {
     closeHandle: bind(kernel32, 'CloseHandle', 'int', [PVOID]),
@@ -416,6 +446,14 @@ function bindings(): CurrentTokenProcessBindings {
       PVOID, koffi.pointer('uint64'), koffi.pointer('uint64'), koffi.pointer('uint64'), koffi.pointer('uint64'),
     ]),
     uvGetOsfhandle: node.func('uv_get_osfhandle', PVOID, ['int']),
+    // ConPTY lives in kernel32 and is optional at runtime (Windows 10 1809+).
+    // A missing export must not take the whole binding table down: the caller
+    // probes with pseudoConsoleAvailable() before creating a pseudoconsole.
+    createPseudoConsole: optionalBind(kernel32, 'CreatePseudoConsole', 'int', [
+      'uint32', PVOID, PVOID, 'uint32', PVOID,
+    ]),
+    resizePseudoConsole: optionalBind(kernel32, 'ResizePseudoConsole', 'int', [PVOID, 'uint32']),
+    closePseudoConsole: optionalBind(kernel32, 'ClosePseudoConsole', 'void', [PVOID]),
   } as unknown as CurrentTokenProcessBindings
   return cached
 }

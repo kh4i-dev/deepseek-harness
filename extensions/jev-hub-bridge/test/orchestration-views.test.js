@@ -18,6 +18,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  buildBoardView,
   buildGraphView,
   buildOrchestrationViews,
   buildOrchestrationViewsWithReplay,
@@ -78,6 +79,16 @@ function syntheticEvents() {
 
 const CRASH_SEQ = 13 // axio.task.interrupted đầu tiên của B
 const BEFORE_CRASH_SEQ = CRASH_SEQ - 1 // 12: dispatched xong, chưa crash
+
+test('board active count includes unfinished states, not only running', () => {
+  const tasks = ['accepted', 'running', 'verifying', 'interrupted', 'recovering', 'done', 'blocked', 'failed', 'cancelled']
+    .map((status, index) => ({ taskId: String(index), status }))
+  const { summary } = buildBoardView({ goals: [], tasks }, [])
+  assert.equal(summary.active, 5)
+  assert.equal(summary.byStatus.running, 1)
+  assert.equal(summary.done, 1)
+  assert.equal(summary.blocked, 1)
+})
 
 test('V1 — Board/Members/Graph dùng CÙNG projection: trạng thái khớp từng task (acceptance 2)', () => {
   const events = syntheticEvents()

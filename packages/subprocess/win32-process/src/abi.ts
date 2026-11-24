@@ -66,6 +66,12 @@ export const STARTUPINFOEXW_SIZE = 112
 export const EXTENDED_STARTUPINFO_PRESENT = 0x00080000
 /** Proc thread attribute carrying the Job handle list at process creation time. */
 export const PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D
+/** Proc thread attribute binding a child to a HPCON pseudoconsole (ConPTY). */
+export const PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016
+/** CreatePseudoConsole flags: inherit the cursor position is not needed (0). */
+export const PSEUDOCONSOLE_DEFAULT_FLAGS = 0
+/** ConPTY is available from Windows 10 1809; callers probe instead of assuming. */
+export const ERROR_PROC_NOT_FOUND = 127
 /** Win32 code for a missing API (pre-Windows-10 attribute-list support). */
 export const ERROR_INVALID_FUNCTION = 1
 /** x64 PROCESS_INFORMATION byte size verified by the native probe. */

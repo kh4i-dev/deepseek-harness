@@ -51,7 +51,12 @@ export function createNativeWorkerHost({ store, repoRoot, hostInstanceId, log = 
     cwd: process.cwd(),
     lifecycleSink: sink,
     requireLifecycleSink: true, // production: durable lifecycle or refuse to spawn
-    stdioMode: 'pipe',
+    // G2 D2: opt-in pseudoconsole transport for interactive CLI workers. Off by
+    // default so shipped behavior stays the structured-stdio path.
+    stdioMode: process.env.AXIO_CONPTY_WORKER === '1' ? 'conpty' : 'pipe',
+    ...(process.env.AXIO_CONPTY_WORKER === '1'
+      ? { conptyOptions: { columns: Number(process.env.AXIO_CONPTY_COLUMNS ?? 120), rows: Number(process.env.AXIO_CONPTY_ROWS ?? 30) } }
+      : {}),
   })
   return { host, brand }
 }

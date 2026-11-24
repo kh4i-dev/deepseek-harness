@@ -1474,7 +1474,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
       /** Graph V2 Overview (P2): Level-1 flow từ model buildGraphV2 — CHỈ node
        * có event thật. Click executor/task mở Level-2 execution detail; click
        * vẫn route vào Inspector (C03). Không animation cho node đã xong. */
-      function GraphV2View({ graphV2, onOpenNode, detailTask }) {
+      function GraphV2View({ graphV2, onOpenNode, detailTask, onCreateGoal }) {
         const nodes = graphV2?.nodes ?? []
         const edges = graphV2?.edges ?? []
         const tasks = graphV2?.tasks ?? {}
@@ -1516,8 +1516,8 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         const detail = detailTask != null && tasks[detailTask] ? tasks[detailTask] : null
         return h('div', { 'data-axio-view': 'graph', 'data-axio-view-variant': 'graph-v2' },
           h(SectionHead, { title: 'Orchestration overview', caption: `${nodes.length} node · ${edges.length} edge · built only from canonical events (no synthetic nodes)` }),
-          nodes.length === 0 ? h(EmptyState, { what: 'Nothing to draw yet', hint: 'Goals, executors, verification and review appear here from real journal events.' }) : null,
-          h('div', { 'data-axio-graphv2-filter': 'true', style: { display: 'flex', alignItems: 'center', gap: 8, marginBlockEnd: 8 } },
+          nodes.length === 0 ? h(EmptyState, { what: 'Nothing to draw yet', hint: 'Create a goal in Work. Goals, executors and review results appear here as journal events are recorded.', action: h(AxButton, { label: 'Go to Work', variant: 'primary', onClick: onCreateGoal }) }) : null,
+          nodes.length > 0 ? h('div', { 'data-axio-graphv2-filter': 'true', style: { display: 'flex', alignItems: 'center', gap: 8, marginBlockEnd: 8 } },
             h('label', { htmlFor: 'axio-graphv2-status-filter', className: 'ax-caption' }, 'Filter tasks by state'),
             h('select', {
               id: 'axio-graphv2-status-filter',
@@ -1528,8 +1528,8 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               h('option', { value: 'running' }, 'Running'),
               h('option', { value: 'done' }, 'Done'),
               h('option', { value: 'failed' }, 'Failed'),
-              h('option', { value: 'blocked' }, 'Blocked'))),
-          h('div', { 'data-axio-graphv2-flow': 'true', role: 'list', 'aria-label': 'Orchestration graph overview' }, flow),
+              h('option', { value: 'blocked' }, 'Blocked'))) : null,
+          nodes.length > 0 ? h('div', { 'data-axio-graphv2-flow': 'true', role: 'list', 'aria-label': 'Orchestration graph overview' }, flow) : null,
           detail ? h('div', { 'data-axio-graphv2-detail': 'true', role: 'region', 'aria-label': `Execution detail ${detail.taskId}` },
             h(SectionHead, { title: `Execution detail — ${detail.name}`, caption: `executor ${detail.executorId} · attempt ${detail.attempt ?? UNKNOWN} · runId ${detail.runId ?? UNKNOWN}` }),
             h(KeyVal, {
@@ -1554,7 +1554,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                   call.modelRequestId ? ` · modelRequestId: ${call.modelRequestId}` : ''))))) : null)
       }
 
-      function GraphView({ data, onOpenNode, detailTask }) {
+      function GraphView({ data, onOpenNode, detailTask, onCreateGoal }) {
         const graph = data?.views?.graph
         const nodes = graph?.nodes ?? []
         const edges = graph?.edges ?? []
@@ -1607,18 +1607,19 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               h(AxButton, { label: '+', size: 'sm', title: 'Zoom in', onClick: () => adjustZoom(1.25), disabled: zoom >= 2.5, attributes: { 'aria-label': 'Zoom in' } }),
               h(AxButton, { label: 'Fit', size: 'sm', title: 'Fit the graph to the canvas', onClick: fit }),
               h(AxButton, { label: Math.round(zoom * 100) + '%', size: 'sm', title: 'Reset zoom', onClick: () => setZoom(1), attributes: { 'aria-label': 'Reset zoom' } })) : null),
-          h('div', { 'data-axio-graph-legend': 'true' },
+          nodes.length > 0 ? h('div', { 'data-axio-graph-legend': 'true' },
             Object.entries(EDGE_STYLE).map(([kind, style]) => h('span', { key: kind, className: 'ax-legend-item' },
               h('span', {
                 className: 'ax-legend-swatch',
                 'data-tone': style.stroke,
                 style: style.dash ? { borderTopStyle: 'dashed' } : undefined,
               }),
-              kind))),
+              kind))) : null,
           nodes.length === 0
             ? h(EmptyState, {
               what: 'Nothing to draw yet',
-              hint: 'The graph is built from the events of the journal: goals, tasks, workers, reviewers and artifacts appear here as work runs.',
+              hint: 'Create a goal in Work. Goals, tasks and their relationships appear here as work runs.',
+              action: h(AxButton, { label: 'Go to Work', variant: 'primary', onClick: onCreateGoal }),
             })
             : null,
           nodes.length > 0 ? h('div', {
@@ -1634,7 +1635,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
             h('svg', { 'data-axio-graph': 'true', width: width * zoom, height: height * zoom, viewBox: '0 0 ' + width + ' ' + height },
               h('defs', null,
                 Object.entries(EDGE_STYLE).map(([kind, style]) => h('marker', { key: kind, id: `axio-arrow-${kind}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' },
-                  h('path', { d: 'M 0 0 L 10 5 L 0 10 z', fill: 'currentColor' })))),
+                  h('path', { d: 'M 0 0 L 10 5 L 0 10 z', className: 'ax-edge-marker', 'data-tone': style.stroke })))),
               edges.map((e) => {
                 const a = byId.get(e.from); const b = byId.get(e.to)
                 if (!a || !b) return null
@@ -1649,7 +1650,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                   key: e.id, 'data-axio-edge': e.kind, fill: 'none', className: 'ax-edge',
                   'data-tone': EDGE_STYLE[e.kind]?.stroke ?? 'muted',
                   d: 'M ' + x1 + ' ' + y1 + ' C ' + x1 + ' ' + bend + ', ' + x2 + ' ' + bend + ', ' + x2 + ' ' + y2,
-                  strokeWidth: e.kind === 'recovery' ? 2 : 1.2,
+                  strokeWidth: e.kind === 'recovery' ? 2.5 : 2,
                   strokeDasharray: EDGE_STYLE[e.kind]?.dash ?? undefined,
                   markerEnd: `url(#axio-arrow-${e.kind})`,
                 })
@@ -1704,11 +1705,13 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         const board = shown?.views?.board
         // tasks nằm trong goals[].tasks (board view shape) — flatten để snapshot hiển thị.
         const snapTasks = (board?.goals ?? []).flatMap((g) => g.tasks ?? [])
-        const step = (label, target, ariaLabel, pressed) => h(AxButton, {
+        const currentSeq = replaySeq ?? headSeq
+        const step = (label, target, ariaLabel, disabled) => h(AxButton, {
           label,
           size: 'sm',
+          disabled,
           onClick: () => setReplaySeq(target),
-          attributes: { 'aria-pressed': pressed ? 'true' : undefined, 'aria-label': ariaLabel },
+          attributes: { 'aria-label': ariaLabel },
         })
         return h('div', { 'data-axio-view': 'replay' },
           h(SectionHead, {
@@ -1717,16 +1720,15 @@ button[data-axio-graphv2-task] { cursor: pointer; }
           }),
           h('div', { className: 'ax-stepper', role: 'group', 'aria-label': 'Replay transport' },
             h(AxButton, { label: '● Live', size: 'sm', onClick: () => setReplaySeq(null), attributes: { 'data-axio-replay-live': 'true', 'aria-pressed': replaySeq == null ? 'true' : 'false' } }),
-            step('First', 0, 'Replay to the first event'),
-            step('Prev', Math.max(0, (replaySeq ?? headSeq) - 1), 'Replay one event back'),
+            step('Start', 0, 'Replay to the initial state before events', currentSeq === 0),
+            step('Previous', Math.max(0, currentSeq - 1), 'Replay one event back', currentSeq === 0),
             h('span', { 'data-axio-replay-seq': 'current', className: 'ax-stepper-readout' },
               replaySeq == null ? `live @ ${headSeq}` : `seq ${replaySeq}/${headSeq}`),
-            step('Next', Math.min(headSeq, (replaySeq ?? 0) + 1), 'Replay one event forward'),
-            step('Last', headSeq, 'Replay to the newest event'),
+            step('Next', Math.min(headSeq, currentSeq + 1), 'Replay one event forward', currentSeq >= headSeq),
+            step('Latest', headSeq, 'Replay to the newest event', currentSeq >= headSeq),
             crashSeq != null
               ? [
                   h(AxButton, { key: 'bc', label: 'Before crash', size: 'sm', onClick: () => setReplaySeq(Math.max(0, crashSeq - 1)), attributes: { 'data-axio-replay-marker': 'before-crash' } }),
-                  h(AxButton, { key: 'ar', label: 'After recovery', size: 'sm', onClick: () => setReplaySeq(headSeq), attributes: { 'data-axio-replay-marker': 'after-recovery' } }),
                 ]
               : h('span', { className: 'ax-caption' }, 'no crash event in history — the marker stays off')),
           h(Card, { attributes: { 'data-axio-replay-snapshot': 'true' } },
@@ -2240,7 +2242,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                   attributes: { 'data-axio-direct-open': 'true' },
                 }))),
             summary ? h('dl', { 'data-axio-ws-summary': 'true' },
-              [['Goals', summary.goals], ['Tasks', summary.tasks], ['Running', summary.active, 'active'], ['Done', summary.done, 'done'], ['Blocked', summary.blocked, 'blocked'], ['Failed', summary.failed, 'failed']]
+              [['Goals', summary.goals], ['Tasks', summary.tasks], ['Active', summary.active, 'active'], ['Done', summary.done, 'done'], ['Blocked', summary.blocked, 'blocked'], ['Failed', summary.failed, 'failed']]
                 .map(([label, value, tone]) => h('div', { key: label, 'data-axio-summary-pill': label, 'data-axio-metric-tone': value > 0 ? tone : undefined },
                   h('dt', null, label), h('dd', null, value)))) : null,
             tabsRow),
@@ -2267,9 +2269,9 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                   h(AxButton, { label: 'Overview (V2)', size: 'sm', variant: graphViewMode === 'overview' ? 'primary' : 'outline', onClick: () => setGraphViewMode('overview'), attributes: { 'aria-pressed': graphViewMode === 'overview' ? 'true' : 'false' } }),
                   h(AxButton, { label: 'Canvas', size: 'sm', variant: graphViewMode === 'canvas' ? 'primary' : 'outline', onClick: () => setGraphViewMode('canvas'), attributes: { 'aria-pressed': graphViewMode === 'canvas' ? 'true' : 'false' } })),
                 graphViewMode === 'overview'
-                  ? h(GraphV2View, { graphV2: data?.graphV2 ?? null, onOpenNode: (id) => setInspectorTarget({ kind: 'task', id }), detailTask })
-                  : h(GraphView, { data, onOpenNode: (id) => setInspectorTarget({ kind: 'task', id }), detailTask, replaySeq: null })) : null,
-              tab === 'review' ? h(ReviewWorkspace, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask }) : null,
+                  ? h(GraphV2View, { graphV2: data?.graphV2 ?? null, onCreateGoal: () => setTab('work'), onOpenNode: (id) => setInspectorTarget({ kind: 'task', id }), detailTask })
+                  : h(GraphView, { data, onCreateGoal: () => setTab('work'), onOpenNode: (id) => setInspectorTarget({ kind: 'task', id }), detailTask, replaySeq: null })) : null,
+              tab === 'review' ? h(ReviewWorkspace, { data, onCreateGoal: () => setTab('work'), onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask }) : null,
               tab === 'agents'
                 ? h('div', null,
                     h(AgentsView, { data }),
@@ -2381,7 +2383,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
       }
 
       /** Review workspace: verdicts and evidence across every goal, at a glance. */
-      function ReviewWorkspace({ data, onOpen, detailTask }) {
+      function ReviewWorkspace({ data, onOpen, detailTask, onCreateGoal }) {
         const goals = data?.views?.board?.goals ?? []
         const decided = goals.filter((goal) => goal.verdict)
         return h('div', { 'data-axio-view': 'review', 'data-axio-review': 'true' },
@@ -2390,7 +2392,11 @@ button[data-axio-graphv2-task] { cursor: pointer; }
             caption: `${decided.length}/${goals.length} goals have a verdict · source: ${data?.views?.board?.source ?? UNKNOWN}`,
           }),
           goals.length === 0
-            ? h(EmptyState, { what: 'Nothing to review yet', hint: 'Every goal lands here with the verdict its verifier and reviewer recorded.' })
+            ? h(EmptyState, {
+              what: 'Nothing to review yet',
+              hint: 'Create a goal in Work. Its verification and review results will appear here when available.',
+              action: h(AxButton, { label: 'Go to Work', variant: 'primary', onClick: onCreateGoal }),
+            })
             : h('div', { className: 'ax-list' }, goals.map((goal) => h('div', {
               key: goal.goalId, 'data-axio-review-goal': goal.goalId, className: 'ax-row',
             },
@@ -2417,9 +2423,9 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         const snapshot = useOrchestration((s) => s)
         useEffect(() => { orchestration.start(); return () => orchestration.stop() }, [])
         const summary = snapshot.data?.views?.board?.summary
-        const running = summary?.active ?? 0
+        const active = summary?.active ?? 0
         const blocked = summary?.blocked ?? 0
-        const state = snapshot.error ? 'disconnected' : !snapshot.ok ? 'connecting' : running > 0 ? `${running} running` : blocked > 0 ? `${blocked} blocked` : 'idle'
+        const state = snapshot.error ? 'disconnected' : !snapshot.ok ? 'connecting' : active > 0 ? `${active} active` : blocked > 0 ? `${blocked} blocked` : 'idle'
         // Inline tone roles: the strip lives in the sidebar, outside the
         // workspace sheet's mount, so it cannot depend on classes that unmount
         // with the workspace panel. The values stay theme aliases, and text
@@ -2434,7 +2440,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         const MARK_WARN = 'var(--dsw-alias-state-warn-label)'
         const MARK_ACCENT = 'var(--dsw-alias-link)'
         const MARK_MUTED = 'var(--dsw-alias-label-secondary)'
-        const tone = snapshot.error ? 'bad' : running > 0 ? 'accent' : blocked > 0 ? 'warn' : snapshot.ok ? 'ok' : 'muted'
+        const tone = snapshot.error ? 'bad' : active > 0 ? 'accent' : blocked > 0 ? 'warn' : snapshot.ok ? 'ok' : 'muted'
         const ink = { ok: INK_OK, bad: INK_BAD, warn: INK_WARN, accent: INK_ACCENT, muted: INK_MUTED }[tone]
         const mark = { ok: MARK_OK, bad: MARK_BAD, warn: MARK_WARN, accent: MARK_ACCENT, muted: MARK_MUTED }[tone]
         return h('div', {

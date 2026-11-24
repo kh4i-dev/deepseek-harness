@@ -236,6 +236,10 @@ export class DshExecutor {
     const adapter = host.stdioAdapter(followCmd)
     adapter?.on('frame', (frame) => { try { fs.appendFileSync(outPath, `${JSON.stringify(frame)}\n`) } catch { /* evidence best-effort */ } })
     adapter?.on('stderr', (line) => { try { fs.appendFileSync(errPath, `${line}\n`) } catch { /* best-effort */ } })
+    // G2 D2: a pseudoconsole worker streams rendered console text instead of
+    // JSONL frames; the same evidence files keep the same meaning.
+    const terminal = host.conptyAdapter(followCmd)
+    terminal?.on('output', (text) => { try { fs.appendFileSync(outPath, text) } catch { /* best-effort */ } })
     const exitPromise = new Promise((resolve) => {
       const timer = setInterval(() => {
         let status

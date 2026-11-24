@@ -18356,6 +18356,21 @@ importers:
         specifier: workspace:*
         version: link:../../util/error
 
+  packages/subprocess/worker-host:
+    devDependencies:
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@deepseek-ai/dsh-error':
+        specifier: workspace:*
+        version: link:../../util/error
+      '@deepseek-ai/dsh-win32-process':
+        specifier: workspace:*
+        version: link:../win32-process
+      koffi:
+        specifier: 3.1.1
+        version: 3.1.1
+
   packages/team/agent-team:
     dependencies:
       '@deepseek-ai/dsh-brand':
