@@ -126,9 +126,10 @@ test('P2.1 — shape chuẩn hoá: goal + dependencies + executor identity + att
   const a = projection.tasks.find((t) => t.name === 'brief')
   assert.deepEqual(
     // GATE 3.5 mục 9: + hubSubtasks (census — quan hệ bridge-task ↔ Hub-subtask)
-    ['taskId', 'goalId', 'name', 'kind', 'status', 'statusReason', 'verdict', 'dependencies', 'executor', 'attempts', 'review', 'recovery', 'usage', 'verify', 'gates', 'hubSubtasks', 'dispatcher'].sort(),
+    // G1.4 A2: + worker (native worker lifecycle folded từ worker.* events)
+    ['taskId', 'goalId', 'name', 'kind', 'status', 'statusReason', 'verdict', 'dependencies', 'executor', 'attempts', 'review', 'recovery', 'usage', 'verify', 'gates', 'hubSubtasks', 'dispatcher', 'worker'].sort(),
     Object.keys(b).sort(),
-    'task shape cố định v1 (+hubSubtasks GATE 3.5)',
+    'task shape cố định v1 (+hubSubtasks GATE 3.5, +worker G1.4 A2)',
   )
   // Task DSH không có Hub subtask; Task Hub có — event cũ không mang ⇒ count null (UNKNOWN)
   assert.equal(b.hubSubtasks, null)

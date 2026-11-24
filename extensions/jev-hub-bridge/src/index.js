@@ -40,6 +40,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 import { BridgeStore } from './store.js'
@@ -117,7 +118,9 @@ export function apply(ctx) {
   let native = null
   if (env.AXIO_NATIVE_WORKER_HOST === '1') {
     const { createNativeWorkerHost } = require('./native-worker-host.js')
-    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:)/u, '')), '..', '..')
+    // src/ -> jev-hub-bridge -> extensions -> repo root. The extension may load
+    // through a profile junction, so resolve from the real module URL.
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
     native = createNativeWorkerHost({ store, repoRoot, hostInstanceId: `bridge-host-${instanceId}`, log })
     log('NATIVE WORKER HOST enabled (Win32ProcessWorkerHost, single-writer sink)')
   }

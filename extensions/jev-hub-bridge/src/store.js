@@ -138,6 +138,30 @@ function applyEventToState(state, e) {
       if (task) { task.spawnIntent = p; task.attempts = Math.max(task.attempts, p.attempt ?? 0) }
       break
     }
+    // G1.4 A2: canonical worker.* lifecycle events fold into the same task view
+    // model the Board/Inspector already render (dsh.workerId/attemptId/exitCode).
+    case 'worker.running': {
+      if (task) {
+        task.dsh = {
+          ...(task.dsh ?? {}),
+          workerId: p.workerId ?? task.dsh?.workerId ?? null,
+          attemptId: p.attemptId ?? task.dsh?.attemptId ?? null,
+          pid: p.pid ?? task.dsh?.pid ?? null,
+          workerState: 'running',
+        }
+      }
+      break
+    }
+    case 'worker.stopping': {
+      if (task) { task.dsh = { ...(task.dsh ?? {}), workerState: 'stopping' } }
+      break
+    }
+    case 'worker.exited': {
+      if (task) {
+        task.dsh = { ...(task.dsh ?? {}), workerState: 'exited', exitCode: p.exitCode ?? task.dsh?.exitCode ?? null, workerId: p.workerId ?? task.dsh?.workerId ?? null, attemptId: p.attemptId ?? task.dsh?.attemptId ?? null }
+      }
+      break
+    }
     case 'axio.task.worker.exit': {
       if (task) {
         task.dsh ??= {}

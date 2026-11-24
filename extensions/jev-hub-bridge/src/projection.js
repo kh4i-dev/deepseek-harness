@@ -133,6 +133,17 @@ export function buildOrchestrationProjection(rawEvents, { generatedAt = new Date
         passed: t.verify?.passed ?? null,
         ranAt: t.verify?.ranAt ?? null,
       },
+      // G1.4 A2: native worker lifecycle folded from canonical worker.* events
+      // (store.js) — carried explicitly because this shape picks fields.
+      worker: t.dsh
+        ? {
+            workerId: t.dsh.workerId ?? null,
+            attemptId: t.dsh.attemptId ?? null,
+            pid: t.dsh.pid ?? null,
+            exitCode: t.dsh.exitCode ?? null,
+            state: t.dsh.workerState ?? null,
+          }
+        : null,
       // GATE 3.5 mục 9 (census): subtask nội bộ của run Hub (từ event
       // `axio.task.hub.subtasks` — status Hub). Thiếu event (task cũ) ⇒ null
       // (UNKNOWN — luật §2), KHÔNG suy từ số khác.

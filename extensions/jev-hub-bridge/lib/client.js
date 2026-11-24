@@ -1237,6 +1237,20 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                 task.verdict ? { key: 'verdict', value: h(VerdictChip, { verdict: task.verdict }) } : null,
               ],
             })),
+          // G1.4 A2: native worker identity folded from canonical worker.* events.
+          task.worker
+            ? h('div', { className: 'ax-inspector-section', 'data-axio-detail-worker': 'true' },
+              h('h4', null, 'Worker'),
+              h(KeyVal, {
+                rows: [
+                  { key: 'workerId', value: h('span', { 'data-axio-detail-workerid': 'true' }, task.worker.workerId ?? UNKNOWN) },
+                  { key: 'attemptId', value: task.worker.attemptId ?? UNKNOWN },
+                  { key: 'pid', value: task.worker.pid ?? UNKNOWN },
+                  { key: 'state', value: task.worker.state ?? UNKNOWN },
+                  { key: 'exitCode', value: h('span', { 'data-axio-detail-exitcode': 'true' }, task.worker.exitCode ?? UNKNOWN) },
+                ],
+              }))
+            : null,
           // REVIEW-11 P2: vòng model/tool của executor dispatcher — hiển thị đúng
           // số liệu executor tự báo trong journal; task executor khác ⇒ không dòng.
           task.dispatcher
