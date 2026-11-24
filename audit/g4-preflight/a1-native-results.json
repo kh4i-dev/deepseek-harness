@@ -1,0 +1,106 @@
+{
+  "root": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axio-a1-mbMvOK",
+  "pid": 34248,
+  "results": [
+    {
+      "name": "real native worker alive (Job-owned process)",
+      "ok": true
+    },
+    {
+      "name": "worker.stop OK with observed exit evidence",
+      "ok": true
+    },
+    {
+      "name": "OS confirms the worker process is gone",
+      "ok": true
+    },
+    {
+      "name": "replayed stop (same requestId) adds NO worker.* events",
+      "ok": true
+    },
+    {
+      "name": "no duplicate process after replay (spawnCount stays 1)",
+      "ok": true
+    },
+    {
+      "name": "journal interleaves axio.* and worker.* events",
+      "ok": true
+    },
+    {
+      "name": "journal contains worker.spawn-requested",
+      "ok": true
+    },
+    {
+      "name": "journal contains worker.running",
+      "ok": true
+    },
+    {
+      "name": "journal contains worker.stopping",
+      "ok": true
+    },
+    {
+      "name": "journal contains worker.exited",
+      "ok": true
+    },
+    {
+      "name": "seq is unique, gap-free, monotonic 1..N",
+      "ok": true
+    },
+    {
+      "name": "second writer on same home is refused (writer-busy)",
+      "ok": true
+    },
+    {
+      "name": "replay is deterministic (fold twice deep-equal)",
+      "ok": true
+    },
+    {
+      "name": "journal ownership survives restart (head seq preserved)",
+      "ok": true
+    }
+  ],
+  "types": [
+    "axio.goal.accepted",
+    "axio.task.planned",
+    "axio.task.running",
+    "axio.task.side_effect.planned",
+    "axio.task.workspace.before",
+    "axio.task.spawn.intent",
+    "worker.spawn-requested",
+    "worker.spawn-requested",
+    "worker.running",
+    "axio.task.loop.owner",
+    "axio.task.dispatched",
+    "axio.command.accepted",
+    "worker.stopping",
+    "worker.exited",
+    "axio.task.worker.exit",
+    "axio.task.loop.owner",
+    "axio.task.interrupted",
+    "axio.task.blocked",
+    "axio.verdict.issued",
+    "axio.command.completed"
+  ],
+  "seqs": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ]
+}

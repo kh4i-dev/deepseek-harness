@@ -39,6 +39,9 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
 import { BridgeStore } from './store.js'
 import { HubExecutor } from './hub-executor.js'
 import { DshExecutor } from './dsh-executor.js'
@@ -108,12 +111,23 @@ export function apply(ctx) {
   }
 
   const hubExecutor = new HubExecutor({ hubUrl: env.AXIO_HUB_URL, log })
+  // G1.4 PHASE A1: AXIO_NATIVE_WORKER_HOST=1 bật Native WorkerHost thật làm
+  // process owner của dsh worker; lifecycle vào CÙNG events.jsonl qua store
+  // (một writer). Mặc định tắt để không đổi hành vi production hiện tại.
+  let native = null
+  if (env.AXIO_NATIVE_WORKER_HOST === '1') {
+    const { createNativeWorkerHost } = require('./native-worker-host.js')
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:)/u, '')), '..', '..')
+    native = createNativeWorkerHost({ store, repoRoot, hostInstanceId: `bridge-host-${instanceId}`, log })
+    log('NATIVE WORKER HOST enabled (Win32ProcessWorkerHost, single-writer sink)')
+  }
   const dshExecutor = new DshExecutor({
     cliEntry: env.AXIO_CLI_ENTRY,
     dshHome: env.AXIO_DSH_HOME,
     agentsHome: env.AXIO_AGENTS_HOME,
     patchFile: env.AXIO_PATCH_FILE,
     isolation: isolationEvidence(isolation),
+    native,
     log,
   })
   // REVIEW-11 P2 vertical slice: universal dispatcher là executor thứ BA —

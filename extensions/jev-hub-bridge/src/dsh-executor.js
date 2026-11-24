@@ -14,11 +14,32 @@
 // (recover.js): chi spawn lai khi side-effect chua xay ra.
 
 import { spawn } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { IsolationError, ISOLATION_CODES } from './isolation.js'
 import { declareCapabilities } from './dispatcher/agent-execution-adapter.js'
+
+/**
+ * G1.4 PHASE A1: child-handle facade over a Native WorkerHost record, so the
+ * existing runtime ports (children map, once('exit'), kill(pid)) work
+ * unchanged in native mode. `exit` fires only after the OS-observed exit.
+ */
+class NativeChildHandle extends EventEmitter {
+  constructor(executor, pid, identity) {
+    super()
+    this.executor = executor
+    this.pid = pid
+    this.identity = identity
+    this.killed = false
+  }
+
+  kill() {
+    this.killed = true
+    return this.executor.stopNative(this.pid)
+  }
+}
 
 // G1 capability metadata (REVIEW-12) cho đường dsh-agent-loop, khai từ GÓC NHÌN
 // CỦA BRIDGE: vòng agent native thuộc về process con DSH — bridge quan sát qua
@@ -38,8 +59,12 @@ const DSH_EXECUTION_CAPABILITIES = {
 }
 
 export class DshExecutor {
-  constructor({ cliEntry, dshHome, agentsHome, patchFile, tsxEsm, isolation = null, log = () => {} }) {
+  constructor({ cliEntry, dshHome, agentsHome, patchFile, tsxEsm, isolation = null, native = null, log = () => {} }) {
     this.children = new Map()
+    /** G1.4 A1: { host, brand } from createNativeWorkerHost, or null for legacy spawn. */
+    this.native = native
+    /** pid -> { command } for native-host workers. */
+    this.nativeByPid = new Map()
     // Ngân sách token: hợp đồng executor khai báo khả năng enforce THẬT. DSH
     // headless không phơi usage trong lúc chạy và không có cơ chế dừng theo
     // token, nên adapter này chỉ chặn được ở admission. Khai báo tường minh để
@@ -96,15 +121,18 @@ export class DshExecutor {
    * Spawn 1 headless run. Trả handle { pid, exitPromise } — exitPromise resolve
    * { code, stdoutTail, stderrTail, killed }.
    * stdout/stderr ghi file (outPath/errPath) để evidence giữ nguyên sau crash.
+   * Native mode (G1.4 A1): process đi qua Win32ProcessWorkerHost (Job ownership),
+   * lifecycle vào cùng events.jsonl qua store (một writer); stdout frames vẫn
+   * được ghi ra outPath để evidence không đổi hình dạng.
    */
-  spawn({ prompt, cwd, workRoot, fauxWrite = null }) {
+  spawn({ prompt, cwd, workRoot, fauxWrite = null, taskId = null }) {
     this.assertSpawnIsolation()
     fs.mkdirSync(cwd, { recursive: true })
     const stamp = Date.now()
     const outPath = path.join(workRoot, `dsh-b-${stamp}.stdout.log`)
     const errPath = path.join(workRoot, `dsh-b-${stamp}.stderr.log`)
-    const out = fs.openSync(outPath, 'a')
-    const err = fs.openSync(errPath, 'a')
+    fs.closeSync(fs.openSync(outPath, 'a'))
+    fs.closeSync(fs.openSync(errPath, 'a'))
 
     const args = []
     if (this.cliEntry.endsWith('.ts')) {
@@ -144,7 +172,12 @@ export class DshExecutor {
       env.AXIO_FAUX_ATTEMPT = String(fauxWrite.attempt ?? 1)
     }
 
-    this.log(`spawn dsh headless cwd=${cwd} dshHome=${this.isolation.dshHome} patch=${this.patchFile ?? 'none'}`)
+    this.log(`spawn dsh headless cwd=${cwd} dshHome=${this.isolation.dshHome} patch=${this.patchFile ?? 'none'} native=${this.native ? 'yes' : 'no'}`)
+    // Native mode returns a Promise (host.spawnWorker is async); legacy mode
+    // returns the handle synchronously so engine journal order is unchanged.
+    if (this.native) return this.spawnNative({ args, env, cwd, outPath, errPath, stamp, taskId })
+    const out = fs.openSync(outPath, 'a')
+    const err = fs.openSync(errPath, 'a')
     const child = spawn(process.execPath, args, { cwd, env, stdio: ['ignore', out, err] })
     this.children.set(child.pid, child)
     child.once('exit', () => this.children.delete(child.pid))
@@ -174,14 +207,85 @@ export class DshExecutor {
     return { pid: child.pid, exitPromise, outPath, errPath, child }
   }
 
-  /** Kill có kiểm soát theo PID (dùng cho crash-test + dọn dẹp). */
+  /**
+   * G1.4 A1 native spawn: one worker through the Win32ProcessWorkerHost.
+   * Lifecycle events (worker.spawn-requested/running/...) được host emit qua
+   * sink → store.append (một writer duy nhất trên events.jsonl). stdout
+   * frames ghi ra outPath, stderr lines ra errPath — evidence giữ nguyên.
+   */
+  async spawnNative({ args, env, cwd, outPath, errPath, stamp, taskId }) {
+    const { host, brand } = this.native
+    const workerId = brand.brandString(`dsh-w-${stamp}`)
+    const attemptId = brand.brandString(`attempt-${stamp}`)
+    const command = {
+      workerId,
+      attemptId,
+      leaseGeneration: brand.brandNumber(1),
+      taskId: brand.brandString(taskId ?? 'task-unknown'),
+      commandLine: process.execPath,
+      args,
+    }
+    const record = await host.spawnWorker({ ...command, capabilities: ['force-terminate'] })
+    // The host re-brands the worker id (w-<pid>-<gen>); follow-up calls need
+    // { workerId: record.workerId, attemptId, leaseGeneration: identity.leaseGeneration }.
+    const followCmd = { workerId: record.workerId, attemptId: command.attemptId, leaseGeneration: record.identity.leaseGeneration }
+    const pid = record.identity.pid
+    const handle = new NativeChildHandle(this, pid, followCmd)
+    this.children.set(pid, handle)
+    this.nativeByPid.set(pid, { followCmd })
+    const adapter = host.stdioAdapter(followCmd)
+    adapter?.on('frame', (frame) => { try { fs.appendFileSync(outPath, `${JSON.stringify(frame)}\n`) } catch { /* evidence best-effort */ } })
+    adapter?.on('stderr', (line) => { try { fs.appendFileSync(errPath, `${line}\n`) } catch { /* best-effort */ } })
+    const exitPromise = new Promise((resolve) => {
+      const timer = setInterval(() => {
+        let status
+        try { status = host.getStatus(followCmd) } catch { status = null }
+        if (status === null || status.state === 'exited' || status.state === 'lost') {
+          clearInterval(timer)
+          this.children.delete(record.identity.pid)
+          this.nativeByPid.delete(record.identity.pid)
+          handle.emit('exit', status?.exitCode ?? null, null)
+          resolve({
+            code: status?.exitCode ?? -1,
+            signal: null,
+            killed: handle.killed,
+            stdoutTail: tailOf(outPath),
+            stderrTail: tailOf(errPath),
+            outPath,
+            errPath,
+          })
+        }
+      }, 250)
+      // Safety: never leak a poller if the host dies unexpectedly.
+      setTimeout(() => { if (this.children.get(record.identity.pid) === handle) { clearInterval(timer); handle.emit('error', new Error('native worker poll timeout')) } }, 15 * 60_000).unref?.()
+    })
+    return { pid: record.identity.pid, exitPromise, outPath, errPath, child: handle }
+  }
+
+  /** Native stop: lease-checked stopWorker — OS-observed exit before terminal state. */
+  async stopNative(pid) {
+    const entry = this.nativeByPid.get(pid)
+    if (!entry) return false
+    try {
+      await this.native.host.stopWorker({ ...entry.followCmd, graceful: false })
+      return true
+    } catch (error) {
+      this.log(`native stop failed pid=${pid}: ${String(error)}`)
+      return false
+    }
+  }
+
+  /** Kill có kiểm soát theo PID (dùng cho crash-test + dọn dlep). */
   kill(pid) {
     const child = this.children.get(pid)
-    return child ? child.kill('SIGKILL') : false
+    if (!child) return false
+    if (this.nativeByPid.has(pid)) { void this.stopNative(pid); return true }
+    return child.kill('SIGKILL')
   }
 
   /** Kill only current child handles owned by this executor. */
   async dispose() {
+    if (this.native) { await this.native.host.dispose().catch(() => {}); this.nativeByPid.clear(); this.children.clear(); return }
     await Promise.all([...this.children.values()].map(child => new Promise(resolve => {
       child.once('exit', resolve); child.once('error', resolve); child.kill('SIGKILL')
     })))

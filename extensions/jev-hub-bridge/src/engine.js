@@ -418,14 +418,22 @@ export class BridgeEngine {
       task.spawnIntent = { attempt: task.attempts }
       task.workerExited = false
       this.ev('axio.task.spawn.intent', { goalId: task.goalId, taskId: task.taskId, payload: { attempt: task.attempts } })
-      run = this.dsh.spawn({
+      const spawned = this.dsh.spawn({
         prompt,
         cwd: this.dirs.dshWork,
         workRoot: this.dirs.workRoot,
+        taskId: task.taskId,
         fauxWrite: task.sideEffects[0]
           ? { path: task.sideEffects[0].path, content: task.sideEffects[0].content, attempt: task.attempts }
           : null,
       })
+      // Native WorkerHost spawn is async; legacy child_process spawn is sync.
+      // Both paths converge in #attachSpawnedRun so journal order is unchanged.
+      if (spawned && typeof spawned.then === 'function') {
+        void spawned.then((resolved) => this.#attachSpawnedRun(task, resolved)).catch((error) => this.#spawnFailed(task, error))
+        return
+      }
+      run = spawned
     } catch (error) {
       // PHÒNG THỦ SÂU (P0): executor tự gate isolation khi spawn — engine chuyển
       // thành blocked có cấu trúc, không để lỗi chết dispatch loop.
@@ -447,6 +455,31 @@ export class BridgeEngine {
       this.finishTask(task)
       return
     }
+    this.#attachSpawnedRun(task, run)
+  }
+
+  /** Async native spawn failure lands here — same structured blocked path. */
+  #spawnFailed(task, error) {
+    const isIso = error?.name === 'IsolationError'
+    const evidence = {
+      ok: false,
+      code: isIso ? error.code : 'spawn-error',
+      message: String(error?.message ?? error).slice(0, 400),
+      detail: isIso ? error.detail : { raw: String(error).slice(0, 400) },
+      doNotDeleteRealHome: true,
+    }
+    task.isolation = { ...evidence, enforcedAt: new Date().toISOString(), spawnBlocked: true }
+    this.ev('axio.task.isolation.blocked', {
+      goalId: task.goalId, taskId: task.taskId,
+      payload: { code: evidence.code, message: evidence.message, detail: evidence.detail, spawnBlocked: true, doNotDeleteRealHome: true },
+    })
+    this.store.upsertTask(task)
+    this.setTask(task, 'blocked', `isolation ${evidence.code}: ${evidence.message}`)
+    this.finishTask(task)
+  }
+
+  /** Shared post-spawn path for sync (legacy) and async (native) spawns. */
+  #attachSpawnedRun(task, run) {
     task.dsh = { ...(task.dsh ?? {}), attempt: task.attempts, pid: run.pid, spawnCount: (task.dsh?.spawnCount ?? 0) + 1, exitCode: null, outPath: run.outPath, errPath: run.errPath }
     // G1.2/G1.3: trace loop ownership ĐỐI XỨNG với đường dispatcher — mỗi attempt
     // DSH có ĐÚNG MỘT owner (vòng native trong process con); executorId/owner
