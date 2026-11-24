@@ -1,0 +1,442 @@
+AXIOREN-REVIEW-34 — G2 D1 Final Acceptance
+D1 FINAL PASS — D2 AUTHORIZED
+
+Quyết định: ACCEPT. Đóng G2 Phase D1 — Structured stdio Production Completion và cho phép coding agent triển khai D2 Native Windows ConPTY.
+
+Tại commit a82ee110, báo cáo REVIEW-34 đã giải quyết đúng hai yêu cầu còn lại của REVIEW-33: chứng minh trao đổi dữ liệu hai chiều có số liệu thực và sửa trạng thái I/O trên giao diện.
+
+1. Kết quả nghiệm thu
+
+Tiêu chí
+
+	
+
+Verdict
+
+
+
+
+Hai vòng request/response qua OS subprocess
+
+	
+
+PASS
+
+
+
+
+Request/response ID correlation
+
+	
+
+PASS
+
+
+
+
+bytesRead, bytesWritten, framesReceived khác 0
+
+	
+
+PASS
+
+
+
+
+stdout/stderr tách biệt trong stdio mode
+
+	
+
+PASS
+
+
+
+
+Không có dropped frames/bytes
+
+	
+
+PASS
+
+
+
+
+Process tự exit và host quan sát được
+
+	
+
+PASS
+
+
+
+
+Không tạo error frames giả trong positive path
+
+	
+
+PASS
+
+
+
+
+UI không báo clean khi không có I/O
+
+	
+
+PASS
+
+
+
+
+WorkerHost regression
+
+	
+
+69/69
+
+
+
+
+Bridge regression
+
+	
+
+245/245
+
+
+
+
+Observability composition
+
+	
+
+7/7
+
+
+
+
+Playwright A2
+
+	
+
+6/6
+
+Kiểm tra hai ảnh runtime
+
+Hai ảnh Inspector cho thấy trạng thái no I/O activity recorded thay cho clean khi worker đã EXITED mà chưa có traffic. Đó là cách hiển thị trung thực hơn.
+
+Một giới hạn cần giữ rõ: positive-path đã chứng minh WorkerHost giao tiếp được với CLI Node JSONL thực, chưa chứng minh tương thích với mọi coding CLI như OpenCode hoặc Codex. Việc này sẽ thuộc acceptance của từng executor adapter sau khi D2 hoàn thành.
+
+D1 COMPLETE trong phạm vi đã định nghĩa. Không cần thêm vòng kiểm chứng D1.
+
+2. Quyết định kiến trúc D2
+
+Mình chọn Native ConPTY trong win32-process, tích hợp vào WorkerHost hiện tại thay vì dùng một process launcher độc lập như node-pty làm owner thứ hai.
+
+Có ba điểm phải xử lý đúng:
+
+Job ownership: thử nghiệm đồng thời PROC_THREAD_ATTRIBUTE_JOB_LIST và PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE trong cùng startup attribute list, rồi xác nhận membership bằng OS API. Không mặc định hai thuộc tính phối hợp thành công nếu chưa chạy test thật. 
+Microsoft Learn
++1
+
+Deadlock: ConPTY có những trường hợp đóng pseudoconsole bị chặn nếu output pipe chưa được drain/close hợp lệ. Microsoft có cảnh báo riêng về vấn đề này. 
+GitHub
++1
+
+Terminal khác structured stdio: ConPTY cung cấp terminal byte stream, thường có stdout/stderr hợp nhất. Không áp JSONL parser hoặc yêu cầu tách stderr theo cách của D1 lên ConPTY.
+
+3. Chỉ thị tiếp theo cho coding agent
+Writing
+/goal AXIOREN REVIEW-34 — G4-G2 D2 NATIVE WINDOWS CONPTY
+
+Decision: D1 FINAL PASS → D2 IMPLEMENTATION AUTHORIZED
+Baseline: a82ee110 — xác minh actual HEAD
+Project: E:\Workspace\Projects\Axioren
+Coding owner: ONE
+Authorization: FULL DEVELOPMENT AUTONOMY
+Architecture: IDE-AGNOSTIC · ONE EXECUTION LOOP · SINGLE JOURNAL WRITER
+
+OBJECTIVE
+
+Bổ sung Windows ConPTY transport vào Native WorkerHost để AXIOREN điều khiển interactive CLI thật, có input/output hai chiều, terminal resize, reliable cancellation, crash-safe process ownership trong phạm vi supported policy và telemetry trung thực.
+
+Không tạo thêm orchestrator, scheduler, event store, agent loop hoặc process supervisor.
+
+Không redesign toàn bộ AXIOREN UI.
+
+D2.0 — PREFLIGHT
+
+Verify current Git HEAD, tree và dirty paths.
+
+Reuse WorkerHost contract tại packages/subprocess/worker-host.
+
+Reuse win32-process và atomic creation-time Job assignment đã PASS.
+
+Audit Koffi bindings, native handle ownership và cancellation logic.
+
+Giữ D1 structured stdio làm baseline regression.
+
+Không chuyển sang thư viện process launcher mới khi có thể dùng native primitives hiện tại.
+
+D2.1 — ATOMIC CONPTY PROCESS CREATION
+
+Implement các bindings cần thiết:
+
+CreatePseudoConsole
+
+ResizePseudoConsole
+
+ClosePseudoConsole
+
+PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE
+
+Dùng chung với:
+
+STARTUPINFOEXW
+
+PROC_THREAD_ATTRIBUTE_JOB_LIST
+
+CreateProcessW
+
+EXTENDED_STARTUPINFO_PRESENT
+
+Windows Job Objects
+
+Mandatory invariants
+
+Một startup attribute list có đủ các attributes cần thiết.
+
+Worker child được assign Job trước khi application code bắt đầu chạy.
+
+IsProcessInJob xác nhận đúng membership.
+
+Process identity được đọc từ OS.
+
+Không để Job/PseudoConsole/pipe handles bị sở hữu mơ hồ.
+
+Mọi đường lỗi trước khi resume phải cleanup an toàn.
+
+Không silent fallback sang unowned process.
+
+Nếu native capability không khả dụng, báo UNSUPPORTED.
+
+Acceptance
+
+D2-A01: Real ConPTY process được tạo thành công.
+
+D2-A02: OS xác nhận Job ownership.
+
+D2-A03: Job + PSEUDOCONSOLE startup attributes hoạt động cùng nhau.
+
+D2-A04: Native allocation và handles có ownership rõ ràng.
+
+D2.2 — INTERACTIVE I/O
+
+Triển khai transport adapter riêng, không thay thế StructuredStdioAdapter.
+
+Capabilities:
+
+terminal.input
+
+terminal.output
+
+terminal.resize
+
+terminal.stop
+
+terminal.status
+
+Yêu cầu:
+
+Input được gửi qua đúng workerId/attemptId/lease.
+
+Hỗ trợ terminal stream với Unicode/UTF-8 và VT sequences.
+
+Resize có validation.
+
+Output buffering có giới hạn.
+
+Input write được serialize.
+
+EOF và process exit được phân biệt.
+
+Không coi raw terminal output là JSONL frames.
+
+Không tự suy luận task VERIFIED từ shell prompt hoặc ANSI text.
+
+Không tuyên bố stdout/stderr tách biệt nếu transport không cung cấp.
+
+Real acceptance
+
+Chạy PowerShell hoặc cmd.exe thật:
+
+Boot interactive session.
+
+Gửi lệnh có kết quả kiểm chứng được.
+
+Nhận output.
+
+Resize terminal.
+
+Gửi thêm lệnh.
+
+Exit bình thường.
+
+Lặp lại với forced Stop.
+
+Xác minh process lifecycle từ OS.
+
+D2.3 — CLOSE/CANCEL/DEADLOCK SAFETY
+
+Thực hiện fault injection:
+
+Stop khi ReadFile pending.
+
+Stop khi WriteFile pending.
+
+ClosePseudoConsole khi output lớn.
+
+Resize đồng thời với output.
+
+Host termination khi CLI đang chạy.
+
+Child process tạo descendant.
+
+Repeated stop/dispose.
+
+Stale lease input.
+
+Process exit khi terminal đang được sử dụng.
+
+Acceptance
+
+Không deadlock hoặc promise pending vô hạn trong test matrix.
+
+Không use-after-free/double-free.
+
+Không orphan owned worker processes.
+
+Unrelated processes không bị terminate.
+
+Handle/memory usage ổn định qua repeated sessions.
+
+Terminal LOST/EXITED đúng observation.
+
+TERMINATE_ON_HOST_EXIT đúng supported policy.
+
+Không hứa absolute crash-safety ngoài các checkpoints đã kiểm tra.
+
+D2.4 — CANONICAL JOURNAL & TELEMETRY
+
+Reuse existing WorkerLifecycleSink → BridgeStore.
+
+Persist:
+
+Terminal session lifecycle.
+
+Terminal resize metadata.
+
+Terminal transport errors.
+
+EOF.
+
+Overflow/dropped bytes.
+
+Worker exit/lost.
+
+Correlation IDs.
+
+Raw terminal output chỉ vào bounded buffer hoặc scoped artifact retention được cho phép.
+
+Không ghi mọi terminal byte vào canonical JSONL.
+
+Observability là derived consumer; plugin disabled không ảnh hưởng worker execution.
+
+D2.5 — UI INTEGRATION
+
+Bổ sung contextual terminal surface nhỏ gọn nếu runtime có ConPTY capability.
+
+UI tối thiểu:
+
+Terminal connected/disconnected.
+
+Interactive output.
+
+Keyboard input.
+
+Resize khi vùng hiển thị đổi kích thước.
+
+Stop/Cancel có command thật.
+
+Worker identity.
+
+Exit status.
+
+Transport errors.
+
+Có thể dùng terminal renderer có sẵn nếu phù hợp.
+
+Không hiển thị raw VT control sequences như text lỗi.
+
+Không biến terminal surface thành một execution state owner mới.
+
+Không mở rộng UI ngoài phạm vi vận hành terminal.
+
+D2.6 — PRODUCT ACCEPTANCE
+
+Bắt buộc có real Windows + Playwright acceptance:
+
+AXIOREN UI mở được terminal cho worker thực.
+
+Nhập một lệnh PowerShell/cmd và nhận output.
+
+Resize terminal hoạt động.
+
+Stop đúng process.
+
+OS xác nhận exit.
+
+Canonical journal có lifecycle đúng.
+
+UI sau reload không resurrect terminal session.
+
+Observability có spans/metadata thật.
+
+Không console errors trong tested path.
+
+Structured stdio D1 vẫn PASS.
+
+Direct/Orchestrate không regression.
+
+Light/Dark runtime screenshots có bằng chứng.
+
+Nếu một coding CLI được cài đặt sẵn, có thể thêm một smoke test read-only qua ConPTY, nhưng không hardcode CLI đó vào core.
+
+RISK & MITIGATION
+Risk	Mitigation
+Job/ConPTY startup incompatibility	Real API capability probe + fail-closed
+ClosePseudoConsole deadlock	Independent I/O drain/cancel + bounded cleanup
+Koffi native lifetime corruption	Deferred release + fault injection
+Stale input	Worker identity/lease validation
+Output memory growth	Bounded retention + explicit overflow
+False completion	Separate terminal state from task verdict
+Orphan process	Job ownership + OS exit verification
+Terminal escape abuse	Controlled VT renderer and output handling
+UI state drift	Canonical journal/projection
+EXIT
+
+D2 COMPLETE khi ConPTY CLI chạy thật, Job ownership đúng, I/O/resize/stop hoạt động, fault-injection và resource tests PASS, không regression D1.
+
+Sau D2:
+
+G3 — Event-Driven Recovery & Supervisor Reconciliation.
+
+Sau G3:
+
+G4 — Two-Worker Real Concurrency Acceptance.
+
+Một coding owner, local commits, không push remote hoặc phá dữ liệu ngoài scope.
+
+IMPLEMENT → TEST REAL WINDOWS → FAULT-INJECT → VERIFY JOB OWNERSHIP → UI E2E → COMMIT → CONTINUE.
+
+Kết luận REVIEW-34: D1 đã đủ điều kiện đóng. D2 được triển khai ngay, với ưu tiên cao nhất là ConPTY và Job Object phải phối hợp trong một đường tạo process có ownership được chứng minh bằng OS, không chỉ có terminal xuất hiện trên UI.
