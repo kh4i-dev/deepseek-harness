@@ -1,0 +1,194 @@
+/**
+ * Single durable writer for worker lifecycle events in the canonical AXIOREN
+ * journal (G1.4). One JSONL line per event, same envelope the bridge journal
+ * uses (`seq`/`at`/`type`/`taskId`/`payload`), so the existing poller and
+ * Observability derive worker spans without a second transport.
+ *
+ * Guarantees: one authoritative writer per file, monotonic `seq`, durable
+ * append (write + fsync), idempotent dedup by `eventId`, stale-lease fencing
+ * per worker, and torn-tail-tolerant reads.
+ */
+import { randomUUID } from 'node:crypto'
+import { closeSync, existsSync, fsyncSync, openSync, readFileSync, writeSync } from 'node:fs'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import type { AttemptId, HostInstanceId, LeaseGeneration, TaskId, WorkerEventType, WorkerId } from './types.ts'
+
+export const WORKER_JOURNAL_SCHEMA_VERSION = 1
+
+export class WorkerJournalError extends HarnessError {}
+
+/** Append rejected: the worker's journal lease watermark is already higher (A06). */
+export class WorkerJournalStaleLease extends WorkerJournalError {
+  constructor(workerId: WorkerId, expected: LeaseGeneration, received: LeaseGeneration) {
+    super(`worker ${workerId}: journal lease watermark ${expected}, refusing event with lease ${received}`, 'WORKER_JOURNAL_STALE_LEASE')
+  }
+}
+
+/** One canonical journal event as appended to the worker journal file. */
+export interface WorkerJournalEvent {
+  readonly eventId: string
+  readonly seq: number
+  readonly at: string
+  readonly type: WorkerEventType
+  readonly schemaVersion: number
+  readonly taskId?: TaskId
+  readonly causationId: string
+  readonly payload: {
+    readonly workerId: WorkerId
+    readonly attemptId: AttemptId
+    readonly leaseGeneration: LeaseGeneration
+    readonly hostInstanceId: HostInstanceId
+    readonly pid?: number
+    readonly processCreationTime?: string
+    readonly exitCode?: number
+    readonly reason?: string
+  }
+}
+
+/** Input for one append; the writer owns eventId/seq/at/schemaVersion. */
+export interface WorkerJournalAppend {
+  readonly type: WorkerEventType
+  readonly workerId: WorkerId
+  readonly attemptId: AttemptId
+  readonly leaseGeneration: LeaseGeneration
+  readonly hostInstanceId: HostInstanceId
+  readonly taskId?: TaskId
+  /** Caller-supplied idempotency key; a repeat append is a no-op (A05). */
+  readonly eventId?: string
+  readonly causationId?: string
+  readonly at?: string
+  readonly pid?: number
+  readonly processCreationTime?: bigint
+  readonly exitCode?: number
+  readonly reason?: string
+}
+
+interface MutableState {
+  seq: number
+  eventIds: Set<string>
+  /** Per-worker highest lease generation ever appended (stale-lease fence). */
+  leaseWatermarks: Map<WorkerId, LeaseGeneration>
+}
+
+/** Narrow one parsed JSONL row; torn or malformed lines are rejected. */
+function isWorkerJournalEvent(value: unknown): value is WorkerJournalEvent {
+  if (typeof value !== 'object' || value === null) return false
+  const rec = value as Record<string, unknown>
+  if (typeof rec.seq !== 'number' || typeof rec.type !== 'string' || typeof rec.eventId !== 'string') return false
+  if (typeof rec.payload !== 'object' || rec.payload === null) return false
+  const payload = rec.payload as Record<string, unknown>
+  return typeof payload.workerId === 'string'
+    && typeof payload.attemptId === 'string'
+    && typeof payload.leaseGeneration === 'number'
+    && typeof payload.hostInstanceId === 'string'
+}
+
+/** Parse a journal file body; torn tail lines and malformed rows are skipped. */
+function parseJournalLines(raw: string): WorkerJournalEvent[] {
+  const events: WorkerJournalEvent[] = []
+  for (const line of raw.split('\n')) {
+    if (line.trim() === '') continue
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(line)
+    } catch { continue }
+    if (isWorkerJournalEvent(parsed)) events.push(parsed)
+  }
+  return events
+}
+
+export class WorkerJournal {
+  readonly #path: string
+  #fd: number | undefined
+  #state: MutableState
+  #tail: Promise<void> = Promise.resolve()
+
+  constructor(path: string) {
+    this.#path = path
+    this.#state = { seq: 0, eventIds: new Set(), leaseWatermarks: new Map() }
+    if (existsSync(path)) {
+      for (const event of parseJournalLines(readFileSync(path, 'utf8'))) {
+        this.#state.seq = Math.max(this.#state.seq, event.seq)
+        this.#state.eventIds.add(event.eventId)
+        const { workerId, leaseGeneration } = event.payload
+        const prior = this.#state.leaseWatermarks.get(workerId)
+        if (prior === undefined || leaseGeneration > prior) this.#state.leaseWatermarks.set(workerId, leaseGeneration)
+      }
+    }
+  }
+
+  get path(): string {
+    return this.#path
+  }
+
+  /**
+   * Append one event durably. Serialized through one promise chain so concurrent
+   * callers cannot interleave writes; `seq` stays gap-free.
+   * @returns the appended event, or the existing event when `eventId` repeats (dedup).
+   * @throws {WorkerJournalStaleLease} when the event's lease is below the worker's watermark.
+   */
+  append(input: WorkerJournalAppend): Promise<WorkerJournalEvent> {
+    const watermark = this.#state.leaseWatermarks.get(input.workerId)
+    if (watermark !== undefined && input.leaseGeneration < watermark) {
+      throw new WorkerJournalStaleLease(input.workerId, watermark, input.leaseGeneration)
+    }
+    if (input.eventId !== undefined && this.#state.eventIds.has(input.eventId)) {
+      return Promise.resolve(this.#byEventId(input.eventId) as WorkerJournalEvent)
+    }
+    const run = this.#tail.then(() => this.#appendNow(input))
+    this.#tail = run.then(() => undefined, () => undefined)
+    return run
+  }
+
+  /** All durable events, oldest first; torn tail lines are skipped. */
+  readAll(): WorkerJournalEvent[] {
+    if (!existsSync(this.#path)) return []
+    return parseJournalLines(readFileSync(this.#path, 'utf8'))
+  }
+
+  /** Release the append descriptor. */
+  close(): void {
+    if (this.#fd !== undefined) {
+      closeSync(this.#fd)
+      this.#fd = undefined
+    }
+  }
+
+  #byEventId(eventId: string): WorkerJournalEvent | undefined {
+    return this.readAll().find(event => event.eventId === eventId)
+  }
+
+  /** Parse JSONL tolerantly: torn tail lines and malformed rows are skipped. */
+
+  #appendNow(input: WorkerJournalAppend): WorkerJournalEvent {
+    if (this.#fd === undefined) this.#fd = openSync(this.#path, 'a')
+    const event: WorkerJournalEvent = {
+      eventId: input.eventId ?? randomUUID(),
+      seq: this.#state.seq + 1,
+      at: input.at ?? new Date().toISOString(),
+      type: input.type,
+      schemaVersion: WORKER_JOURNAL_SCHEMA_VERSION,
+      ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
+      causationId: input.causationId ?? input.attemptId,
+      payload: {
+        workerId: input.workerId,
+        attemptId: input.attemptId,
+        leaseGeneration: input.leaseGeneration,
+        hostInstanceId: input.hostInstanceId,
+        ...(input.pid !== undefined ? { pid: input.pid } : {}),
+        ...(input.processCreationTime !== undefined ? { processCreationTime: input.processCreationTime.toString() } : {}),
+        ...(input.exitCode !== undefined ? { exitCode: input.exitCode } : {}),
+        ...(input.reason !== undefined ? { reason: input.reason } : {}),
+      },
+    }
+    writeSync(this.#fd, `${JSON.stringify(event)}\n`)
+    fsyncSync(this.#fd)
+    this.#state.seq = event.seq
+    this.#state.eventIds.add(event.eventId)
+    const prior = this.#state.leaseWatermarks.get(input.workerId)
+    if (prior === undefined || input.leaseGeneration > prior) {
+      this.#state.leaseWatermarks.set(input.workerId, input.leaseGeneration)
+    }
+    return event
+  }
+}

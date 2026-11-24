@@ -14,6 +14,8 @@ import {
   waitForProcessExit,
 } from '@deepseek-ai/dsh-win32-process'
 import type { CurrentTokenProcessBindings, NativePtr } from '@deepseek-ai/dsh-win32-process'
+import { WorkerJournal } from './journal.ts'
+import { WorkerLifecycleProjection } from './projection.ts'
 import { WorkerRegistry } from './registry.ts'
 import type {
   AttemptId,
@@ -22,7 +24,9 @@ import type {
   RuntimeAdapterId,
   SpawnWorkerCommand,
   StopWorkerCommand,
+  TaskId,
   WorkerCommand,
+  WorkerEvent,
   WorkerHost,
   WorkerId,
   WorkerRecord,
@@ -49,6 +53,12 @@ export interface Win32ProcessWorkerHostOptions {
   readonly bindings?: CurrentTokenProcessBindings
   readonly cwd: string
   readonly env?: Readonly<Record<string, string>>
+  /**
+   * Canonical journal file for worker lifecycle events (G1.4). When set, every
+   * registry event is appended durably by this host as the single writer; when
+   * absent, lifecycle stays in-memory only (no behavior change).
+   */
+  readonly journalPath?: string
 }
 
 interface OwnedProcess {
@@ -67,12 +77,16 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   readonly hostInstanceId: HostInstanceId
   readonly #runtimeAdapterId: RuntimeAdapterId
   readonly #api: CurrentTokenProcessBindings
-  readonly #registry = new WorkerRegistry()
+  readonly #registry: WorkerRegistry
   readonly #owned = new Map<WorkerId, OwnedProcess>()
   readonly #commands = new Map<WorkerId, WorkerCommand>()
   #nextLease = 0
   readonly #cwd: string
   readonly #env: Readonly<Record<string, string>>
+  readonly #journal: WorkerJournal | undefined
+  #journalTail: Promise<void> = Promise.resolve()
+  /** attemptId -> spawn-intent eventId, used as causationId on real events. */
+  readonly #intents = new Map<AttemptId, string>()
 
   constructor(options: Win32ProcessWorkerHostOptions) {
     this.hostInstanceId = options.hostInstanceId
@@ -80,6 +94,39 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     this.#api = options.bindings ?? loadWin32ProcessBindings()
     this.#cwd = options.cwd
     this.#env = options.env ?? process.env as Record<string, string>
+    this.#journal = options.journalPath !== undefined ? new WorkerJournal(options.journalPath) : undefined
+    this.#registry = new WorkerRegistry({
+      onEvent: (event) => {
+        this.#journalEvent(event)
+      },
+    })
+  }
+
+  /**
+   * Append one registry event to the canonical journal as the single writer.
+   * Enriched with the OS identity when the worker record is known.
+   */
+  #journalEvent(event: WorkerEvent): void {
+    if (this.#journal === undefined) return
+    const record = this.#registry.snapshot(event.workerId)
+    const append = this.#journal.append({
+      type: event.type,
+      workerId: event.workerId,
+      attemptId: event.attemptId,
+      leaseGeneration: event.leaseGeneration,
+      hostInstanceId: this.hostInstanceId,
+      causationId: this.#intents.get(event.attemptId) ?? event.attemptId,
+      ...(record !== undefined ? { taskId: record.taskId } : {}),
+      ...(record !== undefined ? { pid: record.identity.pid } : {}),
+      ...(record !== undefined ? { processCreationTime: record.identity.processCreationTime } : {}),
+      ...(event.exitCode !== undefined ? { exitCode: event.exitCode } : {}),
+    })
+    this.#journalTail = append.then(() => undefined, () => undefined)
+  }
+
+  /** Wait until every emitted lifecycle event is durably appended. */
+  #flushJournal(): Promise<void> {
+    return this.#journalTail
   }
 
   /** Events emitted by the registry, for canonical journal mapping (G1.4). */
@@ -100,18 +147,54 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   async spawnWorker(command: SpawnWorkerCommand): Promise<WorkerRecord> {
     if (!probeCreationTimeJobAssignment(this.#api)) throw new AtomicJobUnsupported()
     const lease = brandNumber<LeaseGeneration>(++this.#nextLease)
-    const spawned = spawnCurrentTokenJobProcessAtomic(this.#api, {
-      command: command.commandLine,
-      applicationName: command.commandLine,
-      args: command.args ?? [],
-      cwd: this.#cwd,
-      env: this.#env,
-      stdio: {
-        stdin: process.stdin.fd,
-        stdout: process.stdout.fd,
-        stderr: process.stderr.fd,
-      },
-    })
+    // G1.4.3: persist the spawn intent BEFORE CreateProcessW so a host crash in
+    // the create window replays as reconciliation-required, never a blind respawn.
+    const intentId = `intent-${command.attemptId}-${lease}`
+    if (this.#journal !== undefined) {
+      this.#intents.set(command.attemptId, intentId)
+      await this.#journal.append({
+        type: 'worker.spawn-requested',
+        workerId: brandString<WorkerId>(`pending-${intentId}`),
+        attemptId: command.attemptId,
+        leaseGeneration: lease,
+        hostInstanceId: this.hostInstanceId,
+        taskId: command.taskId,
+        eventId: intentId,
+        causationId: intentId,
+        reason: 'spawn-intent',
+      })
+    }
+    let spawned: ReturnType<typeof spawnCurrentTokenJobProcessAtomic>
+    try {
+      spawned = spawnCurrentTokenJobProcessAtomic(this.#api, {
+        command: command.commandLine,
+        applicationName: command.commandLine,
+        args: command.args ?? [],
+        cwd: this.#cwd,
+        env: this.#env,
+        stdio: {
+          stdin: process.stdin.fd,
+          stdout: process.stdout.fd,
+          stderr: process.stderr.fd,
+        },
+      })
+    } catch (error) {
+      // Spawn failed after the intent was persisted: mark the intent terminal so
+      // replay never treats it as a live worker needing reconciliation.
+      if (this.#journal !== undefined) {
+        await this.#journal.append({
+          type: 'worker.lost',
+          workerId: brandString<WorkerId>(`pending-${intentId}`),
+          attemptId: command.attemptId,
+          leaseGeneration: lease,
+          hostInstanceId: this.hostInstanceId,
+          taskId: command.taskId,
+          causationId: intentId,
+          reason: 'spawn-failed',
+        }).catch(() => undefined)
+      }
+      throw error
+    }
     const creationTime = readProcessCreationTime(this.#api, spawned.process)
     const workerId = brandString<WorkerId>(`w-${spawned.pid}-${this.#nextLease}`)
     const record: WorkerRecord = {
@@ -133,7 +216,9 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     this.#registry.register(record)
     this.#owned.set(workerId, { process: spawned.process, job: spawned.job })
     this.#commands.set(workerId, cmd)
-    return this.#registry.apply(cmd, 'worker.running')
+    const running = this.#registry.apply(cmd, 'worker.running')
+    await this.#flushJournal()
+    return running
   }
 
   observeWorker(command: WorkerCommand): WorkerRecord {
@@ -170,7 +255,9 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     const exitCode = waitForProcessExit(this.#api, owned.process)
     closeHandleChecked(this.#api, owned.job, `worker ${current.workerId} job`)
     this.#owned.delete(current.workerId)
-    return this.#registry.apply(command, 'worker.exited', exitCode)
+    const exited = this.#registry.apply(command, 'worker.exited', exitCode)
+    await this.#flushJournal()
+    return exited
   }
 
   getStatus(command: WorkerCommand): WorkerRecord {
@@ -213,6 +300,55 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     return { record: reconciled, osAlive: probe.alive, identityMatch }
   }
 
+  /**
+   * G1.4.3/G1.4.4 restart recovery: rebuild the lifecycle projection from the
+   * canonical journal, then reconcile every non-terminal entry against the OS.
+   * A spawn intent without a terminal event becomes `worker.reconciliation-required`
+   * and is resolved by probing the recorded pid — the host NEVER respawns on its
+   * own (A07). Foreign processes (pid alive, creation time differs) are `lost`.
+   * @returns one reconciliation result per pending journal entry.
+   */
+  async recoverFromJournal(): Promise<Array<{ workerId: WorkerId; osAlive: boolean; identityMatch: boolean; state: string }>> {
+    if (this.#journal === undefined) return []
+    const projection = WorkerLifecycleProjection.rebuild(this.#journal.readAll())
+    const results: Array<{ workerId: WorkerId; osAlive: boolean; identityMatch: boolean; state: string }> = []
+    for (const entry of projection.pendingReconciliation()) {
+      const workerId = entry.workerId
+      const cmd: WorkerCommand = {
+        workerId,
+        attemptId: brandString<AttemptId>(`recovery-${entry.workerId}`),
+        leaseGeneration: entry.leaseGeneration,
+      }
+      this.#registry.adopt({
+        workerId,
+        taskId: brandString<TaskId>(`recovered-${workerId}`),
+        attemptId: cmd.attemptId,
+        identity: {
+          pid: entry.pid ?? 0,
+          processCreationTime: entry.processCreationTime ?? 0n,
+          hostInstanceId: this.hostInstanceId,
+          leaseGeneration: entry.leaseGeneration,
+          runtimeAdapterId: this.#runtimeAdapterId,
+        },
+        state: 'running',
+        capabilities: ['force-terminate'],
+        updatedAt: new Date().toISOString(),
+      })
+      this.#registry.beginReconciliation(cmd)
+      let osAlive = false
+      let identityMatch = false
+      if (entry.pid !== undefined && entry.pid > 0) {
+        const probe = probeProcessIdentity(this.#api, entry.pid)
+        osAlive = probe.alive
+        identityMatch = probe.alive && entry.processCreationTime !== undefined && probe.creationTime === entry.processCreationTime
+      }
+      const reconciled = this.#registry.apply(cmd, 'worker.lost')
+      results.push({ workerId, osAlive, identityMatch, state: reconciled.state })
+    }
+    await this.#flushJournal()
+    return results
+  }
+
   /** TERMINATE_ON_HOST_EXIT: stop every owned worker, observe exits, release handles. */
   async dispose(): Promise<void> {
     for (const [workerId, owned] of this.#owned) {
@@ -233,6 +369,8 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     }
     this.#owned.clear()
     this.#commands.clear()
+    await this.#flushJournal()
+    this.#journal?.close()
   }
 
   #cmd(workerId: WorkerId, attemptId: AttemptId, lease: LeaseGeneration): WorkerCommand {

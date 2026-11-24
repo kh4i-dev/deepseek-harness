@@ -65,9 +65,19 @@ const TRANSITIONS: Record<WorkerState, readonly WorkerEventType[]> = {
  * here so stale leases, duplicate stops and terminal resurrection are rejected
  * before any process is touched.
  */
+export interface WorkerRegistryOptions {
+  /** Synchronous listener for every emitted event (canonical journal mapping, G1.4). */
+  readonly onEvent?: (event: WorkerEvent) => void
+}
+
 export class WorkerRegistry {
   readonly #workers = new Map<WorkerId, WorkerRecord>()
   readonly #events: WorkerEvent[] = []
+  readonly #onEvent: ((event: WorkerEvent) => void) | undefined
+
+  constructor(options: WorkerRegistryOptions = {}) {
+    this.#onEvent = options.onEvent
+  }
 
   get size(): number {
     return this.#workers.size
@@ -189,7 +199,13 @@ export class WorkerRegistry {
     return record
   }
 
+  /** Look up a record by worker id without lease validation (journal enrichment). */
+  snapshot(workerId: WorkerId): WorkerRecord | undefined {
+    return this.#workers.get(workerId)
+  }
+
   #emit(event: WorkerEvent): void {
     this.#events.push(event)
+    this.#onEvent?.(event)
   }
 }
