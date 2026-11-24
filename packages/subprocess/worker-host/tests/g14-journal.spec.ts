@@ -294,6 +294,62 @@ describeWin('G1.4 canonical journal (single-writer sink)', () => {
     expect(WorkerLifecycleProjection.rebuild(readLines(path)).get(record.workerId)?.state).toBe('exited')
   }, 60_000)
 
+  it('STEP1: one owner interleaves goal/task + worker events, gap-free seq, deterministic replay', async () => {
+    const path = tmpJournal()
+    // ONE authoritative owner serializes both planes through one chain/seq.
+    const owner = new WorkerJournal(path)
+    const w = (type: 'worker.spawn-requested' | 'worker.running', eventId: string) => owner.emit({
+      type,
+      workerId: brandString<WorkerId>('w-il'),
+      attemptId: brandString<AttemptId>('att-il'),
+      leaseGeneration: brandNumber<LeaseGeneration>(1),
+      at: new Date().toISOString(),
+      hostInstanceId: brandString<HostInstanceId>('host-a'),
+      taskId: brandString<TaskId>('task-il'),
+      eventId,
+    })
+    await owner.appendCanonical({ type: 'goal.created', payload: { goalId: 'g-1' }, eventId: 'goal-1' })
+    await w('worker.spawn-requested', 'il-intent')
+    await owner.appendCanonical({ type: 'task.started', payload: { goalId: 'g-1', task: 'task-il' }, taskId: brandString<TaskId>('task-il'), eventId: 'task-1' })
+    await w('worker.running', 'il-running')
+    // Duplicate request replay: same eventId -> no new line, no side effect.
+    const dup = await owner.appendCanonical({ type: 'goal.created', payload: { goalId: 'g-1' }, eventId: 'goal-1' })
+    const dupW = await w('worker.running', 'il-running')
+    expect(dup.seq).toBe(1)
+    expect(dupW.seq).toBe(4)
+    owner.close()
+
+    const events = readLines(path)
+    expect(typeList(events)).toEqual(['goal.created', 'worker.spawn-requested', 'task.started', 'worker.running'])
+    const seqs = events.map(e => e.seq)
+    expect(seqs).toEqual([1, 2, 3, 4]) // unique, gap-free across interleaved planes
+    expect(new Set(events.map(e => e.eventId)).size).toBe(4)
+
+    // Reload as a fresh owner (restart): seq continues, dedup still holds, replay deterministic.
+    const owner2 = new WorkerJournal(path)
+    const again = await owner2.appendCanonical({ type: 'goal.created', payload: { goalId: 'g-1' }, eventId: 'goal-1' })
+    expect(again.seq).toBe(1)
+    const next = await owner2.appendCanonical({ type: 'goal.completed', payload: { goalId: 'g-1' }, eventId: 'goal-2' })
+    expect(next.seq).toBe(5)
+    const p1 = WorkerLifecycleProjection.rebuild(events)
+    const p2 = WorkerLifecycleProjection.rebuild(owner2.readAll())
+    expect(p2.get(brandString<WorkerId>('w-il'))).toEqual(p1.get(brandString<WorkerId>('w-il')))
+    expect(p2.get(brandString<WorkerId>('w-il'))?.state).toBe('running')
+    owner2.close()
+  })
+
+  it('STEP1: requireLifecycleSink fails closed before any OS spawn', async () => {
+    const h = new Win32ProcessWorkerHost({
+      hostInstanceId: brandString<HostInstanceId>('host-closed'),
+      runtimeAdapterId: brandString<RuntimeAdapterId>('win32-job'),
+      cwd: process.cwd(),
+      requireLifecycleSink: true,
+    })
+    await expect(h.spawnWorker(spawnCmd('task-closed', 'att-closed'))).rejects.toMatchObject({ code: 'WORKER_LIFECYCLE_SINK_REQUIRED' })
+    expect(h.activeWorkerCount).toBe(0)
+    await h.dispose()
+  }, 60_000)
+
   it('A09: persisted identity never adopts a foreign live process', async () => {
     const path = tmpJournal()
     const { host: h, journal } = host(path, 'host-new')

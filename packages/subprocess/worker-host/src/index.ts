@@ -9,7 +9,7 @@ export {
   WorkerHostError,
   WorkerRegistry,
 } from './registry.ts'
-export { Win32ProcessWorkerHost, WorkerInputUnsupported, AtomicJobUnsupported } from './win32-host.ts'
+export { Win32ProcessWorkerHost, WorkerInputUnsupported, AtomicJobUnsupported, WorkerLifecycleSinkRequired } from './win32-host.ts'
 export type { Win32ProcessWorkerHostOptions } from './win32-host.ts'
 export {
   WORKER_JOURNAL_SCHEMA_VERSION,
@@ -17,7 +17,7 @@ export {
   WorkerJournalError,
   WorkerJournalStaleLease,
 } from './journal.ts'
-export type { WorkerJournalAppend, WorkerJournalEvent } from './journal.ts'
+export type { CanonicalJournalAppend, CanonicalJournalEvent, WorkerJournalAppend, WorkerJournalEvent } from './journal.ts'
 export { WorkerLifecycleProjection } from './projection.ts'
 export type { WorkerProjectionEntry } from './projection.ts'
 export type { WorkerLifecycleNotification, WorkerLifecycleSink } from './types.ts'

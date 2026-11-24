@@ -6,8 +6,12 @@
  * record, so a pruned worker can never resurrect on replay (A08).
  */
 import type { LeaseGeneration, WorkerId } from './types.ts'
-import type { WorkerJournalEvent } from './journal.ts'
+import type { CanonicalJournalEvent, WorkerJournalEvent } from './journal.ts'
 import { isTerminal, type WorkerState } from './types.ts'
+
+function isWorkerEvent(event: CanonicalJournalEvent): event is WorkerJournalEvent {
+  return event.type.startsWith('worker.')
+}
 
 export interface WorkerProjectionEntry {
   readonly workerId: WorkerId
@@ -47,8 +51,9 @@ function stateOf(type: string): WorkerState | undefined {
 export class WorkerLifecycleProjection {
   readonly #entries = new Map<WorkerId, WorkerProjectionEntry>()
 
-  /** Fold one event; terminal states are sticky (no resurrection). */
-  apply(event: WorkerJournalEvent): void {
+  /** Fold one event; non-worker canonical events are ignored, terminal states are sticky. */
+  apply(event: CanonicalJournalEvent): void {
+    if (!isWorkerEvent(event)) return
     const nextState = stateOf(event.type)
     if (nextState === undefined) return
     // A spawn-intent entry is superseded once any real lifecycle event for the
@@ -101,7 +106,7 @@ export class WorkerLifecycleProjection {
   }
 
   /** Rebuild a projection from the durable journal, oldest first. */
-  static rebuild(events: readonly WorkerJournalEvent[]): WorkerLifecycleProjection {
+  static rebuild(events: readonly CanonicalJournalEvent[]): WorkerLifecycleProjection {
     const projection = new WorkerLifecycleProjection()
     const ordered = [...events].sort((a, b) => a.seq - b.seq)
     for (const event of ordered) projection.apply(event)

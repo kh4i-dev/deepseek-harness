@@ -33,15 +33,21 @@ export class WorkerJournalStaleLease extends WorkerJournalError {
   }
 }
 
-/** One canonical journal event as appended to the worker journal file. */
-export interface WorkerJournalEvent {
+/** One canonical journal line: the generic envelope shared with the bridge. */
+export interface CanonicalJournalEvent {
   readonly eventId: string
   readonly seq: number
   readonly at: string
-  readonly type: WorkerEventType
+  readonly type: string
   readonly schemaVersion: number
   readonly taskId?: TaskId
   readonly causationId: string
+  readonly payload: Record<string, unknown>
+}
+
+/** One canonical journal event carrying the worker lifecycle payload. */
+export interface WorkerJournalEvent extends CanonicalJournalEvent {
+  readonly type: WorkerEventType
   readonly payload: {
     readonly workerId: WorkerId
     readonly attemptId: AttemptId
@@ -51,7 +57,21 @@ export interface WorkerJournalEvent {
     readonly processCreationTime?: string
     readonly exitCode?: number
     readonly reason?: string
-  }
+  } & Record<string, unknown>
+}
+
+/** Append input for a non-worker canonical event (goal/task plane) via the same owner. */
+export interface CanonicalJournalAppend {
+  readonly type: string
+  readonly payload: Record<string, unknown>
+  readonly taskId?: TaskId
+  readonly eventId?: string
+  readonly causationId?: string
+  readonly at?: string
+}
+
+function isWorkerEventType(type: string): type is WorkerEventType {
+  return type.startsWith('worker.')
 }
 
 /** Input for one append; the writer owns eventId/seq/at/schemaVersion. */
@@ -80,30 +100,34 @@ interface MutableState {
 }
 
 /** Narrow one parsed JSONL row; torn or malformed lines are rejected. */
-function isWorkerJournalEvent(value: unknown): value is WorkerJournalEvent {
+function isCanonicalJournalEvent(value: unknown): value is CanonicalJournalEvent {
   if (typeof value !== 'object' || value === null) return false
   const rec = value as Record<string, unknown>
   if (typeof rec.seq !== 'number' || typeof rec.type !== 'string' || typeof rec.eventId !== 'string') return false
-  if (typeof rec.payload !== 'object' || rec.payload === null) return false
-  const payload = rec.payload as Record<string, unknown>
-  return typeof payload.workerId === 'string'
-    && typeof payload.attemptId === 'string'
-    && typeof payload.leaseGeneration === 'number'
-    && typeof payload.hostInstanceId === 'string'
+  return typeof rec.payload === 'object' && rec.payload !== null
 }
 
 /** Parse a journal file body; torn tail lines and malformed rows are skipped. */
-function parseJournalLines(raw: string): WorkerJournalEvent[] {
-  const events: WorkerJournalEvent[] = []
+function parseJournalLines(raw: string): CanonicalJournalEvent[] {
+  const events: CanonicalJournalEvent[] = []
   for (const line of raw.split('\n')) {
     if (line.trim() === '') continue
     let parsed: unknown
     try {
       parsed = JSON.parse(line)
     } catch { continue }
-    if (isWorkerJournalEvent(parsed)) events.push(parsed)
+    if (isCanonicalJournalEvent(parsed)) events.push(parsed)
   }
   return events
+}
+
+/** Narrow a canonical event to a worker event; non-worker types are rejected. */
+function asWorkerEvent(event: CanonicalJournalEvent): WorkerJournalEvent | undefined {
+  if (!isWorkerEventType(event.type)) return undefined
+  const payload = event.payload
+  if (typeof payload.workerId !== 'string' || typeof payload.attemptId !== 'string') return undefined
+  if (typeof payload.leaseGeneration !== 'number' || typeof payload.hostInstanceId !== 'string') return undefined
+  return event as WorkerJournalEvent
 }
 
 /**
@@ -125,9 +149,12 @@ export class WorkerJournal implements WorkerLifecycleSink {
       for (const event of parseJournalLines(readFileSync(path, 'utf8'))) {
         this.#state.seq = Math.max(this.#state.seq, event.seq)
         this.#state.eventIds.add(event.eventId)
-        const { workerId, leaseGeneration } = event.payload
-        const prior = this.#state.leaseWatermarks.get(workerId)
-        if (prior === undefined || leaseGeneration > prior) this.#state.leaseWatermarks.set(workerId, leaseGeneration)
+        const worker = asWorkerEvent(event)
+        if (worker !== undefined) {
+          const { workerId, leaseGeneration } = worker.payload
+          const prior = this.#state.leaseWatermarks.get(workerId)
+          if (prior === undefined || leaseGeneration > prior) this.#state.leaseWatermarks.set(workerId, leaseGeneration)
+        }
       }
     }
   }
@@ -155,6 +182,20 @@ export class WorkerJournal implements WorkerLifecycleSink {
     return run
   }
 
+  /**
+   * Append a non-worker canonical event (goal/task plane) through the SAME
+   * owner, chain and seq allocator: interleaved appends stay unique and
+   * gap-free, and replay is deterministic (REVIEW-25 STEP 1).
+   */
+  appendCanonical(input: CanonicalJournalAppend): Promise<CanonicalJournalEvent> {
+    if (input.eventId !== undefined && this.#state.eventIds.has(input.eventId)) {
+      return Promise.resolve(this.#byEventId(input.eventId) as CanonicalJournalEvent)
+    }
+    const run = this.#tail.then(() => this.#appendCanonicalNow(input))
+    this.#tail = run.then(() => undefined, () => undefined)
+    return run
+  }
+
   /** Sink entry point: one host notification becomes one deduped durable event. */
   emit(notification: WorkerLifecycleNotification): Promise<WorkerJournalEvent> {
     return this.append({
@@ -174,10 +215,18 @@ export class WorkerJournal implements WorkerLifecycleSink {
     })
   }
 
-  /** All durable events, oldest first; torn tail lines are skipped. */
-  readAll(): WorkerJournalEvent[] {
+  /** All durable canonical events, oldest first; torn tail lines are skipped. */
+  readAll(): CanonicalJournalEvent[] {
     if (!existsSync(this.#path)) return []
     return parseJournalLines(readFileSync(this.#path, 'utf8'))
+  }
+
+  /** Only the worker.* events, narrowed; goal/task lines are skipped. */
+  readWorkerEvents(): WorkerJournalEvent[] {
+    return this.readAll().flatMap((event) => {
+      const worker = asWorkerEvent(event)
+      return worker !== undefined ? [worker] : []
+    })
   }
 
   /** Release the append descriptor. */
@@ -188,11 +237,28 @@ export class WorkerJournal implements WorkerLifecycleSink {
     }
   }
 
-  #byEventId(eventId: string): WorkerJournalEvent | undefined {
+  #byEventId(eventId: string): CanonicalJournalEvent | undefined {
     return this.readAll().find(event => event.eventId === eventId)
   }
 
-  /** Parse JSONL tolerantly: torn tail lines and malformed rows are skipped. */
+  #appendCanonicalNow(input: CanonicalJournalAppend): CanonicalJournalEvent {
+    if (this.#fd === undefined) this.#fd = openSync(this.#path, 'a')
+    const event: CanonicalJournalEvent = {
+      eventId: input.eventId ?? randomUUID(),
+      seq: this.#state.seq + 1,
+      at: input.at ?? new Date().toISOString(),
+      type: input.type,
+      schemaVersion: WORKER_JOURNAL_SCHEMA_VERSION,
+      ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
+      causationId: input.causationId ?? input.eventId ?? randomUUID(),
+      payload: input.payload,
+    }
+    writeSync(this.#fd, `${JSON.stringify(event)}\n`)
+    fsyncSync(this.#fd)
+    this.#state.seq = event.seq
+    this.#state.eventIds.add(event.eventId)
+    return event
+  }
 
   #appendNow(input: WorkerJournalAppend): WorkerJournalEvent {
     if (this.#fd === undefined) this.#fd = openSync(this.#path, 'a')

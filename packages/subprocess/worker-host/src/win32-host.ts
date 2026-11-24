@@ -14,7 +14,7 @@ import {
   waitForProcessExit,
 } from '@deepseek-ai/dsh-win32-process'
 import type { CurrentTokenProcessBindings, NativePtr } from '@deepseek-ai/dsh-win32-process'
-import type { WorkerJournalEvent } from './journal.ts'
+import type { CanonicalJournalEvent } from './journal.ts'
 import { WorkerLifecycleProjection } from './projection.ts'
 import { WorkerRegistry } from './registry.ts'
 import type {
@@ -47,6 +47,13 @@ export class AtomicJobUnsupported extends HarnessError {
   }
 }
 
+/** Fail-closed (REVIEW-25 STEP 1): durable lifecycle required but no sink configured. */
+export class WorkerLifecycleSinkRequired extends HarnessError {
+  constructor() {
+    super('requireLifecycleSink is set but no WorkerLifecycleSink is configured; refusing spawn without durable lifecycle', 'WORKER_LIFECYCLE_SINK_REQUIRED')
+  }
+}
+
 export interface Win32ProcessWorkerHostOptions {
   readonly hostInstanceId: HostInstanceId
   readonly runtimeAdapterId: RuntimeAdapterId
@@ -61,6 +68,12 @@ export interface Win32ProcessWorkerHostOptions {
    * When absent, lifecycle stays in-memory only (no behavior change).
    */
   readonly lifecycleSink?: WorkerLifecycleSink
+  /**
+   * Fail-closed production mode (REVIEW-25 STEP 1): when true, spawning
+   * without a configured lifecycle sink is rejected BEFORE any OS process is
+   * created — durable lifecycle must never silently run unjournalled.
+   */
+  readonly requireLifecycleSink?: boolean
 }
 
 interface OwnedProcess {
@@ -86,6 +99,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   readonly #cwd: string
   readonly #env: Readonly<Record<string, string>>
   readonly #sink: WorkerLifecycleSink | undefined
+  readonly #requireSink: boolean
   #sinkTail: Promise<unknown> = Promise.resolve()
   #sinkFailure: unknown
   /** attemptId -> spawn-intent eventId, used as causationId on real events. */
@@ -98,6 +112,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     this.#cwd = options.cwd
     this.#env = options.env ?? process.env as Record<string, string>
     this.#sink = options.lifecycleSink
+    this.#requireSink = options.requireLifecycleSink ?? false
     this.#registry = new WorkerRegistry({
       onEvent: (event) => {
         this.#notify(event)
@@ -160,6 +175,9 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   }
 
   async spawnWorker(command: SpawnWorkerCommand): Promise<WorkerRecord> {
+    if (this.#requireSink && this.#sink === undefined) {
+      throw new WorkerLifecycleSinkRequired()
+    }
     if (!probeCreationTimeJobAssignment(this.#api)) throw new AtomicJobUnsupported()
     const lease = brandNumber<LeaseGeneration>(++this.#nextLease)
     // G1.4.3: persist the spawn intent BEFORE CreateProcessW so a host crash in
@@ -340,7 +358,7 @@ export class Win32ProcessWorkerHost implements WorkerHost {
    * @returns one reconciliation result per pending journal entry.
    */
   async recoverFromJournal(
-    events: readonly WorkerJournalEvent[],
+    events: readonly CanonicalJournalEvent[],
   ): Promise<Array<{ workerId: WorkerId; osAlive: boolean; identityMatch: boolean; state: string }>> {
     const projection = WorkerLifecycleProjection.rebuild(events)
     const results: Array<{ workerId: WorkerId; osAlive: boolean; identityMatch: boolean; state: string }> = []
