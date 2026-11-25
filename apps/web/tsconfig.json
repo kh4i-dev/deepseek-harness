@@ -26,6 +26,7 @@
     "tests/axioren-command-plane.e2e.ts",
     "tests/axioren-direct-mode.e2e.ts",
     "tests/axioren-pwsh-approval.e2e.ts",
+    "tests/axioren-native-worker.e2e.ts",
     "tests/home-whale.e2e.ts",
     "tests/sidebar-drawer.e2e.ts",
     "tests/creation-recommendations.e2e.ts",

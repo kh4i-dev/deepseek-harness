@@ -19,6 +19,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildBoardView,
+  dispatchStateOf,
   buildGraphView,
   buildOrchestrationViews,
   buildOrchestrationViewsWithReplay,
@@ -79,6 +80,21 @@ function syntheticEvents() {
 
 const CRASH_SEQ = 13 // axio.task.interrupted đầu tiên của B
 const BEFORE_CRASH_SEQ = CRASH_SEQ - 1 // 12: dispatched xong, chưa crash
+
+test('admission state follows the latest sequence rather than event counts', () => {
+  const pause = (seq) => ({ seq, type: 'axio.dispatch.paused' })
+  const resume = (seq) => ({ seq, type: 'axio.dispatch.resumed' })
+  assert.equal(dispatchStateOf([]), null)
+  assert.equal(dispatchStateOf([pause(1), pause(2), resume(3)]), 'open')
+  assert.equal(dispatchStateOf([pause(3), resume(2), resume(1)]), 'paused')
+  assert.equal(dispatchStateOf([pause(1), { type: 'axio.dispatch.resumed' }]), 'paused')
+  const events = [pause(1), pause(2), resume(3)]
+  const views = buildOrchestrationViews(buildOrchestrationProjection(events), events)
+  assert.equal(views.board.system.dispatchState, 'open')
+  assert.equal(views.apps.system.dispatchState, 'open')
+  assert.equal(views.apps.system.dispatchPauseCount, 2)
+  assert.equal(views.apps.system.dispatchResumeCount, 1)
+})
 
 test('board active count includes unfinished states, not only running', () => {
   const tasks = ['accepted', 'running', 'verifying', 'interrupted', 'recovering', 'done', 'blocked', 'failed', 'cancelled']

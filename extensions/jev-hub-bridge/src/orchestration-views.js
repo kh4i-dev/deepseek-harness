@@ -39,17 +39,17 @@ export function replayProjection(events, uptoSeq, opts = {}) {
 const TERMINAL = ['done', 'blocked', 'failed', 'cancelled']
 
 /**
- * Helper: compute admission state from counted pause/resume events.
- * Deterministic rule (AGENTS §5.1):
- *   - no pause/resume event at all → null (UNKNOWN)
- *   - more pauses than resumes → 'paused'
- *   - otherwise → 'open'
+ * Compute admission state from the latest recorded pause/resume event.
+ * No such event means the recorded state is unknown.
  */
 export function dispatchStateOf(events) {
-  const pauseCount = events.filter((e) => e.type === 'axio.dispatch.paused').length
-  const resumeCount = events.filter((e) => e.type === 'axio.dispatch.resumed').length
-  if (pauseCount === 0 && resumeCount === 0) return null
-  return pauseCount > resumeCount ? 'paused' : 'open'
+  let latest = null
+  for (const event of events) {
+    if (event?.type !== 'axio.dispatch.paused' && event?.type !== 'axio.dispatch.resumed') continue
+    if (!Number.isFinite(event.seq)) continue
+    if (latest === null || event.seq > latest.seq) latest = event
+  }
+  return latest === null ? null : latest.type === 'axio.dispatch.paused' ? 'paused' : 'open'
 }
 
 /* ============================== BOARD ============================== */
@@ -597,12 +597,7 @@ export function buildAppsView(projection, events, { uptoSeq = null } = {}) {
   const headSeq = events.length > 0 ? (events[events.length - 1].seq ?? null) : null
   const dispatchPauseCount = events.filter((e) => e.type === 'axio.dispatch.paused').length
   const dispatchResumeCount = events.filter((e) => e.type === 'axio.dispatch.resumed').length
-  // Derived rule (deterministic, from counted events — not a UI guess): admission
-  // is paused while pauses outnumber resumes; equal counts mean open. Unknown
-  // only when the journal carries neither event type yet.
-  const dispatchState = dispatchPauseCount === 0 && dispatchResumeCount === 0
-    ? null
-    : dispatchPauseCount > dispatchResumeCount ? 'paused' : 'open'
+  const dispatchState = dispatchStateOf(events)
   return {
     version: VIEWS_VERSION,
     source: 'projection-v1+events+EXECUTORS catalog (single source — the UI computes nothing itself)',

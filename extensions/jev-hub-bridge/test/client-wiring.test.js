@@ -109,7 +109,7 @@ test('the Agents tab renders agents, and members stay reachable beneath it', () 
   const branch = /tab === 'agents'([\s\S]*?)\n\s*tab === 'replay'/.exec(source)
   assert.notEqual(branch, null, 'the workspace agents branch is present')
   const body = branch[1]
-  assert.match(body, /h\(AgentsView, \{ data \}\)/, 'the agents tab renders the exchange log')
+  assert.match(body, /h\(AgentsView, \{ data, onCreateGoal: \(\) => setTab\('work'\) \}\)/, 'the agents tab renders the exchange log with empty-state action')
   assert.match(body, /h\(MembersView, \{ data, onOpen:/, 'executor membership stays reachable with inspector wiring')
   // Order matters: the exchange log is the tab's subject, membership the appendix.
   assert.ok(body.indexOf('AgentsView') < body.indexOf('MembersView'), 'agents render above members')
@@ -153,11 +153,32 @@ test('replay controls respect the current event and do not claim a recovery mark
   assert.doesNotMatch(replay, /After recovery/)
 })
 
+test('replay never substitutes live or stale data for a selected snapshot', () => {
+  const source = readFileSync(BUNDLE, 'utf8')
+  assert.match(source, /replaySeq == null \? data : replayData\?\.seq === replaySeq \? replayData\.body : null/)
+  assert.match(source, /setReplayData\(\{ seq: replaySeq, body \}\)/)
+  assert.match(source, /if \(!r\.ok\) throw new Error/)
+  assert.match(source, /body\.replay\?\.seq !== replaySeq/)
+  assert.match(source, /body\.live !== false/)
+  assert.match(source, /Could not load snapshot at seq/)
+  assert.match(source, /label: 'Retry', size: 'sm', onClick: onRetry/)
+  assert.match(source, /\[replaySeq, replayAttempt\]/)
+  assert.match(source, /onRetry: \(\) => setReplayAttempt\(\(attempt\) => attempt \+ 1\)/)
+})
+
 test('active task counts are not labelled as running', () => {
   const source = readFileSync(BUNDLE, 'utf8')
   assert.match(source, /\['Active', summary\.active, 'active'\]/)
   assert.match(source, /`\$\{active\} active`/)
   assert.doesNotMatch(source, /\['Running', summary\.active/)
+  assert.match(source, /!countsKnown \? 'status unknown'/)
+  assert.match(source, /!snapshot\.ok \|\| !countsKnown \? 'muted'/)
+})
+
+test('inspector opens on selection and closes when toggled off', () => {
+  const source = readFileSync(BUNDLE, 'utf8')
+  assert.match(source, /useEffect\(\(\) => \{ if \(inspectorTarget != null\) setInspectorOpen\(true\) \}, \[inspectorTarget\]\)/)
+  assert.match(source, /if \(inspectorOpen\) setInspectorTarget\(null\); setInspectorOpen\(\(open\) => !open\)/)
 })
 
 test('the workspace opens the goal composer first', () => {
