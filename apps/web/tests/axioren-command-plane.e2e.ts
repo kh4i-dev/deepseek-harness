@@ -196,7 +196,7 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
   }
 
   /** Open the workspace on the given tab and wait for its view to render. */
-  async function openWorkspaceTab(tab: 'board' | 'work', view: string): Promise<void> {
+  async function openWorkspaceTab(tab: 'board' | 'work' | 'apps', view: string): Promise<void> {
     await openWorkspace()
     await page.locator(`[data-axio-ws-tab="${tab}"]`).click()
     await page.locator(`[data-axio-view="${view}"]`).first().waitFor({ timeout: 15_000 }).catch(() => undefined)
@@ -616,7 +616,7 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
       await page.mouse.up()
     }
     expect(await pane.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
-    await page.getByRole('button', { name: 'Fit', exact: true }).click()
+    await page.getByRole('button', { name: 'Fit the graph to the canvas', exact: true }).click()
     expect(await pane.evaluate(node => node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1)).toBe(true)
     await page.getByRole('button', { name: 'Reset zoom', exact: true }).click()
     const worker = canvas.locator('[data-axio-node-type="worker"]').last()
@@ -627,7 +627,7 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     if (scratch === undefined) throw new Error('harness scratch is unknown')
     const screenshotDir = join(scratch, 'screenshots')
     mkdirSync(screenshotDir, { recursive: true })
-    await page.getByRole('button', { name: 'Fit', exact: true }).click()
+    await page.getByRole('button', { name: 'Fit the graph to the canvas', exact: true }).click()
     await page.screenshot({ path: join(screenshotDir, 'axioren-graph-light.png') })
     try {
       await page.emulateMedia({ colorScheme: 'dark' })
@@ -709,7 +709,9 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     const graphPayload = await bridgeGet('/orchestration') as { graphV2?: { tasks?: Record<string, { sessionId?: string; status?: string }> } }
     const ownTaskId = Object.keys(graphPayload.graphV2?.tasks ?? {}).find(id => id.startsWith(`axio-${goalId}`))
     expect(ownTaskId, `task id for goal ${goalId}`).not.toBe(undefined)
+    if (!ownTaskId) throw new Error('ownTaskId not found')
     const sessionId = graphPayload.graphV2?.tasks?.[ownTaskId]?.sessionId
+    if (!sessionId) throw new Error('sessionId not found')
     expect(sessionId, 'native sessionId in Graph V2 detail').not.toBe(undefined)
     // The journal poller derives spans on a 2s cadence; the loop-owner close is
     // the LAST event of a run — give the poller one cadence before querying.

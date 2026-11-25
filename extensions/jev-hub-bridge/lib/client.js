@@ -283,6 +283,14 @@
   --axio-wash: color-mix(in srgb, var(--axio-ink) 5%, transparent);
   --axio-hover: var(--dsw-alias-interactive-bg-hover);
 
+  /* Dark mode contrast boost: secondary text and subtle elements need more contrast in dark mode.
+     The DSW aliases provide base tokens, but dark mode secondary text often falls below 4.5:1. */
+  @media (prefers-color-scheme: dark) {
+    --axio-ink-2: color-mix(in srgb, var(--dsw-alias-label-primary) 70%, var(--dsw-alias-bg-base));
+    --axio-line: var(--dsw-alias-border-l3);
+    --axio-line-soft: var(--dsw-alias-border-l2);
+  }
+
   /* State tones: MARK paints graphics (3:1), INK paints text (4.5:1).
      The theme's state aliases are mark colors — green-500 measures 2.28:1 on
      white — so the ink tone mixes the hue toward the theme's own primary ink
@@ -572,7 +580,14 @@
 }
 [data-axio-workspace] .ax-btn-ghost {
   border-color: transparent;
-  color: var(--axio-ink-2);
+  color: var(--axio-ink);
+  background: color-mix(in srgb, var(--axio-ink) 8%, transparent);
+}
+[data-axio-workspace] .ax-btn-ghost:enabled:hover {
+  background: color-mix(in srgb, var(--axio-ink) 12%, transparent);
+}
+[data-axio-workspace] .ax-btn-ghost:enabled:active {
+  background: color-mix(in srgb, var(--axio-ink) 16%, transparent);
 }
 [data-axio-workspace] .ax-btn-sm { min-height: 28px; padding: 0 9px; }
 [data-axio-workspace] :is(button, textarea, input, select, summary, [tabindex]):focus-visible {
@@ -903,13 +918,14 @@
   overflow: auto;
   border: 1px solid var(--axio-line);
   border-radius: var(--axio-r-field);
+  padding: 8px;
 }
 .ax-timeline-row {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) 120px;
   gap: 10px;
   width: 100%;
-  padding: 5px 10px;
+  padding: 6px 10px;
   border: none;
   border-bottom: 1px solid var(--axio-line-soft);
   background: transparent;
@@ -917,11 +933,58 @@
   font-size: 12px;
   text-align: start;
   border-radius: 0;
+  position: relative;
 }
 .ax-timeline-row:last-child { border-bottom: none; }
 .ax-timeline-row[aria-current='true'] { background: color-mix(in srgb, var(--axio-accent-mark) 10%, transparent); color: var(--axio-ink); }
+.ax-timeline-row[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--axio-accent-mark);
+  border-radius: 2px;
+}
 .ax-timeline-seq { font-family: var(--ds-font-family-code, ui-monospace, monospace); color: var(--axio-ink); }
 .ax-timeline-type { font-family: var(--ds-font-family-code, ui-monospace, monospace); overflow-wrap: anywhere; }
+
+/* Timeline visual track */
+.ax-timeline-track {
+  position: relative;
+  margin-bottom: 8px;
+  padding-left: 8px;
+}
+.ax-timeline-track::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--axio-line);
+  border-radius: 1px;
+}
+.ax-timeline-event {
+  position: relative;
+  padding-left: 16px;
+  margin-bottom: 4px;
+}
+.ax-timeline-event::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--axio-card);
+}
+.ax-timeline-event[aria-current='true']::before {
+  background: var(--axio-accent-mark);
+  border-color: var(--axio-accent-mark);
+}
 
 /* Lists shared by agents, members, executors, and review. */
 .ax-list { display: grid; gap: 8px; }
@@ -1036,6 +1099,655 @@ button[data-axio-graphv2-task] { cursor: pointer; }
   [data-axio-ws-header] { padding-block: 12px 8px; }
   [data-axio-workspace] [data-axio-view='goal'] { padding: 14px; }
 }
+
+/* ────────────────────────────────────────────────────────────────────────
+   DESIGN SYSTEM — AXIOREN unified component library
+   Utility classes for layout, spacing, typography, color, radius, shadow,
+   transition, focus, overflow, position, z-index, responsive, print.
+   ──────────────────────────────────────────────────────────────────────── */
+
+/* Display */
+.ds-flex { display: flex; }
+.ds-inline-flex { display: inline-flex; }
+.ds-grid { display: grid; }
+.ds-block { display: block; }
+.ds-inline-block { display: inline-block; }
+.ds-hidden { display: none; }
+
+/* Flex Direction */
+.ds-flex-row { flex-direction: row; }
+.ds-flex-col { flex-direction: column; }
+.ds-flex-row-reverse { flex-direction: row-reverse; }
+.ds-flex-col-reverse { flex-direction: column-reverse; }
+
+/* Flex Wrap */
+.ds-flex-wrap { flex-wrap: wrap; }
+.ds-flex-nowrap { flex-wrap: nowrap; }
+
+/* Min Width */
+.ds-min-w-0 { min-width: 0; }
+
+/* Flex Shrink */
+.ds-shrink-0 { flex-shrink: 0; }
+
+/* Word Break */
+.ds-break-words { word-break: break-word; }
+
+/* Justify Content */
+.ds-justify-start { justify-content: flex-start; }
+.ds-justify-center { justify-content: center; }
+.ds-justify-end { justify-content: flex-end; }
+.ds-justify-between { justify-content: space-between; }
+.ds-justify-around { justify-content: space-around; }
+.ds-justify-evenly { justify-content: space-evenly; }
+
+/* Align Items */
+.ds-items-start { align-items: flex-start; }
+.ds-items-center { align-items: center; }
+.ds-items-end { align-items: flex-end; }
+.ds-items-stretch { align-items: stretch; }
+.ds-items-baseline { align-items: baseline; }
+
+/* Align Self */
+.ds-self-auto { align-self: auto; }
+.ds-self-start { align-self: flex-start; }
+.ds-self-center { align-self: center; }
+.ds-self-end { align-self: flex-end; }
+.ds-self-stretch { align-self: stretch; }
+
+/* Gap */
+.ds-gap-0 { gap: 0; }
+.ds-gap-1 { gap: 4px; }
+.ds-gap-2 { gap: 8px; }
+.ds-gap-3 { gap: 12px; }
+.ds-gap-4 { gap: 16px; }
+.ds-gap-5 { gap: 24px; }
+.ds-gap-6 { gap: 32px; }
+
+/* Padding */
+.ds-p-0 { padding: 0; }
+.ds-p-1 { padding: 4px; }
+.ds-p-2 { padding: 8px; }
+.ds-p-3 { padding: 12px; }
+.ds-p-4 { padding: 16px; }
+.ds-p-5 { padding: 24px; }
+.ds-p-6 { padding: 32px; }
+
+.ds-px-1 { padding-inline: 4px; }
+.ds-px-2 { padding-inline: 8px; }
+.ds-px-3 { padding-inline: 12px; }
+.ds-px-4 { padding-inline: 16px; }
+.ds-px-5 { padding-inline: 24px; }
+
+.ds-py-1 { padding-block: 4px; }
+.ds-py-2 { padding-block: 8px; }
+.ds-py-3 { padding-block: 12px; }
+.ds-py-4 { padding-block: 16px; }
+.ds-py-5 { padding-block: 24px; }
+
+.ds-pt-1 { padding-block-start: 4px; }
+.ds-pt-2 { padding-block-start: 8px; }
+.ds-pt-3 { padding-block-start: 12px; }
+.ds-pt-4 { padding-block-start: 16px; }
+
+.ds-pb-1 { padding-block-end: 4px; }
+.ds-pb-2 { padding-block-end: 8px; }
+.ds-pb-3 { padding-block-end: 12px; }
+.ds-pb-4 { padding-block-end: 16px; }
+
+.ds-pl-1 { padding-inline-start: 4px; }
+.ds-pl-2 { padding-inline-start: 8px; }
+.ds-pl-3 { padding-inline-start: 12px; }
+.ds-pl-4 { padding-inline-start: 16px; }
+
+.ds-pr-1 { padding-inline-end: 4px; }
+.ds-pr-2 { padding-inline-end: 8px; }
+.ds-pr-3 { padding-inline-end: 12px; }
+.ds-pr-4 { padding-inline-end: 16px; }
+
+/* Margin */
+.ds-m-0 { margin: 0; }
+.ds-m-auto { margin: auto; }
+.ds-mx-auto { margin-inline: auto; }
+.ds-my-auto { margin-block: auto; }
+
+.ds-mt-1 { margin-block-start: 4px; }
+.ds-mt-2 { margin-block-start: 8px; }
+.ds-mt-3 { margin-block-start: 12px; }
+.ds-mt-4 { margin-block-start: 16px; }
+.ds-mt-5 { margin-block-start: 24px; }
+
+.ds-mb-1 { margin-block-end: 4px; }
+.ds-mb-2 { margin-block-end: 8px; }
+.ds-mb-3 { margin-block-end: 12px; }
+.ds-mb-4 { margin-block-end: 16px; }
+.ds-mb-5 { margin-block-end: 24px; }
+
+.ds-ml-1 { margin-inline-start: 4px; }
+.ds-ml-2 { margin-inline-start: 8px; }
+.ds-ml-3 { margin-inline-start: 12px; }
+.ds-ml-4 { margin-inline-start: 16px; }
+
+.ds-mr-1 { margin-inline-end: 4px; }
+.ds-mr-2 { margin-inline-end: 8px; }
+.ds-mr-3 { margin-inline-end: 12px; }
+.ds-mr-4 { margin-inline-end: 16px; }
+
+.ds-mx-1 { margin-inline: 4px; }
+.ds-mx-2 { margin-inline: 8px; }
+.ds-mx-3 { margin-inline: 12px; }
+.ds-mx-4 { margin-inline: 16px; }
+
+.ds-my-1 { margin-block: 4px; }
+.ds-my-2 { margin-block: 8px; }
+.ds-my-3 { margin-block: 12px; }
+.ds-my-4 { margin-block: 16px; }
+
+/* Typography */
+.ds-text-xs { font-size: 11px; }
+.ds-text-sm { font-size: 12px; }
+.ds-text-base { font-size: 13px; }
+.ds-text-md { font-size: 14px; }
+.ds-text-lg { font-size: 16px; }
+.ds-text-xl { font-size: 20px; }
+.ds-text-xxl { font-size: 24px; }
+
+.ds-font-normal { font-weight: 400; }
+.ds-font-medium { font-weight: 500; }
+.ds-font-semibold { font-weight: 600; }
+.ds-font-bold { font-weight: 700; }
+
+.ds-text-primary { color: var(--axio-ink); }
+.ds-text-secondary { color: var(--axio-ink-2); }
+.ds-text-muted { color: var(--axio-ink-2); }
+.ds-text-accent { color: var(--axio-accent); }
+.ds-text-success { color: var(--axio-ok-ink); }
+.ds-text-warning { color: var(--axio-warn-ink); }
+.ds-text-error { color: var(--axio-bad-ink); }
+
+.ds-leading-tight { line-height: 1.2; }
+.ds-leading-normal { line-height: 1.5; }
+.ds-leading-relaxed { line-height: 1.6; }
+
+.ds-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-truncate-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ds-truncate-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Border Radius */
+.ds-rounded-none { border-radius: 0; }
+.ds-rounded-sm { border-radius: var(--dsw-radius-sm, 4px); }
+.ds-rounded-md { border-radius: var(--dsw-radius-md, 6px); }
+.ds-rounded-lg { border-radius: var(--dsw-radius-lg, 8px); }
+.ds-rounded-xl { border-radius: var(--dsw-radius-xl, 12px); }
+.ds-rounded-full { border-radius: 9999px; }
+
+/* Shadows */
+.ds-shadow-none { box-shadow: none; }
+.ds-shadow-xs { box-shadow: 0 1px 2px color-mix(in srgb, var(--axio-ink) 5%, transparent); }
+.ds-shadow-sm { box-shadow: 0 1px 3px color-mix(in srgb, var(--axio-ink) 8%, transparent); }
+.ds-shadow-md { box-shadow: 0 4px 8px color-mix(in srgb, var(--axio-ink) 10%, transparent); }
+.ds-shadow-lg { box-shadow: 0 8px 16px color-mix(in srgb, var(--axio-ink) 12%, transparent); }
+.ds-shadow-xl { box-shadow: 0 16px 24px color-mix(in srgb, var(--axio-ink) 14%, transparent); }
+
+/* Transitions */
+.ds-transition-fast { transition: all 120ms ease; }
+.ds-transition-normal { transition: all 160ms ease; }
+.ds-transition-slow { transition: all 240ms ease; }
+.ds-transition-all { transition: all 160ms ease; }
+
+/* Focus Visible */
+.ds-focus-visible:focus-visible {
+  outline: 2px solid var(--axio-accent);
+  outline-offset: 2px;
+}
+
+/* Border Colors */
+.ds-border-t { border-top-width: 1px; border-top-style: solid; }
+.ds-border-b { border-bottom-width: 1px; border-bottom-style: solid; }
+.ds-border-l { border-left-width: 1px; border-left-style: solid; }
+.ds-border-r { border-right-width: 1px; border-right-style: solid; }
+.ds-border { border-width: 1px; border-style: solid; }
+
+.ds-border-soft { border-color: var(--axio-line-soft); }
+.ds-border-strong { border-color: var(--axio-line-strong); }
+.ds-border { border-color: var(--axio-line); }
+
+/* Interactive States */
+.ds-hover:hover { cursor: pointer; }
+.ds-disabled { opacity: 0.45; cursor: default; pointer-events: none; }
+
+/* Text Alignment */
+.ds-text-left { text-align: left; }
+.ds-text-center { text-align: center; }
+.ds-text-right { text-align: right; }
+.ds-text-justify { text-align: justify; }
+
+/* Overflow */
+.ds-overflow-hidden { overflow: hidden; }
+.ds-overflow-auto { overflow: auto; }
+.ds-overflow-scroll { overflow: scroll; }
+.ds-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Position */
+.ds-relative { position: relative; }
+.ds-absolute { position: absolute; }
+.ds-fixed { position: fixed; }
+.ds-sticky { position: sticky; }
+
+.ds-inset-0 { inset: 0; }
+
+/* Z-Index */
+.ds-z-dropdown { z-index: 100; }
+.ds-z-sticky { z-index: 200; }
+.ds-z-modal { z-index: 300; }
+.ds-z-popover { z-index: 400; }
+.ds-z-tooltip { z-index: 500; }
+.ds-z-toast { z-index: 600; }
+.ds-z-modal-overlay { z-index: 700; }
+
+/* Responsive */
+@media (max-width: 639px) {
+  .ds-hidden-xs { display: none; }
+}
+@media (min-width: 640px) {
+  .ds-hidden-sm { display: none; }
+}
+@media (min-width: 768px) {
+  .ds-hidden-md { display: none; }
+}
+@media (min-width: 1024px) {
+  .ds-hidden-lg { display: none; }
+}
+@media (min-width: 1280px) {
+  .ds-hidden-xl { display: none; }
+}
+@media (min-width: 1536px) {
+  .ds-hidden-xxl { display: none; }
+}
+
+/* Print */
+@media print {
+  .ds-print-hidden { display: none !important; }
+  .ds-print-block { display: block !important; }
+}
+
+/* ────────────────────────────────────────────────────────────────────────
+   COMPONENT STYLES — Pre-built, consistent components
+   ──────────────────────────────────────────────────────────────────────── */
+
+/* Button */
+.ds-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-sm, 4px);
+  cursor: pointer;
+  transition: all 160ms ease;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ds-btn:disabled { opacity: 0.45; cursor: default; }
+
+.ds-btn-sm {
+  min-height: 28px;
+  padding: 4px 9px;
+  font-size: 12px;
+  padding-inline: 9px;
+}
+
+.ds-btn-md {
+  min-height: 36px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.ds-btn-lg {
+  min-height: 44px;
+  padding: 10px 16px;
+  font-size: 14px;
+}
+
+.ds-btn-primary {
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-label-primary-foreground);
+  border-color: transparent;
+}
+.ds-btn-primary:hover:not(:disabled) {
+  background: var(--dsw-alias-button-primary-hover);
+}
+
+.ds-btn-outline {
+  background: transparent;
+  color: var(--axio-ink);
+  border-color: var(--axio-line-strong);
+}
+.ds-btn-outline:hover:not(:disabled) {
+  background: var(--axio-hover);
+}
+
+.ds-btn-ghost {
+  background: color-mix(in srgb, var(--axio-ink) 8%, transparent);
+  color: var(--axio-ink);
+  border-color: transparent;
+}
+.ds-btn-ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--axio-ink) 12%, transparent);
+}
+.ds-btn-ghost:active:not(:disabled) {
+  background: color-mix(in srgb, var(--axio-ink) 16%, transparent);
+}
+
+.ds-btn-danger {
+  background: color-mix(in srgb, var(--axio-bad-mark) 8%, transparent);
+  color: var(--axio-bad-ink);
+  border: 1px solid color-mix(in srgb, var(--axio-bad-mark) 32%, var(--axio-line));
+}
+.ds-btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--axio-bad-mark) 12%, transparent);
+}
+
+/* Input */
+.ds-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--axio-ink);
+  background: var(--axio-bg);
+  border: 1px solid var(--axio-line);
+  border-radius: var(--dsw-radius-md, 6px);
+  transition: all 160ms ease;
+}
+.ds-input::placeholder { color: var(--axio-ink-2); }
+.ds-input:focus { outline: none; border-color: var(--axio-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--axio-accent) 20%, transparent); }
+.ds-input:disabled { opacity: 0.45; cursor: not-allowed; }
+.ds-input[aria-invalid="true"] { border-color: var(--axio-bad-mark); }
+.ds-input-sm { min-height: 28px; padding: 6px 10px; font-size: 12px; }
+.ds-input-lg { min-height: 44px; padding: 10px 14px; font-size: 14px; }
+
+/* Textarea */
+.ds-textarea {
+  min-height: 112px;
+  padding: 10px 12px;
+  font-size: 13px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+/* Select */
+.ds-select {
+  min-height: 36px;
+  padding: 8px 12px;
+  font-size: 13px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2357606a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-inline-end: 36px;
+}
+
+/* Card */
+.ds-card {
+  background: var(--axio-card);
+  border: 1px solid var(--axio-line);
+  border-radius: var(--dsw-radius-lg, 8px);
+  padding: 16px;
+  background-clip: padding-box;
+}
+
+/* Badge / Chip */
+.ds-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 18px;
+  border-radius: 9999px;
+}
+.ds-badge-sm { padding: 1px 6px; font-size: 11px; }
+.ds-badge-lg { padding: 2px 10px; font-size: 13px; }
+
+/* Status Chip (with tone) */
+.ds-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 9999px;
+}
+.ds-status-chip[data-tone="ok"] { color: var(--axio-ok-ink); background: color-mix(in srgb, var(--axio-ok-mark) 14%, transparent); border: 1px solid var(--axio-ok-mark); }
+.ds-status-chip[data-tone="warn"] { color: var(--axio-warn-ink); background: color-mix(in srgb, var(--axio-warn-mark) 14%, transparent); border: 1px solid var(--axio-warn-mark); }
+.ds-status-chip[data-tone="bad"] { color: var(--axio-bad-ink); background: color-mix(in srgb, var(--axio-bad-mark) 14%, transparent); border: 1px solid var(--axio-bad-mark); }
+.ds-status-chip[data-tone="accent"] { color: var(--axio-accent-ink); background: color-mix(in srgb, var(--axio-accent-mark) 14%, transparent); border: 1px solid var(--axio-accent-mark); }
+.ds-status-chip[data-tone="muted"] { color: var(--axio-ink-2); background: var(--axio-wash); border: 1px solid var(--axio-line); }
+
+/* Avatar */
+.ds-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: var(--axio-wash);
+  color: var(--axio-ink);
+  font-weight: 500;
+}
+.ds-avatar-xs { width: 24px; height: 24px; font-size: 10px; }
+.ds-avatar-sm { width: 32px; height: 32px; font-size: 12px; }
+.ds-avatar-md { width: 40px; height: 40px; font-size: 14px; }
+.ds-avatar-lg { width: 48px; height: 48px; font-size: 16px; }
+.ds-avatar-xl { width: 56px; height: 56px; font-size: 18px; }
+
+/* Skeleton */
+.ds-skeleton {
+  background: linear-gradient(90deg, var(--axio-wash) 25%, color-mix(in srgb, var(--axio-ink) 10%, transparent) 37%, var(--axio-wash) 63%);
+  background-size: 200% 100%;
+  animation: ds-skeleton-shimmer 1.5s infinite;
+  border-radius: var(--dsw-radius-sm, 4px);
+}
+@keyframes ds-skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.ds-skeleton-text { height: 12px; border-radius: 4px; }
+.ds-skeleton-circle { border-radius: 50%; }
+.ds-skeleton-rect { border-radius: var(--dsw-radius-sm, 4px); }
+
+/* Divider */
+.ds-divider { border: 0; border-top: 1px solid var(--axio-line); }
+.ds-divider-soft { border-top: 1px solid var(--axio-line-soft); }
+.ds-divider-strong { border-top: 1px solid var(--axio-line-strong); }
+.ds-divider-dashed { border-top: 1px dashed var(--axio-line-strong); }
+
+/* Tooltip */
+.ds-tooltip {
+  position: absolute;
+  z-index: 500;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--axio-bg);
+  background: var(--axio-ink);
+  border-radius: var(--dsw-radius-sm, 4px);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Toast */
+.ds-toast {
+  padding: 12px 16px;
+  border-radius: var(--dsw-radius-md, 6px);
+  background: var(--axio-card);
+  border: 1px solid var(--axio-line);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--axio-ink) 10%, transparent);
+}
+
+/* Modal */
+.ds-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 700;
+  background: color-mix(in srgb, var(--axio-ink) 50%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.ds-modal {
+  background: var(--axio-card);
+  border-radius: var(--dsw-radius-lg, 8px);
+  padding: 24px;
+  max-width: 560px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 24px 48px color-mix(in srgb, var(--axio-ink) 20%, transparent);
+}
+
+/* Dropdown / Popover */
+.ds-dropdown {
+  position: absolute;
+  z-index: 400;
+  min-width: 200px;
+  background: var(--axio-card);
+  border: 1px solid var(--axio-line);
+  border-radius: var(--dsw-radius-md, 6px);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--axio-ink) 12%, transparent);
+  padding: 8px;
+}
+.ds-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--axio-ink);
+  border-radius: var(--dsw-radius-sm, 4px);
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.ds-dropdown-item:hover { background: var(--axio-hover); }
+.ds-dropdown-item:focus-visible { outline: 2px solid var(--axio-accent); outline-offset: -2px; }
+.ds-dropdown-divider { height: 1px; background: var(--axio-line-soft); margin: 4px 0; }
+
+/* Tabs */
+.ds-tabs {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--axio-line-soft);
+}
+.ds-tab {
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--axio-ink-2);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: color 120ms ease;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.ds-tab:hover { color: var(--axio-ink); }
+.ds-tab[aria-selected="true"] {
+  color: var(--axio-accent);
+  border-bottom-color: var(--axio-accent);
+}
+.ds-tab:focus-visible { outline: 2px solid var(--axio-accent); outline-offset: -2px; }
+
+/* List */
+.ds-list {
+  display: grid;
+  gap: 8px;
+}
+.ds-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--dsw-radius-sm, 4px);
+  transition: background 120ms ease;
+}
+.ds-list-item:hover { background: var(--axio-hover); }
+.ds-list-item:focus-visible { outline: 2px solid var(--axio-accent); outline-offset: -2px; }
+
+/* Table */
+.ds-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ds-table th {
+  text-align: left;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--axio-ink-2);
+  border-bottom: 1px solid var(--axio-line-soft);
+  white-space: nowrap;
+}
+.ds-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--axio-line-soft);
+}
+.ds-table tbody tr:hover { background: var(--axio-hover); }
+.ds-table tbody tr:last-child td { border-bottom: 0; }
+
+/* Empty State */
+.ds-empty-state {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: 32px 20px;
+  text-align: center;
+  border: 1px dashed var(--axio-line-strong);
+  border-radius: var(--dsw-radius-lg, 8px);
+  color: var(--axio-ink-2);
+  max-width: 560px;
+  margin: 0 auto;
+}
+.ds-empty-state-title { font-size: 14px; font-weight: 500; color: var(--axio-ink); }
+.ds-empty-state-hint { font-size: 13px; max-width: 46ch; }
+.ds-empty-state-action { margin-top: 8px; }
+
+/* Scrollbar */
+.ds-scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--axio-line) transparent;
+}
+.ds-scrollbar-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+.ds-scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+.ds-scrollbar-thin::-webkit-scrollbar-thumb {
+  background: var(--axio-line);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.ds-scrollbar-thin::-webkit-scrollbar-thumb:hover { background: var(--axio-line-strong); }
+
+/* Skip Link */
+.ds-skip-link {
+  position: absolute;
+  top: -100%;
+  left: 0;
+  padding: 12px 24px;
+  background: var(--axio-accent);
+  color: var(--axio-on-accent);
+  z-index: 10000;
+  font-weight: 500;
+  border-radius: 0 0 var(--dsw-radius-md) 0;
+  transition: top 160ms ease;
+}
+.ds-skip-link:focus { top: 0; }
 `
 
       /* ---------------- primitives ---------------- */
@@ -1316,7 +2028,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               }],
             }),
             Array.isArray(verify.results) && verify.results.length > 0
-              ? h('div', { className: 'ax-list', style: { marginBlockStart: '8px' } },
+              ? h('div', { className: 'ax-list ds-mt-2' },
                 verify.results.map((r, i) => h('div', { key: i, className: 'ax-row' },
                   h('div', { className: 'ax-row-head' },
                     h('span', { className: 'ax-row-title', style: { color: r.ok ? 'var(--axio-ok-ink)' : 'var(--axio-bad-ink)' } }, `${r.ok ? '✓' : '✗'} ${r.type}`),
@@ -1380,21 +2092,24 @@ button[data-axio-graphv2-task] { cursor: pointer; }
             : null)
       }
 
-      function BoardView({ data, onOpen, detailTask, replaySeq, commands, stoppable, onCommand, busy }) {
+      function BoardView({ data, onOpen, detailTask, replaySeq, commands, stoppable, onCommand, busy, onCreateGoal }) {
         const board = data?.views?.board
         const census = board?.census ?? null
         const goals = board?.goals ?? []
         const dispatchState = board?.system?.dispatchState ?? null
         // Exactly-one guard: RUNNING/UNKNOWN → Pause; PAUSED → Resume; UNKNOWN → guidance line only.
         const action = dispatchState === 'paused' ? 'resume' : 'pause'
-        const disabled = busy || (dispatchState != null && dispatchState !== 'paused')
+        // Pause stays available even when the dispatch state is UNKNOWN (fresh
+        // journal): pausing is idempotent and journalled, so an operator can
+        // always close admission; resume only exists once a pause is known.
+        const disabled = busy || !commands.has(`dispatch.${action}`)
         return h('div', { 'data-axio-view': 'board' },
           h('div', { 'data-axio-board-header': 'true' },
             h(SectionHead, {
               title: 'Work board',
               caption: goals.length === 0 ? undefined : `${goals.length} goal`,
             }),
-            h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+            h('div', { className: 'ds-flex ds-gap-2 ds-items-center' },
               h(AxButton, {
                 label: dispatchState === 'paused' ? 'Resume new tasks' : 'Pause new tasks',
                 disabled,
@@ -1416,23 +2131,33 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               census?.reconcile
                 ? (census.reconcile.consistent ? ' ✓ consistent' : ' ⚠ count mismatch')
                 : ''),
-            h('div', { className: 'ax-body-text', style: { marginBlockStart: '6px' } },
+            h('div', { className: 'ax-body-text ds-mt-2' },
               'A board card is a goal · a member is an executor group · Hub subtasks are internal runs inside the Hub, not bridge tasks.',
-              h('div', { style: { marginBlockStart: '4px' } }, census?.relationNote ?? h(Unknown, { what: 'census relationNote' })))),
+              h('div', { className: 'ds-mt-1' }, census?.relationNote ?? h(Unknown, { what: 'census relationNote' })))),
           goals.length === 0
             ? h(EmptyState, {
               what: 'No goals yet',
-              hint: 'Open the Work tab to create the first goal — the engine routes and runs it.',
+              hint: 'Create a goal in Work to start orchestrating. Goals, tasks, and their execution status will appear here.',
+              action: h(AxButton, { label: 'Go to Work', variant: 'primary', onClick: () => setTab('work') }),
             })
             : null,
           goals.map((goal) => h('div', { key: goal.goalId, 'data-axio-goal': goal.goalId },
-            h('div', { className: 'ax-goal-head', onClick: () => onOpen({ kind: 'goal', id: goal.goalId }), role: 'button', 'aria-label': `Open goal ${goal.goalId}` },  // clickable heading
-              h('div', { style: { minWidth: 0 } },
+            h('div', {
+              className: 'ax-goal-head',
+              onClick: () => onOpen({ kind: 'goal', id: goal.goalId }),
+              role: 'button', tabIndex: 0, 'aria-label': `Open goal ${goal.goalId}`,
+              onKeyDown: (event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                onOpen({ kind: 'goal', id: goal.goalId })
+              },
+            },
+              h('div', { className: 'ds-min-w-0' },
                 h('h3', { 'data-axio-board-title': 'true' }, goal.text ?? goal.goalId),
                 h('div', { className: 'ax-goal-meta' },
                   h('span', { 'data-axio-goal-tasks': String(goal.tasks?.length ?? 0) }, `${goal.tasks?.length ?? 0} task`),
                   h(VerdictChip, { verdict: goal.verdict }))),
-              h('span', { className: 'ax-caption', style: { overflowWrap: 'anywhere' } }, goal.goalId)),
+              h('span', { className: 'ax-caption ds-truncate ds-break-words' }, goal.goalId)),
             goal.tasks.map((t) => h(TaskCard, { key: t.taskId, task: t, onOpen, selected: t.taskId === detailTask, commands, stoppable, onCommand, busy })))))
       }
 
@@ -1517,7 +2242,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         return h('div', { 'data-axio-view': 'graph', 'data-axio-view-variant': 'graph-v2' },
           h(SectionHead, { title: 'Orchestration overview', caption: `${nodes.length} node · ${edges.length} edge · built only from canonical events (no synthetic nodes)` }),
           nodes.length === 0 ? h(EmptyState, { what: 'Nothing to draw yet', hint: 'Create a goal in Work. Goals, executors and review results appear here as journal events are recorded.', action: h(AxButton, { label: 'Go to Work', variant: 'primary', onClick: onCreateGoal }) }) : null,
-          nodes.length > 0 ? h('div', { 'data-axio-graphv2-filter': 'true', style: { display: 'flex', alignItems: 'center', gap: 8, marginBlockEnd: 8 } },
+          nodes.length > 0 ? h('div', { 'data-axio-graphv2-filter': 'true', className: 'ds-flex ds-items-center ds-gap-2 ds-mb-2' },
             h('label', { htmlFor: 'axio-graphv2-status-filter', className: 'ax-caption' }, 'Filter tasks by state'),
             h('select', {
               id: 'axio-graphv2-status-filter',
@@ -1605,7 +2330,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
             nodes.length > 0 ? h('div', { 'data-axio-graph-controls': 'true', role: 'group', 'aria-label': 'Graph view controls' },
               h(AxButton, { label: '−', size: 'sm', title: 'Zoom out', onClick: () => adjustZoom(1 / 1.25), disabled: zoom <= 0.15, attributes: { 'aria-label': 'Zoom out' } }),
               h(AxButton, { label: '+', size: 'sm', title: 'Zoom in', onClick: () => adjustZoom(1.25), disabled: zoom >= 2.5, attributes: { 'aria-label': 'Zoom in' } }),
-              h(AxButton, { label: 'Fit', size: 'sm', title: 'Fit the graph to the canvas', onClick: fit }),
+              h(AxButton, { label: 'Fit', size: 'sm', title: 'Fit the graph to the canvas', onClick: fit, attributes: { 'aria-label': 'Fit the graph to the canvas' } }),
               h(AxButton, { label: Math.round(zoom * 100) + '%', size: 'sm', title: 'Reset zoom', onClick: () => setZoom(1), attributes: { 'aria-label': 'Reset zoom' } })) : null),
           nodes.length > 0 ? h('div', { 'data-axio-graph-legend': 'true' },
             Object.entries(EDGE_STYLE).map(([kind, style]) => h('span', { key: kind, className: 'ax-legend-item' },
@@ -1640,16 +2365,21 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                 const a = byId.get(e.from); const b = byId.get(e.to)
                 if (!a || !b) return null
                 const pa = pos(a); const pb = pos(b)
+                const horizontal = pa.y === pb.y && pa.x !== pb.x
+                const rightward = pb.x > pa.x
                 const upward = pb.y < pa.y
-                const x1 = pa.x + L.nodeWidth / 2
-                const x2 = pb.x + L.nodeWidth / 2
-                const y1 = pa.y + (upward ? 0 : L.nodeHeight)
-                const y2 = pb.y + (upward ? L.nodeHeight : 0)
+                const x1 = pa.x + (horizontal ? (rightward ? L.nodeWidth : 0) : L.nodeWidth / 2)
+                const x2 = pb.x + (horizontal ? (rightward ? 0 : L.nodeWidth) : L.nodeWidth / 2)
+                const y1 = pa.y + (horizontal ? L.nodeHeight / 2 : upward ? 0 : L.nodeHeight)
+                const y2 = pb.y + (horizontal ? L.nodeHeight / 2 : upward ? L.nodeHeight : 0)
                 const bend = (y1 + y2) / 2
+                const bendX = (x1 + x2) / 2
                 return h('path', {
                   key: e.id, 'data-axio-edge': e.kind, fill: 'none', className: 'ax-edge',
                   'data-tone': EDGE_STYLE[e.kind]?.stroke ?? 'muted',
-                  d: 'M ' + x1 + ' ' + y1 + ' C ' + x1 + ' ' + bend + ', ' + x2 + ' ' + bend + ', ' + x2 + ' ' + y2,
+                  d: horizontal
+                    ? 'M ' + x1 + ' ' + y1 + ' C ' + bendX + ' ' + y1 + ', ' + bendX + ' ' + y2 + ', ' + x2 + ' ' + y2
+                    : 'M ' + x1 + ' ' + y1 + ' C ' + x1 + ' ' + bend + ', ' + x2 + ' ' + bend + ', ' + x2 + ' ' + y2,
                   strokeWidth: e.kind === 'recovery' ? 2.5 : 2,
                   strokeDasharray: EDGE_STYLE[e.kind]?.dash ?? undefined,
                   markerEnd: `url(#axio-arrow-${e.kind})`,
@@ -1696,12 +2426,13 @@ button[data-axio-graphv2-task] { cursor: pointer; }
 
       /* ---------------- REPLAY ---------------- */
 
-      function ReplayView({ data, replaySeq, setReplaySeq, replayData, replayLoading }) {
+      function ReplayView({ data, replaySeq, setReplaySeq, replayData, replayLoading, replayError, onRetry }) {
         const timeline = data?.timeline ?? []
         const headSeq = data?.headSeq ?? 0
         // marker crash: seq của event interrupted ĐẦU TIÊN (trước đó 1 nhịp = TRƯỚC crash)
         const crashSeq = timeline.find((e) => e.type === 'axio.task.interrupted')?.seq ?? null
-        const shown = replayData ?? data
+        const shown = replaySeq == null ? data : replayData?.seq === replaySeq ? replayData.body : null
+        const currentError = replaySeq != null && replayError?.seq === replaySeq
         const board = shown?.views?.board
         // tasks nằm trong goals[].tasks (board view shape) — flatten để snapshot hiển thị.
         const snapTasks = (board?.goals ?? []).flatMap((g) => g.tasks ?? [])
@@ -1718,8 +2449,8 @@ button[data-axio-graphv2-task] { cursor: pointer; }
             title: 'Replay',
             caption: `state rebuilt at eventSeq through foldEvents (read-only, side effects never re-executed). head = ${headSeq}`,
           }),
-          h('div', { className: 'ax-stepper', role: 'group', 'aria-label': 'Replay transport' },
-            h(AxButton, { label: '● Live', size: 'sm', onClick: () => setReplaySeq(null), attributes: { 'data-axio-replay-live': 'true', 'aria-pressed': replaySeq == null ? 'true' : 'false' } }),
+          h('div', { className: 'ax-stepper ds-flex ds-items-center ds-gap-2', role: 'group', 'aria-label': 'Replay transport' },
+            h(AxButton, { label: '● Live', size: 'sm', onClick: () => setReplaySeq(null), attributes: { 'data-axio-replay-live': 'true', 'aria-pressed': replaySeq == null ? 'true' : 'false', 'aria-label': 'Live mode' } }),
             step('Start', 0, 'Replay to the initial state before events', currentSeq === 0),
             step('Previous', Math.max(0, currentSeq - 1), 'Replay one event back', currentSeq === 0),
             h('span', { 'data-axio-replay-seq': 'current', className: 'ax-stepper-readout' },
@@ -1728,61 +2459,74 @@ button[data-axio-graphv2-task] { cursor: pointer; }
             step('Latest', headSeq, 'Replay to the newest event', currentSeq >= headSeq),
             crashSeq != null
               ? [
-                  h(AxButton, { key: 'bc', label: 'Before crash', size: 'sm', onClick: () => setReplaySeq(Math.max(0, crashSeq - 1)), attributes: { 'data-axio-replay-marker': 'before-crash' } }),
+                  h(AxButton, { key: 'bc', label: 'Before crash', size: 'sm', onClick: () => setReplaySeq(Math.max(0, crashSeq - 1)), attributes: { 'data-axio-replay-marker': 'before-crash', 'aria-label': 'Replay to before crash' } }),
                 ]
               : h('span', { className: 'ax-caption' }, 'no crash event in history — the marker stays off')),
-          h(Card, { attributes: { 'data-axio-replay-snapshot': 'true' } },
+          replaySeq != null && (!shown || shown?.replay?.known === false)
+            ? shown?.replay?.known === false
+              ? h('div', { role: 'status', 'data-axio-replay-unavailable': 'true' }, `Snapshot at seq ${replaySeq} is beyond the available history.`)
+              : h('div', { role: currentError ? 'alert' : 'status', 'data-axio-replay-unavailable': 'true' },
+              currentError ? `Could not load snapshot at seq ${replaySeq}. ` : `Loading snapshot at seq ${replaySeq}…`,
+              currentError ? h(AxButton, { label: 'Retry', size: 'sm', onClick: onRetry, attributes: { 'aria-label': 'Retry loading snapshot' } }) : null)
+            : h(Card, { attributes: { 'data-axio-replay-snapshot': 'true', 'aria-busy': replayLoading ? 'true' : undefined } },
             h('div', { className: 'ax-caption' },
-              replayLoading ? 'rebuilding…' : replaySeq == null ? 'viewing live' : `snapshot @ seq ${replaySeq}${shown?.replay?.known === false ? ' — seq beyond head: data shows UNKNOWN' : ''}`),
-            h('div', { style: { marginBlockStart: '8px' } },
+              replaySeq == null ? 'viewing live' : `snapshot @ seq ${replaySeq}${shown?.replay?.known === false ? ' — seq beyond head: data shows UNKNOWN' : ''}`),
+            h('div', { className: 'ds-mt-2' },
               h('span', { className: 'ax-caption' }, 'state: '),
               snapTasks.length === 0
                 ? h('span', { className: 'ax-row-meta' }, 'no task yet (no events at this seq)')
                 : h('div', { className: 'ax-task-facts' }, snapTasks.map((t) => h('span', {
                   key: t.taskId, 'data-axio-replay-task-status': `${t.name}:${t.status}`, className: 'ax-fact-chip',
                 }, h(StatusChip, { status: t.status }), ' ', t.name)))),
-            h('div', { style: { marginBlockStart: '8px' } },
+            h('div', { className: 'ds-mt-2' },
               h('span', { className: 'ax-caption' }, 'goal verdict: '),
               (board?.goals ?? []).map((g) => g.verdict).filter(Boolean).length
                 ? h('div', { className: 'ax-task-facts' }, (board?.goals ?? []).map((g) => h('span', {
                   key: g.goalId, 'data-axio-replay-goal-verdict': g.verdict ?? UNKNOWN, className: 'ax-fact-chip',
                 }, h(VerdictChip, { verdict: g.verdict }))))
                 : h('span', { className: 'ax-row-meta' }, 'no verdict yet')),
-            h('div', { style: { marginBlockStart: '8px' } },
+            h('div', { className: 'ds-mt-2' },
               h('span', { className: 'ax-caption' }, 'graph: '),
               h('span', { className: 'ax-row-meta' },
-                `${shown?.views?.graph?.counts?.nodes ?? 0} node · ${shown?.views?.graph?.counts?.edges ?? 0} edge · agents exchange: ${shown?.views?.agents?.exchanges?.length ?? 0}`))),
+                `${shown?.views?.graph?.counts?.nodes ?? UNKNOWN} node · ${shown?.views?.graph?.counts?.edges ?? UNKNOWN} edge · agents exchange: ${Array.isArray(shown?.views?.agents?.exchanges) ? shown.views.agents.exchanges.length : UNKNOWN}`))),
           h('div', { 'data-axio-replay-timeline': 'true', className: 'ax-timeline' },
-            timeline.length === 0 ? h('div', { style: { padding: '10px' }, className: 'ax-row-meta' }, 'no events yet') : null,
-            [...timeline].reverse().map((e) => h('button', {
-              key: e.seq,
-              type: 'button',
-              'data-axio-timeline-row': e.seq,
-              'aria-current': replaySeq === e.seq ? 'true' : undefined,
-              className: 'ax-timeline-row',
-              onClick: () => setReplaySeq(e.seq),
-            },
-              h('span', { className: 'ax-timeline-seq' }, e.seq),
-              h('span', { className: 'ax-timeline-type' }, e.type),
-              h('span', null, e.taskId ? String(e.taskId).split('-').slice(-1)[0] : (e.goalId ? 'goal' : '')))))
+            timeline.length === 0
+              ? h('div', { className: 'ax-row-meta ds-p-4 ds-text-center' }, 'no events yet')
+              : h('div', { className: 'ax-timeline-track' },
+                  [...timeline].reverse().map((e) => h('div', {
+                    key: e.seq,
+                    'data-axio-timeline-row': e.seq,
+                    'aria-current': replaySeq === e.seq ? 'true' : undefined,
+                    className: 'ax-timeline-event',
+                    onClick: () => setReplaySeq(e.seq),
+                    role: 'button',
+                    tabIndex: 0,
+                    onKeyDown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setReplaySeq(e.seq) } },
+                  },
+                    h('span', { className: 'ax-timeline-seq' }, e.seq),
+                    h('span', { className: 'ax-timeline-type' }, e.type),
+                    h('span', null, e.taskId ? String(e.taskId).split('-').slice(-1)[0] : (e.goalId ? 'goal' : '')))
+                  ))
         )
-      }
+      )
+    }
 
       /* ---------------- SHARED AGENT BOARD ---------------- */
 
-      function AgentsView({ data }) {
+      function AgentsView({ data, onCreateGoal }) {
         const agents = data?.views?.agents
         const rows = agents?.exchanges ?? []
         const kindTone = { review: 'warn', repair: 'bad', recovery: 'warn', reconcile: 'accent', verdict: 'ok' }
         return h('div', { 'data-axio-view': 'agents' },
           h(SectionHead, {
-            title: 'Agent exchanges',
-            caption: `${rows.length} exchange · source: ${agents?.source ?? UNKNOWN}${agents?.note ? ` · ${agents.note}` : ''}`,
+            title: 'Agent Exchanges',
+            caption: `${rows.length} exchange${rows.length !== 1 ? 's' : ''} · ${agents?.source ?? UNKNOWN}${agents?.note ? ` · ${agents.note}` : ''}`,
           }),
           rows.length === 0
             ? h(EmptyState, {
               what: 'No agent exchanges yet',
-              hint: 'Each review verdict, repair run, and recovery/reconcile produces an exchange here with the seq to check against the journal.',
+              hint: 'Exchanges are created when a review verdict is issued, a repair runs, or a recovery/reconcile occurs. Each exchange links to the journal seq for verification.',
+              action: onCreateGoal ? h(AxButton, { label: 'Go to Work', variant: 'primary', onClick: onCreateGoal }) : null,
             })
             : h('div', { className: 'ax-list' }, rows.map((x) => h('div', {
               key: x.seq, 'data-axio-agent-row': x.kind, 'data-axio-agent-seq': x.seq, className: 'ax-row',
@@ -1844,17 +2588,17 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                 h('option', { value: 'dispatcher' }, 'Model and tools'))),
             complexity === 'multi-step'
               ? h('label', null,
-                h('input', { type: 'checkbox', 'data-axio-goal-verify': 'true', checked: independent, onChange: (e) => setIndependent(e.target.checked) }), 'Independent verify')
-              : h('label', null, 'Output path',
+                h('input', { type: 'checkbox', 'data-axio-goal-verify': 'true', id: 'axio-goal-verify', checked: independent, onChange: (e) => setIndependent(e.target.checked) }), 'Independent verify')
+              : h('label', { htmlFor: 'axio-goal-artifact' }, 'Output path',
                 h('input', {
                   type: 'text',
-                  'data-axio-goal-artifact': 'true',
+                  'data-axio-goal-artifact': 'true', id: 'axio-goal-artifact',
                   value: artifactPath,
                   placeholder: 'notes/out.md',
                   onChange: (e) => setArtifactPath(e.target.value),
                 })),
-            complexity === 'dispatcher' ? h('label', null, 'Token budget',
-              h('input', { type: 'number', min: 0, step: 1, 'data-axio-goal-budget': 'true', value: budget,
+            complexity === 'dispatcher' ? h('label', { htmlFor: 'axio-goal-budget' }, 'Token budget',
+              h('input', { type: 'number', min: 0, step: 1, 'data-axio-goal-budget': 'true', id: 'axio-goal-budget', value: budget,
                 placeholder: 'Not declared', onChange: (event) => setBudget(event.target.value) }),
               h('small', null, 'Stops before the next call once the budget is spent; an in-flight request may exceed it.')) : null,
             h(AxButton, {
@@ -1981,10 +2725,19 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         const canTest = commands?.has?.('adapter.test') === true
         const canToggle = commands?.has?.(disabled ? 'adapter.enable' : 'adapter.disable') === true
         const stop = (fn) => (event) => { event.stopPropagation(); fn?.(event) }
-        return h('div', { 'data-axio-app': ex.id, className: 'ax-row', tabIndex: 0, role: 'button', 'aria-label': `Inspect executor ${ex.id}`, onClick: () => onOpen?.({ kind: 'executor', id: ex.id }) },
+        return h('div', {
+              'data-axio-app': ex.id, className: 'ax-row', tabIndex: 0, role: 'button',
+              'aria-label': `Inspect executor ${ex.id}`,
+              onClick: () => onOpen?.({ kind: 'executor', id: ex.id }),
+              onKeyDown: (event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                onOpen?.({ kind: 'executor', id: ex.id })
+              },
+            },
           h('div', { className: 'ax-row-head' },
             h('span', { className: 'ax-row-title' }, EX_SHORT_NAME[ex.id] ?? ex.title ?? ex.id),
-            h('span', { style: { display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 } },
+            h('span', { className: 'ds-flex ds-items-center ds-gap-2 ds-shrink-0' },
               h('span', { className: 'ax-avail-badge', 'data-tone': disabled ? 'danger' : tone }, disabled ? 'DISABLED' : availLabel),
               h(StatusChip, { status: ex.health?.state }))),
           ex.app ? h('div', { className: 'ax-row-meta' }, ex.app) : null,
@@ -2002,7 +2755,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               ...(avail?.basis ? [{ key: 'availability basis', value: avail.basis }] : []),
             ],
           }),
-          (canTest || canToggle) ? h('div', { className: 'ax-row-actions', style: { display: 'flex', gap: 8, marginBlockStart: 8 } },
+          (canTest || canToggle) ? h('div', { className: 'ax-row-actions ds-flex ds-gap-2 ds-mt-2' },
             canTest ? h(AxButton, {
               label: 'Test connection',
               disabled: busy,
@@ -2047,16 +2800,19 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         const dispatchState = sys?.dispatchState ?? null
         // Exactly-one guard: same rule as BoardView.
         const action = dispatchState === 'paused' ? 'resume' : 'pause'
-        const disabled = busy || (dispatchState != null && dispatchState !== 'paused')
+        // Pause stays available even when the dispatch state is UNKNOWN (fresh
+        // journal): pausing is idempotent and journalled, so an operator can
+        // always close admission; resume only exists once a pause is known.
+        const disabled = busy || !commands.has(`dispatch.${action}`)
         const executors = apps?.executors ?? []
         return h('div', { 'data-axio-view': 'apps' },
           h(SectionHead, { title: 'Executors', caption: `${executors.length} executor · source: ${apps?.source ?? UNKNOWN}` }),
           executors.length > 0
             ? h('div', { className: 'ax-list' }, executors.map((ex) => h(ExecutorCard, { key: ex.id, ex, onOpen, commands, onCommand, busy })))
             : h(EmptyState, { what: 'No executors registered', hint: 'The list comes from the catalog plus the journal; no executor has appeared yet.' }),
-          h('div', { 'data-axio-apps-system': 'true', className: 'ax-inspector-section', style: { marginBlockStart: '20px' } },
+          h('div', { 'data-axio-apps-system': 'true', className: 'ax-inspector-section ds-mt-5' },
             h(SectionHead, { title: 'System' }),
-            h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', marginBlockEnd: '12px' } },
+            h('div', { className: 'ds-flex ds-gap-2 ds-items-center ds-mb-3' },
               h(AxButton, {
                 label: dispatchState === 'paused' ? 'Resume new tasks' : 'Pause new tasks',
                 disabled,
@@ -2094,10 +2850,13 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         // The inspector is collapsible: tasks and evidence stay one click away
         // while the main column can take the full width when the reader wants it.
         const [inspectorOpen, setInspectorOpen] = useState(true)
+        useEffect(() => { if (inspectorTarget != null) setInspectorOpen(true) }, [inspectorTarget])
 
         const [replaySeq, setReplaySeq] = useState(null)
         const [replayData, setReplayData] = useState(null)
         const [replayLoading, setReplayLoading] = useState(false)
+        const [replayError, setReplayError] = useState(null)
+        const [replayAttempt, setReplayAttempt] = useState(0)
 
         const refreshSurface = useCallback(() => {
           commandApi.surface().then((s) => {
@@ -2115,16 +2874,20 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         // Replay reads the same endpoint with ?seq= so the workspace shows a fold
         // of recorded events; it never re-executes a side effect.
         useEffect(() => {
-          if (replaySeq == null) { setReplayData(null); return undefined }
+          if (replaySeq == null) { setReplayData(null); setReplayLoading(false); setReplayError(null); return undefined }
           let cancelled = false
           setReplayLoading(true)
+          setReplayError(null)
           fetch(`/axio-bridge/orchestration?seq=${replaySeq}`, { cache: 'no-store', credentials: 'same-origin' })
-            .then((r) => r.json())
-            .then((body) => { if (!cancelled) setReplayData(body) })
-            .catch(() => { if (!cancelled) setReplayData(null) })
+            .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() })
+            .then((body) => {
+              if (!body || body.ok !== true || body.live !== false || body.replay?.seq !== replaySeq || typeof body.replay?.known !== 'boolean' || !body.views?.board || !body.views?.graph || !body.views?.agents) throw new Error('invalid replay response')
+              if (!cancelled) setReplayData({ seq: replaySeq, body })
+            })
+            .catch(() => { if (!cancelled) { setReplayData(null); setReplayError({ seq: replaySeq }) } })
             .finally(() => { if (!cancelled) setReplayLoading(false) })
           return () => { cancelled = true }
-        }, [replaySeq])
+        }, [replaySeq, replayAttempt])
 
         const data = snapshot.data
         const goals = data?.views?.board?.goals ?? []
@@ -2212,7 +2975,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
             'data-axio-connection': snapshot.connection ?? 'unknown',
             role: 'status',
             'aria-live': 'polite',
-            style: { marginInlineStart: 'auto', fontSize: 12, color: MUTED },
+            className: 'ds-ml-auto ds-text-xs ds-text-secondary',
           },
             snapshot.connection === 'connected' ? 'Live · connected'
               : snapshot.connection === 'reconnecting' ? 'Reconnecting…'
@@ -2224,15 +2987,15 @@ button[data-axio-graphv2-task] { cursor: pointer; }
           h('div', { 'data-axio-ws-chrome': 'true' },
             h('header', { 'data-axio-ws-header': 'true' },
               h('div', null,
-                h('h1', null, 'Orchestrate'),
+                h('h1', null, 'AXIOREN'),
                 h('p', { 'data-axio-runtime-state': runtimeState, role: 'status' },
                   runtimeState === 'ready' ? 'Runtime connected' : runtimeState === 'loading' ? 'Connecting to runtime…' : 'Runtime disconnected')),
-              h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+              h('div', { className: 'ds-flex ds-gap-2 ds-items-center' },
                 h(AxButton, {
                   label: inspectorOpen ? 'Hide inspector' : 'Show inspector',
                   variant: 'ghost',
                   size: 'sm',
-                  onClick: () => setInspectorOpen((open) => !open),
+                  onClick: () => { if (inspectorOpen) setInspectorTarget(null); setInspectorOpen((open) => !open) },
                   attributes: { 'data-axio-inspector-toggle': 'true', 'aria-expanded': inspectorOpen ? 'true' : 'false', 'aria-controls': 'axio-ws-inspector' },
                 }),
                 h(AxButton, {
@@ -2263,9 +3026,9 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               h('div', { hidden: tab !== 'work' },
                 h(GoalView, { busy, onCreateGoal: createGoal, lastAck: goalFeedback, ready: snapshot.ok }),
                 h(CurrentRun, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask })),
-              tab === 'board' ? h(BoardView, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask, replaySeq: null, commands, stoppable, onCommand: runCommand, busy }) : null,
+              tab === 'board' ? h(BoardView, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask, replaySeq: null, commands, stoppable, onCommand: runCommand, busy, onCreateGoal: () => setTab('work') }) : null,
               tab === 'graph' ? h('div', null,
-                h('div', { 'data-axio-graphv2-toggle': 'true', role: 'group', 'aria-label': 'Graph view mode', style: { display: 'flex', gap: 8, marginBlockEnd: 10 } },
+                h('div', { 'data-axio-graphv2-toggle': 'true', role: 'group', 'aria-label': 'Graph view mode', className: 'ds-flex ds-gap-2 ds-mb-2' },
                   h(AxButton, { label: 'Overview (V2)', size: 'sm', variant: graphViewMode === 'overview' ? 'primary' : 'outline', onClick: () => setGraphViewMode('overview'), attributes: { 'aria-pressed': graphViewMode === 'overview' ? 'true' : 'false' } }),
                   h(AxButton, { label: 'Canvas', size: 'sm', variant: graphViewMode === 'canvas' ? 'primary' : 'outline', onClick: () => setGraphViewMode('canvas'), attributes: { 'aria-pressed': graphViewMode === 'canvas' ? 'true' : 'false' } })),
                 graphViewMode === 'overview'
@@ -2274,12 +3037,12 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               tab === 'review' ? h(ReviewWorkspace, { data, onCreateGoal: () => setTab('work'), onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask }) : null,
               tab === 'agents'
                 ? h('div', null,
-                    h(AgentsView, { data }),
-                    h('div', { style: { marginTop: 24 } },
+                    h(AgentsView, { data, onCreateGoal: () => setTab('work') }),
+                    h('div', { className: 'ds-mt-6 ds-pt-4 ds-border-t ds-border-soft' },
                       h(MembersView, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), onClose: () => setInspectorTarget(null) })))
                 : null,
               tab === 'replay'
-                ? h(ReplayView, { data, replaySeq, setReplaySeq, replayData, replayLoading })
+                ? h(ReplayView, { data, replaySeq, setReplaySeq, replayData, replayLoading, replayError, onRetry: () => setReplayAttempt((attempt) => attempt + 1) })
                 : null,
               tab === 'apps'
                 ? h(AppsView, { data, commands, onCommand: runCommand, busy, writer: commandWriter, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), onClose: () => setInspectorTarget(null) })
@@ -2319,18 +3082,18 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                     type: 'button', 'data-axio-run-task-open': 'true',
                     'aria-expanded': expanded || false,
                     onClick: () => onOpen({ kind: 'task', id: task.taskId }),
-                    style: { background: 'none', border: 'none', color: 'inherit', font: 'inherit', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%', textAlign: 'left' },
+                    className: 'ds-flex ds-items-center ds-justify-between ds-gap-2 ds-w-full ds-text-left',
                   },
                     h('span', null, task.name ?? task.taskId),
                     h(StatusChip, { status: task.status })),
                   expanded && transitions.length > 0
                     ? h('details', { className: 'ax-details', 'data-axio-run-transitions': 'true', open: true },
                       h('summary', { className: 'ax-row-meta' }, `Activity (${transitions.length} events)`),
-                      h('div', { className: 'ax-list', style: { marginBlockStart: '6px' } },
+                      h('div', { className: 'ax-list ds-mt-2' },
                         transitions.map((t) => h('div', { key: t.seq, className: 'ax-row', 'data-axio-transition-seq': String(t.seq) },
                           h('span', { className: 'ax-row-meta' }, `seq ${t.seq}`, t.at ? ` · ${t.at}` : ''),
                           t.from ? h('span', { className: 'ax-row-meta' }, `${t.from} → ${t.to}`) : h('span', { className: 'ax-row-meta' }, t.to),
-                          t.reason ? h('span', { className: 'ax-row-meta', style: { marginLeft: 'auto' } }, String(t.reason).slice(0, 90)) : null)))
+                          t.reason ? h('span', { className: 'ax-row-meta ds-ml-auto' }, String(t.reason).slice(0, 90)) : null)))
                       )
                     : expanded
                       ? h('p', { className: 'ax-caption' }, 'No activity recorded')
@@ -2352,7 +3115,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               h(Unknown, { what: 'dispatchState (no pause/resume event yet)' }))
           : h(AxButton, {
               label: dispatchState === 'paused' ? 'Resume new tasks' : 'Pause new tasks', size: 'sm',
-              disabled: busy,
+              disabled: busy || !['open', 'paused'].includes(dispatchState) || !commands.has(`dispatch.${dispatchState === 'paused' ? 'resume' : 'pause'}`),
               title: dispatchState === 'paused'
                 ? 'Reopen admission: the engine schedules ready tasks again'
                 : 'Close admission: no new task is dispatched (running tasks are untouched)',
@@ -2372,7 +3135,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
           h('p', { className: 'ax-row-meta' }, 'Select a goal or task on the board to inspect its execution, evidence and history.'),
           h('div', { className: 'ax-inspector-section' },
             h('h3', null, 'New-task admission'),
-            h('div', { 'data-axio-inspector-actions': 'true', style: { display: 'flex', alignItems: 'center', gap: 8 } },
+            h('div', { 'data-axio-inspector-actions': 'true', className: 'ds-flex ds-items-center ds-gap-2' },
               toggle)),
           h('div', { className: 'ax-inspector-section' },
             h('h3', null, 'Recent goals'),
@@ -2412,8 +3175,8 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                 className: 'ax-review-task',
               },
                 h(StatusChip, { status: task.status }),
-                h('span', { style: { marginInlineStart: '8px' } }, task.name ?? task.taskId),
-                h('span', { className: 'ax-row-meta', style: { marginInlineStart: 'auto' } },
+                h('span', { className: 'ds-ml-2' }, task.name ?? task.taskId),
+                h('span', { className: 'ax-row-meta ds-ml-auto' },
                   `verify: ${task.verify?.source ?? UNKNOWN} → ${task.verify?.passed === true ? 'PASS' : task.verify?.passed === false ? 'FAIL' : UNKNOWN}`
                   + (task.review?.verdict ? ` · review: ${task.review.verdict}` : ''))))))))
       }
@@ -2423,9 +3186,10 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         const snapshot = useOrchestration((s) => s)
         useEffect(() => { orchestration.start(); return () => orchestration.stop() }, [])
         const summary = snapshot.data?.views?.board?.summary
-        const active = summary?.active ?? 0
-        const blocked = summary?.blocked ?? 0
-        const state = snapshot.error ? 'disconnected' : !snapshot.ok ? 'connecting' : active > 0 ? `${active} active` : blocked > 0 ? `${blocked} blocked` : 'idle'
+        const active = summary?.active
+        const blocked = summary?.blocked
+        const countsKnown = Number.isFinite(active) && Number.isFinite(blocked)
+        const state = snapshot.error ? 'disconnected' : !snapshot.ok ? 'connecting' : !countsKnown ? 'status unknown' : active > 0 ? `${active} active` : blocked > 0 ? `${blocked} blocked` : 'idle'
         // Inline tone roles: the strip lives in the sidebar, outside the
         // workspace sheet's mount, so it cannot depend on classes that unmount
         // with the workspace panel. The values stay theme aliases, and text
@@ -2440,7 +3204,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         const MARK_WARN = 'var(--dsw-alias-state-warn-label)'
         const MARK_ACCENT = 'var(--dsw-alias-link)'
         const MARK_MUTED = 'var(--dsw-alias-label-secondary)'
-        const tone = snapshot.error ? 'bad' : active > 0 ? 'accent' : blocked > 0 ? 'warn' : snapshot.ok ? 'ok' : 'muted'
+        const tone = snapshot.error ? 'bad' : !snapshot.ok || !countsKnown ? 'muted' : active > 0 ? 'accent' : blocked > 0 ? 'warn' : 'ok'
         const ink = { ok: INK_OK, bad: INK_BAD, warn: INK_WARN, accent: INK_ACCENT, muted: INK_MUTED }[tone]
         const mark = { ok: MARK_OK, bad: MARK_BAD, warn: MARK_WARN, accent: MARK_ACCENT, muted: MARK_MUTED }[tone]
         return h('div', {
@@ -2453,7 +3217,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
             style: { width: 7, height: 7, borderRadius: '50%', background: mark },
           }),
           h('span', null, `AXIOREN · ${state}`),
-          h('span', { style: { marginLeft: 'auto', color: INK_MUTED } }, `${summary?.tasks ?? '—'} task`))
+          h('span', { className: 'ds-ml-auto', style: { color: INK_MUTED } }, `${summary?.tasks ?? '—'} task`))
       }
 
       /** Sidebar panel icon: the AXIOREN mark in the panel list. */
@@ -2479,7 +3243,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
           style: { display: 'inline-flex', alignItems: 'center', gap: 2, marginRight: 12 } },
         h('span', { 'aria-current': 'page', style: { ...item, color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-interactive-bg-hover)' } }, 'Direct'),
         h('button', { type: 'button', 'data-axio-open-orchestrate': 'true', onClick: openOrchestrate,
-          style: { ...item, color: 'var(--dsw-alias-label-secondary)', border: 0, background: 'transparent', cursor: 'pointer' } }, 'Orchestrate'))
+          style: { ...item, color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-interactive-bg-hover)', cursor: 'pointer' } }, 'Orchestrate'))
       }
 
       function apply(ctx) {
@@ -2506,7 +3270,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
           inject: () => ({ openOrchestrate }),
         }, DirectModeNavigation))
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
-          { name: 'sidebar.panellist', id: 'axio-workspace', order: -20, label: 'AXIOREN Orchestrate' },
+          { name: 'sidebar.panellist', id: 'axio-workspace', order: -20, label: 'AXIOREN' },
           WorkspacePanelIcon,
         ))
         // The sidebar keeps only a compact status strip: the workspace itself
