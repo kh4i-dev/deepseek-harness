@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { brandNumber, brandString } from '@deepseek-ai/dsh-brand'
 import { describe, expect, it } from 'vitest'
-import { Win32ProcessWorkerHost, WorkerJournal, WorkerInputNotRunning } from '../src/index.ts'
+import { CONSOLE_CTRL_C } from '@deepseek-ai/dsh-win32-process'
+import { Win32ProcessWorkerHost, WorkerInputNotRunning, WorkerJournal } from '../src/index.ts'
 import type {
   AttemptId,
   HostInstanceId,
@@ -62,6 +63,29 @@ function stopCmdOf(record: WorkerRecord): StopWorkerCommand {
 async function waitFor(predicate: () => boolean, timeoutMs = 20_000): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (!predicate()) {
+    if (Date.now() > deadline) throw new Error('waitFor timed out')
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+}
+
+/**
+ * Wait for a predicate while watching the worker's OS state: a child that
+ * exits (or is lost) before the expected output arrives fails immediately
+ * with its exit evidence instead of burning the full deadline on a dead
+ * console. A still-running laggy worker keeps polling to the deadline.
+ */
+async function waitForLive(
+  predicate: () => boolean,
+  host: Win32ProcessWorkerHost,
+  command: WorkerCommand,
+  timeoutMs: number,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (!predicate()) {
+    const status = host.getStatus(command)
+    if (status.state === 'exited' || status.state === 'lost') {
+      throw new Error(`worker ${command.workerId} reached ${status.state} (exitCode=${String(status.exitCode)}) before the expected output arrived`)
+    }
     if (Date.now() > deadline) throw new Error('waitFor timed out')
     await new Promise(resolve => setTimeout(resolve, 50))
   }
@@ -140,7 +164,7 @@ describeWin('G2 Phase D2 ConPTY worker host', () => {
       args: [probe],
     })
     try {
-      await waitFor(() => existsSync(report), 45_000)
+      await waitForLive(() => existsSync(report), host, cmdOf(record), 45_000)
       const observed = JSON.parse(readFileSync(report, 'utf8')) as { stdoutIsTTY: boolean; stdinIsTTY: boolean; stderrIsTTY: boolean }
       expect(observed).toEqual({ stdoutIsTTY: true, stdinIsTTY: true, stderrIsTTY: true })
     } finally {
@@ -165,5 +189,77 @@ describeWin('G2 Phase D2 ConPTY worker host', () => {
     await expect(host.sendInputTracked(stale, 'echo nope\r\n')).rejects.toMatchObject({ code: 'WORKER_STALE_LEASE' })
     await host.stopWorker(stopCmdOf(record))
     await host.dispose()
+  }, 60_000)
+
+  it('D2-A02: UTF-8 multi-byte characters round-trip through the ConPTY transport', async () => {
+    const host = makeHost()
+    const record = await host.spawnWorker(spawnCmd('d2-utf8'))
+    const adapter = host.conptyAdapter(cmdOf(record))
+    expect(adapter).toBeDefined()
+    let output = ''
+    adapter?.on('output', (text: string) => { output += text })
+    // Wait for the console initialization sequence to complete.
+    await waitForLive(() => output.length > 0, host, cmdOf(record), 30_000)
+    // Type Unicode characters directly via sendInputTracked.
+    const delivery = await host.sendInputTracked(cmdOf(record), 'echo ünïcodé-テスト\r\n')
+    expect(delivery.status).toBe('write-completed')
+    expect(delivery.bytes).toBeGreaterThan(0)
+    // Wait for the Unicode string to appear in the output.
+    await waitForLive(() => output.includes('ünïcodé-テスト'), host, cmdOf(record), 45_000)
+    await host.stopWorker(stopCmdOf(record))
+    await host.dispose()
+  }, 60_000)
+
+  it('D2-A02: Ctrl+C console control event reaches the child and it does not crash', async () => {
+    const host = makeHost()
+    const record = await host.spawnWorker(spawnCmd('d2-ctrl-c'))
+    const adapter = host.conptyAdapter(cmdOf(record))
+    expect(adapter).toBeDefined()
+    let output = ''
+    adapter?.on('output', (text: string) => { output += text })
+    // Wait for the console initialization sequence to complete.
+    await waitForLive(() => output.length > 0, host, cmdOf(record), 30_000)
+    // Send Ctrl+C to the running cmd.exe. The child should survive.
+    const sent = host.sendConsoleCtrlEvent(cmdOf(record), CONSOLE_CTRL_C)
+    expect(sent).toBe(true)
+    // Verify the worker is still running.
+    const status = host.getStatus(cmdOf(record))
+    expect(status.state).toBe('running')
+    // The child should still be responsive.
+    const delivery = await host.sendInputTracked(cmdOf(record), 'echo post-ctrlc\r\n')
+    expect(delivery.status).toBe('write-completed')
+    await host.stopWorker(stopCmdOf(record))
+    await host.dispose()
+  }, 60_000)
+
+  it('D2-A03: resize is reflected in the adapter size after a live resize', async () => {
+    const host = makeHost()
+    const record = await host.spawnWorker(spawnCmd('d2-resize'))
+    const adapter = host.conptyAdapter(cmdOf(record))
+    expect(adapter).toBeDefined()
+    // Initial size should be 100x30.
+    expect(adapter?.size).toEqual({ columns: 100, rows: 30 })
+    // Resize to 200x50.
+    host.resizeTerminal(cmdOf(record), { columns: 200, rows: 50 })
+    expect(adapter?.size).toEqual({ columns: 200, rows: 50 })
+    // Resize back to 80x24.
+    host.resizeTerminal(cmdOf(record), { columns: 80, rows: 24 })
+    expect(adapter?.size).toEqual({ columns: 80, rows: 24 })
+    await host.stopWorker(stopCmdOf(record))
+    await host.dispose()
+  }, 60_000)
+
+  it('D2-A04: dispose after child exit reaps the Job without leaking handles', async () => {
+    const host = makeHost()
+    const record = await host.spawnWorker(spawnCmd('d2-crash'))
+    // Let the child run briefly, then terminate it via the host stop path.
+    await host.stopWorker(stopCmdOf(record))
+    // Verify the worker is in exited state.
+    const status = host.getStatus(cmdOf(record))
+    expect(status.state).toBe('exited')
+    // Dispose the host — this should clean up the pseudoconsole and Job.
+    await host.dispose()
+    // After dispose, the host should report zero active workers.
+    expect(host.activeWorkerCount).toBe(0)
   }, 60_000)
 })
