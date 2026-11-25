@@ -50,10 +50,10 @@ try {
   const views = [
     { tab: 'work', view: 'goal', name: 'work-goal' },
     { tab: 'board', view: 'board', name: 'board' },
-    { tab: 'board', view: 'graph', name: 'graph' },
-    { tab: 'board', view: 'review', name: 'review' },
-    { tab: 'board', view: 'agents', name: 'agents' },
-    { tab: 'board', view: 'replay', name: 'replay' },
+    { tab: 'graph', view: 'graph', name: 'graph' },
+    { tab: 'review', view: 'review', name: 'review' },
+    { tab: 'agents', view: 'agents', name: 'agents' },
+    { tab: 'replay', view: 'replay', name: 'replay' },
     { tab: 'apps', view: 'apps', name: 'apps' },
   ]
   for (const theme of ['light', 'dark']) {
