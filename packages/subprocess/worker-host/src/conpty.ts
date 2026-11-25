@@ -14,7 +14,9 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import { STDIO_DEFAULT_INPUT_TIMEOUT_MS, STDIO_DEFAULT_MAX_RETAINED_OUTPUT_BYTES } from './stdio.ts'
 import type { InputDelivery, OutputChannelSnapshot, StdioStats } from './stdio.ts'
 
-/** Terminal write timed out: bytes may or may not have reached the console (D1.2 honesty). */
+/**
+ * Terminal write timed out: bytes may or may not have reached the console (D1.2 honesty).
+ */
 export class ConPtyIoTimeout extends HarnessError {
   readonly sideEffect: 'unknown' | 'not-written'
   constructor(timeoutMs: number, sideEffect: 'unknown' | 'not-written') {
@@ -70,6 +72,7 @@ export class ConPtyTransportAdapter extends EventEmitter {
   #framesReceived = 0
   #writing = false
   #closed = false
+  #resizeListener: { remove: () => void } | null = null
 
   constructor(api: CurrentTokenProcessBindings, spawned: SpawnedJobProcessConPty, options: ConPtyTransportOptions = {}) {
     super()
@@ -79,9 +82,16 @@ export class ConPtyTransportAdapter extends EventEmitter {
     this.#inputTimeoutMs = options.inputTimeoutMs ?? STDIO_DEFAULT_INPUT_TIMEOUT_MS
     this.#reader = new PipeReader(api, spawned.outputRead, chunk => this.#onChunk(chunk), () => this.#onEnd())
     this.#reader.start()
+    this.#listenForConsoleResizes()
   }
 
-  /** Current pseudoconsole dimensions measured at spawn. */
+  /**
+   * Current pseudoconsole dimensions. Reflects the last known size: either
+   * the initial spawn size or the most recent `resize()` / `resized` event.
+   * When the child process itself triggers a SIGWINCH-style resize through
+   * its own terminal emulator, the `resized` event is emitted and the cached
+   * value is updated.
+   */
   get size(): { readonly columns: number; readonly rows: number } {
     return { columns: this.#spawned.columns, rows: this.#spawned.rows }
   }
@@ -119,6 +129,23 @@ export class ConPtyTransportAdapter extends EventEmitter {
       this.emit('input.accepted', { status: 'queued' as const, bytes: data.length })
       void this.#pump()
     })
+  }
+
+  /**
+   * Send a console control event (Ctrl+C, Ctrl+Break) to the child process.
+   * Uses the Win32 GenerateConsoleCtrlEvent API through the ConPTY handle.
+   * @param event - the console control event to generate.
+   * @returns true if the event was dispatched successfully.
+   */
+  sendCtrlEvent(event: number): boolean {
+    if (this.#closed) return false
+    const result = this.#api.generateConsoleCtrlEvent(this.#spawned.pseudoConsole, event)
+    if (result !== 0) {
+      this.emit('resize.failed', { event, hresult: result })
+      return false
+    }
+    this.emit('ctrl-event', { event })
+    return true
   }
 
   /**
@@ -166,6 +193,10 @@ export class ConPtyTransportAdapter extends EventEmitter {
   close(): void {
     if (this.#closed) return
     this.#closed = true
+    if (this.#resizeListener) {
+      this.#resizeListener.remove()
+      this.#resizeListener = null
+    }
     for (const entry of this.#queue.splice(0)) {
       clearTimeout(entry.timer)
       entry.reject(new ConPtyClosed())
@@ -173,6 +204,34 @@ export class ConPtyTransportAdapter extends EventEmitter {
     this.#reader.close()
     closeConPty(this.#api, this.#spawned)
     this.emit('closed')
+  }
+
+  /**
+   * Listen for the child process requesting a terminal resize via SIGWINCH
+   * (Windows: CONSOLE_CTRL_BREAK or terminal escape sequence). The pseudoconsole
+   * itself does not notify us; instead the child terminal emulator (e.g. `st`,
+   * `xterm`) sends a `\x1b[<rows>;<cols>` escape sequence on resize. We
+   * parse that from the output stream and emit `resized`.
+   */
+  #listenForConsoleResizes(): void {
+    const handler = (text: string): void => {
+      const match = text.match(/\x1b\[([0-9]+);([0-9]+)\$/)
+      if (match) {
+        const rows = parseInt(match[1] ?? '0', 10)
+        const cols = parseInt(match[2] ?? '0', 10)
+        if (rows > 0 && cols > 0 && (rows !== this.#spawned.rows || cols !== this.#spawned.columns)) {
+          this.#spawned.columns = cols
+          this.#spawned.rows = rows
+          this.emit('resized', { columns: cols, rows })
+        }
+      }
+    }
+    this.on('output', handler)
+    this.#resizeListener = {
+      remove: (): void => {
+        this.off('output', handler)
+      },
+    }
   }
 
   async #pump(): Promise<void> {

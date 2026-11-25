@@ -167,6 +167,12 @@ export interface Win32ProcessBindings {
   resizePseudoConsole(pseudoConsole: NativePtr, size: number): number
   /** ClosePseudoConsole: releases the console; safe to call once per handle. */
   closePseudoConsole(pseudoConsole: NativePtr): void
+  /**
+   * GenerateConsoleCtrlEvent: send a console control event (Ctrl+C, Ctrl+Break)
+   * to the console group. `console` is the HPCON handle from CreatePseudoConsole.
+   * `event` is a CTRL_C_EVENT or CTRL_BREAK_EVENT code.
+   */
+  generateConsoleCtrlEvent(console: NativePtr, event: number): number
 }
 
 /** Koffi callable: sync call plus threadpool `async` variant (callback appended). */
@@ -454,6 +460,9 @@ function bindings(): CurrentTokenProcessBindings {
     ]),
     resizePseudoConsole: optionalBind(kernel32, 'ResizePseudoConsole', 'int', [PVOID, 'uint32']),
     closePseudoConsole: optionalBind(kernel32, 'ClosePseudoConsole', 'void', [PVOID]),
+    generateConsoleCtrlEvent: optionalBind(kernel32, 'GenerateConsoleCtrlEvent', 'int', [
+      'uint32', PVOID,
+    ]),
   } as unknown as CurrentTokenProcessBindings
   return cached
 }

@@ -40,12 +40,14 @@ describeWin('P0 creation-time Job assignment', () => {
     { timeout: 30000 },
     async () => {
       const api = loadWin32ProcessBindings()
+      const env: Record<string, string> = {}
+      for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
       const spawned = spawnCurrentTokenJobProcessAtomic(api, {
         command: COMSPEC,
         applicationName: COMSPEC,
         args: ['/c', 'ping -n 30 127.0.0.1'],
         cwd: process.cwd(),
-        env: { ...process.env },
+        env,
         stdio: { stdin: process.stdin.fd, stdout: process.stdout.fd, stderr: process.stderr.fd },
       })
       try {
@@ -53,10 +55,9 @@ describeWin('P0 creation-time Job assignment', () => {
         // Control: same command spawned WITHOUT the Job must not be a member.
         const control = spawnPipedProcess(api, {
           command: COMSPEC,
-          applicationName: COMSPEC,
           args: ['/c', 'ping -n 30 127.0.0.1'],
           cwd: process.cwd(),
-          env: { ...process.env },
+          token: 0n as NativePtr,
         })
         try {
           expect(isInJob(api, control.process, spawned.job)).toBe(false)

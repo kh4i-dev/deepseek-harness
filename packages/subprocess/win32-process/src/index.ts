@@ -1,6 +1,6 @@
 /** Shared low-level Win32 process, stdio, and Job Object primitives. */
 
-export { ERROR_INSUFFICIENT_BUFFER } from './abi.ts'
+export { CONSOLE_CTRL_BREAK, CONSOLE_CTRL_C, ERROR_INVALID_HANDLE, ERROR_INSUFFICIENT_BUFFER } from './abi.ts'
 export * from './errors.ts'
 export { closePipeWrite, ERROR_BROKEN_PIPE, ERROR_OPERATION_ABORTED, PipeReader, writePipe } from './pipe-io.ts'
 export {

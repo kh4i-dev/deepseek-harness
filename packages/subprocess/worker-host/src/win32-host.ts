@@ -519,6 +519,22 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     owned.conpty.resize(size.columns, size.rows)
   }
 
+  /**
+   * G2 D2.1: send a console control event (Ctrl+C / Ctrl+Break) to a ConPTY
+   * worker. Only a running worker accepts control events; a stale lease is
+   * rejected by the registry before any call.
+   * @param command - lease-checked worker command.
+   * @param event - the console control event code to dispatch.
+   * @returns true if the event was dispatched successfully.
+   */
+  sendConsoleCtrlEvent(command: WorkerCommand, event: number): boolean {
+    const current = this.#registry.get(command)
+    if (current.state !== 'running') throw new WorkerInputNotRunning(current.workerId, current.state)
+    const owned = this.#owned.get(current.workerId)
+    if (owned?.conpty === undefined) throw new WorkerInputUnsupported(current.workerId)
+    return owned.conpty.sendCtrlEvent(event)
+  }
+
   async cancelWorker(command: StopWorkerCommand): Promise<WorkerRecord> {
     return this.stopWorker(command)
   }

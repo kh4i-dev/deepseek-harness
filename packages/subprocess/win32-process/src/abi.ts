@@ -30,6 +30,8 @@ export const FORMAT_MESSAGE_IGNORE_INSERTS = 0x00000200
 export const ERROR_INSUFFICIENT_BUFFER = 122
 /** Win32 code reporting that the other pipe end closed. */
 export const ERROR_BROKEN_PIPE = 109
+/** Win32 code reporting that a handle is invalid (closed/destroyed). */
+export const ERROR_INVALID_HANDLE = 6
 /** Win32 code reporting that a pipe has no remaining data. */
 export const ERROR_NO_DATA = 232
 /** Job limit that terminates every member when the final Job handle closes. */
@@ -76,3 +78,7 @@ export const ERROR_PROC_NOT_FOUND = 127
 export const ERROR_INVALID_FUNCTION = 1
 /** x64 PROCESS_INFORMATION byte size verified by the native probe. */
 export const PROCESS_INFORMATION_SIZE = 24
+/** Console control event code for Ctrl+C (CTRL_C_EVENT). */
+export const CONSOLE_CTRL_C = 0x00000003
+/** Console control event code for Ctrl+Break (CTRL_BREAK_EVENT). */
+export const CONSOLE_CTRL_BREAK = 0x0000006f

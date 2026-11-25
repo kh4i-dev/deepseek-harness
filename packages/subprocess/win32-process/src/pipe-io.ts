@@ -8,6 +8,8 @@ import { requireKoffi } from './koffi.ts'
 export const ERROR_BROKEN_PIPE = 109
 /** ReadFile/WriteFile canceled via CancelIoEx. */
 export const ERROR_OPERATION_ABORTED = 995
+/** Handle was closed/destroyed (e.g. ConPTY pipe closed after child exit). */
+export const ERROR_INVALID_HANDLE = 6
 
 const READ_CHUNK = 64 * 1024
 
@@ -71,7 +73,7 @@ export class PipeReader {
         const read = decodeUint32(countSlot)
         if (ok === 0) {
           const code = this.#api.getLastError()
-          if (this.#closed || code === ERROR_BROKEN_PIPE || code === ERROR_OPERATION_ABORTED) break
+          if (this.#closed || code === ERROR_BROKEN_PIPE || code === ERROR_OPERATION_ABORTED || code === ERROR_INVALID_HANDLE) break
           throw new Error(`ReadFile(pipe) failed with Win32 ${code}`)
         }
         if (read > 0) this.#onData(Buffer.from(buffer.subarray(0, read)))
