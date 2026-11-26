@@ -1,0 +1,35 @@
+# Evidence bundle provenance manifest — generated 2026-11-26 19:06:09 +07:00
+# HEAD 546ecd30aac8bc8477502027e9f65bb9ce4185e8
+# tree 890ac939439fd467a97ead887a9ade872f819799
+# branch master
+# Verify with: Get-FileHash -Algorithm SHA256 <file> and compare against the entries below.
+
+ffae96a751eb8b440dd02d9ab1d0fc9cfe32f653a5d1c6822b7cb71c77ec5ed5  axioren-agents-dark.png (124975 bytes)
+c9d46ec4c67a79d562ada130ac8245b02f4fb10d0191c8bd1270a13e34b549de  axioren-agents-light.png (128442 bytes)
+79181454b45736551f5746ea59db7c92dbc12ac5e217190d62f67d8d970c5ad9  axioren-apps-dark.png (127090 bytes)
+fc4e736812417a5d30cb7ef36e2e841146f07826ce7b0b07c7b1c4ebdc26dba5  axioren-apps-light.png (129709 bytes)
+935df55d8758aad5ee481d59b6fcc9eb77fd0d553332196c88d5212860b15674  axioren-board-dark.png (136416 bytes)
+5c23a54b11ebc9105adbecbe64b3341b0ca84577a2beabef8eeff5f559ede1a7  axioren-board-light.png (139812 bytes)
+778c9a63ee48e7ade54789adc7f224d1008718d27a050d49ed8cb9a8984553be  axioren-direct-dark.png (44872 bytes)
+7af3792d4ea9a342b612c8a856496358c43a0b029df47ad1fcddd7f8f772ab63  axioren-direct-light.png (45717 bytes)
+65bff8b76fb499d2de38025dd6b89000aefa52c1118c4afada5d007b4781bdda  axioren-graph-dark.png (118100 bytes)
+8760e8823efb4d2bec642e468b9b5f6a87396d95f3e115c744a47da135fe62b3  axioren-graph-light.png (118810 bytes)
+20b01307a3700e5f34b82e634715b0ed3956f1e9cb0318b56fddda0d975a51f2  axioren-replay-dark.png (106599 bytes)
+5723a3a2b07cee1c718a5d1fff70f10359357a5e6135ee2b2aaf86eb79dee9c6  axioren-replay-light.png (108359 bytes)
+bb04bcfa71c12a991837043509b4c1b1e80f34e7d81c712d27b3bf0078900dd2  axioren-review-dark.png (128233 bytes)
+ff348a1a3e86b170c18f807612c60452a3b6d9362d13dd1719ac53a6c7913dde  axioren-review-light.png (131001 bytes)
+cb345a4391ca40635047dedbbcec451281fbc0b85716061144092a7b4ee993bb  axioren-work-goal-dark.png (83520 bytes)
+2b485ca9526050247e8eef965e5545e6fa5f2fd372630747147ce90ce73342b4  axioren-work-goal-light.png (85138 bytes)
+d2ada9da01913b50d8b8c48c2ff09ce3c6fb35cbbe8145559bea9f0d71659869  e2e-board-detail-realdata-light.png (94780 bytes)
+41fe679278c32e0953b5364563a011d698d6dc86e04745449be67732dc2c44c9  e2e-work-goal-realdata-dark.png (77201 bytes)
+375984a54d79d2536448c09c41cf37505d40c31b6683816c7406085a92b3105b  e2e-work-goal-realdata-light.png (79931 bytes)
+db2c3e8c9e0735a7db2e17f7dc3decf046401d4c9f724d1ec1b2cb87fb9fd715  e2e-work-goal-realdata-narrow.png (39544 bytes)
+52d25e3d82b3a36a42c604a50ccce740208b9bd4105c2055e3b270d60e75a305  EVIDENCE.md (5705 bytes)
+1df8f22e7df5c0578ed6da12aba0782ff9a281a1f7a97ee8e15b1004888a6218  HANDOFF.md (8486 bytes)
+6d3c254842ea4a8337cb64f9f2ee19d835bd2b52c2f878aa640967177ee34278  MANIFEST.sha256.txt (3666 bytes)
+fcfefd0efe1af70e6cffe558bbf1e82c62a974d3af30b2a0045f3239820e37af  results.json (3623 bytes)
+a2052c4f13bb55b78628e18ae5a3ec4cf63d98d3aaad83acece3409b9dfd7c60  events.jsonl (60778 bytes) [C:\Users\MYPC~1\AppData\Local\Temp\axio-gate35-C5xBpD\bridge-home\events.jsonl]
+f6667f236de0dfc5cc90b45b953dfa326c83c63fb5e7e03a044331fba45763e3  web-lane-full.log (86157 bytes) [audit\ui-redesign\e2e-results\web-lane-full.log]
+4e0881487f7d49f555c0bc421c76d7fc820a77cfac0f7937084cba368c4f9aa0  control-without-css-changes.log (78443 bytes) [audit\ui-redesign\e2e-results\control-without-css-changes.log]
+c3d622155c665f983ded811f379b916aa39801037c351d5229a46d7555ab9a4f  web-lane-f4-attribution.log (1131369 bytes) [audit\ui-redesign\e2e-results\web-lane-f4-attribution.log]
+03017b59d0082364ece7141372a7cc26a386d5eec8c963d23ab4f46d3541db07  f4-signature-comparison.json (62386 bytes) [audit\ui-redesign\e2e-results\f4-signature-comparison.json]

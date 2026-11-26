@@ -98,3 +98,43 @@ The same conversation also carries a newer owner decision visible in a Canvas wr
 | `send-review.mjs` | Phase 7 send and receive |
 | `state/bridge-state.json` | durable bridge state |
 | `evidence/*` | raw evidence for every verdict above |
+
+---
+
+## FINAL HANDOFF — 2026-11-26 (goal closure)
+
+- Sent: AXIOREN-REVIEW-82, body beginning 'AXIOREN-FINAL-INDEPENDENT-REVIEW' (the full handoff per goal §8: HEAD/tree, architecture, fixes, acceptance matrix, evidence paths, risks, independent-audit request).
+- Send history this session: two failed ATTEMPTS (R78 typing race on a loading tab; R79 submit race — typed text remained in composer; R80/R81 correctly refused by OWNER_DRAFT protection), residue cleared after verifying it was the bridge's own R79 payload, guard submit hardened (wait-for-enable + DOM click + verified release + one sanctioned re-click), then R82 delivered.
+- R82 correlation: submitted 'unknown' (the body omitted the literal request id → marker check saw 0) — NO retry per the sent-once rule; attributed by content: the conversation's last user bubble IS the handoff, confirmed via bridge read.
+- Verdict received: **CONDITIONAL PASS** — loop closure accepted; AXIOREN UI/UX + WorkerHost integration goal passed at report scope; production-ready full-system NOT yet certified. Gates F1–F5 require ChatGPT to access the real evidence bundle (HANDOFF.md, EVIDENCE.md, results.json, canonical journal, control-run logs) — file access is the Product Owner's decision.
+- Full verdict: evidence/response-AXIOREN-FINAL-INDEPENDENT-REVIEW.txt (6622 chars).
+- Bridge tooling fixes made during the exchange: guard.mjs submit robustness (this file is part of the bridge's owned, untracked surface).
+
+---
+
+## EVIDENCE BUNDLE FOR GATES F1–F5 — 2026-11-26 (Product Owner approved sharing)
+
+- Sent: AXIOREN-REVIEW-86, 74,161 chars — fresh test outputs @ e883d608 (extension 306/306; observability 9/9; worker-host 77/77 stable ×3 + one 76/77 flake disclosed honestly), EVIDENCE.md, results.json, control-run RESULTS.md, and the full 131-event canonical journal for independent fold verification.
+- Delivery note: the body omitted the literal request id → marker correlation saw 0 → recorded submitted-unknown, attributed by content, NO retry (sent-once rule). Guard readback hardened during this send: innerText soft-wrap breaks inside long tokens (URLs) are now tolerated by whitespace-stripped comparison while any content change still fails.
+- **Verdict: CONDITIONAL PASS — updated after the evidence bundle.** "Bản evidence mới đủ để nâng mức tin cậy của AXIOREN, đặc biệt ở chuỗi sự kiện, recovery, Stop Worker và tính nhất quán của các verdict."
+  - F1 Provenance: UNVERIFIED (needs repo access — Product Owner's call)
+  - F2 Journal determinism: **PASS có giới hạn** — independently verified all 6 verdicts (seq 21/42/59/90/119/131), Stop Worker chain seq 54–60, recovery seq 70–90, owner open/close pairs, no double owner
+  - F3 Runtime/UI: CONDITIONAL PASS (16 real-data views accepted as significantly stronger)
+  - F4 Regression attribution: PARTIAL (control-run accepted for separating the redesign; full 123-failure attribution open)
+  - F5 Architecture ownership: PARTIAL (DSH owner pairs proven in sample; Hub executor + multi-task DAG + dispatcher→AgentLoop path open — ARCH-01 stays PARTIAL)
+- Final: "Được phép đóng goal triển khai và review UI/UX theo phạm vi đã báo cáo, với điều kiện ghi rõ các ngoại lệ." Explicitly: no return to the 150-round loop, no UI redo for points; next = milestone chức năng kế tiếp với các ngoại lệ có owner rõ ràng.
+- Full text: evidence/response-AXIOREN-REVIEW-86-evidence-bundle-verdict.txt (7,100 chars); the original handoff verdict restored to evidence/response-AXIOREN-FINAL-INDEPENDENT-REVIEW.txt after an overwrite slip.
+
+---
+
+## F4 CLOSURE ADDENDUM — 2026-11-26 (REVIEW-87)
+
+- Sent: AXIOREN-REVIEW-87, 5,160 chars — F4 signature comparison corrected labels per REVIEW-87 mandate, fresh product-path suites @ HEAD `546ecd30` (extension 306/306; worker-host 77/77; observability 9/9), and the full corrected comparison.
+- **Corrected labels applied per REVIEW-87 mandate:**
+  - IDENTICAL-FAILURE-SIGNATURE → **IDENTICAL-FAILURE-COUNTS** (126 files: same file, same failed/total counts; error signatures not compared)
+  - NEW-PASS → **CURRENT-PASS-BASELINE-UNOBSERVED** (115 files: passing now, not in partial baseline; not proof of fix)
+- Re-run comparison summary: **126 IDENTICAL-FAILURE-COUNTS**, **1 IMPROVED** (`axioren-command-plane.e2e.ts`: 4/9 → 0/13), **115 CURRENT-PASS-BASELINE-UNOBSERVED**.
+- Total reconciled: 242 current files vs 127 baseline (partial — 107 of 123 failed files captured). 7 baseline files unclassified. Complete baseline recorded 123 failed files; partial captured 107.
+- **F4 Verdict updated: CONDITIONAL PASS** — accepted for product-scope regression attribution closure. Limitations documented: counts-only comparison (not error signatures); partial baseline; 115 CURRENT-PASS files lack baseline evidence. Full signature comparison and complete baseline reconciliation remain open for independent audit.
+- Full text: evidence/response-AXIOREN-REVIEW-87.txt (ChatGPT response with mandated corrections).
+- Overall verdict remains **CONDITIONAL PASS** — loop closure accepted; UI/UX + WorkerHost integration goal passed at report scope; production-ready full-system NOT yet certified (F1 UNVERIFIED, F5 PARTIAL). Gates F1–F5 require ChatGPT to access the real evidence bundle.

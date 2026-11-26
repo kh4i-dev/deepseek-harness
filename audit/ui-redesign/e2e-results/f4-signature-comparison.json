@@ -1,0 +1,2835 @@
+{
+  "baselineRun": "2026-11-21 (web-lane-full.log, partial — user-cancelled ~2.6h, failure pattern recorded identical to the complete 124/123/5 run)",
+  "currentRun": "2026-11-26 (web-lane-f4-attribution.log, full build+lane at e64927dd with the host-aggregate typecheck fix)",
+  "baselineFilesSeen": 127,
+  "currentFilesSeen": 242,
+  "rows": [
+    {
+      "file": "apps/web/tests/access-confirmation.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 6,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/account-login.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/agent-preset-authoring.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 5,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/autolink-cjk-punctuation.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/axioren-direct-mode.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/axioren-native-worker.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 6,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/axioren-pwsh-approval.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/bash-abort-row.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/blank-preset-reuse.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/blank-writer-reuse.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/built-boot.expected.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/chat-continuous-conversation.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/chat-flow-layout.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/chat-fold-opened-group.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/chat-long-interactions.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/clickable-links-gallery.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/client-ui-stats-panel.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/clock.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/code-card-layout.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 4,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/cold-blank-session.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/collapse-timing.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/command-image-envelope.expected.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/composer-draft-scroll.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 8,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/composer-paste-routing.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/composer-placeholder.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/composer-shortcuts.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/composer-tab-geometry.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 11,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/conversation-view-tabs.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/cordis-tool-round.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/default-model.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 15,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/default-product-isolation.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/desktop-channel.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/desktop-locale.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/desktop-updates.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/developer-tools-settings.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/devtools-frontend.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/diff-context.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/excel-opc.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/feedback-release.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 12,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/file-browser-composition.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/fork-mid-turn.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 4,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/goal-bar.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/home-path-tilde.expected.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/icon-skin.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/idle-submission-handoff.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/inspector-panels.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/inspector-source-build.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/interrupted-turn.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/long-user-message.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/markdown-cjk-strong-open.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/markdown-cjk-strong.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/markdown-image-refresh.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/markdown-inline-code-links.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/math-rendering.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/max-tokens-notice.expected.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/message-actions.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 8,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/message-feedback.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/model-badge.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/model-menu-observer.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 8,
+        "failed": 0,
+        "skipped": 4
+      }
+    },
+    {
+      "file": "apps/web/tests/models-settings-recovery.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/new-session-refused.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/notice-wake-tail.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/onboarding-native.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/open-in-app-ssh.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/pinned-clock.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 8,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plan-control-row.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/produced-file-mentions.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/prompt-admission.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/public-mount.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/pwa-manifest.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 5,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/pwsh-terminal.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/question-ptc.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/rail-search-expand.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/reasoning-spacing.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/remote-settings.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/scaffold-hermetic.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/schedule-after.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 11,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/schedule-header.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/schedule-phone.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 4,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/schedule-pickers.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 6,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/search-card.expected.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/search-empty-include.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/session-log-upload.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/session-reading.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/session-unarchive.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/sessionless-header.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 4,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/settings-appearance.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/settings-import.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/shortcuts-desktop.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/shortcuts.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 7,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/sidebar-alignment.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 18,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/sidebar-browser.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/sidebar-scrollbar.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 10,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/sidebar-subagent-activity.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/sidebar-title-hover-scroll.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/skill-user-invoke.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/smoke-real.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 13,
+        "failed": 0,
+        "skipped": 8
+      }
+    },
+    {
+      "file": "apps/web/tests/startup-rpc-budget.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/stats-truncated-tooltip.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/subagent-conversation.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 16,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/subagent-fork-divider.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/subagent-interrupt.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/subagent-result-notice.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/subagent-summary.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 4,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/submission-echo.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/thinking-markdown.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/todo-row.expected.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/tool-details.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/trajectory-image-display.expected.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/trajectory-virtualization.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/vite-entry.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/web-fetch-failure-row.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/window-drag-inheritance.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/workflow-run.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/workspace-management.e2e.ts",
+      "status": "CURRENT-PASS-BASELINE-UNOBSERVED",
+      "current": {
+        "total": 17,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/additional-locales.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 11,
+        "failed": 11,
+        "skipped": 0
+      },
+      "current": {
+        "total": 11,
+        "failed": 11,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/agent-preset-selection.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 10,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 10,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/agent-team-panel.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 20,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 20,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/anchored-panels.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/approval-composer.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 4,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 4,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/auto-review-approval.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/auto-review-denial.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/background-job-list.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 4,
+        "failed": 3,
+        "skipped": 0
+      },
+      "current": {
+        "total": 4,
+        "failed": 3,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/bonus-notice.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/bundle-platform.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/caption-overlays.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/changed-files-turn.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 8,
+        "failed": 8,
+        "skipped": 0
+      },
+      "current": {
+        "total": 8,
+        "failed": 8,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/chat-scroll-contract.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 17,
+        "failed": 4,
+        "skipped": 0
+      },
+      "current": {
+        "total": 17,
+        "failed": 4,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/client-plugin-live.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 6,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 6,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/composer-focus.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/connection-recovery.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/context-menus.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 24,
+        "failed": 3,
+        "skipped": 0
+      },
+      "current": {
+        "total": 24,
+        "failed": 3,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/context-meter.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 4,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 4,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/cot-translation-paid.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/cot-translation.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/creation-recommendations.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/creator-persona.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/cua-run-code.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/declared-reasoning.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 8,
+        "failed": 0,
+        "skipped": 4
+      },
+      "current": {
+        "total": 8,
+        "failed": 0,
+        "skipped": 4
+      }
+    },
+    {
+      "file": "apps/web/tests/deepseek-chat-import.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/deepseek-messages-chat.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/deepseek-messages-settings.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 10,
+        "failed": 5,
+        "skipped": 0
+      },
+      "current": {
+        "total": 10,
+        "failed": 5,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/default-workspace.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 5,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 5,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/desktop-onboarding.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 4,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 4,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/details-session-lifecycle.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/document-preview.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 7,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 7,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/draft-initialization.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 9,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 9,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/entry-customization.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/feedback-command.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/file-browser.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/file-upload-round.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 8,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 8,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/focus-rings.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 13,
+        "failed": 0,
+        "skipped": 9
+      },
+      "current": {
+        "total": 13,
+        "failed": 0,
+        "skipped": 9
+      }
+    },
+    {
+      "file": "apps/web/tests/fold-blank-matrix.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 28,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 28,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/forge-panel.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 29,
+        "failed": 15,
+        "skipped": 0
+      },
+      "current": {
+        "total": 29,
+        "failed": 15,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/github-ready-review.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/goal-command-presentation.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/goal-multi-turn-actions.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 1
+      },
+      "current": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 1
+      }
+    },
+    {
+      "file": "apps/web/tests/hmr-live.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/home-whale.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 5,
+        "failed": 0,
+        "skipped": 5
+      },
+      "current": {
+        "total": 5,
+        "failed": 0,
+        "skipped": 5
+      }
+    },
+    {
+      "file": "apps/web/tests/hover-input.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 6,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 6,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/image-display.expected.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 4,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 4,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/input-plugin-extensions.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/inspector-late-enable.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/japanese-plugin-metadata.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/jobs-menu-layering.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/layout-bottom.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/lifecycle-chrome.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 15,
+        "failed": 7,
+        "skipped": 0
+      },
+      "current": {
+        "total": 15,
+        "failed": 7,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/live-interactions.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 11,
+        "failed": 2,
+        "skipped": 1
+      },
+      "current": {
+        "total": 11,
+        "failed": 2,
+        "skipped": 1
+      }
+    },
+    {
+      "file": "apps/web/tests/live-job-stream.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/markdown-file-links.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 4,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 4,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/markdown-images.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/markdown-wide-table.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 12,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 12,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/menu-material.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/menu-position.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 14,
+        "failed": 0,
+        "skipped": 7
+      },
+      "current": {
+        "total": 14,
+        "failed": 0,
+        "skipped": 7
+      }
+    },
+    {
+      "file": "apps/web/tests/models-settings.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 19,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 19,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/navigation-panes.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 14,
+        "failed": 4,
+        "skipped": 1
+      },
+      "current": {
+        "total": 14,
+        "failed": 4,
+        "skipped": 1
+      }
+    },
+    {
+      "file": "apps/web/tests/official-subagent-bundle.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/onboarding-deepseek-config.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 5,
+        "failed": 3,
+        "skipped": 0
+      },
+      "current": {
+        "total": 5,
+        "failed": 3,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/onboarding-usable-provider.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/open-in-app-menus.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 17,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 17,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/permission-policy-context.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plan-review.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 7,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 7,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plugin-config.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 11,
+        "failed": 10,
+        "skipped": 0
+      },
+      "current": {
+        "total": 11,
+        "failed": 10,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plugin-hmr-lifecycle.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 6,
+        "failed": 6,
+        "skipped": 0
+      },
+      "current": {
+        "total": 6,
+        "failed": 6,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plugin-install-approve.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plugin-install-cancel.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plugin-install-github.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 3,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 3,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plugin-install-registry.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plugin-install-silent-failure.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plugin-manager.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 26,
+        "failed": 23,
+        "skipped": 0
+      },
+      "current": {
+        "total": 26,
+        "failed": 23,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plugin-market-toolbar.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plugin-recommendations.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/plugin-sticky-motion.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 3,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 3,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/present-after-closing-reply.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/present-svg.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/preview-boot.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/ptc-escalation.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/ptc-round.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 8,
+        "failed": 7,
+        "skipped": 0
+      },
+      "current": {
+        "total": 8,
+        "failed": 7,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/question-composer-recommended.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/question-composer.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 11,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 11,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/queue-actions.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 5,
+        "failed": 3,
+        "skipped": 0
+      },
+      "current": {
+        "total": 5,
+        "failed": 3,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/queue-image.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/reasoning-preview.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/reference-composer.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 6,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 6,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/replay-round-trip.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 8,
+        "failed": 7,
+        "skipped": 0
+      },
+      "current": {
+        "total": 8,
+        "failed": 7,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/rich-text-quotes.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/schedule-manual.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 7,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 7,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/seeded-history.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 16,
+        "failed": 1,
+        "skipped": 2
+      },
+      "current": {
+        "total": 16,
+        "failed": 1,
+        "skipped": 2
+      }
+    },
+    {
+      "file": "apps/web/tests/server-restart.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/session-archive-active.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 4,
+        "failed": 3,
+        "skipped": 0
+      },
+      "current": {
+        "total": 4,
+        "failed": 3,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/session-inspector.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/session-replay-reload.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/settings-chrome.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 19,
+        "failed": 9,
+        "skipped": 0
+      },
+      "current": {
+        "total": 19,
+        "failed": 9,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/shared-inspector.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 5,
+        "failed": 3,
+        "skipped": 0
+      },
+      "current": {
+        "total": 5,
+        "failed": 3,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/shell-command-details.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 7,
+        "failed": 3,
+        "skipped": 0
+      },
+      "current": {
+        "total": 7,
+        "failed": 3,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/shipped-composition.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 7,
+        "failed": 4,
+        "skipped": 0
+      },
+      "current": {
+        "total": 7,
+        "failed": 4,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/shortcuts-fixed.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/shortcuts-workspace.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 4,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 4,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/sidebar-drawer.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 7,
+        "failed": 3,
+        "skipped": 0
+      },
+      "current": {
+        "total": 7,
+        "failed": 3,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/sidebar-right.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 22,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 22,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/skill-invocation-policy.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 2
+      },
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 2
+      }
+    },
+    {
+      "file": "apps/web/tests/skill-menu-plugin-change.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 1
+      },
+      "current": {
+        "total": 1,
+        "failed": 0,
+        "skipped": 1
+      }
+    },
+    {
+      "file": "apps/web/tests/skill-tool-row.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/standalone-string-editor.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/standard-dsh-doc.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/startup-auto-selection.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/stats-paged-history.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/steering.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 8,
+        "failed": 3,
+        "skipped": 0
+      },
+      "current": {
+        "total": 8,
+        "failed": 3,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/streaming-fence-highlight.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/subagent-interrupt-ui.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/support-timezone.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 3,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 3,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/turn-tail-actions.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 11,
+        "failed": 9,
+        "skipped": 1
+      },
+      "current": {
+        "total": 11,
+        "failed": 9,
+        "skipped": 1
+      }
+    },
+    {
+      "file": "apps/web/tests/user-text-secret-mask.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/voice-download.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 5,
+        "failed": 5,
+        "skipped": 0
+      },
+      "current": {
+        "total": 5,
+        "failed": 5,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/voice-input.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/voice-setup.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/web-search-round.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 6,
+        "failed": 0,
+        "skipped": 0
+      },
+      "current": {
+        "total": 6,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/window-drag-coverage.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 18,
+        "failed": 8,
+        "skipped": 0
+      },
+      "current": {
+        "total": 18,
+        "failed": 8,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/workspace-new-session-folding.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      },
+      "current": {
+        "total": 2,
+        "failed": 2,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/workspace-recency.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/worktree-opt-in.e2e.ts",
+      "status": "IDENTICAL-FAILURE-COUNTS",
+      "baseline": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      },
+      "current": {
+        "total": 1,
+        "failed": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "apps/web/tests/axioren-command-plane.e2e.ts",
+      "status": "IMPROVED",
+      "baseline": {
+        "total": 9,
+        "failed": 4,
+        "skipped": 0
+      },
+      "current": {
+        "total": 13,
+        "failed": 0,
+        "skipped": 2
+      }
+    }
+  ],
+  "summary": [
+    [
+      "CURRENT-PASS-BASELINE-UNOBSERVED",
+      115
+    ],
+    [
+      "IDENTICAL-FAILURE-COUNTS",
+      126
+    ],
+    [
+      "IMPROVED",
+      1
+    ]
+  ]
+}

@@ -1,0 +1,135 @@
+{
+  "views": [
+    {
+      "view": "work-goal",
+      "theme": "light",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-work-goal-light.png"
+    },
+    {
+      "view": "board",
+      "theme": "light",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-board-light.png"
+    },
+    {
+      "view": "graph",
+      "theme": "light",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-graph-light.png"
+    },
+    {
+      "view": "review",
+      "theme": "light",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-review-light.png"
+    },
+    {
+      "view": "agents",
+      "theme": "light",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-agents-light.png"
+    },
+    {
+      "view": "replay",
+      "theme": "light",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-replay-light.png"
+    },
+    {
+      "view": "apps",
+      "theme": "light",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-apps-light.png"
+    },
+    {
+      "view": "direct-light",
+      "theme": "light",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-direct-light.png"
+    },
+    {
+      "view": "work-goal",
+      "theme": "dark",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-work-goal-dark.png"
+    },
+    {
+      "view": "board",
+      "theme": "dark",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-board-dark.png"
+    },
+    {
+      "view": "graph",
+      "theme": "dark",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-graph-dark.png"
+    },
+    {
+      "view": "review",
+      "theme": "dark",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-review-dark.png"
+    },
+    {
+      "view": "agents",
+      "theme": "dark",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-agents-dark.png"
+    },
+    {
+      "view": "replay",
+      "theme": "dark",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-replay-dark.png"
+    },
+    {
+      "view": "apps",
+      "theme": "dark",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-apps-dark.png"
+    },
+    {
+      "view": "direct-dark",
+      "theme": "dark",
+      "reached": true,
+      "file": "audit\\chatgpt-bridge-2026-11-15\\phase-d-evidence\\axioren-direct-dark.png"
+    }
+  ],
+  "consoleErrors": [],
+  "journalEvents": 131,
+  "webUrl": "http://127.0.0.1:55523/?token=<redacted>",
+  "replayedVerdicts": [
+    {
+      "seq": 21,
+      "goalId": "axio-goal-1795626409678-9iejo9",
+      "verdict": "verified"
+    },
+    {
+      "seq": 42,
+      "goalId": "axio-goal-1795626483258-pj01xb",
+      "verdict": "verified"
+    },
+    {
+      "seq": 59,
+      "goalId": "axio-goal-1795626495456-pl8irr",
+      "verdict": "blocked"
+    },
+    {
+      "seq": 90,
+      "goalId": "axio-goal-1795626497588-lxjb9r",
+      "verdict": "verified"
+    },
+    {
+      "seq": 119,
+      "goalId": "axio-goal-1795626511338-vz5cfq",
+      "verdict": "verified"
+    },
+    {
+      "seq": 131,
+      "goalId": "axio-goal-1795626554072-9wonuj",
+      "verdict": "rejected"
+    }
+  ]
+}
