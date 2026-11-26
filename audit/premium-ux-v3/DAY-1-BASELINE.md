@@ -168,9 +168,29 @@ App Shell (global)
 - [x] Current gaps identified
 
 ### 1.5 Create DAY 1 Checkpoint
-- [ ] Commit baseline documentation
-- [ ] Tag baseline: `premium-ux-v3-day1-baseline`
-- [ ] Create DAY 2 plan with specific tickets
+- [x] Commit baseline documentation
+- [x] Tag baseline: `premium-ux-v3-day1-baseline`
+- [x] Create DAY 2 plan with specific tickets
+
+---
+
+## DAY 2 — Premium App Shell ✅ COMPLETED
+
+### Components Added
+- **CommandPalette** — Global search + commands (⌘K) with views, recent goals, commands; keyboard navigable
+- **Sidebar** — Collapsible left navigation with brand, nav items, recent goals, collapsible state
+- **GlobalHeader** — Brand, workspace selector, command palette trigger (⌘K), mode switch (Direct/Orchestrate), connection status, inspector toggle, Direct chat link
+
+### Integration
+- Added AppShell state to WorkspacePanel: `commandPaletteOpen`, `sidebarCollapsed`
+- Added keyboard shortcut handler (⌘K / Ctrl+K)
+- Added navigation handler and command selection handler
+
+### Tests
+- All 306/306 extension tests passing
+- Commit: `26a1b055` | Tag: `premium-ux-v3-day2-app-shell`
+
+### Next: DAY 3 — Direct: Conversational AI Workspace
 
 ---
 
