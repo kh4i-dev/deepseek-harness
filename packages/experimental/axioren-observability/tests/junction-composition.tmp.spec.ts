@@ -9,6 +9,7 @@ import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import AxiorenService from '../src/index.ts'
+import { requireService } from './require-service.ts'
 
 const PLUGIN = '@deepseek-ai/dsh-axioren-observability'
 const repo = 'E:/Workspace/Projects/Axioren'
@@ -42,7 +43,7 @@ describe('junction-resolved composition (harness replica)', () => {
       await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(join(root, 'cordis.yml')).href } })
       await ctx.loader.await()
       for (const entry of ctx.loader.entries()) await entry.fiber?.await()
-      const service = ctx.get('axiorenObservability')
+      const service = requireService(ctx)
       console.log('SERVICE:', service ? 'LOADED (isActive=' + service.isActive + ')' : 'NOT LOADED')
       console.log('LOADER ERRORS:', errors.length ? errors : 'none')
       console.log('ENTRIES:', [...ctx.loader.entries()].map((e: { options: { name: string } }) => e.options.name))

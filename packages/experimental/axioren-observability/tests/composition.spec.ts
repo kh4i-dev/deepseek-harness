@@ -17,20 +17,25 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
+import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import AxiorenService from '../src/index.ts'
+import { requireService } from './require-service.ts'
 
 const PLUGIN = '@deepseek-ai/dsh-axioren-observability'
 const FLUSH_MS = 100
 
-/** A minimal real-shaped session stand-in: the listener reads only `id`. */
-const session = { id: 'axioren-composition-session' } as { id: string }
+/** A minimal real-shaped session stand-in: the listener reads only `id`.
+ * Session carries #private state, so no structurally complete stand-in can be
+ * constructed — the same single-point cast the session-controller host specs
+ * use for their cold fixtures. */
+const session = { id: 'axioren-composition-session' } as unknown as Session
 
-const realEvent = (seq: number, type: 'turn/start' | 'tool/call', data: Record<string, unknown>) => ({
+const realEvent = (seq: number, type: 'turn/start' | 'tool/call' | 'turn/end' | 'user/message', data: Record<string, unknown>) => ({
   type,
   seq,
   time: Date.now(),
   data,
-})
+} as SessionEvent)
 
 describe('AXIOREN observability — real Loader composition', () => {
   const roots: string[] = []
@@ -74,7 +79,7 @@ describe('AXIOREN observability — real Loader composition', () => {
     const { ctx, root, storagePath, teardown } = await boot({ enabled: true })
     // The property proxy is topology-sensitive; the global store read is the
     // strict access (packages/AGENTS.md — optional services use ctx.get).
-    const service = ctx.get('axiorenObservability')
+    const service = requireService(ctx)
     expect(service).toBeInstanceOf(AxiorenService)
     expect(service.isActive).toBe(true)
 
@@ -90,7 +95,7 @@ describe('AXIOREN observability — real Loader composition', () => {
     expect(existsSync(storagePath)).toBe(true)
 
     // Unknown event types are ignored, not fabricated.
-    ctx.emit('session/event', session, { type: 'user/message', seq: 3, time: Date.now(), data: { content: [] } })
+    ctx.emit('session/event', session, realEvent(3, 'user/message', { content: [] }))
     await new Promise(resolve => setTimeout(resolve, FLUSH_MS * 2))
     expect(service.queryCountSpans()).toBe(2)
 
@@ -101,7 +106,7 @@ describe('AXIOREN observability — real Loader composition', () => {
 
   it('enabled: false leaves the journal untouched and no store behind', async () => {
     const { ctx, storagePath, teardown } = await boot({ enabled: false, dedupeFlushIntervalMs: FLUSH_MS })
-    const service = ctx.get('axiorenObservability')
+    const service = requireService(ctx)
     expect(service).toBeInstanceOf(AxiorenService)
     expect(service.isActive).toBe(false)
     ctx.emit('session/event', session, realEvent(1, 'turn/start', { turn: 1 }))
@@ -113,7 +118,7 @@ describe('AXIOREN observability — real Loader composition', () => {
 
   it('spans nest under their turn and stored payloads never carry message content', async () => {
     const { ctx, storagePath, teardown } = await boot({ enabled: true })
-    const service = ctx.get('axiorenObservability')
+    const service = requireService(ctx)
     expect(service).toBeInstanceOf(AxiorenService)
     // A turn whose tool call carries sensitive-looking payload text: the span
     // data is structural (event type + turn/step), never the message body.
@@ -122,7 +127,13 @@ describe('AXIOREN observability — real Loader composition', () => {
     ctx.emit('session/event', session, realEvent(2, 'tool/call', { turn: 1, step: 1, message: { content: sensitive } }))
     ctx.emit('session/event', session, realEvent(3, 'turn/end', { turn: 1, reason: 'stop' }))
     await new Promise(resolve => setTimeout(resolve, FLUSH_MS * 3))
-    const spans = service.querySpans(session.id)
+    const spans = service.querySpans(session.id) as Array<{
+      status: string
+      traceId: string
+      parentSpanId?: string
+      spanId: string
+      data: { eventType: string }
+    }>
     expect(spans).toHaveLength(3)
     const turn = spans.find(span => span.data.eventType === 'turn/start')
     const tool = spans.find(span => span.data.eventType === 'tool/call')
@@ -146,7 +157,7 @@ describe('AXIOREN observability — real Loader composition', () => {
   // correlation ids the journal already carries — no synthetic relationships.
   it('bridge journal events map to spans with real correlation ids', async () => {
     const { ctx, storagePath, teardown } = await boot({ enabled: true })
-    const service = ctx.get('axiorenObservability')
+    const service = requireService(ctx)
     expect(service.isActive).toBe(true)
 
     ctx.emit('axio:journal-event', {
@@ -169,15 +180,15 @@ describe('AXIOREN observability — real Loader composition', () => {
     const spans = service.querySpans('session-live-1') as Array<{ goalId?: string; runId?: string; sessionId: string; status: string }>
     expect(spans.length).toBe(2)
     // Correlation carries the real journal ids, never fabricated ones.
-    expect(spans[0].goalId).toBe('axio-goal-1')
-    expect(spans[0].runId).toBe('run-77')
-    expect(spans[0].sessionId).toBe('session-live-1')
-    expect(spans[0].status).toBe('ok')
-    expect(spans[1].status).toBe('ok')
+    expect(spans[0]?.goalId).toBe('axio-goal-1')
+    expect(spans[0]?.runId).toBe('run-77')
+    expect(spans[0]?.sessionId).toBe('session-live-1')
+    expect(spans[0]?.status).toBe('ok')
+    expect(spans[1]?.status).toBe('ok')
     // The verdict span keys by the goal fallback session id (no sessionId in payload).
     const verdictSpans = service.querySpans('bridge-axio-goal-1') as Array<{ status: string }>
     expect(verdictSpans.length).toBe(1)
-    expect(verdictSpans[0].status).toBe('ok')
+    expect(verdictSpans[0]?.status).toBe('ok')
     expect(existsSync(storagePath)).toBe(true)
     await teardown()
   }, 30_000)
@@ -187,7 +198,7 @@ describe('AXIOREN observability — real Loader composition', () => {
   // real worker identity; `lost` is an error span, `exited` carries exitCode.
   it('worker.* journal events map to worker spans with real worker identity', async () => {
     const { ctx, teardown } = await boot({ enabled: true })
-    const service = ctx.get('axiorenObservability')
+    const service = requireService(ctx)
     expect(service.isActive).toBe(true)
 
     const base = { goalId: 'axio-goal-w', taskId: 'axio-goal-w-t1', payload: { workerId: 'w-42', attemptId: 'att-1', hostInstanceId: 'host-a', leaseGeneration: 1 } }
@@ -215,7 +226,7 @@ describe('AXIOREN observability — real Loader composition', () => {
   // journal never holds raw pipe bytes, so telemetry exposes none either.
   it('worker I/O fault events map to error spans with metadata only', async () => {
     const { ctx, teardown } = await boot({ enabled: true })
-    const service = ctx.get('axiorenObservability')
+    const service = requireService(ctx)
     expect(service.isActive).toBe(true)
 
     const base = { goalId: 'axio-goal-io', taskId: 'axio-goal-io-t1', payload: { workerId: 'w-77', attemptId: 'att-7', hostInstanceId: 'host-a', leaseGeneration: 1 } }
@@ -249,7 +260,7 @@ describe('AXIOREN observability — real Loader composition', () => {
   // the live harness (memory-only) dashboard depends on.
   it('memory mode retains flushed spans for the rpc', async () => {
     const { ctx, storagePath, teardown } = await boot({ enabled: true, storage: false })
-    const service = ctx.get('axiorenObservability')
+    const service = requireService(ctx)
     expect(service.isActive).toBe(true)
     expect(existsSync(storagePath)).toBe(false)
 
@@ -261,7 +272,7 @@ describe('AXIOREN observability — real Loader composition', () => {
     await new Promise(resolve => setTimeout(resolve, FLUSH_MS * 5))
     const spans = service.querySpans('session-live-2') as Array<{ runId?: string; status: string }>
     expect(spans.length, 'flushed spans must stay queryable in memory mode').toBe(1)
-    expect(spans[0].runId).toBe('run-88')
+    expect(spans[0]?.runId).toBe('run-88')
     await teardown()
   }, 30_000)
 })

@@ -148,7 +148,9 @@ function happyStubs(): HappyStubs {
     return 1
   })
   const peekNamedPipe = vi.fn(() => 0)
-  const readFile = vi.fn(() => 1)
+  // KoffiCall members carry a threadpool `async` variant alongside the sync
+  // call; the stub must provide both to satisfy the binding table's type.
+  const readFile = Object.assign(vi.fn(() => 1), { async: vi.fn() })
   const waitForSingleObject = vi.fn(() => 0)
   const getExitCodeProcess = vi.fn((_process: unknown, slot: NativePtr) => {
     koffi.encode(slot, 'uint32', 42)

@@ -16,6 +16,7 @@ import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import AxiorenService from '../src/index.ts'
+import { requireService } from './require-service.ts'
 
 const PLUGIN = '@deepseek-ai/dsh-axioren-observability'
 const FLUSH_MS = 100
@@ -75,7 +76,7 @@ describe('AXIOREN observability — live journal poller (worker.*)', () => {
       await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(join(root, 'cordis.yml')).href } })
       await ctx.loader.await()
       for (const entry of ctx.loader.entries()) await entry.fiber?.await()
-      const service = ctx.get('axiorenObservability')
+      const service = requireService(ctx)
       expect(service.isActive).toBe(true)
       expect(existsSync(join(root, 'events.jsonl'))).toBe(false)
 
