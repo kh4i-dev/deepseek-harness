@@ -74,3 +74,9 @@ The [upgrade guide](../../docs/upgrade-guide/v0.2.2-rc.3/axioren-bridge-remediat
 The `axio.dispatcher.run` journal event records the configured provider and model, measured usage, turns, tool calls, stop reason, and error. Board task details and Members read the reconstructed projection; Replay exposes these fields only after the recorded run event. Older runs without identity remain unknown. NIM calls currently use non-streaming responses with timeout, bounded retry and circuit breaking; streaming and model discovery are not enabled by this adapter.
 
 Direct offers a mode switch in the conversation header. Its Orchestrate action selects the existing AXIOREN workspace panel; returning to Direct selects the existing Conversation without creating a Session.
+
+## Execution loop ownership — scope limitation
+
+One authoritative loop owner per execution attempt is enforced structurally and in the journal: `AgentExecutionAdapter` refuses a second start on a live attempt (`LoopOwnerError`), the engine writes the `axio.task.loop.owner` open/close pair around every run, and the command plane refuses concurrent writers (fencing/lease tests AC1–AC4). The recorded journal shows no attempt with two open owners.
+
+What is NOT unified: the `axio-dispatcher` executor runs its model/tool loop in-process (`ToolDispatcher.runLoop`), beside the DSH `AgentLoop` service that `dsh-agent-loop` executor workers run. Routing the dispatcher's model calls through the shared AgentLoop service — so every executor path converges on one loop implementation — is open architectural work (ARCH-01). Until then, both paths keep the same ownership contract and the same single-writer journal, but they are two loop implementations. Streaming and live usage signals stay unsupported on the dispatcher path (see the capability declarations); live-model acceptance (ARCH-07) remains blocked on credentials.
