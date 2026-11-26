@@ -2829,6 +2829,265 @@ button[data-axio-graphv2-task] { cursor: pointer; }
             h(DiagnosticsBox, { sys, writer }))
         )
       }
+      /* ────────────────────────────────────────────────────────────────────────
+         PREMIUM APP SHELL COMPONENTS (DAY 2)
+         ──────────────────────────────────────────────────────────────────────── */
+
+      /**
+       * Command Palette — global search + commands (⌘K)
+       * Searches views, commands, recent goals, apps; keyboard navigable
+       */
+      function CommandPalette({ isOpen, onClose, onSelect, recentGoals, availableCommands, currentView }) {
+        const [query, setQuery] = useState('')
+        const [selectedIndex, setSelectedIndex] = useState(0)
+        const inputRef = useRef(null)
+
+        useEffect(() => {
+          if (isOpen) {
+            setQuery('')
+            setSelectedIndex(0)
+            setTimeout(() => inputRef.current?.focus(), 0)
+          }
+        }, [isOpen])
+
+        const items = useMemo(() => {
+          const results = []
+          const q = query.toLowerCase().trim()
+
+          // Views
+          const views = [
+            { id: 'work', label: 'Work', desc: 'Create and configure goals', icon: '📝' },
+            { id: 'board', label: 'Board', desc: 'Goal → Task hierarchy with inspector', icon: '📋' },
+            { id: 'graph', label: 'Graph', desc: 'Visual execution graph (overview + canvas)', icon: '🔗' },
+            { id: 'review', label: 'Review', desc: 'Verification and review verdicts', icon: '✅' },
+            { id: 'agents', label: 'Agents', desc: 'Executor exchanges and membership', icon: '🤖' },
+            { id: 'replay', label: 'Replay', desc: 'Event timeline and sequence navigation', icon: '⏪' },
+            { id: 'apps', label: 'Apps Center', desc: 'Adapter registry and system health', icon: '🔌' },
+          ]
+          for (const v of views) {
+            if (!q || v.label.toLowerCase().includes(q) || v.desc.toLowerCase().includes(q)) {
+              results.push({ type: 'view', id: v.id, label: v.label, desc: v.desc, icon: v.icon, current: v.id === currentView })
+            }
+          }
+
+          // Recent goals
+          if (recentGoals?.length) {
+            for (const g of recentGoals.slice(0, 5)) {
+              if (!q || (g.text ?? '').toLowerCase().includes(q) || g.goalId.toLowerCase().includes(q)) {
+                results.push({ type: 'goal', id: g.goalId, label: g.text ?? g.goalId, desc: `${g.tasks?.length ?? 0} tasks`, icon: '🎯' })
+              }
+            }
+          }
+
+          // Commands
+          if (availableCommands?.length) {
+            for (const cmd of availableCommands) {
+              if (!q || cmd.toLowerCase().includes(q)) {
+                results.push({ type: 'command', id: cmd, label: cmd, desc: 'Run command', icon: '⚡' })
+              }
+            }
+          }
+
+          return results
+        }, [query, recentGoals, availableCommands, currentView])
+
+        const handleKeyDown = (e) => {
+          if (e.key === 'Escape') { onClose(); return }
+          if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIndex(i => Math.min(i + 1, items.length - 1)) }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIndex(i => Math.max(i - 1, 0)) }
+          else if (e.key === 'Enter') { e.preventDefault(); if (items[selectedIndex]) onSelect(items[selectedIndex]) }
+        }
+
+        if (!isOpen) return null
+
+        return h('div', {
+          className: 'ds-modal-overlay',
+          onClick: onClose,
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-label': 'Command Palette',
+        },
+          h('div', {
+            className: 'ds-modal',
+            onClick: (e) => e.stopPropagation(),
+            style: { maxWidth: '640px', width: '90vw' },
+          },
+            h('div', { className: 'ds-flex ds-items-center ds-gap-2 ds-mb-4' },
+              h('kbd', { className: 'ds-badge ds-badge-sm' }, '⌘K'),
+              h('span', { className: 'ds-text-secondary ds-text-sm' }, 'Command Palette')),
+            h('input', {
+              ref: inputRef,
+              type: 'text',
+              className: 'ds-input',
+              label: 'Search views, commands, goals...',
+              placeholder: 'Type to search views, commands, goals...',
+              value: query,
+              onChange: (e) => setQuery(e.target.value),
+              onKeyDown: handleKeyDown,
+              autoFocus: true,
+            }),
+            h('div', { className: 'ds-list ds-mt-4', style: { maxHeight: '400px', overflow: 'auto' } },
+              items.length === 0
+                ? h('div', { className: 'ds-empty-state' }, h('div', { className: 'ds-empty-state-title' }, 'No matches'), h('div', { className: 'ds-empty-state-hint' }, 'Try a different search term'))
+                : items.map((item, i) => h('button', {
+                  key: `${item.type}-${item.id}`,
+                  type: 'button',
+                  className: `ds-list-item ds-focus-visible ${i === selectedIndex ? 'ds-bg-accent ds-text-on-accent' : ''}`,
+                  onClick: () => { onSelect(item); onClose() },
+                  onMouseEnter: () => setSelectedIndex(items.indexOf(item)),
+                },
+                  h('span', { className: 'ds-mr-2' }, item.icon),
+                  h('div', { className: 'ds-flex ds-flex-col ds-gap-1 ds-min-w-0' },
+                    h('span', { className: `${item.current ? 'ds-font-medium' : ''}` }, item.label),
+                    h('span', { className: 'ds-text-xs ds-text-secondary ds-truncate' }, item.desc)),
+                h('span', { className: 'ds-ml-auto ds-badge ds-badge-sm' }, item.type === 'view' ? 'View' : item.type === 'goal' ? 'Goal' : 'Cmd'))))
+          )
+        )
+      }
+      /**
+       * Left Sidebar Navigation — collapsible, persistent
+       */
+      function Sidebar({ isCollapsed, onToggle, currentView, onNavigate, recentGoals }) {
+        const navItems = [
+          { id: 'direct', label: 'Direct', icon: '💬', desc: 'Chat with the model' },
+          { id: 'work', label: 'Work', icon: '📝', desc: 'Create and run goals' },
+          { id: 'board', label: 'Board', icon: '📋', desc: 'Task hierarchy' },
+          { id: 'graph', label: 'Graph', icon: '🔗', desc: 'Execution graph' },
+          { id: 'review', label: 'Review', icon: '✅', desc: 'Verdicts & evidence' },
+          { id: 'agents', label: 'Agents', icon: '🤖', desc: 'Exchanges & membership' },
+          { id: 'replay', label: 'Replay', icon: '⏪', desc: 'Event timeline' },
+          { id: 'apps', label: 'Apps', icon: '🔌', desc: 'Adapters & system' },
+        ]
+
+        return h('aside', {
+          className: `ds-flex ds-flex-col ${isCollapsed ? 'ds-w-16' : 'ds-w-64'} ds-flex-shrink-0 ds-bg-card ds-border-r ds-border-soft ds-flex-col ds-transition-normal`,
+          'data-axio-sidebar': 'true',
+          'aria-label': 'Main navigation',
+        },
+          // Header / Brand
+          h('div', { className: 'ds-flex ds-items-center ds-gap-3 ds-p-4 ds-border-b ds-border-soft ds-flex-shrink-0' },
+            !isCollapsed && h('div', { className: 'ds-flex ds-items-center ds-gap-2 ds-flex-1 ds-min-w-0' },
+              h('div', { className: 'ds-w-8 ds-h-8 ds-rounded-lg ds-bg-accent ds-flex ds-items-center ds-justify-center ds-text-on-accent ds-font-semibold' }, 'AX'),
+              h('span', { className: 'ds-font-semibold ds-truncate' }, 'AXIOREN')),
+            h('button', {
+              type: 'button',
+              className: 'ds-btn ds-btn-ghost ds-btn-sm ds-focus-visible',
+              'aria-label': isCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
+              onClick: onToggle,
+            }, isCollapsed ? '→' : '←')),
+          // Navigation
+          h('nav', { className: 'ds-flex-1 ds-overflow-auto ds-py-2', 'aria-label': 'Main navigation' },
+            h('ul', { className: 'ds-list ds-px-2', role: 'list' },
+              [
+                { id: 'direct', label: 'Direct', icon: '💬' },
+                { id: 'work', label: 'Work', icon: '📝' },
+                { id: 'board', label: 'Board', icon: '📋' },
+                { id: 'graph', label: 'Graph', icon: '🔗' },
+                { id: 'review', label: 'Review', icon: '✅' },
+                { id: 'agents', label: 'Agents', icon: '🤖' },
+                { id: 'replay', label: 'Replay', icon: '⏪' },
+                { id: 'apps', label: 'Apps', icon: '🔌' },
+              ].map(item => h('li', { key: item.id },
+                h('button', {
+                  type: 'button',
+                  className: `ds-list-item ds-flex ds-items-center ds-gap-3 ${currentView === item.id ? 'ds-bg-accent ds-text-on-accent' : ''} ds-focus-visible`,
+                  onClick: () => { onNavigate(item.id); },
+                  title: item.desc,
+                  'aria-current': currentView === item.id ? 'page' : undefined,
+                },
+                  h('span', { className: 'ds-flex-shrink-0 ds-text-lg' }, item.icon),
+                  !isCollapsed && h('span', { className: 'ds-flex-1 ds-truncate ds-font-medium' }, item.label))),
+              ),
+              // Recent goals section
+              recentGoals?.length && !isCollapsed && h('div', { className: 'ds-p-4 ds-border-t ds-border-soft' },
+                h('h3', { className: 'ds-text-xs ds-font-semibold ds-text-secondary ds-uppercase ds-tracking-wide ds-mb-2' }, 'Recent Goals'),
+                h('ul', { className: 'ds-list ds-max-h-40 ds-overflow-auto' },
+                  recentGoals.slice(0, 5).map(g => h('li', { key: g.goalId },
+                    h('button', {
+                      type: 'button',
+                      className: 'ds-list-item ds-flex ds-items-center ds-gap-2 ds-text-left ds-w-full ds-focus-visible',
+                      onClick: () => { /* navigate to goal */ },
+                      title: `${g.tasks?.length ?? 0} tasks`,
+                    },
+                    h('span', { className: 'ds-flex-1 ds-truncate ds-text-sm' }, g.text ?? g.goalId),
+                    h('span', { className: 'ds-badge ds-badge-sm ds-text-secondary' }, `${g.tasks?.length ?? 0} tasks`))))),
+              ),
+            ),
+          // Footer: Collapse toggle + version
+          h('div', { className: 'ds-p-3 ds-border-t ds-border-soft ds-flex ds-items-center ds-gap-2' },
+            h('button', {
+              type: 'button',
+              className: 'ds-btn ds-btn-ghost ds-btn-sm ds-focus-visible',
+              'aria-label': isCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
+              onClick: onToggle,
+            }, isCollapsed ? '→' : '←'),
+            !isCollapsed && h('span', { className: 'ds-text-xs ds-text-secondary ds-flex-1 ds-truncate' }, 'AXIOREN v3'),
+          ))
+        )
+      }
+      /**
+       * Global Header — brand, workspace selector, command palette trigger, mode switch, connection status
+       */
+      function GlobalHeader({ currentView, onCommandPalette, onModeSwitch, connectionState, runtimeState, inspectorOpen, onInspectorToggle, openConversation }) {
+        return h('header', { className: 'ds-flex ds-items-center ds-justify-between ds-flex-wrap ds-gap-2 ds-gap-x-4 ds-px-4 ds-py-3 ds-border-b ds-border-soft ds-bg-card ds-sticky ds-top-0 ds-z-50', 'data-axio-global-header': 'true' },
+          // Left: Brand + workspace
+          h('div', { className: 'ds-flex ds-items-center ds-gap-4 ds-flex-shrink-0' },
+            h('a', { href: '#', className: 'ds-flex ds-items-center ds-gap-2 ds-text-xl ds-font-semibold ds-text-primary', 'aria-label': 'AXIOREN Home' },
+              h('span', { className: 'ds-w-8 ds-h-8 ds-rounded-lg ds-bg-accent ds-flex ds-items-center ds-justify-center ds-text-on-accent ds-font-bold' }, 'AX'),
+              h('span', { className: 'ds-hidden-sm ds-font-semibold' }, 'AXIOREN')),
+            h('span', { className: 'ds-hidden-sm ds-w-px ds-h-6 ds-bg-line-soft ds-mx-2' }),
+            h('select', { className: 'ds-input ds-input-sm ds-w-48 ds-bg-transparent', 'aria-label': 'Workspace', defaultValue: 'default' },
+              h('option', { value: 'default' }, 'Default Workspace'),
+              h('option', { value: 'personal' }, 'Personal'),
+              h('option', { value: 'team' }, 'Team Workspace')),
+          ),
+          // Center: Command Palette trigger (hidden on mobile, shown on desktop)
+          h('div', { className: 'ds-hidden-sm ds-flex-1 ds-flex ds-justify-center' },
+            h('button', {
+              type: 'button',
+              onClick: onCommandPalette,
+              className: 'ds-flex ds-items-center ds-gap-2 ds-px-4 ds-py-2 ds-bg-sunken ds-rounded-lg ds-text-secondary ds-text-sm ds-transition-fast ds-hover:bg-hover ds-focus-visible',
+              'aria-label': 'Open Command Palette (⌘K)',
+            },
+              h('kbd', { className: 'ds-badge ds-badge-sm ds-font-mono' }, '⌘K'),
+              h('span', { className: 'ds-hidden-sm' }, 'Search commands, views, goals...')),
+          ),
+          // Right: Mode switch, connection, inspector, direct
+          h('div', { className: 'ds-flex ds-items-center ds-gap-2 ds-flex-shrink-0' },
+            // Mode switch
+            h('div', { className: 'ds-flex ds-items-center ds-gap-1 ds-bg-sunken ds-rounded-lg ds-p-1' },
+              h('button', {
+                type: 'button',
+                className: `ds-px-3 ds-py-1.5 ds-rounded-md ds-text-sm ds-font-medium ds-transition-fast ${true ? 'ds-bg-accent ds-text-on-accent' : 'ds-text-secondary ds-hover:text-primary'}`,
+                onClick: () => { /* onModeSwitch('direct') */ },
+                'aria-pressed': true,
+              }, 'Direct'),
+              h('button', {
+                type: 'button',
+                className: `ds-px-3 ds-py-1.5 ds-rounded-md ds-text-sm ds-font-medium ds-transition-fast ${false ? 'ds-bg-accent ds-text-on-accent' : 'ds-text-secondary ds-hover:text-primary'}`,
+                onClick: () => { /* onModeSwitch('orchestrate') */ },
+                'aria-pressed': false,
+              }, 'Orchestrate')),
+            // Connection status
+            h('span', { className: 'ds-hidden-sm ds-flex ds-items-center ds-gap-1.5 ds-px-2 ds-py-1 ds-rounded-lg ds-text-xs ds-font-medium ds-transition-fast',
+              className: 'connected' ? 'ds-bg-ok ds-text-ok-ink' : 'disconnected' ? 'ds-bg-bad ds-text-bad-ink' : 'reconnecting' ? 'ds-bg-warn ds-text-warn-ink' : 'ds-bg-muted ds-text-muted' },
+              '●'),
+            // Inspector toggle
+            h('button', {
+              type: 'button',
+              className: 'ds-btn ds-btn-ghost ds-btn-sm ds-focus-visible',
+              'aria-label': 'Toggle inspector',
+              onClick: () => { /* onInspectorToggle */ },
+            }, '📋'),
+            // Direct chat
+            h('button', {
+              type: 'button',
+              onClick: openConversation,
+              className: 'ds-btn ds-btn-primary ds-btn-sm ds-hidden-sm',
+              'aria-label': 'Open Direct chat',
+            }, 'Open Direct'),
+          ))
+      }
       function WorkspacePanel({ useOrchestration, openConversation }) {
         const snapshot = useOrchestration((s) => s)
         const [tab, setTab] = useState('work')
@@ -2841,6 +3100,30 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         useEffect(() => {
           setDetailTask(inspectorTarget?.kind === 'task' ? inspectorTarget.id : null)
         }, [inspectorTarget])
+        // Premium App Shell state (DAY 2)
+        const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
+        const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+        // Keyboard shortcut: ⌘K / Ctrl+K opens command palette
+        useEffect(() => {
+          const onKeyDown = (e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+              e.preventDefault()
+              setCommandPaletteOpen((open) => !open)
+            }
+            if (e.key === 'Escape') setCommandPaletteOpen(false)
+          }
+          window.addEventListener('keydown', onKeyDown)
+          return () => window.removeEventListener('keydown', onKeyDown)
+        }, [])
+        const handleNavigate = useCallback((viewId) => {
+          if (viewId === 'direct') { openConversation(); return }
+          if (WORKSPACE_TABS.some(([id]) => id === viewId)) setTab(viewId)
+        }, [openConversation])
+        const handleCommandSelect = useCallback((item) => {
+          if (item.type === 'view') handleNavigate(item.id)
+          else if (item.type === 'goal') setTab('work')
+          else if (item.type === 'command') void runCommand(item.id, {})
+        }, [handleNavigate, runCommand])
         const [commands, setCommands] = useState(() => new Set())
         const [stoppable, setStoppable] = useState([])
         const [busy, setBusy] = useState(false)
