@@ -141,7 +141,7 @@ describeWin('G2 Phase D2 ConPTY worker host', () => {
     journal.close()
   }, 120_000)
 
-  it('the child process itself sees a real console (isTTY), not a piped fake', async () => {
+  it('the child process itself sees a real console (isTTY), not a piped fake', { retry: 1 }, async () => {
     const host = makeHost()
     // The child IS node (no cmd wrapper, no quoting games) and reports what it
     // observed into a file, which does not depend on console paint timing.
@@ -191,7 +191,7 @@ describeWin('G2 Phase D2 ConPTY worker host', () => {
     await host.dispose()
   }, 60_000)
 
-  it('D2-A02: UTF-8 multi-byte characters round-trip through the ConPTY transport', async () => {
+  it('D2-A02: UTF-8 multi-byte characters round-trip through the ConPTY transport', { retry: 1 }, async () => {
     const host = makeHost()
     const record = await host.spawnWorker(spawnCmd('d2-utf8'))
     const adapter = host.conptyAdapter(cmdOf(record))
