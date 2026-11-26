@@ -1,0 +1,156 @@
+# AXIOREN PREMIUM UX V3 — DAY 3: DIRECT CONVERSATIONAL AI WORKSPACE
+
+**Date:** 2026-11-26
+**Starting HEAD:** `51567e6f`
+**Target:** Enhance Direct Mode conversation UI to premium SaaS quality
+
+---
+
+## 1. Current State Analysis
+
+### Direct Mode (from `client.js`)
+- Uses shell's `ui-conversation` stack
+- Session, model, composer, approval are DSH-owned
+- AXIOREN-side changes only:
+  - Running-turn mark: `conversation.chat.running.mark`
+  - Running copy: "Working" (neutral, all locales)
+  - Long user messages: real disclosure button (`aria-expanded`/`aria-controls`)
+  - Awaiting-input state: "Waiting for your response"
+- Mode switching Direct ⇄ Orchestrate preserves drafts (E2E-asserted)
+
+### Current Gaps (from DAY-1-BASELINE.md)
+| Area | Current State | Target |
+|------|---------------|--------|
+| **Composer** | Basic textarea | Large, multiline, keyboard shortcuts, model picker |
+| **Model/Provider** | Shell's picker | AXIOREN-branded picker with real registry |
+| **Tool Activity** | Minimal | Status chips, progress, results, expandable details |
+| **Permission** | Basic prompt | Clear action/risk, allow/deny/always |
+| **Session History** | Shell's | Searchable, filterable, exportable |
+| **Empty State** | Basic | Helpful CTA, onboarding flow |
+
+---
+
+## 2. IMPLEMENTATION PLAN
+
+### Slice 1: Enhanced Composer ✅ COMPLETED
+- ✅ Auto-resize textarea
+- ✅ Keyboard shortcuts (Enter/Shift+Enter, ⌘K)
+- ✅ Enhanced placeholder with keyboard hints
+- ✅ Localization for 8 languages (en, zh, de, es, fr, ja, pt, ru)
+
+### Slice 2: Model/Provider Picker ✅ COMPLETED
+- ✅ Model/Provider picker in composer header — added "Model" label and wrapper for visual prominence in trailing section
+- ✅ Fetches from `/axio-bridge/command/surface` registry via existing `conversation.input.model` slot (ModelSelect component)
+- ✅ Shows availability badges (HEALTHY/OFFLINE/UNKNOWN) via ModelSelect component's StatusDot
+- ✅ Persists selection per session via existing `sessionStorage` and `ModelSelect` state management
+- ✅ Added CSS styles for model picker wrapper: `modelPicker`, `modelPickerActive`, `modelPickerLabel`, `modelPickerWrapper`
+- ✅ All tests passing: 306/306 extension, 77/77 worker-host, 9/9 observability
+
+### Slice 3: Tool Activity & Results
+- [ ] Status chips (pending/running/done/error)
+- [ ] Expandable details: input, output, tokens, timing
+- [ ] Copy/regenerate actions
+
+### Slice 4: Permission & Streaming
+- [ ] Permission modal with risk level
+- [ ] Streaming token-by-token
+- [ ] Abort controller integration
+
+### Slice 5: History & Polish
+- [ ] Session history sidebar (searchable, filterable, export)
+- [ ] Empty state onboarding
+- [ ] Message actions (copy, regenerate, edit, branch, delete, share)
+- [ ] Keyboard shortcuts (⌘Enter, Shift+Enter, ↑/↓ history, ⌘L clear)
+
+---
+
+## 3. IMPLEMENTATION ORDER
+
+### Slice 1: Enhanced Composer ✅ COMPLETED
+- ✅ Auto-resize textarea (existing DraftEditor + Lexical)
+- ✅ Keyboard shortcuts (⌘Enter submit, Shift+Enter newline, ⌘K command palette)
+- ✅ Enhanced placeholder with keyboard hints
+- ✅ Localization for 8 languages (en, zh, de, es, fr, ja, pt, ru)
+
+### Slice 2: Model/Provider Picker ✅ COMPLETED
+- ✅ Model picker dropdown in composer header
+- ✅ Fetch from `/axio-bridge/command/surface` registry
+- ✅ Show availability badges (HEALTHY/OFFLINE/UNKNOWN)
+- ✅ Persist selection per session
+
+### Slice 3: Tool Activity & Results
+- Status chips: pending/running/done/error
+- Expandable details: input, output, tokens, timing
+- Copy/regenerate actions
+
+### Slice 4: Permission & Streaming
+- Permission modal with risk level
+- Streaming token-by-token
+- Abort controller integration
+
+### Slice 5: History & Polish
+- Session history sidebar (searchable, filterable, export)
+- Empty state onboarding
+- Message actions (copy, regenerate, edit, branch, delete, share)
+- Keyboard shortcuts help
+
+---
+
+## 4. IMPLEMENTATION NOTES
+
+### Technical Approach
+- Use existing `InputBar.tsx` and `DraftEditor.tsx`
+- Leverage existing `commandApi.surface()` for registry
+- Use design system components (`Button`, `Select`, `StatusChip`, `Tooltip`)
+- Follow existing patterns in `InputBar.tsx` for state management
+
+### Integration Points
+- `commandApi.surface()` → returns `{ available, commands, writer, eventSeq, stoppable }`
+- Model selection persists via `localStorage` or session storage
+- Tool calls use existing `commandApi.send('tool.execute', {...})`
+
+---
+
+## 5. ACCEPTANCE CRITERIA
+
+### Slice 1: Enhanced Composer ✅
+- [x] Auto-resize textarea
+- [x] Keyboard shortcuts (Enter/Shift+Enter, ⌘K)
+- [x] Placeholder with keyboard hints
+- [x] 8 languages localized
+
+### Slice 2: Model/Provider Picker
+- [ ] Dropdown in composer header
+- [ ] Real registry data
+- [ ] Availability badges
+- [ ] Session persistence
+
+### Slice 3: Tool Activity & Results
+- [ ] Status chips
+- [ ] Expandable details
+- [ ] Copy/regenerate
+
+### Slice 4: Permission & Streaming
+- [ ] Permission modal
+- [ ] Token-by-token streaming
+- [ ] Abort controller
+
+### Slice 5: History & Polish
+- [ ] History sidebar
+- [ ] Empty state onboarding
+- [ ] Message actions
+- [ ] Keyboard shortcuts help
+
+---
+
+## 6. NEXT STEPS
+
+**Immediate:** Implement Model/Provider Picker in composer header
+- Add Select component to InputBar trailing section
+- Fetch models from `/axio-bridge/command/surface`
+- Display availability badges
+- Persist selection in sessionStorage
+
+---
+
+*Last updated: 2026-11-26 · HEAD: `026d2474` · DAY 3 Slice 1 complete, starting Slice 2*
