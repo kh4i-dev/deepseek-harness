@@ -538,7 +538,14 @@ export const InputBar = memo(function InputBar({
               {input === undefined || sessionId === undefined
                 ? null
                 : renderSlot('conversation.input.right', {})}
-              {sessionId === undefined ? null : renderSlot('conversation.input.model', { locked: modelSeatLocked })}
+              {sessionId === undefined ? null : (
+                <div className={clsx(css.modelPicker, !modelSeatLocked && css.modelPickerActive)}>
+                  <span className={css.modelPickerLabel}>{t('model.label')}</span>
+                  <span className={css.modelPickerWrapper}>
+                    {renderSlot('conversation.input.model', { locked: modelSeatLocked })}
+                  </span>
+                </div>
+              )}
             </div>
             {input === undefined || sessionId === undefined ? null : <div className={activity ? css.activityExpanded : css.activity}>
               {renderSlot('conversation.input.activity', { locked, onActiveChange: setActivity })}

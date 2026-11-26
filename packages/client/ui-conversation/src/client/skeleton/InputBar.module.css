@@ -334,6 +334,36 @@
   }
 }
 
+/* Model picker wrapper: the label + ModelSelect trigger read as one seat in
+   the trailing group. The label is a secondary caption; the wrapper keeps the
+   ModelSelect trigger aligned with the send button. */
+.modelPicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  /* The wrapper fades to caption tone when the seat is locked; a live seat
+     reads at primary tone. */
+  color: var(--dsw-alias-label-secondary);
+  transition: color 100ms ease;
+}
+
+.modelPickerActive {
+  color: var(--dsw-alias-label-primary);
+}
+
+.modelPickerLabel {
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.modelPickerWrapper {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 /* Attach circle (figma + control): 28px, selector fill, primary glyph. */
 .add {
   display: grid;
