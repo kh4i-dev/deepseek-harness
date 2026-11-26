@@ -44,4 +44,10 @@ export const ja = {
   'markdown.truncatedCharacters': '… {total}文字で切り捨て',
   'number.thousand': '{value}K',
   'number.million': '{value}M',
+  // Conversation composer placeholders
+  'placeholder.default': 'メッセージまたは / コマンドを入力... (Enter で送信, Shift+Enter で改行, ⌘K でコマンド)',
+  'placeholder.plan': 'プラン モード: 目標を入力... (Enter で送信, Shift+Enter で改行)',
+  'placeholder.steerQueue': 'キュー操作可能... (Enter で操作, Shift+Enter で改行)',
+  'placeholder.unavailable': 'コンポーザーは利用できません',
+  'placeholder.unavailableDetail': 'セッションが未準備またはロックされています',
 } satisfies Record<keyof typeof en, string>

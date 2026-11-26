@@ -44,4 +44,10 @@ export const pt = {
   'markdown.truncatedCharacters': '… truncado em {total} caracteres',
   'number.thousand': '{value}K',
   'number.million': '{value}M',
+  // Conversation composer placeholders
+  'placeholder.default': 'Digite uma mensagem ou / comando... (Enter para enviar, Shift+Enter para nova linha, ⌘K para comandos)',
+  'placeholder.plan': 'Modo plano: Digite o objetivo... (Enter para enviar, Shift+Enter para nova linha)',
+  'placeholder.steerQueue': 'Fila controlável... (Enter para direcionar, Shift+Enter para nova linha)',
+  'placeholder.unavailable': 'Compositor indisponível',
+  'placeholder.unavailableDetail': 'Sessão não pronta ou bloqueada',
 } satisfies Record<keyof typeof en, string>

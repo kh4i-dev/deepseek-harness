@@ -44,4 +44,10 @@ export const fr = {
   'markdown.truncatedCharacters': '… tronqué à {total} caractères',
   'number.thousand': '{value}K',
   'number.million': '{value}M',
+  // Conversation composer placeholders
+  'placeholder.default': 'Tapez un message ou / commande... (Entrée pour envoyer, Maj+Entrée pour nouvelle ligne, ⌘K pour les commandes)',
+  'placeholder.plan': 'Mode plan: Saisissez l\'objectif... (Entrée pour envoyer, Maj+Entrée pour nouvelle ligne)',
+  'placeholder.steerQueue': 'File contrôlable... (Entrée pour piloter, Maj+Entrée pour nouvelle ligne)',
+  'placeholder.unavailable': 'Composeur indisponible',
+  'placeholder.unavailableDetail': 'Session pas prête ou verrouillée',
 } satisfies Record<keyof typeof en, string>

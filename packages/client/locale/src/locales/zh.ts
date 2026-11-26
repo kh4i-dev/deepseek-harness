@@ -41,6 +41,12 @@ export const zh = {
   'markdown.truncatedCharacters': '… 已截断，共 {total} 字符',
   'number.thousand': '{value}K',
   'number.million': '{value}M',
+  // Conversation composer placeholders
+  'placeholder.default': '输入消息或 / 命令... (Enter 发送, Shift+Enter 换行, ⌘K 命令面板)',
+  'placeholder.plan': '计划模式: 输入目标... (Enter 发送, Shift+Enter 换行)',
+  'placeholder.steerQueue': '队列可操控... (Enter 操控, Shift+Enter 换行)',
+  'placeholder.unavailable': '作曲家不可用',
+  'placeholder.unavailableDetail': '会话未就绪或已被锁定',
 } satisfies Record<string, string>
 
 /** The common vocabulary key union (zh is the key-set source of truth). */

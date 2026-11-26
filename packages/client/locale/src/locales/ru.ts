@@ -44,4 +44,10 @@ export const ru = {
   'markdown.truncatedCharacters': '… обрезано до {total} символов',
   'number.thousand': '{value}K',
   'number.million': '{value}M',
+  // Conversation composer placeholders
+  'placeholder.default': 'Введите сообщение или / команду... (Enter для отправки, Shift+Enter для новой строки, ⌘K для команд)',
+  'placeholder.plan': 'Режим плана: Введите цель... (Enter для отправки, Shift+Enter для новой строки)',
+  'placeholder.steerQueue': 'Очередь под управлением... (Enter для управления, Shift+Enter для новой строки)',
+  'placeholder.unavailable': 'Композитор недоступен',
+  'placeholder.unavailableDetail': 'Сессия не готова или заблокирована',
 } satisfies Record<keyof typeof en, string>

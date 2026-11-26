@@ -44,4 +44,10 @@ export const de = {
   'markdown.truncatedCharacters': '… nach {total} Zeichen abgeschnitten',
   'number.thousand': '{value}K',
   'number.million': '{value}M',
+  // Conversation composer placeholders
+  'placeholder.default': 'Nachricht oder / Befehl eingeben... (Enter zum Senden, Shift+Enter für neue Zeile, ⌘K für Befehle)',
+  'placeholder.plan': 'Plan-Modus: Ziel eingeben... (Enter zum Senden, Shift+Enter für neue Zeile)',
+  'placeholder.steerQueue': 'Warteschlange steuerbar... (Enter zum Steuern, Shift+Enter für neue Zeile)',
+  'placeholder.unavailable': 'Eingabe nicht verfügbar',
+  'placeholder.unavailableDetail': 'Sitzung nicht bereit oder gesperrt',
 } satisfies Record<keyof typeof en, string>
