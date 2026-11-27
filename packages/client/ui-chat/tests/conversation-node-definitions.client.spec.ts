@@ -29,6 +29,7 @@ import { inspectRequestPrompt } from '@deepseek-ai/dsh-client-ui-conversation/cl
 import { requestPromptDefinition, systemMessageDefinition } from '../src/client/conversation-nodes/request-prompt.ts'
 import { retryDefinition } from '../src/client/conversation-nodes/retry.ts'
 import { toolDefinition } from '../src/client/conversation-nodes/tool.ts'
+import { TOOL_ACTIVITY_VIEW_ID, toolActivityDefinition, toolActivityViewDefinition } from '../src/client/conversation-nodes/tool-activity.ts'
 import { turnErrorDefinition } from '../src/client/conversation-nodes/turn-error.ts'
 import { turnMaxTokensDefinition } from '../src/client/conversation-nodes/turn-max-tokens.ts'
 import { turnTailDefinition } from '../src/client/conversation-nodes/turn-tail.ts'
@@ -48,6 +49,7 @@ const DEFINITIONS: readonly ConversationNodeDefinition[] = [
   turnProcessDefinition,
   processEvidenceDefinition,
   toolDefinition,
+  toolActivityDefinition,
   commandDefinition,
   compactionDefinition,
   inheritedHistoryDefinition,
@@ -69,7 +71,7 @@ class TestEventDefinitions {
 
 class TestViewDefinitions {
   entries(): readonly ConversationViewDefinition[] {
-    return [chatViewDefinition]
+    return [chatViewDefinition, toolActivityViewDefinition]
   }
 }
 
@@ -3168,6 +3170,37 @@ describe('built-in conversation node Definitions', () => {
       command: { commandId: 'command-1', name: 'compact', outcome: { kind: 'success' } },
       compaction: { summary: 'manual summary', summaryEventSeq: 20 },
     })
+  })
+
+  it('projects the real Tool lifecycle into Tool Activity from start through settled result', () => {
+    const value = assembler([at(1, 'turn/start', { turn: 1 })])
+    value.activateTarget(TOOL_ACTIVITY_VIEW_ID)
+    const empty = value.snapshot(TOOL_ACTIVITY_VIEW_ID) as ChatSnapshot
+    expect(empty.order).toEqual([])
+
+    value.append(at(2, 'tool/call', {
+      turn: 1, step: 1, callId: 'read-1', name: 'read', arguments: '{"file_path":"README.md"}',
+    }))
+    value.flush()
+    const running = node(value.snapshot(TOOL_ACTIVITY_VIEW_ID) as ChatSnapshot, 'tool-call')
+    const runningRoot = (running?.data as ToolChatData | undefined)?.root
+    expect(running?.target).toBe(TOOL_ACTIVITY_VIEW_ID)
+    expect(runningRoot).toMatchObject({ phase: 'start', callId: 'read-1', name: 'read' })
+    expect(runningRoot?.args.text('file_path')).toBe('README.md')
+
+    value.append(at(3, 'tool/result', {
+      turn: 1, step: 1, message: toolResult('read-1', 'contents'),
+    }, { surfaceOp: 'append' }))
+    value.flush()
+    const settled = node(value.snapshot(TOOL_ACTIVITY_VIEW_ID) as ChatSnapshot, 'tool-call')
+    const settledRoot = (settled?.data as ToolChatData | undefined)?.root
+    expect(settled?.target).toBe(TOOL_ACTIVITY_VIEW_ID)
+    expect(settledRoot).toMatchObject({
+      kind: 'tool-result', callId: 'read-1', name: 'read', isError: false,
+      call: { name: 'read', argsRaw: '{"file_path":"README.md"}' },
+      content: [{ type: 'text', text: 'contents' }],
+    })
+    expect(settledRoot?.args.text('file_path')).toBe('README.md')
   })
 })
 

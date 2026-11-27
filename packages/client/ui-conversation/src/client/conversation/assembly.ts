@@ -14,6 +14,7 @@ import type {
   ConversationViewSnapshotStore,
 } from '../contract/conversation.ts'
 import type { ConversationSnapshot } from '../contract/snapshot.ts'
+import { createViewPins, type ViewPins } from '../view-pins.ts'
 import type {
   ConversationPromptSnapshot, RequestPromptInspection, SystemPromptNode,
 } from '../contract/request-inspection.ts'
@@ -205,6 +206,8 @@ export class UiConversation extends Service {
   readonly events: ConversationEventRegistry
   /** Registry of target View definitions. */
   readonly views: ConversationViewRegistry
+  /** In-memory View pin choices shared by every Conversation header. */
+  readonly pins: ViewPins
   /** Business grouping rules over already materialized target Nodes. */
   readonly groups: ConversationGroupRegistry
   /** Pure text rules and parser snapshots, independent of durable Session assembly. */
@@ -221,6 +224,7 @@ export class UiConversation extends Service {
   constructor(ctx: Context, private readonly sessions: ISessions) {
     super(ctx, 'uiConversation')
     this.events = new ConversationEventRegistry(ctx)
+    this.pins = createViewPins()
     this.views = new ConversationViewRegistry(ctx)
     this.groups = new ConversationGroupRegistry(ctx, this.views)
     this.userText = new UserTextRegistry(ctx)

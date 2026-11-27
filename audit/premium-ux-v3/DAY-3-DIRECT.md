@@ -46,10 +46,13 @@
 - ✅ Added CSS styles for model picker wrapper: `modelPicker`, `modelPickerActive`, `modelPickerLabel`, `modelPickerWrapper`
 - ✅ All tests passing: 306/306 extension, 77/77 worker-host, 9/9 observability
 
-### Slice 3: Tool Activity & Results
-- [ ] Status chips (pending/running/done/error)
-- [ ] Expandable details: input, output, tokens, timing
-- [ ] Copy/regenerate actions
+### Slice 3: Tool Activity & Results ✅ CORE COMPLETE
+- ✅ Real `tool-activity` Conversation View target using the existing Tool Definition lifecycle; no synthetic activity or second execution engine; it is an optional diagnostic view in More conversation views rather than a primary Chat tab
+- ✅ Shared `tool.call.tree` Factory renders Chat and Tool Activity without duplicate Slot declarations or a second renderer
+- ✅ Existing ToolCallTree lifecycle presentation: preparing/running/success/error, nested calls, status, expandable input/output/error details and copy controls
+- ✅ `useToolActivity` binds the target snapshot independently of the Session-wide Chat hook; empty state reports `0 calls` with actionable guidance
+- ✅ Browser evidence on the assembled app: empty state, one real Session `bash` call, expanded `WEB_E2E_OK` output via Enter, More-menu access with no primary-tab clutter, and zero page errors
+- ⏸ Regenerate remains deferred: no separate tool re-execution command was added; the existing card Copy action is available and no fake action was introduced
 
 ### Slice 4: Permission & Streaming
 - [ ] Permission modal with risk level
@@ -79,9 +82,9 @@
 - ✅ Persist selection per session
 
 ### Slice 3: Tool Activity & Results
-- Status chips: pending/running/done/error
-- Expandable details: input, output, tokens, timing
-- Copy/regenerate actions
+- Real lifecycle status and results through the shared ToolCallTree: preparing/running/success/error and nested calls
+- Expandable details: arguments, output, errors, timing and nested dispatch data supplied by the existing cards
+- Copy is available through existing cards; regenerate is intentionally not exposed without a real re-execution contract
 
 ### Slice 4: Permission & Streaming
 - Permission modal with risk level
@@ -126,9 +129,9 @@
 - [ ] Session persistence
 
 ### Slice 3: Tool Activity & Results
-- [ ] Status chips
-- [ ] Expandable details
-- [ ] Copy/regenerate
+- [x] Real lifecycle status and results
+- [x] Expandable details
+- [x] Copy through existing cards; regenerate deferred and documented rather than simulated
 
 ### Slice 4: Permission & Streaming
 - [ ] Permission modal
@@ -153,4 +156,11 @@
 
 ---
 
-*Last updated: 2026-11-26 · HEAD: `026d2474` · DAY 3 Slice 1 complete, starting Slice 2*
+### Slice 3 Verification
+- `npx vitest run packages/client/ui-conversation/tests/skeleton.client.spec.tsx packages/client/ui-chat/tests/tool-activity-view.client.spec.tsx packages/client/ui-chat/tests/conversation-node-definitions.client.spec.ts packages/client/ui-tool/tests/tool-call-tree.client.spec.tsx` → **155/155 PASS**.
+- `DSH_SNAPSHOT=replay pnpm run test:web:built axioren-direct-mode` → **3/3 PASS**: Direct composer/model picker, More-menu empty Tool Activity, and real Session tool call/result expansion via Enter with no page errors.
+- `pnpm run build` → **10/10 gates PASS**, 381 client artifacts.
+- `pnpm run test:gui` → **47 failing tests** in the existing Settings Account/General and document-preview suites; the new Tool Activity, Conversation, Tool renderer, nested-call, and pin regressions pass. These unrelated failures remain open and are not converted to PASS.
+- Evidence: `test-results/axioren-tool-activity-empty.png` and `test-results/axioren-tool-activity-replay.png`, captured on the assembled app after `useToolActivity` and More-menu demotion.
+
+*Last updated: 2026-11-28 · Source HEAD: `ee85b92d` · DAY 3 Slice 3 core complete; checkpoint pending*

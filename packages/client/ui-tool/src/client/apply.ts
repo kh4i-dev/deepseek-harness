@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import { toolFileInject } from './tool/file-menu.ts'
-import { ToolCallTree } from './tool/ToolCallTree.tsx'
+import { ToolCallTree, ToolCallTreeEntry } from './tool/ToolCallTree.tsx'
 import { CONVERSATION_NS as NS } from './locale.ts'
 import { askQuestionToolview } from './tool/toolviews/ask-question-row.tsx'
 import { bashToolviewSample } from './tool/toolviews/bash-sample.tsx'
@@ -34,15 +34,24 @@ export function apply(ctx: ClientContext): void {
   }
   const fileInject = toolFileInject(ctx)
   const toolInject = (sessionId: Parameters<typeof fileInject>[0]) => ({ ...fileInject(sessionId), hooks: { hostInfo } })
+  ctx.effect(() => ctx.slots.registerFactory({
+    name: 'tool.call.tree',
+    scope: 'session',
+    locale: NS,
+    slots: { 'tool-call': { scope: 'root' } },
+    children: { 'tool.call.toolview': { kind: 'keyed', scope: 'session' } },
+    inject: toolInject,
+  }, ToolCallTree))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node',
     key: 'tool-call',
     locale: NS,
-    children: {
-      'tool.call.toolview': { kind: 'keyed', scope: 'session' },
-    },
-    inject: toolInject,
-  }, ToolCallTree))
+  }, ToolCallTreeEntry))
+  ctx.slots.inject('conversation.tool.activity.node', () => ctx.slots.register({
+    name: 'conversation.tool.activity.node',
+    key: 'tool-call',
+    locale: NS,
+  }, ToolCallTreeEntry))
 
   ctx.plugin(bashToolviewSample)
   ctx.plugin(readToolview)

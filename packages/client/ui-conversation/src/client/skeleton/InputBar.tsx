@@ -540,7 +540,6 @@ export const InputBar = memo(function InputBar({
                 : renderSlot('conversation.input.right', {})}
               {sessionId === undefined ? null : (
                 <div className={clsx(css.modelPicker, !modelSeatLocked && css.modelPickerActive)}>
-                  <span className={css.modelPickerLabel}>{t('model.label')}</span>
                   <span className={css.modelPickerWrapper}>
                     {renderSlot('conversation.input.model', { locked: modelSeatLocked })}
                   </span>

@@ -120,6 +120,7 @@ export interface ChatSnapshot {
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
   interface ConversationViewSnapshotMap {
     chat: ChatSnapshot
+    'tool-activity': ChatSnapshot
   }
 }
 

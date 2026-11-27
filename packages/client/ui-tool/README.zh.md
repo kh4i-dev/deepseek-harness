@@ -11,6 +11,8 @@ kind: "package-reference"
 
 `dsh-client-ui-tool` 是 dsh Web 客户端的 Client 工具展示插件：它渲染对话中的每一次工具调用。`ui-conversation` 通过 `conversation.chat.node` 的匹配 key 分发每个已排序的 `tool-call` Conversation Node；本包渲染其中的 root 及其 PTC dispatch 子调用，并把每个原子调用通过 keyed slot `tool.call.toolview` 分发。没有注册的工具名称使用通用卡片。业务 UI 包只注册 wire 工具名称和原子视图——它们不配对会话事件、不重建 transcript（文本记录），也不拥有 root/subcall 拓扑，因为运行时仍对 call/result 配对、生命周期与递归 `subCalls` 投影拥有最终决定权。
 
+共享的 `tool.call.tree` Factory 只声明一次 `tool.call.toolview` 子 slot。Chat 和 `tool-activity` 视图通过各自的 keyed entry 渲染同一个 Factory，因此 Tool Activity 保留真实生命周期、嵌套调用、展开状态和文件/图片操作，而不需要第二个渲染器或重复的 Slot 声明。
+
 ## 目录
 
 - [使用本包](#use-this-package)

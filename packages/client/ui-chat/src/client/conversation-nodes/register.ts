@@ -14,6 +14,7 @@ import { registerTurnErrorConversationNode } from './turn-error.ts'
 import { registerTurnMaxTokensConversationNode } from './turn-max-tokens.ts'
 import { registerTurnProcess } from './turn-process.ts'
 import { registerTurnTailConversationNode } from './turn-tail.ts'
+import { registerToolActivityConversationNodes } from './tool-activity.ts'
 import { processGroupDefinition } from './process-groups.ts'
 
 /**
@@ -35,6 +36,7 @@ export function registerConversationNodes(ctx: Context): void {
   registerTurnMaxTokensConversationNode(ctx)
   registerTurnTailConversationNode(ctx)
   registerUnknownConversationFallback(ctx)
+  registerToolActivityConversationNodes(ctx)
   registerChatConversationView(ctx)
   ctx.uiConversation.groups.register(processGroupDefinition)
 }

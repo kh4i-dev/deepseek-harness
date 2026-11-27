@@ -395,6 +395,21 @@ export type ChatViewSlotProps =
   & InjectFace<ChatViewInjected>
   & PropsLocale<'chat'>
 
+/** Tool Activity adds its own target source without changing the Session-wide Chat hook. */
+export interface ToolActivityViewInjected extends ChatViewInjected {
+  hooks: ChatViewInjected['hooks'] & {
+    toolActivity: ObservableSnapshot<ChatSnapshot>
+  }
+}
+
+/** Tool Activity view props, sharing Chat's injected file and image actions. */
+export type ToolActivityViewSlotProps =
+  PropsRuntime<'conversation.view'>
+  & PropsRenderSlots<'conversation.tool.activity.node'>
+  & PropsStore<ChatStore>
+  & InjectFace<ToolActivityViewInjected>
+  & PropsLocale<'chat'>
+
 /** Full props shared by the user and output image entries. */
 export type MessageImagesProps =
   PropsRuntime<'conversation.chat.user.images' | 'conversation.chat.message.images'> & PropsRenderFactories
@@ -452,6 +467,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'session'
       owner: ChatNodeOwnerProps
       keyProps: { [Kind in ChatNodeKind]: { node: ChatNode<Kind> } }
+      hookContext: ChatNodeHookContext
+      inject: ChatNodeInjected
+    }
+    /** Tool Activity's Tool-only Node seat, supplied by the Tool package. */
+    'conversation.tool.activity.node': {
+      kind: 'keyed'
+      scope: 'session'
+      owner: ChatNodeOwnerProps
+      keyProps: { 'tool-call': { node: ChatNode<'tool-call'> } }
       hookContext: ChatNodeHookContext
       inject: ChatNodeInjected
     }

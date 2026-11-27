@@ -12,6 +12,8 @@ Desktop product events use the optional [product analytics service](../product-a
 
 Use this package to render a browser chat from recorded Session conversations, including historical images, localized actions, and restored scroll position. Work-details modes control reasoning previews and process visibility without hiding Assistant replies; Verbose keeps completed-turn process rows visible. Local transcript and steering submissions appear immediately, remain in their original surface, and disappear atomically when authoritative Session records arrive, while queued submissions stay outside Chat. The package does not assemble or modify model requests.
 
+The `tool-activity` Conversation View target projects the same real Tool lifecycle into an optional diagnostic view in More conversation views, rather than a primary Chat tab. Its `useToolActivity` injection binds the target snapshot, while `conversation.tool.activity.node` renders each call through the shared `tool.call.tree` Factory owned by `ui-tool`; no second tool execution engine or synthetic activity is created. Empty sessions show an actionable empty state, and the existing Tool cards provide lifecycle status, arguments, results, errors, nested calls, and copy controls.
+
 File-mention providers receive the viewed Session ID with the closing-turn owner, so links into inherited history can address the fork itself.
 
 ## Table of Contents

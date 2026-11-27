@@ -1,7 +1,7 @@
 /** Root/subcall Tool composition with one keyed atomic dispatch path. */
 import { memo, useCallback, useMemo, type ReactNode } from 'react'
 import type { ToolCallBlock } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { ToolCallOwnerProps, ToolCallPhaseProps, ToolTreeProps } from '../contract/slots.ts'
+import type { ToolCallOwnerProps, ToolCallPhaseProps, ToolTreeEntryProps, ToolTreeFactoryProps } from '../contract/slots.ts'
 import { toolRowModel } from './models/tool-call-model.ts'
 import { GenericToolCard } from './toolviews/GenericToolCard.tsx'
 import css from './ToolCallTree.module.css'
@@ -19,7 +19,7 @@ function callName(call: ToolCallPhaseProps): string {
 /** One atomic call dispatched through the Tool-owned keyed slot. */
 const ToolCall = memo(function ToolCall({
   renderSlot, callId, toolName, call, openFile, renderFallback, cwd, home, inspectCall, loadImage, useDisclosure, children,
-}: Pick<ToolTreeProps, 'renderSlot' | 'openFile' | 'cwd' | 'inspectCall' | 'loadImage' | 'useDisclosure'> & {
+}: Pick<ToolTreeFactoryProps, 'renderSlot' | 'openFile' | 'cwd' | 'inspectCall' | 'loadImage' | 'useDisclosure'> & {
   renderFallback: (owner: ToolCallOwnerProps) => ReactNode
   callId: string
   toolName: string
@@ -61,7 +61,7 @@ const ToolCall = memo(function ToolCall({
 
 const ToolCallBranch = memo(function ToolCallBranch({
   renderSlot, block, cwd, home, openFile, renderFallback, inspectCall, loadImage, useDisclosure,
-}: Pick<ToolTreeProps, 'renderSlot' | 'cwd' | 'openFile' | 'inspectCall' | 'loadImage' | 'useDisclosure'> & {
+}: Pick<ToolTreeFactoryProps, 'renderSlot' | 'cwd' | 'openFile' | 'inspectCall' | 'loadImage' | 'useDisclosure'> & {
   renderFallback: (owner: ToolCallOwnerProps) => ReactNode
   block: ToolCallBlock
   home?: string | undefined
@@ -111,7 +111,7 @@ const ToolCallBranch = memo(function ToolCallBranch({
  */
 export function ToolCallTree({
   renderSlot, node, cwd, openFile, inspectCall, loadImage, useDisclosure, useHostInfo, t, useContextMenu, sessionId, resolveFilePath,
-}: ToolTreeProps) {
+}: ToolTreeFactoryProps) {
   const { getTriggerProps } = useContextMenu()
   const getFileTriggerProps = useCallback((path: string) => getTriggerProps(() => ({
     kind: 'file', value: { sessionId, path: resolveFilePath(path) },
@@ -132,4 +132,14 @@ export function ToolCallTree({
       loadImage={loadImage}
     />
   )
+}
+
+/** Render the one shared Tool call-tree Factory at a keyed consumer position. */
+export function ToolCallTreeEntry({
+  node, cwd, openFile, inspectCall, forkAt, loadImage, useDisclosure, useTurnData, useGroupAction, renderFactorySlot,
+}: ToolTreeEntryProps) {
+  const owner = useMemo(() => ({
+    node, cwd, openFile, inspectCall, forkAt, loadImage, useDisclosure, useTurnData, useGroupAction,
+  }), [node, cwd, openFile, inspectCall, forkAt, loadImage, useDisclosure, useTurnData, useGroupAction])
+  return renderFactorySlot('tool.call.tree', owner)
 }

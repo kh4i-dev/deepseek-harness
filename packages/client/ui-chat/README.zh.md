@@ -12,6 +12,8 @@ kind: "package-reference"
 
 使用本包可在浏览器中渲染已记录的 Session 对话，包括历史图片、本地化操作和滚动位置恢复。工作步骤展示模式控制思考预览与过程显隐，不隐藏 Assistant 回复；完全展开模式保持已完成轮次的过程行可见。本地 transcript（文本记录）与 steering（中途引导）提交会立即显示并保留在原区域，在权威会话记录到达时原子地消失，而排队中的提交始终不进入 Chat。本包不组装或修改模型请求。
 
+`tool-activity` Conversation View target 将同一条真实 Tool 生命周期投影到“更多会话视图”中的可选诊断视图，而不是 Chat 主标签页。`useToolActivity` 注入绑定该 target 的快照，`conversation.tool.activity.node` 通过 `ui-tool` 提供的共享 `tool.call.tree` Factory 渲染每次调用；不会创建第二个工具执行引擎或合成活动。空会话显示可操作的空状态，现有 Tool 卡片继续提供生命周期状态、参数、结果、错误、嵌套调用和复制控件。
+
 文件提及提供方同时接收当前查看的会话 ID 与收尾轮次的属主信息，因此继承历史中的链接可以指向 fork 自身。
 
 ## 目录

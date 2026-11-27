@@ -1,6 +1,7 @@
 /** Tool UI slot declarations and their composed component props. */
 import type {
-  HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, SessionIdOf,
+  FactoryComponentPropsOf, HostObservable, InjectFace, PropsLocale, PropsRenderFactories,
+  PropsRenderSlots, PropsRuntime, ScopeStandardProps, SessionIdOf,
 } from '@deepseek-ai/dsh-client-ui-slots'
 import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
@@ -8,6 +9,7 @@ import type {
   ToolResultNode, UseDisclosure,
 } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { MessageImageLoader, MessageImageSource } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { AskUserQuestionAnswerItem, AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { ToolFileInjected } from '../tool/file-menu.ts'
@@ -146,8 +148,34 @@ export type ToolHostInfoInjected = {
   }
 }
 
+/** Owner data plus slot-injected disclosure, without the standard kit supplied by the Factory itself. */
+export type ToolTreeOwnerProps = Omit<PropsRuntime<'conversation.chat.node', 'tool-call'>, keyof ScopeStandardProps<'session'>>
+
+declare module '@deepseek-ai/dsh-client-ui-slots' {
+  interface SlotFactoryMap {
+    /** One Tool call-tree implementation shared by Chat and Tool Activity. */
+    'tool.call.tree': {
+      scope: 'session'
+      props: ToolTreeOwnerProps
+      locale: 'conversation'
+      inject: ToolHostInfoInjected & ToolFileInjected
+      slots: { 'tool-call': { scope: 'root' } }
+      children: { 'tool.call.toolview': { kind: 'keyed'; scope: 'session' } }
+    }
+  }
+}
+
 /** Full props of the Tool call-tree renderer registered as a tool-call Chat Node. */
 export type ToolTreeProps = PropsRuntime<'conversation.chat.node', 'tool-call'>
   & PropsRenderSlots<'tool.call.toolview'>
+  & PropsRenderFactories
   & PropsLocale<'conversation'>
+  & InjectFace<ToolHostInfoInjected & ToolFileInjected>
+
+/** Props of a keyed consumer position rendering the shared Tool call-tree Factory. */
+export type ToolTreeEntryProps = ToolTreeOwnerProps & PropsRenderFactories & PropsLocale<'conversation'>
+
+/** Full props of the one shared Tool call-tree Factory. */
+export type ToolTreeFactoryProps = Omit<FactoryComponentPropsOf<'tool.call.tree'>, 'useFactorySlot'>
+  & ScopeStandardProps<'session'>
   & InjectFace<ToolHostInfoInjected & ToolFileInjected>
