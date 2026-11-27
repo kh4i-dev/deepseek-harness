@@ -163,4 +163,4 @@
 - `pnpm run test:gui` → **47 failing tests** in the existing Settings Account/General and document-preview suites; the new Tool Activity, Conversation, Tool renderer, nested-call, and pin regressions pass. These unrelated failures remain open and are not converted to PASS.
 - Evidence: `test-results/axioren-tool-activity-empty.png` and `test-results/axioren-tool-activity-replay.png`, captured on the assembled app after `useToolActivity` and More-menu demotion.
 
-*Last updated: 2026-11-28 · Source HEAD: `ee85b92d` · DAY 3 Slice 3 core complete; checkpoint pending*
+*Last updated: 2026-11-28 · Implementation checkpoint: `34f36b9c` · DAY 3 Slice 3 core complete*
