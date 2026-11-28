@@ -166,6 +166,53 @@ it('Tool Activity renders the real Session tool call and result', async () => {
   }
 })
 
+it('Direct Workspace searches history and copies a response', async () => {
+  const scaffold = await launchWebScaffold({ deepSeekAccountUi: false })
+  try {
+    const browser = await chromium.launch()
+    try {
+      const page = await newEnglishPage(browser)
+      const tripwire = watchConsole(page)
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+      await page.goto(scaffold.authenticatedUrl)
+      await connectFreshWorkspace(page, scaffold.workspaceCwd, 'axioren-history-actions')
+      const agent = scaffold.ctx.agents.list()[0]
+      if (agent === undefined) throw new Error('connected workspace did not create an Agent')
+      agent.session.append('turn/start', { turn: 1 })
+      agent.session.append('user/message', createUserMessage({
+        content: [{ type: 'text', text: 'HISTORY_SEARCH_MARKER' }], source: { kind: 'user' },
+      }), { surfaceOp: 'append' })
+      agent.session.append('step/start', { turn: 1, step: 1 })
+      agent.session.append('assistant/message', {
+        turn: 1, step: 1, stream: [],
+        message: createAssistantMessage({
+          content: [{ type: 'text', text: 'Copy this response.' }], source: { provider: 'fixture', model: 'fixture' },
+        }),
+      }, { surfaceOp: 'append' })
+      agent.session.append('step/end', { turn: 1, step: 1 })
+      agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+      await scaffold.ctx.sessions.flush(agent.session)
+
+      const searchButton = page.getByRole('button', { name: 'Search sessions', exact: true })
+      if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
+      const search = page.getByPlaceholder('Search session names', { exact: false })
+      await search.fill('HISTORY_SEARCH_MARKER')
+      const result = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
+      await expect.poll(() => result.count(), { timeout: 30_000 }).toBe(1)
+      await result.click()
+      await page.getByText('Copy this response.', { exact: true }).waitFor({ timeout: 15_000 })
+      await page.getByRole('button', { name: 'Copy', exact: true }).last().click()
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Copy this response.')
+      expect(tripwire.pageErrors).toEqual([])
+      expect(tripwire.warnings).toEqual([])
+    } finally {
+      await browser.close()
+    }
+  } finally {
+    await scaffold.close()
+  }
+})
+
 it.skipIf(webSnapshotMode() === 'record')('Direct Workspace restores real streaming after a reload', async () => {
   const replayDir = await mkdtemp(join(tmpdir(), 'axio-streaming-'))
   const release = Promise.withResolvers<undefined>()

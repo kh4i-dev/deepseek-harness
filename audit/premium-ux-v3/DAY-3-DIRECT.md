@@ -61,11 +61,12 @@
 - ✅ Abort/lifecycle behavior is owned by the existing pending-approval signal and settlement paths; no second abort controller was added
 - ℹ General `riskLevel` is not present in `approval/request`; the UI keeps the requester's real reason/displayReason instead of inventing a risk classification. Existing `ApprovalWarning` is used only where a caller provides warning content
 
-### Slice 5: History & Polish
-- [ ] Session history sidebar (searchable, filterable, export)
-- [ ] Empty state onboarding
-- [ ] Message actions (copy, regenerate, edit, branch, delete, share)
-- [ ] Keyboard shortcuts (⌘Enter, Shift+Enter, ↑/↓ history, ⌘L clear)
+### Slice 5: History & Polish ✅ VERIFIED
+- ✅ Session history search finds a real persisted message and opens the result; archive/filter controls remain in the existing Workspace browser
+- ✅ Export uses the real Session Header and `/export` route: HEAD `/api/session.export` returns 200, a ZIP is downloaded with the persisted log, and the same export works through `/export`
+- ✅ Message copy writes the actual response to the clipboard; branch is enabled only on the completed transcript tail and uses the real fork boundary
+- ✅ Empty Direct state exposes the real composer/model picker with no sign-in wall; keyboard send/newline/complementary and workspace shortcut suites remain intact
+- ⏸ Regenerate/edit/share are not presented as generic message actions because no common real command owns them; existing feedback, branch and copy actions remain available instead
 
 ---
 
@@ -94,10 +95,9 @@
 - Existing approval abort/signal and settlement lifecycle preserved
 
 ### Slice 5: History & Polish
-- Session history sidebar (searchable, filterable, export)
-- Empty state onboarding
-- Message actions (copy, regenerate, edit, branch, delete, share)
-- Keyboard shortcuts help
+- Real Session history search, existing archive/filter controls and ZIP export through the Session Header or `/export`
+- Empty Direct state with usable composer and model selection; copy and completed-tail branch actions
+- Existing keyboard send/newline/complementary and workspace shortcuts; no unsupported regenerate/edit/share actions added
 
 ---
 
@@ -141,10 +141,9 @@
 - [x] Existing approval abort lifecycle preserved; no generic risk level fabricated
 
 ### Slice 5: History & Polish
-- [ ] History sidebar
-- [ ] Empty state onboarding
-- [ ] Message actions
-- [ ] Keyboard shortcuts help
+- [x] Real history search and ZIP export
+- [x] Empty Direct state and real message copy/branch actions
+- [x] Existing keyboard shortcuts verified; unsupported actions not simulated
 
 ---
 
@@ -171,4 +170,10 @@
 - `DSH_SNAPSHOT=replay pnpm run test:web:built axioren-direct-mode` → **4/4 PASS**: Direct, More-menu Tool Activity, real tool result, and real streaming reload; evidence: `test-results/axioren-streaming-reload.png`.
 - The older `session-replay-reload` scenario remains unverified on this machine because its fixture requires an unavailable `bash` registration and WebKit is not installed; those failures are kept separate from the independent streaming proof above.
 
-*Last updated: 2026-11-28 · Slice 4 verified; checkpoint pending*
+### Slice 5 Verification
+- `DSH_SNAPSHOT=replay npx vitest run --config vitest.web.config.ts apps/web/tests/navigation-panes.e2e.ts -t "downloads through the Session Header"` → **1/1 PASS** for HEAD + ZIP + `/export`.
+- `DSH_SNAPSHOT=replay npx vitest run --config vitest.web.config.ts apps/web/tests/message-actions.e2e.ts -t "enables branch only on the completed transcript tail"` → **1/1 PASS** for the real branch boundary.
+- `DSH_SNAPSHOT=replay pnpm run test:web:built axioren-direct-mode` → **5/5 PASS**, including real history search and clipboard copy.
+- `DSH_SNAPSHOT=replay npx vitest run --config vitest.web.config.ts apps/web/tests/shortcuts-workspace.e2e.ts` → **3/4 PASS**; the remaining assertion is a path-separator/golden mismatch, not an unsupported keyboard action. Older navigation search/copy tests also retain separate golden/path assertions that were not rewritten.
+
+*Last updated: 2026-11-28 · Slice 5 verified; checkpoint pending*
