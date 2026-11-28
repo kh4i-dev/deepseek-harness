@@ -7,11 +7,16 @@
 // the web client). Queue/Steer requires a running turn and is not covered here.
 //
 // Keyless: no model turn is sent, so nothing reaches a provider.
-import { chromium, type Page } from 'playwright'
+import { chromium, type Browser, type Page } from 'playwright'
 import { expect, it } from 'vitest'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createAssistantMessage, createToolResultMessage, createUserMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
-import { launchWebScaffold, watchConsole } from './scaffold.ts'
+import type { ReplayOverrideDoc } from '@deepseek-ai/dsh-llm-replay'
+import type { WebScaffold } from './scaffold.ts'
+import { acknowledgeReloadConnectionLoss, launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
 
 it('Direct Mode opens a session with a composer and model picker', async () => {
@@ -158,5 +163,64 @@ it('Tool Activity renders the real Session tool call and result', async () => {
     }
   } finally {
     await scaffold.close()
+  }
+})
+
+it.skipIf(webSnapshotMode() === 'record')('Direct Workspace restores real streaming after a reload', async () => {
+  const replayDir = await mkdtemp(join(tmpdir(), 'axio-streaming-'))
+  const release = Promise.withResolvers<undefined>()
+  const reached = Promise.withResolvers<string>()
+  let paused = false
+  let dispose: (() => void) | undefined
+  let browser: Browser | undefined
+  let scaffold: WebScaffold | undefined
+  try {
+    const script: ReplayOverrideDoc = [{ kind: 'chunks', chunks: [
+      { type: 'block-start', index: 0, blockType: 'text' },
+      { type: 'text-delta', index: 0, text: 'STREAM_OK' },
+      { type: 'block-end', index: 0, block: { type: 'text', text: 'STREAM_OK' } },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ] }]
+    const override = join(replayDir, 'replay.override.json')
+    await writeFile(override, JSON.stringify(script))
+    scaffold = await launchWebScaffold({ replayFixture: join(replayDir, 'override-only.jsonl'), replayOverride: override })
+    dispose = scaffold.ctx.on('llm/stream', async function* (_options, next) {
+      for await (const chunk of next()) {
+        yield chunk
+        if (!paused && chunk.type === 'text-delta' && chunk.text.trim()) {
+          paused = true
+          reached.resolve(chunk.text.trim())
+          await release.promise
+        }
+      }
+    }, { prepend: true })
+    browser = await chromium.launch()
+    const page = await newEnglishPage(browser)
+    const tripwire = watchConsole(page)
+    await page.goto(scaffold.authenticatedUrl)
+    await connectFreshWorkspace(page, scaffold.workspaceCwd, 'axioren-streaming')
+    const composer = page.locator('[data-composer-input][contenteditable="true"]').first()
+    await composer.fill('Stream one short response.')
+    const settled = scaffold.whenTurnSettled()
+    await page.getByRole('button', { name: 'Send message', exact: true }).click()
+    const partial = await reached.promise
+    const streaming = page.locator('[data-streaming="true"]').getByText(partial, { exact: true })
+    await streaming.waitFor({ timeout: 15_000 })
+    const warningStart = tripwire.warnings.length
+    await page.reload()
+    await streaming.waitFor({ timeout: 15_000 })
+    acknowledgeReloadConnectionLoss(tripwire, warningStart)
+    release.resolve(undefined)
+    await settled
+    await page.getByText('STREAM_OK', { exact: true }).waitFor({ timeout: 15_000 })
+    await page.screenshot({ path: 'test-results/axioren-streaming-reload.png', fullPage: true })
+    expect(tripwire.pageErrors).toEqual([])
+    expect(tripwire.warnings).toEqual([])
+  } finally {
+    release.resolve(undefined)
+    dispose?.()
+    await browser?.close()
+    await scaffold?.close()
+    await rm(replayDir, { recursive: true, force: true })
   }
 })

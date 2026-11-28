@@ -54,10 +54,12 @@
 - ✅ Browser evidence on the assembled app: empty state, one real Session `bash` call, expanded `WEB_E2E_OK` output via Enter, More-menu access with no primary-tab clutter, and zero page errors
 - ⏸ Regenerate remains deferred: no separate tool re-execution command was added; the existing card Copy action is available and no fake action was introduced
 
-### Slice 4: Permission & Streaming
-- [ ] Permission modal with risk level
-- [ ] Streaming token-by-token
-- [ ] Abort controller integration
+### Slice 4: Permission & Streaming ✅ VERIFIED
+- ✅ Shared `conversation.approval.card` composer takeover: real reason/scope text, Reject/Allow once, pending/answered state, optional Allow always only when the caller supplies it
+- ✅ Real PowerShell approval on Windows: no file exists before Allow once; file is written only after approval; waiting state clears afterward; Light/Dark evidence captured
+- ✅ Real replayed streaming: `data-streaming` follows live chunks, an active stream is held at a real text delta, reload recovers it, and settlement renders `STREAM_OK`; no simulated token timer
+- ✅ Abort/lifecycle behavior is owned by the existing pending-approval signal and settlement paths; no second abort controller was added
+- ℹ General `riskLevel` is not present in `approval/request`; the UI keeps the requester's real reason/displayReason instead of inventing a risk classification. Existing `ApprovalWarning` is used only where a caller provides warning content
 
 ### Slice 5: History & Polish
 - [ ] Session history sidebar (searchable, filterable, export)
@@ -87,9 +89,9 @@
 - Copy is available through existing cards; regenerate is intentionally not exposed without a real re-execution contract
 
 ### Slice 4: Permission & Streaming
-- Permission modal with risk level
-- Streaming token-by-token
-- Abort controller integration
+- Shared approval card with real request reason/scope and supported decisions; no fabricated generic risk level
+- Streaming from real live chunks with reload recovery; unsupported cases retain the existing non-streaming presentation
+- Existing approval abort/signal and settlement lifecycle preserved
 
 ### Slice 5: History & Polish
 - Session history sidebar (searchable, filterable, export)
@@ -134,9 +136,9 @@
 - [x] Copy through existing cards; regenerate deferred and documented rather than simulated
 
 ### Slice 4: Permission & Streaming
-- [ ] Permission modal
-- [ ] Token-by-token streaming
-- [ ] Abort controller
+- [x] Real approval prompt and scope presentation
+- [x] Real streaming with reload recovery
+- [x] Existing approval abort lifecycle preserved; no generic risk level fabricated
 
 ### Slice 5: History & Polish
 - [ ] History sidebar
@@ -163,4 +165,10 @@
 - `pnpm run test:gui` → **47 failing tests** in the existing Settings Account/General and document-preview suites; the new Tool Activity, Conversation, Tool renderer, nested-call, and pin regressions pass. These unrelated failures remain open and are not converted to PASS.
 - Evidence: `test-results/axioren-tool-activity-empty.png` and `test-results/axioren-tool-activity-replay.png`, captured on the assembled app after `useToolActivity` and More-menu demotion.
 
-*Last updated: 2026-11-28 · Implementation checkpoint: `34f36b9c` · DAY 3 Slice 3 core complete*
+### Slice 4 Verification
+- `npx vitest run packages/client/ui-approval/tests/ui-approval.client.spec.tsx` → **35/35 PASS**.
+- `DSH_SNAPSHOT=replay pnpm run test:web:built axioren-pwsh-approval` → **1/1 PASS** on Windows with real approval and file-write ordering; evidence: `audit/premium-ux-v3/evidence/day3-slice4/approval-light.png` and `approval-dark.png`.
+- `DSH_SNAPSHOT=replay pnpm run test:web:built axioren-direct-mode` → **4/4 PASS**: Direct, More-menu Tool Activity, real tool result, and real streaming reload; evidence: `test-results/axioren-streaming-reload.png`.
+- The older `session-replay-reload` scenario remains unverified on this machine because its fixture requires an unavailable `bash` registration and WebKit is not installed; those failures are kept separate from the independent streaming proof above.
+
+*Last updated: 2026-11-28 · Slice 4 verified; checkpoint pending*
