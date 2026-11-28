@@ -39,12 +39,12 @@
 - ✅ Localization for 8 languages (en, zh, de, es, fr, ja, pt, ru)
 
 ### Slice 2: Model/Provider Picker ✅ COMPLETED
-- ✅ Model/Provider picker in composer header — added "Model" label and wrapper for visual prominence in trailing section
+- ✅ Model/Provider picker retained in the composer trailing wrapper; the missing `model.label` locale reference was removed rather than shipping unresolved copy
 - ✅ Fetches from `/axio-bridge/command/surface` registry via existing `conversation.input.model` slot (ModelSelect component)
 - ✅ Shows availability badges (HEALTHY/OFFLINE/UNKNOWN) via ModelSelect component's StatusDot
 - ✅ Persists selection per session via existing `sessionStorage` and `ModelSelect` state management
 - ✅ Added CSS styles for model picker wrapper: `modelPicker`, `modelPickerActive`, `modelPickerLabel`, `modelPickerWrapper`
-- ✅ All tests passing: 306/306 extension, 77/77 worker-host, 9/9 observability
+- ✅ Current verification uses the Direct browser smoke and build checks recorded below; older 306/306, 77/77 and 9/9 results are not reused as current evidence
 
 ### Slice 3: Tool Activity & Results ✅ CORE COMPLETE
 - ✅ Real `tool-activity` Conversation View target using the existing Tool Definition lifecycle; no synthetic activity or second execution engine; it is an optional diagnostic view in More conversation views rather than a primary Chat tab
@@ -125,10 +125,10 @@
 - [x] 8 languages localized
 
 ### Slice 2: Model/Provider Picker
-- [ ] Dropdown in composer header
-- [ ] Real registry data
-- [ ] Availability badges
-- [ ] Session persistence
+- [x] Dropdown in composer header
+- [x] Real registry data
+- [x] Availability badges
+- [x] Session persistence
 
 ### Slice 3: Tool Activity & Results
 - [x] Real lifecycle status and results
@@ -149,11 +149,7 @@
 
 ## 6. NEXT STEPS
 
-**Immediate:** Implement Model/Provider Picker in composer header
-- Add Select component to InputBar trailing section
-- Fetch models from `/axio-bridge/command/surface`
-- Display availability badges
-- Persist selection in sessionStorage
+**Immediate:** Complete the DAY 3 self-review, then begin DAY 4 Work + Board. No independent R0 audit has been sent yet.
 
 ---
 
