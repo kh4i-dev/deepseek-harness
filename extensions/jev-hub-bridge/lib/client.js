@@ -1074,6 +1074,13 @@
 [data-axio-graphv2-flow] [data-axio-graphv2-stage] + [data-axio-graphv2-stage]::before { content: '↓'; position: absolute; inset-block-start: -14px; inset-inline-start: 18px; font-size: 12px; color: var(--axio-ink-2); }
 [data-axio-graphv2-node] { cursor: default; }
 button[data-axio-graphv2-task] { cursor: pointer; }
+.ax-graphv2-minimap { margin-block-start: 18px; padding: 12px; border: 1px solid var(--axio-line); border-radius: var(--axio-r-card); background: var(--axio-sunken); }
+.ax-graphv2-minimap svg { display: block; width: 100%; max-height: 440px; margin-block-start: 8px; }
+.ax-minimap-edge { stroke: var(--axio-ink-2); stroke-width: 3; }
+.ax-minimap-node rect { fill: var(--axio-card); stroke: var(--axio-line-strong); stroke-width: 2; }
+.ax-minimap-node[data-selected='true'] rect { stroke: var(--axio-accent); stroke-width: 5; }
+.ax-minimap-node[role='button'] { cursor: pointer; }
+.ax-minimap-node:focus-visible rect { stroke: var(--axio-accent); stroke-width: 5; outline: none; }
 [data-axio-graphv2-detail] { margin-block-start: 14px; }
 /* Filter select: hit target >= 24px (REVIEW-14 standard) — cùng họ field với
    goal composer (padding + min-height theo design token). */
@@ -2204,6 +2211,8 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         const edges = graphV2?.edges ?? []
         const tasks = graphV2?.tasks ?? {}
         const [statusFilter, setStatusFilter] = useState('all')
+        const [selectedNodeId, setSelectedNodeId] = useState(null)
+        const [showMinimap, setShowMinimap] = useState(true)
         const byKind = (kind) => nodes.filter((n) => n.kind === kind)
         const KIND_LABEL = { goal: 'Goal', router: 'Router', executor: 'Executor', verify: 'Verification', review: 'Review', verdict: 'Verdict' }
         const statusTone = (status) => STATUS_TONE[status] ?? 'muted'
@@ -2239,6 +2248,52 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         if (reviews.length) flow.push(stage('Review', reviews.map(flowNode)))
         if (verdicts.length) flow.push(stage('Verdict', verdicts.map(flowNode)))
         const detail = detailTask != null && tasks[detailTask] ? tasks[detailTask] : null
+        const byId = new Map(nodes.map((node) => [node.id, node]))
+        const layout = { rowHeight: 92, nodeWidth: 176, nodeHeight: 56, colWidth: 216, padding: 24 }
+        const kindOrder = ['goal', 'router', 'executor', 'verify', 'review', 'verdict']
+        const rows = new Map(kindOrder.map((kind, index) => [kind, index]))
+        const columns = new Map()
+        const minimapPositions = new Map()
+        for (const node of nodes) {
+          const row = rows.get(node.kind) ?? kindOrder.length
+          const col = columns.get(row) ?? 0
+          columns.set(row, col + 1)
+          minimapPositions.set(node.id, { row, col })
+        }
+        const position = (node) => {
+          const point = minimapPositions.get(node.id) ?? { row: 0, col: 0 }
+          return { x: layout.padding + point.col * layout.colWidth, y: layout.padding + point.row * layout.rowHeight }
+        }
+        const minimap = showMinimap && nodes.length > 0 ? h('section', { className: 'ax-graphv2-minimap', 'data-axio-graphv2-minimap': 'true', 'aria-label': 'Graph minimap' },
+          h('div', { className: 'ax-caption' }, 'Minimap'),
+          h('svg', { viewBox: `0 0 ${layout.padding * 2 + columns.size * layout.colWidth} ${layout.padding * 2 + kindOrder.length * layout.rowHeight}`, role: 'group', 'aria-label': `${nodes.length} graph nodes and ${edges.length} edges` },
+            edges.map((edge) => {
+              const from = byId.get(edge.from)
+              const to = byId.get(edge.to)
+              if (!from || !to) return null
+              const a = position(from); const b = position(to)
+              return h('line', { key: edge.id, x1: a.x + layout.nodeWidth / 2, y1: a.y + layout.nodeHeight / 2, x2: b.x + layout.nodeWidth / 2, y2: b.y + layout.nodeHeight / 2, className: 'ax-minimap-edge', 'data-axio-graphv2-minimap-edge': edge.id, 'data-tone': EDGE_STYLE[edge.kind]?.stroke ?? 'muted' })
+            }),
+            nodes.map((node) => {
+              const point = position(node)
+              const taskId = node.taskIds?.[0]
+              const selected = node.id === selectedNodeId || (taskId != null && taskId === detailTask)
+              return h('g', {
+                key: node.id, transform: `translate(${point.x}, ${point.y})`, className: 'ax-minimap-node', 'data-axio-graphv2-minimap-node': node.id, 'data-selected': selected ? 'true' : undefined,
+                role: taskId != null ? 'button' : undefined, tabIndex: taskId != null ? 0 : undefined,
+                'aria-label': taskId != null ? `Open ${node.label} in the inspector` : undefined,
+                onClick: taskId != null ? () => { setSelectedNodeId(node.id); onOpenNode(taskId) } : undefined,
+                onKeyDown: taskId != null ? (event) => {
+                  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedNodeId(node.id); onOpenNode(taskId); return }
+                  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
+                  event.preventDefault()
+                  const buttons = [...event.currentTarget.ownerSVGElement.querySelectorAll('[data-axio-graphv2-minimap-node][role="button"]')]
+                  const offset = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1
+                  const target = buttons[(buttons.indexOf(event.currentTarget) + offset + buttons.length) % buttons.length]
+                  target?.focus()
+                } : undefined,
+              }, h('title', null, node.label), h('rect', { width: layout.nodeWidth, height: layout.nodeHeight, rx: 6, 'data-tone': statusTone(node.status) }))
+            }))) : null
         return h('div', { 'data-axio-view': 'graph', 'data-axio-view-variant': 'graph-v2' },
           h(SectionHead, { title: 'Orchestration overview', caption: `${nodes.length} node · ${edges.length} edge · built only from canonical events (no synthetic nodes)` }),
           nodes.length === 0 ? h(EmptyState, { what: 'Nothing to draw yet', hint: 'Create a goal in Work. Goals, executors and review results appear here as journal events are recorded.', action: h(AxButton, { label: 'Go to Work', variant: 'primary', onClick: onCreateGoal }) }) : null,
@@ -2254,7 +2309,17 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               h('option', { value: 'done' }, 'Done'),
               h('option', { value: 'failed' }, 'Failed'),
               h('option', { value: 'blocked' }, 'Blocked'))) : null,
+          nodes.length > 0 ? h('div', { 'data-axio-graphv2-filter': 'true', className: 'ds-flex ds-items-center ds-gap-2 ds-mb-2' },
+            h('label', { htmlFor: 'axio-graphv2-minimap-toggle', className: 'ax-caption' }, 'Minimap'),
+            h('input', {
+              type: 'checkbox',
+              id: 'axio-graphv2-minimap-toggle',
+              checked: showMinimap,
+              onChange: (e) => setShowMinimap(e.target.checked),
+              'aria-label': 'Show minimap'
+            })) : null,
           nodes.length > 0 ? h('div', { 'data-axio-graphv2-flow': 'true', role: 'list', 'aria-label': 'Orchestration graph overview' }, flow) : null,
+          minimap,
           detail ? h('div', { 'data-axio-graphv2-detail': 'true', role: 'region', 'aria-label': `Execution detail ${detail.taskId}` },
             h(SectionHead, { title: `Execution detail — ${detail.name}`, caption: `executor ${detail.executorId} · attempt ${detail.attempt ?? UNKNOWN} · runId ${detail.runId ?? UNKNOWN}` }),
             h(KeyVal, {
@@ -3119,11 +3184,6 @@ button[data-axio-graphv2-task] { cursor: pointer; }
           if (viewId === 'direct') { openConversation(); return }
           if (WORKSPACE_TABS.some(([id]) => id === viewId)) setTab(viewId)
         }, [openConversation])
-        const handleCommandSelect = useCallback((item) => {
-          if (item.type === 'view') handleNavigate(item.id)
-          else if (item.type === 'goal') setTab('work')
-          else if (item.type === 'command') void runCommand(item.id, {})
-        }, [handleNavigate, runCommand])
         const [commands, setCommands] = useState(() => new Set())
         const [stoppable, setStoppable] = useState([])
         const [busy, setBusy] = useState(false)
@@ -3202,6 +3262,12 @@ button[data-axio-graphv2-task] { cursor: pointer; }
             void orchestration.refresh()
           }
         }, [refreshSurface])
+
+        const handleCommandSelect = useCallback((item) => {
+          if (item.type === 'view') handleNavigate(item.id)
+          else if (item.type === 'goal') setTab('work')
+          else if (item.type === 'command') void runCommand(item.id, {})
+        }, [handleNavigate, runCommand])
 
         const createGoal = useCallback(async ({ text, artifactPath, complexity, tokenBudget, needsIndependentVerify }) => {
           setBusy(true)

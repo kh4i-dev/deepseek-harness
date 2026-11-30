@@ -136,6 +136,17 @@ test('empty graph views offer a route to Work without empty controls', () => {
   assert.match(source, /h\(GraphView, \{ data, onCreateGoal: \(\) => setTab\('work'\)/)
 })
 
+test('graph V3 minimap derives real nodes and edges and opens tasks by keyboard', () => {
+  const source = readFileSync(BUNDLE, 'utf8')
+  const graph = source.slice(source.indexOf('function GraphV2View'), source.indexOf('function GraphView'))
+  assert.match(graph, /data-axio-graphv2-minimap/)
+  assert.match(graph, /edges\.map\(\(edge\)/)
+  assert.match(graph, /nodes\.map\(\(node\)/)
+  assert.match(graph, /data-axio-graphv2-minimap-node/)
+  assert.match(graph, /event\.key === 'Enter' \|\| event\.key === ' '/)
+  assert.match(graph, /onOpenNode\(taskId\)/)
+})
+
 test('graph arrowheads use their edge tone and visible stroke width', () => {
   const source = readFileSync(BUNDLE, 'utf8')
   const graph = source.slice(source.indexOf('function GraphView'), source.indexOf('function ReplayView'))
@@ -179,6 +190,14 @@ test('inspector opens on selection and closes when toggled off', () => {
   const source = readFileSync(BUNDLE, 'utf8')
   assert.match(source, /useEffect\(\(\) => \{ if \(inspectorTarget != null\) setInspectorOpen\(true\) \}, \[inspectorTarget\]\)/)
   assert.match(source, /if \(inspectorOpen\) setInspectorTarget\(null\); setInspectorOpen\(\(open\) => !open\)/)
+})
+
+test('command palette callback initializes after its command runner', () => {
+  const source = readFileSync(BUNDLE, 'utf8')
+  const workspace = source.slice(source.indexOf('function WorkspacePanel'))
+  const runner = workspace.indexOf('const runCommand = useCallback')
+  const selector = workspace.indexOf('const handleCommandSelect = useCallback')
+  assert.ok(runner >= 0 && selector > runner, 'handleCommandSelect must be declared after runCommand')
 })
 
 test('the workspace opens the goal composer first', () => {

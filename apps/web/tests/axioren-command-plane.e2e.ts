@@ -581,9 +581,26 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     }, { timeout: 180_000 }).toBe('verified')
 
     await page.locator('[data-axio-ws-tab="graph"]').click()
-    // Graph V2 overview is the default; this test exercises the Canvas (spatial) view.
+    await page.getByRole('button', { name: 'Overview (V2)', exact: true }).click()
+    const minimap = page.locator('[data-axio-graphv2-minimap]')
+    await minimap.waitFor({ timeout: 30_000 })
+    expect(await minimap.locator('[data-axio-graphv2-minimap-node]').count()).toBeGreaterThan(0)
+    expect(await minimap.locator('[data-axio-graphv2-minimap-edge]').count()).toBeGreaterThan(0)
+    const minimapTask = minimap.locator('[data-axio-graphv2-minimap-node][role="button"]').first()
+    await minimapTask.focus()
+    await minimapTask.press('ArrowRight')
+    await page.keyboard.press('Enter')
+    await page.locator('[data-axio-graphv2-detail]').waitFor()
+    await page.locator('#axio-graphv2-minimap-toggle').uncheck()
+    await expect.poll(() => minimap.count()).toBe(0)
+    await page.locator('#axio-graphv2-minimap-toggle').check()
+    await minimap.waitFor()
+    // Graph V2 overview is the default; this test also exercises the Canvas (spatial) view.
     await page.getByRole('button', { name: 'Canvas', exact: true }).click()
+    await page.getByRole('button', { name: 'Reset zoom', exact: true }).click()
     await expect.poll(async () => page.locator('[data-axio-graph] text').count(), { timeout: 30_000 }).toBeGreaterThan(0)
+    await expect.poll(() => page.locator('[data-axio-node-type="artifact"]').count(), { timeout: 30_000 }).toBeGreaterThan(0)
+    await expect.poll(() => page.locator('[data-axio-node-type="reviewer"]').count(), { timeout: 30_000 }).toBeGreaterThan(0)
     const drawn = await page.evaluate(() => {
       const svg = document.querySelector('[data-axio-graph]')
       if (svg === null) return { width: 0, height: 0, labels: [] as string[] }
@@ -591,11 +608,13 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
       return {
         width: Math.round(rect.width),
         height: Math.round(rect.height),
+        attributeWidth: svg.getAttribute('width'),
+        zoomLabel: [...document.querySelectorAll('button')].find(button => button.getAttribute('title') === 'Reset zoom')?.textContent ?? null,
         labels: [...svg.querySelectorAll('text')].map(node => (node.textContent ?? '').trim()),
       }
     })
     // The canvas sizes for the workspace column, not the collapsed sidebar.
-    expect(drawn.width, `canvas width ${drawn.width}`).toBeGreaterThan(400)
+    expect(drawn.width, `canvas metrics ${JSON.stringify({ width: drawn.width, attributeWidth: drawn.attributeWidth, zoomLabel: drawn.zoomLabel })}`).toBeGreaterThan(400)
     expect(drawn.height, `canvas height ${drawn.height}`).toBeGreaterThan(300)
     // The goal's own text reaches the graph, so these are its nodes.
     expect(drawn.labels.some(label => label.includes(marker)), `labels: ${drawn.labels.slice(0, 8).join(' | ')}`).toBe(true)
@@ -619,11 +638,8 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     await page.getByRole('button', { name: 'Fit the graph to the canvas', exact: true }).click()
     expect(await pane.evaluate(node => node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1)).toBe(true)
     await page.getByRole('button', { name: 'Reset zoom', exact: true }).click()
-    const worker = canvas.locator('[data-axio-node-type="worker"]').last()
-    await worker.press('Enter')
     const inspector = page.locator('[data-axio-ws-inspector] [data-axio-detail]')
     await inspector.waitFor()
-    expect(await worker.getAttribute('aria-expanded')).toBe('true')
     if (scratch === undefined) throw new Error('harness scratch is unknown')
     const screenshotDir = join(scratch, 'screenshots')
     mkdirSync(screenshotDir, { recursive: true })

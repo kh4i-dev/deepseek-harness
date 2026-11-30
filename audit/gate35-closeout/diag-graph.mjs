@@ -60,6 +60,24 @@ await new Promise(r => setTimeout(r, 30_000))
 
 await page.locator('[data-axio-ws-tab="graph"]').click()
 await new Promise(r => setTimeout(r, 2000))
+await page.getByRole('button', { name: 'Overview (V2)', exact: true }).click()
+await page.locator('[data-axio-graphv2-minimap-node][role="button"]').first().focus()
+await page.keyboard.press('ArrowRight')
+await page.keyboard.press('Enter')
+await page.screenshot({ path: join(OUT, 'graph-v3-minimap-light.png') })
+await page.emulateMedia({ colorScheme: 'dark' })
+await new Promise(r => setTimeout(r, 500))
+await page.screenshot({ path: join(OUT, 'graph-v3-minimap-dark.png') })
+await page.emulateMedia({ colorScheme: 'light' })
+await page.getByRole('button', { name: 'Canvas', exact: true }).click()
+await page.getByRole('button', { name: 'Reset zoom', exact: true }).click()
+await new Promise(r => setTimeout(r, 1000))
+const projection = await page.evaluate(async () => {
+  const response = await fetch('/axio-bridge/orchestration', { credentials: 'same-origin' })
+  const body = await response.json()
+  return { nodes: body.views?.graph?.nodes?.map(({ id, type, row, col }) => ({ id, type, row, col })), layout: body.views?.graph?.layout }
+})
+console.log('PROJECTION', JSON.stringify(projection, null, 2))
 const graph = await page.evaluate(() => {
   const svg = document.querySelector('[data-axio-graph]')
   const scroll = document.querySelector('[data-axio-graph-scroll]')
@@ -68,6 +86,9 @@ const graph = await page.evaluate(() => {
   const cr = scroll.getBoundingClientRect()
   return {
     svgWidth: Math.round(sr.width), svgHeight: Math.round(sr.height),
+    attributeWidth: svg.getAttribute('width'), attributeHeight: svg.getAttribute('height'),
+    cssWidth: getComputedStyle(svg).width, cssHeight: getComputedStyle(svg).height,
+    zoomLabel: [...document.querySelectorAll('button')].find(b => b.getAttribute('title') === 'Reset zoom')?.textContent ?? null,
     containerHeight: Math.round(cr.height),
     nodes: document.querySelectorAll('[data-axio-graph] [data-axio-graph-node]').length,
     rects: document.querySelectorAll('[data-axio-graph] rect').length,
