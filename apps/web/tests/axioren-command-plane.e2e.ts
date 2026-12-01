@@ -655,6 +655,46 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     await inspector.locator('[data-axio-detail-close]').click()
   })
 
+  it('Review opens goal and task evidence and Replay navigates events by keyboard', { timeout: 300_000 }, async () => {
+    await openGoalCenter('focused')
+    const marker = `rev${Date.now().toString(36)}`
+    const goalId = await createGoalFromComposer(marker, `review-${marker}.md`)
+    expect(goalId).not.toBe('')
+    await expect.poll(async () => {
+      const projection = await bridgeGet('/projection') as { goals?: { goalId: string; verdict?: string }[] }
+      return (projection.goals ?? []).find(goal => goal.goalId === goalId)?.verdict ?? 'pending'
+    }, { timeout: 180_000 }).toBe('verified')
+
+    await page.locator('[data-axio-ws-tab="review"]').click()
+    await page.locator(`[data-axio-review-goal-open="${goalId}"]`).click()
+    await page.locator(`[data-axio-ws-inspector] [data-axio-detail-goal="${goalId}"]`).waitFor()
+    await page.locator('[data-axio-ws-inspector] [data-axio-detail-close]').click()
+    const reviewTask = page.locator(`[data-axio-review-goal="${goalId}"] [data-axio-review-task]`).first()
+    await reviewTask.focus()
+    await reviewTask.press('Enter')
+    const taskDetail = page.locator('[data-axio-ws-inspector] [data-axio-detail]')
+    await taskDetail.waitFor()
+    expect(await taskDetail.textContent()).toContain('Verification')
+    if (scratch === undefined) throw new Error('harness scratch is unknown')
+    const screenshotDir = join(scratch, 'screenshots')
+    mkdirSync(screenshotDir, { recursive: true })
+    await page.screenshot({ path: join(screenshotDir, 'axioren-review-light.png') })
+    await taskDetail.locator('[data-axio-detail-close]').click()
+
+    await page.locator('[data-axio-ws-tab="replay"]').click()
+    const event = page.locator('[data-axio-timeline-row]').first()
+    await event.waitFor()
+    expect((await event.getAttribute('aria-label')) ?? '').toContain('Replay to event')
+    await event.focus()
+    await event.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await page.locator('[data-axio-replay-snapshot]').waitFor()
+    expect((await page.locator('[data-axio-replay-seq="current"]').textContent()) ?? '').toContain('seq ')
+    await page.screenshot({ path: join(screenshotDir, 'axioren-replay-light.png') })
+    await page.getByRole('button', { name: 'Live mode', exact: true }).click()
+    expect((await page.locator('[data-axio-replay-seq="current"]').textContent()) ?? '').toContain('live @')
+  })
+
   // The dispatcher path runs a REAL NIM model — without the key the router
   // honestly blocks the goal, so this test skips for the documented reason.
   it.skipIf(!process.env.AXIO_NIM_KEY)('the graph V2 overview renders the real execution flow and opens the inspector (P2)', { timeout: 300_000 }, async () => {

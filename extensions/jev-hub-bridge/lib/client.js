@@ -2491,7 +2491,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
 
       /* ---------------- REPLAY ---------------- */
 
-      function ReplayView({ data, replaySeq, setReplaySeq, replayData, replayLoading, replayError, onRetry }) {
+      function ReplayView({ data, replaySeq, setReplaySeq, replayData, replayLoading, replayError, onRetry, onCreateGoal }) {
         const timeline = data?.timeline ?? []
         const headSeq = data?.headSeq ?? 0
         // marker crash: seq của event interrupted ĐẦU TIÊN (trước đó 1 nhịp = TRƯỚC crash)
@@ -2556,7 +2556,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                 `${shown?.views?.graph?.counts?.nodes ?? UNKNOWN} node · ${shown?.views?.graph?.counts?.edges ?? UNKNOWN} edge · agents exchange: ${Array.isArray(shown?.views?.agents?.exchanges) ? shown.views.agents.exchanges.length : UNKNOWN}`))),
           h('div', { 'data-axio-replay-timeline': 'true', className: 'ax-timeline' },
             timeline.length === 0
-              ? h('div', { className: 'ax-row-meta ds-p-4 ds-text-center' }, 'no events yet')
+              ? h(EmptyState, { what: 'No journal events yet', hint: 'Create a goal in Work. Its canonical events will appear here for read-only replay.', action: h(AxButton, { label: 'Go to Work', variant: 'primary', onClick: onCreateGoal }) })
               : h('div', { className: 'ax-timeline-track' },
                   [...timeline].reverse().map((e) => h('div', {
                     key: e.seq,
@@ -2566,7 +2566,16 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                     onClick: () => setReplaySeq(e.seq),
                     role: 'button',
                     tabIndex: 0,
-                    onKeyDown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setReplaySeq(e.seq) } },
+                    'aria-label': `Replay to event ${e.seq}: ${e.type}`,
+                    onKeyDown: (ev) => {
+                      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setReplaySeq(e.seq); return }
+                      if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return
+                      ev.preventDefault()
+                      const rows = [...ev.currentTarget.parentElement.querySelectorAll('[data-axio-timeline-row]')]
+                      const offset = ev.key === 'ArrowUp' ? -1 : 1
+                      const target = rows[(rows.indexOf(ev.currentTarget) + offset + rows.length) % rows.length]
+                      target?.focus()
+                    },
                   },
                     h('span', { className: 'ax-timeline-seq' }, e.seq),
                     h('span', { className: 'ax-timeline-type' }, e.type),
@@ -3391,7 +3400,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                       h(MembersView, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), onClose: () => setInspectorTarget(null) })))
                 : null,
               tab === 'replay'
-                ? h(ReplayView, { data, replaySeq, setReplaySeq, replayData, replayLoading, replayError, onRetry: () => setReplayAttempt((attempt) => attempt + 1) })
+                ? h(ReplayView, { data, replaySeq, setReplaySeq, replayData, replayLoading, replayError, onRetry: () => setReplayAttempt((attempt) => attempt + 1), onCreateGoal: () => setTab('work') })
                 : null,
               tab === 'apps'
                 ? h(AppsView, { data, commands, onCommand: runCommand, busy, writer: commandWriter, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), onClose: () => setInspectorTarget(null) })
@@ -3513,7 +3522,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               key: goal.goalId, 'data-axio-review-goal': goal.goalId, className: 'ax-row',
             },
               h('div', { className: 'ax-row-head' },
-                h('span', { className: 'ax-row-title' }, String(goal.text ?? goal.goalId).slice(0, 90)),
+                h('button', { type: 'button', className: 'ax-row-title ax-review-goal-open', 'data-axio-review-goal-open': goal.goalId, 'aria-label': `Inspect goal ${goal.text ?? goal.goalId}`, onClick: () => onOpen({ kind: 'goal', id: goal.goalId }) }, String(goal.text ?? goal.goalId).slice(0, 90)),
                 goal.verdict
                   ? h('span', { 'data-axio-review-verdict': goal.verdict, className: 'ax-chip ax-chip--verdict', 'data-tone': VERDICT_TONE[goal.verdict] ?? 'muted' }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
                   : h('span', { className: 'ax-row-meta' }, 'no verdict yet')),

@@ -41,6 +41,47 @@ test('empty Graph and Review actions open Work and hide empty graph controls', (
   assert.equal(trees[1].some((item) => item?.props?.['data-axio-graphv2-filter']), false)
 })
 
+test('empty Replay journal offers a route to Work', () => {
+  const Replay = replayView()
+  let opened = 0
+  const tree = flatten(Replay({ data: { headSeq: 0, timeline: [], views: { board: { goals: [] } } }, replaySeq: null, setReplaySeq: () => {}, onCreateGoal: () => { opened++ } }))
+  const empty = tree.find((item) => item?.props?.what === 'No journal events yet')
+  assert.ok(empty)
+  empty.props.action.props.onClick()
+  assert.equal(opened, 1)
+})
+
+test('Replay events expose names and move focus with arrow keys', () => {
+  const Replay = replayView()
+  const selected = []
+  const first = { focus: () => { first.focused = true } }
+  const second = { focus: () => { second.focused = true } }
+  const rows = [first, second]
+  const parentElement = { querySelectorAll: () => rows }
+  first.parentElement = parentElement
+  second.parentElement = parentElement
+  const timeline = [{ seq: 1, type: 'axio.goal.accepted', goalId: 'g1' }, { seq: 2, type: 'axio.task.done', taskId: 't1', goalId: 'g1' }]
+  const tree = flatten(Replay({ data: { headSeq: 2, timeline, views: { board: { goals: [] } } }, replaySeq: null, setReplaySeq: (seq) => selected.push(seq) }))
+  const event = tree.find((item) => item?.props?.['data-axio-timeline-row'] === 1)
+  assert.equal(event.props['aria-label'], 'Replay to event 1: axio.goal.accepted')
+  event.props.onKeyDown({ key: 'ArrowDown', currentTarget: first, preventDefault: () => {} })
+  assert.equal(second.focused, true)
+  event.props.onKeyDown({ key: 'Enter', currentTarget: first, preventDefault: () => {} })
+  assert.deepEqual(selected, [1])
+})
+
+test('Review goal heading opens the goal inspector', () => {
+  const { ReviewWorkspace } = loadViews()
+  const opened = []
+  const tree = flatten(ReviewWorkspace({ data: { views: { board: { goals: [{ goalId: 'g1', text: 'Goal', tasks: [] }] } } }, onOpen: (target) => opened.push(target) }))
+  const goal = tree.find((item) => item?.props?.['data-axio-review-goal-open'] === 'g1')
+  assert.ok(goal)
+  goal.props.onClick()
+  assert.equal(opened.length, 1)
+  assert.equal(opened[0].kind, 'goal')
+  assert.equal(opened[0].id, 'g1')
+})
+
 test('admission pause stays available without a known state; unsupported commands stay disabled', () => {
   const { BoardView, AppsView, InspectorOverview } = loadViews()
   const controls = (state, commands, busy = false) => {
