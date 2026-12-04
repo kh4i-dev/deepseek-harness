@@ -17,8 +17,8 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::io::Write;
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[allow(non_snake_case)] // field names are the on-disk JSON contract with Node
@@ -27,9 +27,9 @@ pub struct Event {
     pub at: String,
     #[serde(rename = "type")]
     pub event_type: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub goalId: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub taskId: Option<String>,
     #[serde(default)]
     pub payload: Value,
@@ -79,15 +79,17 @@ pub fn read_events(path: &Path) -> Result<(Vec<(String, Event)>, Option<TornTail
     let mut torn = None;
     if let Some(last) = lines.last() {
         if serde_json::from_str::<Value>(last).is_err() {
-            torn = Some(TornTail { dropped_chars: last.len() });
+            torn = Some(TornTail {
+                dropped_chars: last.len(),
+            });
             lines.pop();
         }
     }
     let mut out: Vec<(String, Event)> = Vec::with_capacity(lines.len());
     let mut seen: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
     for line in lines {
-        let event: Event = serde_json::from_str(line)
-            .map_err(|e| JournalError::InvalidJson(e.to_string()))?;
+        let event: Event =
+            serde_json::from_str(line).map_err(|e| JournalError::InvalidJson(e.to_string()))?;
         if event.seq < 1 || event.event_type.is_empty() {
             return Err(JournalError::InvalidFields);
         }
@@ -199,7 +201,8 @@ pub fn append_event(
         taskId: task_id.map(|s| s.to_string()),
         payload,
     };
-    let line = serde_json::to_string(&event).map_err(|e| JournalError::InvalidJson(e.to_string()))?;
+    let line =
+        serde_json::to_string(&event).map_err(|e| JournalError::InvalidJson(e.to_string()))?;
     // Torn-tail truncate: if the file does not end with '\n', rewrite the valid prefix.
     if events_path.exists() {
         let raw = fs::read_to_string(events_path)?;
@@ -214,7 +217,10 @@ pub fn append_event(
             f.sync_all()?;
         }
     }
-    let mut f = OpenOptions::new().create(true).append(true).open(events_path)?;
+    let mut f = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(events_path)?;
     writeln!(f, "{line}")?;
     f.sync_all()?; // fsync — durability contract of the canonical log
     Ok(event)
@@ -232,8 +238,15 @@ impl FastAppender {
     pub fn open(events_path: &Path) -> Result<FastAppender, JournalError> {
         let (canonical, torn) = read_events(events_path)?;
         let head = canonical.last().map(|(_, e)| e.seq).unwrap_or(0);
-        if torn.is_some() {
-            // Truncate torn tail to the valid prefix before first write.
+        let raw = if events_path.exists() {
+            fs::read_to_string(events_path)?
+        } else {
+            String::new()
+        };
+        if torn.is_some() || (!raw.is_empty() && !raw.ends_with('\n')) {
+            // Normalize any uncommitted tail before the first append. A valid JSON
+            // record without its newline also needs the rewrite, otherwise the next
+            // append concatenates two objects on one line.
             let mut fixed = String::new();
             for (l, _) in &canonical {
                 fixed.push_str(l);
@@ -243,11 +256,20 @@ impl FastAppender {
             f.write_all(fixed.as_bytes())?;
             f.sync_all()?;
         }
-        let file = OpenOptions::new().create(true).append(true).open(events_path)?;
+        let file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(events_path)?;
         Ok(FastAppender { file, head })
     }
 
-    pub fn append(&mut self, event_type: &str, goal_id: Option<&str>, task_id: Option<&str>, payload: Value) -> Result<Event, JournalError> {
+    pub fn append(
+        &mut self,
+        event_type: &str,
+        goal_id: Option<&str>,
+        task_id: Option<&str>,
+        payload: Value,
+    ) -> Result<Event, JournalError> {
         let event = Event {
             seq: self.head + 1,
             at: iso_now(),
@@ -256,7 +278,8 @@ impl FastAppender {
             taskId: task_id.map(|s| s.to_string()),
             payload,
         };
-        let line = serde_json::to_string(&event).map_err(|e| JournalError::InvalidJson(e.to_string()))?;
+        let line =
+            serde_json::to_string(&event).map_err(|e| JournalError::InvalidJson(e.to_string()))?;
         writeln!(self.file, "{line}")?;
         self.file.sync_all()?;
         self.head = event.seq;
@@ -265,7 +288,11 @@ impl FastAppender {
 }
 
 /// Read events with seq > since, capped at limit — mirrors `eventsSince`.
-pub fn events_since(events_path: &Path, since: i64, limit: usize) -> Result<Vec<Event>, JournalError> {
+pub fn events_since(
+    events_path: &Path,
+    since: i64,
+    limit: usize,
+) -> Result<Vec<Event>, JournalError> {
     let (all, _) = read_events(events_path)?;
     Ok(all
         .into_iter()
@@ -273,4 +300,68 @@ pub fn events_since(events_path: &Path, since: i64, limit: usize) -> Result<Vec<
         .take(limit)
         .map(|(_, e)| e)
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_home(label: &str) -> std::path::PathBuf {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let home = std::env::temp_dir().join(format!(
+            "axio-sidecar-{label}-{}-{nonce}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&home).unwrap();
+        home
+    }
+
+    #[test]
+    fn fast_appender_rewrites_valid_tail_missing_newline() {
+        let home = temp_home("valid-tail");
+        let path = home.join("events.jsonl");
+        let first = Event {
+            seq: 1,
+            at: "2026-12-04T00:00:00.000Z".to_string(),
+            event_type: "axio.goal.accepted".to_string(),
+            goalId: Some("g1".to_string()),
+            taskId: None,
+            payload: serde_json::json!({"text":"goal"}),
+        };
+        fs::write(&path, serde_json::to_string(&first).unwrap()).unwrap();
+        let mut appender = FastAppender::open(&path).unwrap();
+        appender
+            .append(
+                "axio.task.planned",
+                Some("g1"),
+                Some("t1"),
+                serde_json::json!({}),
+            )
+            .unwrap();
+        drop(appender);
+        let (events, _) = read_events(&path).unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[1].1.seq, 2);
+        assert!(fs::read_to_string(&path).unwrap().ends_with('\n'));
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn event_serializes_null_ids_like_node() {
+        let event = Event {
+            seq: 1,
+            at: "2026-12-04T00:00:00.000Z".to_string(),
+            event_type: "axio.goal.accepted".to_string(),
+            goalId: None,
+            taskId: None,
+            payload: serde_json::json!({"text":"goal"}),
+        };
+        assert_eq!(
+            serde_json::to_string(&event).unwrap(),
+            r#"{"seq":1,"at":"2026-12-04T00:00:00.000Z","type":"axio.goal.accepted","goalId":null,"taskId":null,"payload":{"text":"goal"}}"#
+        );
+    }
 }

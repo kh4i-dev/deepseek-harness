@@ -11,9 +11,10 @@ mod journal;
 
 use journal::{acquire_writer, append_event, events_since, read_events, FastAppender};
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 fn parse_args() -> Vec<(String, String)> {
@@ -45,12 +46,20 @@ fn pct(sorted: &[Duration], p: f64) -> Duration {
 
 #[cfg(windows)]
 fn rss_mb() -> f64 {
-    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX,
+    };
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     let mut counters: PROCESS_MEMORY_COUNTERS_EX = unsafe { std::mem::zeroed() };
     counters.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
     // K32GetProcessMemoryInfo accepts a PROCESS_MEMORY_COUNTERS_EX when cb is its size.
-    let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters as *mut PROCESS_MEMORY_COUNTERS_EX as *mut _, counters.cb) };
+    let ok = unsafe {
+        K32GetProcessMemoryInfo(
+            GetCurrentProcess(),
+            &mut counters as *mut PROCESS_MEMORY_COUNTERS_EX as *mut _,
+            counters.cb,
+        )
+    };
     if ok == 0 {
         return -1.0;
     }
@@ -84,7 +93,15 @@ fn bench(home: PathBuf, n: usize, mode: &str) {
             let mut head = 0i64;
             for i in 0..n {
                 let t = Instant::now();
-                let ev = append_event(&events_path, head, "axio.task.dispatched", None, Some(&format!("task-{i:06}")), synthetic_payload(i)).expect("append");
+                let ev = append_event(
+                    &events_path,
+                    head,
+                    "axio.task.dispatched",
+                    None,
+                    Some(&format!("task-{i:06}")),
+                    synthetic_payload(i),
+                )
+                .expect("append");
                 lat.push(t.elapsed());
                 head = ev.seq;
             }
@@ -94,7 +111,14 @@ fn bench(home: PathBuf, n: usize, mode: &str) {
             let mut app = FastAppender::open(&events_path).expect("open");
             for i in 0..n {
                 let t = Instant::now();
-                let ev = app.append("axio.task.dispatched", None, Some(&format!("task-{i:06}")), synthetic_payload(i)).expect("append");
+                let ev = app
+                    .append(
+                        "axio.task.dispatched",
+                        None,
+                        Some(&format!("task-{i:06}")),
+                        synthetic_payload(i),
+                    )
+                    .expect("append");
                 lat.push(t.elapsed());
                 debug_assert_eq!(ev.seq, app.head);
             }
@@ -125,36 +149,92 @@ fn bench(home: PathBuf, n: usize, mode: &str) {
     );
 }
 
-fn serve(home: PathBuf, port: u16) {
+fn serve(home: PathBuf, port: u16, ready_file: Option<PathBuf>) {
     let _lock = match acquire_writer(&home) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("{}", json!({"ok": false, "error": "writer-busy", "detail": e.to_string()}));
+            eprintln!(
+                "{}",
+                json!({"ok": false, "error": "writer-busy", "detail": e.to_string()})
+            );
             std::process::exit(3);
         }
     };
     let events_path = home.join("events.jsonl");
-    let mut app = FastAppender::open(&events_path).expect("open journal");
+    let app = FastAppender::open(&events_path).expect("open journal");
     let listener = TcpListener::bind(("127.0.0.1", port)).expect("bind");
-    eprintln!("{}", json!({"ok": true, "serving": true, "port": port, "head": app.head}));
+    let bound_port = listener.local_addr().expect("local address").port();
+    let ready = json!({"ok": true, "serving": true, "port": bound_port, "head": app.head, "pid": std::process::id()});
+    eprintln!("{ready}");
+    if let Some(path) = ready_file {
+        std::fs::write(&path, format!("{ready}\n")).expect("write ready file");
+    }
+    let app = Arc::new(Mutex::new(app));
+    let token = std::env::var("AXIO_SIDECAR_TOKEN").ok();
     for stream in listener.incoming() {
-        let Ok(mut stream) = stream else { continue };
-        let mut reader = BufReader::new(match stream.try_clone() {
-            Ok(s) => s,
-            Err(_) => continue,
-        });
+        let Ok(stream) = stream else { continue };
+        let app = Arc::clone(&app);
+        let events_path = events_path.clone();
+        let token = token.clone();
+        std::thread::spawn(move || handle_connection(stream, app, events_path, token));
+    }
+}
+
+const MAX_REQUEST_LINE: u64 = 16 * 1024 * 1024;
+
+fn handle_connection(
+    mut stream: TcpStream,
+    app: Arc<Mutex<FastAppender>>,
+    events_path: PathBuf,
+    token: Option<String>,
+) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+    let mut reader = BufReader::new(match stream.try_clone() {
+        Ok(s) => s,
+        Err(_) => return,
+    });
+    loop {
         let mut line = String::new();
-        while reader.read_line(&mut line).unwrap_or(0) > 0 {
-            let req: Value = match serde_json::from_str(line.trim()) {
-                Ok(v) => v,
-                Err(e) => {
-                    let _ = writeln!(stream, "{}", json!({"ok": false, "error": format!("bad json: {e}")}));
-                    line.clear();
-                    continue;
-                }
-            };
-            let op = req.get("op").and_then(|v| v.as_str()).unwrap_or("");
-            let resp = match op {
+        let read = match Read::by_ref(&mut reader)
+            .take(MAX_REQUEST_LINE + 1)
+            .read_line(&mut line)
+        {
+            Ok(read) => read,
+            Err(_) => return,
+        };
+        if read == 0 {
+            return;
+        }
+        if line.len() as u64 > MAX_REQUEST_LINE || !line.ends_with('\n') {
+            let _ = writeln!(
+                stream,
+                "{}",
+                json!({"ok": false, "error": "request line exceeds the limit or lacks a newline"})
+            );
+            return;
+        }
+        let req: Value = match serde_json::from_str(line.trim()) {
+            Ok(v) => v,
+            Err(e) => {
+                let _ = writeln!(
+                    stream,
+                    "{}",
+                    json!({"ok": false, "error": format!("bad json: {e}")})
+                );
+                continue;
+            }
+        };
+        if token
+            .as_deref()
+            .is_some_and(|expected| req.get("token").and_then(|v| v.as_str()) != Some(expected))
+        {
+            let _ = writeln!(stream, "{}", json!({"ok": false, "error": "unauthorized"}));
+            continue;
+        }
+        let op = req.get("op").and_then(|v| v.as_str()).unwrap_or("");
+        let resp = match app.lock() {
+            Ok(mut app) => match op {
                 "ping" => json!({"ok": true, "pong": true, "head": app.head}),
                 "head" => json!({"ok": true, "seq": app.head}),
                 "append" => {
@@ -179,11 +259,11 @@ fn serve(home: PathBuf, port: u16) {
                     }
                 }
                 _ => json!({"ok": false, "error": format!("unknown op {op}")}),
-            };
-            if writeln!(stream, "{resp}").is_err() {
-                break;
-            }
-            line.clear();
+            },
+            Err(_) => json!({"ok": false, "error": "journal unavailable"}),
+        };
+        if writeln!(stream, "{resp}").is_err() {
+            return;
         }
     }
 }
@@ -201,7 +281,11 @@ fn main() {
         "serve" => {
             let home = PathBuf::from(arg(&args, "home", "."));
             let port: u16 = arg(&args, "port", "0").parse().unwrap_or(0);
-            serve(home, port);
+            let ready_file = match arg(&args, "ready-file", "") {
+                "" => None,
+                path => Some(PathBuf::from(path)),
+            };
+            serve(home, port, ready_file);
         }
         "read" => {
             let home = PathBuf::from(arg(&args, "home", "."));
@@ -222,22 +306,33 @@ fn main() {
             let _lock = match acquire_writer(&home) {
                 Ok(l) => l,
                 Err(e) => {
-                    println!("{}", json!({"ok": false, "error": "writer-busy", "detail": e.to_string()}));
+                    println!(
+                        "{}",
+                        json!({"ok": false, "error": "writer-busy", "detail": e.to_string()})
+                    );
                     std::process::exit(3);
-                    return;
                 }
             };
             let events_path = home.join("events.jsonl");
             let (canonical, _) = read_events(&events_path).expect("read");
             let head = canonical.last().map(|(_, e)| e.seq).unwrap_or(0);
             let ty = arg(&args, "type", "axio.poc.append");
-            let payload: Value = serde_json::from_str(arg(&args, "payload", "{}")).unwrap_or(Value::Null);
+            let payload: Value =
+                serde_json::from_str(arg(&args, "payload", "{}")).unwrap_or(Value::Null);
             match append_event(
                 &events_path,
                 head,
                 ty,
-                if arg(&args, "goal-id", "") == "" { None } else { Some(arg(&args, "goal-id", "")) },
-                if arg(&args, "task-id", "") == "" { None } else { Some(arg(&args, "task-id", "")) },
+                if arg(&args, "goal-id", "") == "" {
+                    None
+                } else {
+                    Some(arg(&args, "goal-id", ""))
+                },
+                if arg(&args, "task-id", "") == "" {
+                    None
+                } else {
+                    Some(arg(&args, "task-id", ""))
+                },
                 payload,
             ) {
                 Ok(ev) => println!("{}", json!({"ok": true, "event": ev})),
@@ -252,7 +347,10 @@ fn main() {
             match acquire_writer(&home) {
                 Ok(_l) => println!("{}", json!({"ok": true, "acquired": true})),
                 Err(e) => {
-                    println!("{}", json!({"ok": false, "acquired": false, "error": "writer-busy", "detail": e.to_string()}));
+                    println!(
+                        "{}",
+                        json!({"ok": false, "acquired": false, "error": "writer-busy", "detail": e.to_string()})
+                    );
                     std::process::exit(3);
                 }
             }
