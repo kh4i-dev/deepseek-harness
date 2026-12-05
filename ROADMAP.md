@@ -28,9 +28,9 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 
 ## 1. Bảng tổng — 7 gates theo Directive §9
 
-| Gate | Tên (Directive §9) | Status hiện tại (2026-11-15 ~02:20 +07) |
+| Gate | Tên (Directive §9) | Status hiện tại (cập nhật G0 2026-12-06; các gate khác theo R-008) |
 | --- | --- | --- |
-| G0 | New repository + DSH baseline | **PARTIAL** — build và focused tests đã nghiệm thu; direct model-live UI chưa nghiệm thu |
+| G0 | New repository + DSH baseline | **PARTIAL** — đã sync baseline `dsh-v0.2.3-alpha.3` (`841f76d3c5`); `build` (10/10) và `typecheck` (5/5) PASS; direct model-live UI chưa nghiệm thu |
 | G1 | AXIOREN architectural contracts | **PARTIAL** — canonical contracts có; trạng thái thực và phần chưa tích hợp xem R-008 |
 | G2 | Adaptive execution prototype | **PARTIAL** — scheduling/dependency có runtime proof; budget và role routing chưa tích hợp |
 | G3 | Crash recovery + verification | **PARTIAL** — recovery/inventory có nghiệm thu; kết quả chưa rõ bị BLOCKED |
@@ -63,15 +63,16 @@ GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. NIM dispatcher/
 **Mục tiêu**: repo AXIOREN độc lập từ DSH hợp lệ, chạy được baseline (build/test/phiên thật) trong môi trường cô lập.
 
 **Đã xong (bằng chứng)**:
-- Repo tạo từ clone `--no-hardlinks` của reference `E:\Tools\reference\deepseek-harness` @ `39163dd3...`; remote origin = GitHub upstream + reference local; Metadata ghi nguồn gốc — `PROVENANCE.md` (observed: git HEAD = `39163dd3...`, remotes khớp, kiểm 2026-11-15).
-- `pnpm install` DONE 02:03 (+07) — bằng chứng: báo cáo của lead cho phiên này + thư mục `node_modules` tồn tại trong repo (observed 2026-11-15).
+- Repo ban đầu tạo từ clone `--no-hardlinks` của reference `E:\Tools\reference\deepseek-harness` @ `39163dd3...`; remote origin = GitHub upstream + reference local; Metadata ghi nguồn gốc — `PROVENANCE.md` (observed 2026-11-15).
+- Đã đồng bộ baseline upstream lên tag `dsh-v0.2.3-alpha.3` (`841f76d3c5`) trên nhánh `sync/dsh-v0.2.3-alpha.3`: merge commit `8bc4bbf23d` và bản vá tương thích client `1d2e9b6437` (`ui-brand-official`, `ui-chat`, `ui-tool`, `axioren-observability`) (observed 2026-12-06).
+- `pnpm install` DONE trong `.worktrees/dsh-sync` (454 workspace projects, cập nhật `pnpm-lock.yaml`, exit 0, observed 2026-12-06).
 
-**Kết quả current**: build và focused baseline tests được kiểm trong R-008; direct model-live UI chưa được nghiệm thu mới. Các checklist chưa đủ dưới đây không tự trở thành PASS.
+**Kết quả current**: trên baseline `dsh-v0.2.3-alpha.3`, `pnpm run build` (10/10 gates) và `pnpm run typecheck` (5/5 gates) đều PASS; direct model-live UI chưa được nghiệm thu mới. Các checklist chưa đủ dưới đây không tự trở thành PASS.
 
 **Tiêu chí PASS** (tổng hợp từ runbook research §3.b-3.d):
-1. `pnpm run build` xanh — VERIFIED trong R-008, 10 gates PASS.
-2. `pnpm run typecheck` riêng chưa chạy; các compiler/aggregate checks trong build đã PASS, không gán kết quả cho command chưa chạy.
-3. Focused baseline tests đã VERIFIED: 32 tests home-paths/startup; package bridge 148 tests. Không thay bằng claim full-suite PASS.
+1. `pnpm run build` xanh — **PASS** trên `dsh-v0.2.3-alpha.3` (`10 passed, 0 failed, 0 skipped` trong `283.11s`; 410 client artifacts, 3 public values; observed 2026-12-06).
+2. `pnpm run typecheck` xanh — **PASS** trên `dsh-v0.2.3-alpha.3` (`5 passed, 0 failed, 0 skipped` trong `28.18s`: `Host Typert`, `host compiler`, `client compiler`, `client aggregate check`, `host aggregate check`; observed 2026-12-06).
+3. Focused baseline tests: trước sync đã VERIFIED 32 tests home-paths/startup và 148 tests package bridge (R-008); sau sync `dsh-v0.2.3-alpha.3` đã chạy focused unit tests cho các package client vừa sửa (`axioren-observability`, `ui-brand-official`, `ui-chat/ToolActivityView`, `ui-tool/chat-ptc-subcalls`: 6 files, 41/41 tests PASS; đang chờ thêm kết quả bridge/E2E từ swarm). Không thay bằng claim full-suite PASS.
 4. Một session thật chạy được: 1 turn model NVIDIA NIM qua `pnpm dsh web` scratch (`DSH_HOME` riêng) — chưa đo (chưa gọi model thật qua DSH).
 5. Queue/permission/reload giữ nguyên trạng thái (2 message khi bận + permission ask + F5) — chưa đo.
 6. Đo baseline CPU/RAM/số process tree (so cấu trúc với Hub daemon baseline 14/11 — chỉ đối chiếu cấu trúc) — chưa đo.
