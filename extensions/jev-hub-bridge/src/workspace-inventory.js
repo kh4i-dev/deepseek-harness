@@ -27,6 +27,15 @@ export function inventoryWorkspace(root) {
   return result
 }
 
+function sameInventoryEntry(a, b) {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'file') return a.sha256 === b.sha256 && a.bytes === b.bytes
+  if (a.kind === 'link') return a.target === b.target
+  return JSON.stringify(Object.keys(a).sort().map((k) => [k, a[k]])) === JSON.stringify(Object.keys(b).sort().map((k) => [k, b[k]]))
+}
+
 /** Compare all created, changed and deleted paths against canonical declared paths. */
 export function reviewWorkspace(before, after, writes = []) {
   if (!before?.complete || !after?.complete || before.root !== after.root) return { complete: false, changes: [], outOfScope: [], reason: 'complete matching before/after inventories required', outsideEffects: 'UNKNOWN' }
@@ -39,7 +48,7 @@ export function reviewWorkspace(before, after, writes = []) {
   const changes = []
   for (const name of new Set([...Object.keys(before.files), ...Object.keys(after.files)])) {
     const a = before.files[name], b = after.files[name]
-    if (JSON.stringify(a) !== JSON.stringify(b)) changes.push({ path: name, kind: !a ? 'created' : !b ? 'deleted' : 'modified', before: a ?? null, after: b ?? null })
+    if (!sameInventoryEntry(a, b)) changes.push({ path: name, kind: !a ? 'created' : !b ? 'deleted' : 'modified', before: a ?? null, after: b ?? null })
   }
   return { complete: true, changes, outOfScope: changes.filter(c => !allowed.has(c.path.toLowerCase())), outsideEffects: 'UNKNOWN' }
 }

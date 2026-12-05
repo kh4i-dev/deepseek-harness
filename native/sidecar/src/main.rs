@@ -1,21 +1,43 @@
-//! axio-sidecar — POC binary.
+//! axio-sidecar — canonical journal + single-writer lock server.
 //!
 //! Subcommands:
-//!   serve       --home DIR --port N   line-delimited JSON over TCP 127.0.0.1:N
+//!   serve       --home DIR --port N [--ready-file FILE]
 //!   bench       --home DIR --n N --mode naive|fast
 //!   read        --home DIR           validate + report the canonical log
 //!   append-one  --home DIR --type T [--goal-id G] [--task-id T] [--payload JSON]
 //!   lock-test   --home DIR           try to acquire the writer lock, print result
+//!   --version | version              print package semver JSON
 
 mod journal;
+mod projection;
 
 use journal::{acquire_writer, append_event, events_since, read_events, FastAppender};
+use projection::fold_events;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+static SHUTDOWN: AtomicBool = AtomicBool::new(false);
+
+#[cfg(windows)]
+unsafe extern "system" fn console_ctrl_handler(_ctrl_type: u32) -> i32 {
+    SHUTDOWN.store(true, Ordering::SeqCst);
+    1
+}
+
+fn install_ctrl_handler() {
+    #[cfg(windows)]
+    unsafe {
+        let _ = windows_sys::Win32::System::Console::SetConsoleCtrlHandler(
+            Some(console_ctrl_handler),
+            1,
+        );
+    }
+}
 
 fn parse_args() -> Vec<(String, String)> {
     // skip program name AND the subcommand ("bench" | "serve" | ...)
@@ -149,8 +171,24 @@ fn bench(home: PathBuf, n: usize, mode: &str) {
     );
 }
 
+struct ServeMetrics {
+    started_at: Instant,
+    active_connections: AtomicUsize,
+    total_appends: AtomicU64,
+}
+
+struct ConnectionGuard(Arc<ServeMetrics>);
+
+impl Drop for ConnectionGuard {
+    fn drop(&mut self) {
+        self.0.active_connections.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
 fn serve(home: PathBuf, port: u16, ready_file: Option<PathBuf>) {
-    let _lock = match acquire_writer(&home) {
+    SHUTDOWN.store(false, Ordering::SeqCst);
+    install_ctrl_handler();
+    let lock = match acquire_writer(&home) {
         Ok(l) => l,
         Err(e) => {
             eprintln!(
@@ -163,31 +201,89 @@ fn serve(home: PathBuf, port: u16, ready_file: Option<PathBuf>) {
     let events_path = home.join("events.jsonl");
     let app = FastAppender::open(&events_path).expect("open journal");
     let listener = TcpListener::bind(("127.0.0.1", port)).expect("bind");
+    listener
+        .set_nonblocking(true)
+        .expect("set nonblocking listener");
     let bound_port = listener.local_addr().expect("local address").port();
-    let ready = json!({"ok": true, "serving": true, "port": bound_port, "head": app.head, "pid": std::process::id()});
+    let ready = json!({
+        "ok": true,
+        "serving": true,
+        "port": bound_port,
+        "head": app.head,
+        "pid": std::process::id(),
+        "version": env!("CARGO_PKG_VERSION"),
+    });
     eprintln!("{ready}");
     if let Some(path) = ready_file {
         std::fs::write(&path, format!("{ready}\n")).expect("write ready file");
     }
     let app = Arc::new(Mutex::new(app));
+    let metrics = Arc::new(ServeMetrics {
+        started_at: Instant::now(),
+        active_connections: AtomicUsize::new(0),
+        total_appends: AtomicU64::new(0),
+    });
     let token = std::env::var("AXIO_SIDECAR_TOKEN").ok();
-    for stream in listener.incoming() {
-        let Ok(stream) = stream else { continue };
-        let app = Arc::clone(&app);
-        let events_path = events_path.clone();
-        let token = token.clone();
-        std::thread::spawn(move || handle_connection(stream, app, events_path, token));
+    while !SHUTDOWN.load(Ordering::Relaxed) {
+        match listener.accept() {
+            Ok((stream, _addr)) => {
+                if stream.set_nonblocking(false).is_err() {
+                    continue;
+                }
+                let app = Arc::clone(&app);
+                let metrics = Arc::clone(&metrics);
+                let events_path = events_path.clone();
+                let token = token.clone();
+                std::thread::spawn(move || {
+                    handle_connection(stream, app, metrics, events_path, token)
+                });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(e) => {
+                eprintln!("{}", json!({"event": "sidecar.accept_error", "error": e.to_string()}));
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
     }
+    let head = app.lock().map(|a| a.head).unwrap_or(0);
+    drop(lock);
+    eprintln!(
+        "{}",
+        json!({
+            "event": "sidecar.stopped",
+            "head": head,
+            "total_appends": metrics.total_appends.load(Ordering::Relaxed),
+        })
+    );
 }
 
 const MAX_REQUEST_LINE: u64 = 16 * 1024 * 1024;
+const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
+
+fn write_response(stream: &mut TcpStream, resp: &Value) -> bool {
+    let encoded = match serde_json::to_string(resp) {
+        Ok(s) if s.len() + 1 <= MAX_RESPONSE_BYTES => s,
+        Ok(_) => serde_json::to_string(
+            &json!({"ok": false, "error": "response exceeds 64 MiB limit"}),
+        )
+        .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"response limit\"}".to_string()),
+        Err(e) => serde_json::to_string(&json!({"ok": false, "error": e.to_string()}))
+            .unwrap_or_else(|_| "{\"ok\":false,\"error\":\"encode failed\"}".to_string()),
+    };
+    writeln!(stream, "{encoded}").is_ok()
+}
 
 fn handle_connection(
     mut stream: TcpStream,
     app: Arc<Mutex<FastAppender>>,
+    metrics: Arc<ServeMetrics>,
     events_path: PathBuf,
     token: Option<String>,
 ) {
+    metrics.active_connections.fetch_add(1, Ordering::Relaxed);
+    let _guard = ConnectionGuard(Arc::clone(&metrics));
     let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
     let mut reader = BufReader::new(match stream.try_clone() {
@@ -207,21 +303,21 @@ fn handle_connection(
             return;
         }
         if line.len() as u64 > MAX_REQUEST_LINE || !line.ends_with('\n') {
-            let _ = writeln!(
-                stream,
-                "{}",
-                json!({"ok": false, "error": "request line exceeds the limit or lacks a newline"})
+            let _ = write_response(
+                &mut stream,
+                &json!({"ok": false, "error": "request line exceeds the limit or lacks a newline"}),
             );
             return;
         }
         let req: Value = match serde_json::from_str(line.trim()) {
             Ok(v) => v,
             Err(e) => {
-                let _ = writeln!(
-                    stream,
-                    "{}",
-                    json!({"ok": false, "error": format!("bad json: {e}")})
-                );
+                if !write_response(
+                    &mut stream,
+                    &json!({"ok": false, "error": format!("bad json: {e}")}),
+                ) {
+                    return;
+                }
                 continue;
             }
         };
@@ -229,13 +325,28 @@ fn handle_connection(
             .as_deref()
             .is_some_and(|expected| req.get("token").and_then(|v| v.as_str()) != Some(expected))
         {
-            let _ = writeln!(stream, "{}", json!({"ok": false, "error": "unauthorized"}));
+            if !write_response(&mut stream, &json!({"ok": false, "error": "unauthorized"})) {
+                return;
+            }
             continue;
         }
         let op = req.get("op").and_then(|v| v.as_str()).unwrap_or("");
+        let mut should_stop = false;
         let resp = match app.lock() {
             Ok(mut app) => match op {
                 "ping" => json!({"ok": true, "pong": true, "head": app.head}),
+                "health" => json!({
+                    "ok": true,
+                    "status": "healthy",
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "pid": std::process::id(),
+                    "uptime_ms": metrics.started_at.elapsed().as_millis() as u64,
+                    "head": app.head,
+                    "active_connections": metrics.active_connections.load(Ordering::Relaxed),
+                    "total_appends": metrics.total_appends.load(Ordering::Relaxed),
+                    "rss_mb": rss_mb(),
+                    "writer_lock_held": true,
+                }),
                 "head" => json!({"ok": true, "seq": app.head}),
                 "append" => {
                     let ty = req.get("type").and_then(|v| v.as_str()).unwrap_or("");
@@ -246,7 +357,10 @@ fn handle_connection(
                         req.get("taskId").and_then(|v| v.as_str()),
                         payload,
                     ) {
-                        Ok(ev) => json!({"ok": true, "event": ev}),
+                        Ok(ev) => {
+                            metrics.total_appends.fetch_add(1, Ordering::Relaxed);
+                            json!({"ok": true, "event": ev})
+                        }
                         Err(e) => json!({"ok": false, "error": e.to_string()}),
                     }
                 }
@@ -258,11 +372,29 @@ fn handle_connection(
                         Err(e) => json!({"ok": false, "error": e.to_string()}),
                     }
                 }
+                "projection" => match read_events(&events_path) {
+                    Ok((pairs, _)) => {
+                        let events: Vec<_> = pairs.into_iter().map(|(_, ev)| ev).collect();
+                        match fold_events(&events) {
+                            Ok(state) => json!({"ok": true, "head": app.head, "state": state}),
+                            Err(e) => json!({"ok": false, "error": e.to_string()}),
+                        }
+                    }
+                    Err(e) => json!({"ok": false, "error": e.to_string()}),
+                },
+                "shutdown" => {
+                    should_stop = true;
+                    json!({"ok": true, "stopping": true})
+                }
                 _ => json!({"ok": false, "error": format!("unknown op {op}")}),
             },
             Err(_) => json!({"ok": false, "error": "journal unavailable"}),
         };
-        if writeln!(stream, "{resp}").is_err() {
+        if !write_response(&mut stream, &resp) {
+            return;
+        }
+        if should_stop {
+            SHUTDOWN.store(true, Ordering::SeqCst);
             return;
         }
     }
@@ -354,6 +486,12 @@ fn main() {
                     std::process::exit(3);
                 }
             }
+        }
+        "--version" | "version" => {
+            println!(
+                "{}",
+                json!({"ok": true, "name": env!("CARGO_PKG_NAME"), "version": env!("CARGO_PKG_VERSION")})
+            );
         }
         other => {
             eprintln!("unknown command: {other}");

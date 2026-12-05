@@ -85,7 +85,7 @@ test('a missing authoritative registry fails closed before claiming', async () =
 
 test('a missing adapter capability is UNSUPPORTED and never dispatched', async () => {
   const { fakes, plane } = build()
-  const out = await run(plane, 'task.assign', { requestId: 'req-00000007', taskId: 't2', executor: 'hub-orchestrator' })
+  const out = await run(plane, 'task.assign', { requestId: 'req-00000007', taskId: 't2', executor: 'axio-dispatcher' })
   assert.equal(out.code, 'UNSUPPORTED')
   assert.equal(fakes.calls.engine.length, 0)
   assert.equal(fakes.leaseRecords.size, 0)

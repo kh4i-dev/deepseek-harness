@@ -86,7 +86,6 @@
         artifact: { stroke: 'muted', dash: '1,3' },
       }
       const EXECUTOR_LABEL = {
-        'hub-orchestrator': 'Hub orchestrator',
         'dsh-agent-loop': 'DSH agent-loop',
         'axio-dispatcher': 'Universal dispatcher',
         dispatcher: 'Dispatcher',
@@ -94,7 +93,6 @@
       // Short executor name shown in the card head; adapter/runtime is surfaced
       // only in details so the row stays compact.
       const EX_SHORT_NAME = {
-        'hub-orchestrator': 'Hub orchestrator',
         'dsh-agent-loop': 'DSH loop',
         'axio-dispatcher': 'Dispatcher',
       }
@@ -2587,7 +2585,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
 
       /* ---------------- SHARED AGENT BOARD ---------------- */
 
-      function AgentsView({ data, onCreateGoal }) {
+      function AgentsView({ data, onCreateGoal, onOpenReplay }) {
         const agents = data?.views?.agents
         const rows = agents?.exchanges ?? []
         const kindTone = { review: 'warn', repair: 'bad', recovery: 'warn', reconcile: 'accent', verdict: 'ok' }
@@ -2602,8 +2600,10 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               hint: 'Exchanges are created when a review verdict is issued, a repair runs, or a recovery/reconcile occurs. Each exchange links to the journal seq for verification.',
               action: onCreateGoal ? h(AxButton, { label: 'Go to Work', variant: 'primary', onClick: onCreateGoal }) : null,
             })
-            : h('div', { className: 'ax-list' }, rows.map((x) => h('div', {
-              key: x.seq, 'data-axio-agent-row': x.kind, 'data-axio-agent-seq': x.seq, className: 'ax-row',
+            : h('div', { className: 'ax-list' }, rows.map((x) => h('button', {
+              type: 'button', key: x.seq, 'data-axio-agent-row': x.kind, 'data-axio-agent-seq': x.seq, className: 'ax-row',
+              'aria-label': `Replay ${x.kind} exchange at event ${x.seq}`,
+              onClick: () => onOpenReplay?.(x.seq),
             },
               h('div', { className: 'ax-row-head' },
                 h('span', { className: 'ax-row-title' }, x.kind),
@@ -3395,7 +3395,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               tab === 'review' ? h(ReviewWorkspace, { data, onCreateGoal: () => setTab('work'), onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask }) : null,
               tab === 'agents'
                 ? h('div', null,
-                    h(AgentsView, { data, onCreateGoal: () => setTab('work') }),
+                    h(AgentsView, { data, onCreateGoal: () => setTab('work'), onOpenReplay: (seq) => { setReplaySeq(seq); setTab('replay') } }),
                     h('div', { className: 'ds-mt-6 ds-pt-4 ds-border-t ds-border-soft' },
                       h(MembersView, { data, onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), onClose: () => setInspectorTarget(null) })))
                 : null,

@@ -48,8 +48,9 @@ AXIOREN has no Full Access UI toggle yet. Do not present the adapter as a comple
 |---|---|
 | `AXIO_HOME` | Isolated bridge home: log, checkpoint, token and writer lock |
 | `AXIO_BRIDGE_PORT` | Loopback command listener; `0` requests an OS-assigned port recorded in plugin.log |
-| `AXIO_HUB_URL` | Assigned Hub daemon; acceptance must not use legacy production |
-| `AXIO_WORK_ROOT`, `AXIO_DSH_WORK`, `AXIO_HUB_WORK` | Runtime directories and workspaces |
+| `AXIO_ORCHESTRATOR` | Set to `0` to run direct mode without starting the orchestrator bridge |
+| `AXIO_SIDECAR` | Set to `1` to run with the Rust sidecar IPC runtime |
+| `AXIO_WORK_ROOT`, `AXIO_DSH_WORK` | Runtime directories and workspaces |
 | `AXIO_SCRATCH_ROOT` | Granted scratch root, not generic platform TEMP |
 | `AXIO_DSH_HOME`, `AXIO_AGENTS_HOME` | Isolated worker homes; invalid/missing homes block before spawn |
 | `AXIO_CLI_ENTRY`, `AXIO_PATCH_FILE` | Built CLI and worker profile overlay |
@@ -59,7 +60,7 @@ AXIOREN has no Full Access UI toggle yet. Do not present the adapter as a comple
 
 The command endpoint uses a per-home Bearer token, Host/Origin/CSRF checks and no wildcard CORS. The UI reads same-origin `/axio-bridge/*` using host authentication without guessing a port from localStorage. Read routes include health, projection, events and orchestration/replay. Same-origin POST is rejected; authenticated command POST uses the separate listener.
 
-Authentication resolves before engine/timer/writer acquisition. Plugin disable stops admission, drains operations and owned workers, then closes server/writer. The executor kills only child handles it created, never an arbitrary PID. Remote admissions already sent before disable require Hub reconciliation; shutdown does not claim to roll back remote effects.
+Authentication resolves before engine/timer/writer acquisition. Plugin disable stops admission, drains operations and owned workers, then closes server/writer. The executor kills only child handles it created, never an arbitrary PID. All orchestration runs natively via `dsh-agent-loop`, `axio-dispatcher`, and the optional Rust sidecar without external coordinator daemons.
 
 ## Tests and evidence scope
 

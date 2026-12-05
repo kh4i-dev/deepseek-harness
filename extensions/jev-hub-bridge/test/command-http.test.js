@@ -14,7 +14,6 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { BridgeStore } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
-import { HubExecutor } from '../src/hub-executor.js'
 import { DshExecutor } from '../src/dsh-executor.js'
 import { DispatcherExecutor } from '../src/axio-dispatcher.js'
 import { resolvePolicyConfig } from '../src/policy.js'
@@ -62,37 +61,20 @@ function request(base, method, urlPath, { body, headers = {} } = {}) {
 
 const authed = { Authorization: `Bearer ${TOKEN}` }
 
-async function startHub(projectRoot) {
-  const server = http.createServer(async (req, res) => {
-    for await (const _ of req) { /* drain */ }
-    const j = (status, payload) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(payload)) }
-    if (req.method === 'GET' && req.url === '/v1/health') return j(200, { ok: true, project_root: projectRoot })
-    if (req.method === 'PUT' && req.url === '/v1/config') return j(200, { ok: true })
-    if (req.method === 'POST' && req.url === '/v1/orchestrator/run') return j(202, { ok: true, data: { taskId: 'hub-1', runId: 'run-1', state: 'accepted' } })
-    return j(404, { error: 'not found' })
-  })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return { server, url: `http://127.0.0.1:${server.address().port}` }
-}
-
 function seedStore(home) {
   const store = new BridgeStore(home)
   store.load()
   store.acquireWriter()
   store.append('axio.goal.accepted', { goalId: 'g-ui', payload: { text: 'ui acceptance' } })
-  store.append('axio.task.planned', { goalId: 'g-ui', taskId: 't-hub', payload: { taskId: 't-hub', name: 'hub-task', executor: 'hub-orchestrator', idempotencyKey: 'axio:g-ui:hub-task', status: 'accepted', spec: { description: 'd', pool: ['axio-mock/planner'] } } })
-  store.append('axio.task.planned', { goalId: 'g-ui', taskId: 't-later', payload: { taskId: 't-later', name: 'later-task', executor: 'hub-orchestrator', idempotencyKey: 'axio:g-ui:later-task', status: 'accepted', spec: { description: 'd', pool: ['axio-mock/planner'] } } })
+  store.append('axio.task.planned', { goalId: 'g-ui', taskId: 't-hub', payload: { taskId: 't-hub', name: 'dsh-task', executor: 'dsh-agent-loop', idempotencyKey: 'axio:g-ui:dsh-task', status: 'accepted', spec: { description: 'd', writes: [] } } })
+  store.append('axio.task.planned', { goalId: 'g-ui', taskId: 't-later', payload: { taskId: 't-later', name: 'later-task', executor: 'dsh-agent-loop', idempotencyKey: 'axio:g-ui:later-task', status: 'accepted', spec: { description: 'd', writes: [] } } })
   return store
 }
 
-/** Boot the real bridge stack: store, engine, command plane, HTTP server, routes.
- * Pass an existing home to simulate a restart over the same journal. A
- * dispatcherCallModel wires a real DispatcherExecutor (faux model) so G1
- * dispatcher tasks can be exercised through the plane end to end.
- */
+/** Boot the real bridge stack: store, engine, command plane, HTTP server, routes. */
 async function bootBridge(existingHome = null, { dispatcherCallModel = null } = {}) {
   const home = existingHome ?? fs.mkdtempSync(path.join(os.tmpdir(), 'axio-cmd-http-'))
-  const dirs = { workRoot: path.join(home, 'work'), dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') }
+  const dirs = { workRoot: path.join(home, 'work'), dshWork: path.join(home, 'dsh-work') }
   for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true })
   let store = new BridgeStore(home)
   if (!existingHome) {
@@ -101,17 +83,25 @@ async function bootBridge(existingHome = null, { dispatcherCallModel = null } = 
     store.load()
     store.acquireWriter()
   }
-  const hub = await startHub(dirs.hubWork)
-  const hubExecutor = new HubExecutor({ hubUrl: hub.url })
-  const dshExecutor = new DshExecutor({ cliEntry: path.join(home, 'no-bin.ts'), isolation: null, log: () => {} })
+  const pendingExits = []
+  let spawns = 0
+  const dshExecutor = new DshExecutor({ cliEntry: path.join(home, 'controlled-cli.ts'), isolation: null, log: () => {} })
+  dshExecutor.spawn = () => {
+    spawns += 1
+    return { pid: 530000 + spawns, outPath: 'out', errPath: 'err', exitPromise: new Promise((resolve) => pendingExits.push(resolve)) }
+  }
+  dshExecutor.dispose = () => {
+    while (pendingExits.length > 0) pendingExits.pop()({ code: null, signal: 'SIGKILL', killed: true, stdoutTail: '' })
+  }
   const dispatcherExecutor = dispatcherCallModel
     ? new DispatcherExecutor({ policy: resolvePolicyConfig({ dirs, scratchRoot: home }), workDir: dirs.dshWork, callModel: dispatcherCallModel })
     : null
-  const engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dispatcherExecutor, dirs, maxWorkers: 2, log: () => {} })
+  const isolation = { ok: true, scratchRoot: home, dshHome: home, agentsHome: home }
+  const engine = new BridgeEngine({ store, dshExecutor, dispatcherExecutor, dirs, isolation, scratchRoot: home, maxWorkers: 2, log: () => {} })
   const storePorts = createBridgeStorePorts(store, { logger: () => {} })
   const commandPlane = createCommandPlane({
     ...storePorts,
-    ...createBridgeEnginePorts({ engine, store, hubExecutor }),
+    ...createBridgeEnginePorts({ engine, store }),
     admission: createAdmissionPort(engine, store),
     runtime: createBridgeRuntimePort({ store, dshExecutor }),
     ...createHandoffPorts(store, (taskId) => dshExecutor.isAlive(store.getTask(taskId)?.dsh?.pid)),
@@ -143,10 +133,10 @@ async function bootBridge(existingHome = null, { dispatcherCallModel = null } = 
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}`
   return {
-    base, home, dirs, store, engine, hub, server, handle, dshExecutor,
+    base, home, dirs, store, engine, server, handle, dshExecutor,
     /** Stop this host exactly like the plugin disposer does. */
     stop: () => new Promise((resolve) => server.close(resolve)),
-    cleanup: async () => { await new Promise((r) => server.close(r)); hub.server.close(); store.close() },
+    cleanup: async () => { await engine.stop(); await new Promise((r) => server.close(r)); store.close() },
   }
 }
 
@@ -159,7 +149,7 @@ test('UI goal creation and command assign reach the real engine through HTTP', a
     assert.ok(surface.body.surface.commands.includes('task.assign'))
     assert.ok(surface.body.surface.commands.includes('task.cancel'))
     // A goal created from the UI is admitted through the same POST /goal route.
-    const goal = await request(host.base, 'POST', '/goal', { headers: authed, body: { text: 'goal from ui', goalId: 'g-ui-2', parts: [{ name: 'step', kind: 'analysis-dag', complexity: 'multi-step', needsIndependentVerify: true, spec: { description: 'd' } }] } })
+    const goal = await request(host.base, 'POST', '/goal', { headers: authed, body: { text: 'goal from ui', goalId: 'g-ui-2', parts: [{ name: 'step', kind: 'cli-write', complexity: 'focused', spec: { description: 'd', writes: [] } }] } })
     assert.equal(goal.status, 202, JSON.stringify(goal.body))
     assert.equal(goal.body.duplicate, false)
     // Admission opens scheduling: the engine auto-dispatches ready tasks, so a
@@ -306,13 +296,25 @@ test('worker.stop from the UI resolves the worker itself and exposes no process 
   const host = await bootBridge()
   let child = null
   try {
-    // Give the task a REAL live child process owned by the executor.
-    child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
-    host.dshExecutor.children.set(child.pid, child)
-    const task = host.store.getTask('t-hub')
-    task.dsh = { ...(task.dsh ?? {}), pid: child.pid }
-    host.store.upsertTask(task)
+    // Give the task a REAL live child process owned by the executor via spawn.
+    const origSpawn = host.dshExecutor.spawn.bind(host.dshExecutor)
+    host.dshExecutor.spawn = () => {
+      child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+      host.dshExecutor.children.set(child.pid, child)
+      return {
+        pid: child.pid,
+        outPath: 'out',
+        errPath: 'err',
+        exitPromise: new Promise((resolve) => child.once('exit', (code, signal) => resolve({
+          code,
+          signal,
+          killed: signal != null,
+          stdoutTail: '',
+        }))),
+      }
+    }
     const assigned = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'task.assign', payload: { requestId: 'ui-stop-assign-01', taskId: 't-hub' } } })
+    host.dshExecutor.spawn = origSpawn
     assert.equal(assigned.status, 200, JSON.stringify(assigned.body))
     // Surface lists the task as stoppable WITHOUT any pid or handle field.
     const surface = await request(host.base, 'GET', '/command/surface', { headers: authed })
@@ -363,7 +365,7 @@ test('restart replays requestId as DUPLICATE without duplicating the dispatch', 
   seeder.load()
   seeder.acquireWriter()
   seeder.append('axio.goal.accepted', { goalId: 'g-ui', payload: { text: 'restart acceptance' } })
-  seeder.append('axio.task.planned', { goalId: 'g-ui', taskId: 't-hub', payload: { taskId: 't-hub', name: 'hub-task', executor: 'hub-orchestrator', idempotencyKey: 'axio:g-ui:hub-task', status: 'accepted', spec: { description: 'd', pool: ['axio-mock/planner'] } } })
+  seeder.append('axio.task.planned', { goalId: 'g-ui', taskId: 't-hub', payload: { taskId: 't-hub', name: 'dsh-task', executor: 'dsh-agent-loop', idempotencyKey: 'axio:g-ui:dsh-task', status: 'accepted', spec: { description: 'd', writes: [] } } })
   seeder.close()
   const first = await bootBridge(home)
   let journalBefore = null

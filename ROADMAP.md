@@ -28,15 +28,22 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 
 ## 1. Bảng tổng — 7 gates theo Directive §9
 
-| Gate | Tên (Directive §9) | Status hiện tại (2026-11-15 ~02:20 +07) |
+> **Cập nhật kiến trúc & điều phối (2026-12-05 — AXIOREN 2-Mode Native, zero Lealia-HUB):**
+> - **Kiến trúc chốt (Active):** Native Hybrid 2-Mode — không còn phụ thuộc `Lealia-HUB` / `hub-orchestrator` / `AXIO_HUB_URL`:
+>   - **Mode 1 (Direct Agent):** DeepSeek Harness gốc (`packages/` giữ nguyên baseline).
+>   - **Mode 2 (Native Orchestrator):** **Rust Sidecar** (`native/sidecar`, canonical journal + writer lock + projection) + **JEV Bridge** (`extensions/jev-hub-bridge` với 2 executor native `dsh-agent-loop` và `axio-dispatcher`). Xem [ADR-001](audit/rust-saas-architecture-2026-12-05/adr-001-control-plane-architecture.md).
+> - **Kế hoạch triển khai liên tục:** Xem [PHASES-CONTINUOUS.md](audit/rust-saas-architecture-2026-12-05/PHASES-CONTINUOUS.md) và [unified-roadmap-todo.md](audit/rust-saas-architecture-2026-12-05/unified-roadmap-todo.md) (Phase 0 Foundation Lock → Phase 1 G2 → Phase 2 G3 → Phase 3 G4 SaaS MVP → Phase 4 G5 → Phase 5 G6).
+> - **Lưu ý tài liệu cũ:** [MIGRATION_ROADMAP_LEALIA_TO_AXIOR.md](MIGRATION_ROADMAP_LEALIA_TO_AXIOR.md) (hướng port thẳng 79 event vào `packages/session`) đã được thay thế (superseded) bởi kiến trúc Hybrid của ADR-001.
+
+| Gate | Tên (Directive §9) | Status hiện tại (cập nhật 2026-12-05) |
 | --- | --- | --- |
-| G0 | New repository + DSH baseline | **PARTIAL** — build và focused tests đã nghiệm thu; direct model-live UI chưa nghiệm thu |
-| G1 | AXIOREN architectural contracts | **PARTIAL** — canonical contracts có; trạng thái thực và phần chưa tích hợp xem R-008 |
-| G2 | Adaptive execution prototype | **PARTIAL** — scheduling/dependency có runtime proof; budget và role routing chưa tích hợp |
-| G3 | Crash recovery + verification | **PARTIAL** — recovery/inventory có nghiệm thu; kết quả chưa rõ bị BLOCKED |
-| G4 | Hub capability migration | PLANNED |
-| G5 | UI redesign (trên nền UI DSH) | **PARTIAL** — workspace Orchestrate đã redesign trọn hệ "Quiet Workspace" đo được (0 lỗi AA, ảnh light/dark 51 màn, E2E 9/9); còn hợp nhất quyền duyệt và nghiệm thu bản phân phối Desktop |
-| G6 | Full acceptance | PLANNED |
+| G0 | New repository + DSH baseline | **PASS (local)** — `pnpm run build` (10/10), `pnpm run typecheck` (5/5), Rust Sidecar (`cargo test --all` 22/22), Bridge unit tests (`320/320`) PASS; khởi chạy qua `scripts/start-axioren.mjs` với 2 Mode |
+| G1 | AXIOREN architectural contracts | **PASS (core)** — canonical contracts + ADR-001 Hybrid Architecture + [sidecar-ipc.md](docs/sidecar-ipc.md) hoàn tất; đã gỡ bỏ hoàn toàn cầu nối `Lealia-HUB` / `hub-orchestrator` / `AXIO_HUB_URL` |
+| G2 | Adaptive execution prototype | **VERIFIED (local/sidecar)** — Adaptive Router 8 tiêu chí (`src/routing/router.js`) định tuyến thuần giữa `dsh-agent-loop` & `axio-dispatcher`, Runtime Budget Hard Cap (`budget-runtime-hardcap.test.js`), G2 Vertical Slice qua Rust Sidecar (`g2-vertical-slice.test.js`), và smoke test live NIM (`live-nim-real-project.mjs`) PASS |
+| G3 | Crash recovery + verification | **VERIFIED (local/sidecar)** — 4 kịch bản G3 crash recovery qua Rust Sidecar (`g3-crash-recovery.test.js`, 0 duplicate writes, torn-tail recovery, fail-closed verify/review, budget-blocked persistence) + `recover.test.js` + `verify-independence.test.js` PASS (320/320 bridge suite) |
+| G4 | Hub capability migration (+ SaaS Multi-tenant MVP theo ADR-001) | **VERIFIED (core modules)** — 7 module `src/saas/` (`tenant-manager`, `worktree-isolation`, `tenant-router`, `a2a-delegation`, `llm-provider-parity`, `usage-metering`, `admin-api`) PASS (`320/320` suite); đã retire hoàn toàn `Lealia-HUB` khỏi runtime AXIOREN |
+| G5 | UI redesign (trên nền UI DSH) | **PARTIAL** — Orchestrate Quiet Workspace + Command Plane Web E2E (`axioren-command-plane.e2e.ts`: 12 passed, 2 skipped thiếu `AXIO_NIM_KEY` trong run mặc định) PASS không cần Hub; còn hợp nhất dock quyền duyệt và nghiệm thu Desktop |
+| G6 | Full acceptance | **PARTIAL** — Đã gỡ `Lealia-HUB` và chạy 2-Mode native qua `scripts/start-axioren.mjs` (xem [retire-app-serve-decision.md](docs/retire-app-serve-decision.md)); phát hành installer Desktop & benchmark dài hạn chờ owner phê duyệt (Directive §8) |
 
 ---
 

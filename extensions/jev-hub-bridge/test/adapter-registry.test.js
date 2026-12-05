@@ -43,15 +43,14 @@ function fixture({ callModel = () => finalTurn(), withDispatcher = true } = {}) 
   const dirs = { workRoot: path.join(root, 'work'), dshWork: path.join(root, 'work'), hubWork: root }
   const policy = resolvePolicyConfig({ dirs, scratchRoot: root })
   const dsh = { cliEntry: 'controlled', calls: 0, spawn() { this.calls++; return { pid: 800001, exitPromise: new Promise(() => {}) } }, isAlive: () => false, dispose() {} }
-  const hub = { health: async () => ({ ok: true }), budgetCapability: { hardCap: false, usageSignal: false, reason: 'unit stub' } }
   const dispatcherExecutor = withDispatcher
     ? new DispatcherExecutor({ policy, workDir: dirs.dshWork, callModel })
     : null
   const engine = new BridgeEngine({
-    store, hubExecutor: hub, dshExecutor: dsh, dispatcherExecutor, dirs,
+    store, dshExecutor: dsh, dispatcherExecutor, dirs,
     isolation: { ok: true, scratchRoot: root, dshHome: root, agentsHome: root }, scratchRoot: root,
   })
-  return { root, store, engine, dirs, dsh, hub, policy, callModel, withDispatcher }
+  return { root, store, engine, dirs, dsh, policy, callModel, withDispatcher }
 }
 
 async function settle(engine) {
@@ -61,10 +60,10 @@ async function settle(engine) {
   }
 }
 
-test('A1 — describe: 3 adapter với metadata trung thực từ executor tự tuyên bố', () => {
+test('A1 — describe: 2 adapter với metadata trung thực từ executor tự tuyên bố', () => {
   const f = fixture()
   const adapters = f.engine.describeAdapters()
-  assert.deepEqual(adapters.map((a) => a.id).sort(), ['axio-dispatcher', 'dsh-agent-loop', 'hub-orchestrator'])
+  assert.deepEqual(adapters.map((a) => a.id).sort(), ['axio-dispatcher', 'dsh-agent-loop'])
   const dispatcher = adapters.find((a) => a.id === 'axio-dispatcher')
   assert.equal(dispatcher.available, true)
   assert.equal(dispatcher.configured, true)
@@ -121,7 +120,7 @@ test('A4 — disable sống sót restart: engine mới trên cùng journal vẫn
   assert.equal(replayed.get('axio-dispatcher')?.disabled, true)
   // Engine mới dựng lại từ cùng store — khuôn constructor dispatchGate.
   const engine2 = new BridgeEngine({
-    store: f.store, hubExecutor: f.hub, dshExecutor: f.dsh, dispatcherExecutor: null, dirs: f.dirs,
+    store: f.store, dshExecutor: f.dsh, dispatcherExecutor: null, dirs: f.dirs,
     isolation: { ok: true, scratchRoot: f.root, dshHome: f.root, agentsHome: f.root }, scratchRoot: f.root,
   })
   assert.equal(engine2.adapterDisabled('axio-dispatcher'), true, 'journal replay khôi phục trạng thái disable')
@@ -154,15 +153,14 @@ test('H1 — qua command plane thật: surface + describe/test/disable/enable + 
   const dirs = { workRoot: path.join(root, 'work'), dshWork: path.join(root, 'work'), hubWork: root }
   const policy = resolvePolicyConfig({ dirs, scratchRoot: root })
   const dsh = { cliEntry: 'controlled', spawn() { return { pid: 800002, exitPromise: new Promise(() => {}) } }, isAlive: () => false, dispose() {} }
-  const hub = { health: async () => ({ ok: true }), budgetCapability: { hardCap: false, usageSignal: false, reason: 'unit stub' } }
   const dispatcherExecutor = new DispatcherExecutor({ policy, workDir: dirs.dshWork, callModel: () => finalTurn() })
   const engine = new BridgeEngine({
-    store, hubExecutor: hub, dshExecutor: dsh, dispatcherExecutor, dirs,
+    store, dshExecutor: dsh, dispatcherExecutor, dirs,
     isolation: { ok: true, scratchRoot: root, dshHome: root, agentsHome: root }, scratchRoot: root,
   })
   const commandPlane = createCommandPlane({
     ...createBridgeStorePorts(store, { logger: () => {} }),
-    ...createBridgeEnginePorts({ engine, store, hubExecutor: hub }),
+    ...createBridgeEnginePorts({ engine, store }),
     admission: createAdmissionPort(engine, store),
     runtime: createBridgeRuntimePort({ store, dshExecutor: dsh }),
     ...createHandoffPorts(store, () => false),
@@ -178,11 +176,11 @@ test('H1 — qua command plane thật: surface + describe/test/disable/enable + 
 
   const described = await commandPlane.execute({ command: 'adapter.describe', payload: { requestId: 'adapter-desc-0001' }, principal: { authenticated: true, role: 'supervisor', id: 'sup-test' } })
   assert.equal(described.ok, true)
-  assert.equal(described.data?.adapters?.length, 3)
+  assert.equal(described.data?.adapters?.length, 2)
 
-  const probe = await commandPlane.execute({ command: 'adapter.test', payload: { requestId: 'adapter-test-0001', adapterId: 'hub-orchestrator' }, principal: { authenticated: true, role: 'supervisor', id: 'sup-test' } })
+  const probe = await commandPlane.execute({ command: 'adapter.test', payload: { requestId: 'adapter-test-0001', adapterId: 'dsh-agent-loop' }, principal: { authenticated: true, role: 'supervisor', id: 'sup-test' } })
   assert.equal(probe.ok, true)
-  assert.equal(probe.data?.state, 'HEALTHY', 'hub stub health ok ⇒ probe HEALTHY')
+  assert.equal(probe.data?.state, 'HEALTHY', 'dsh spawn gate ok ⇒ probe HEALTHY')
 
   const disable = await commandPlane.execute({ command: 'adapter.disable', payload: { requestId: 'adapter-dis-000001', adapterId: 'axio-dispatcher', reason: 'plane test' }, principal: { authenticated: true, role: 'supervisor', id: 'sup-test' } })
   assert.equal(disable.ok, true)

@@ -109,7 +109,7 @@ test('the Agents tab renders agents, and members stay reachable beneath it', () 
   const branch = /tab === 'agents'([\s\S]*?)\n\s*tab === 'replay'/.exec(source)
   assert.notEqual(branch, null, 'the workspace agents branch is present')
   const body = branch[1]
-  assert.match(body, /h\(AgentsView, \{ data, onCreateGoal: \(\) => setTab\('work'\) \}\)/, 'the agents tab renders the exchange log with empty-state action')
+  assert.match(body, /h\(AgentsView, \{ data, onCreateGoal: \(\) => setTab\('work'\), onOpenReplay: \(seq\) => \{ setReplaySeq\(seq\); setTab\('replay'\) \} \}\)/, 'the agents tab renders exchanges with replay navigation and empty-state action')
   assert.match(body, /h\(MembersView, \{ data, onOpen:/, 'executor membership stays reachable with inspector wiring')
   // Order matters: the exchange log is the tab's subject, membership the appendix.
   assert.ok(body.indexOf('AgentsView') < body.indexOf('MembersView'), 'agents render above members')

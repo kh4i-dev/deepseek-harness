@@ -29,7 +29,7 @@ import {
 } from '../src/orchestration-views.js'
 import { buildOrchestrationProjection } from '../src/projection.js'
 
-/* ---- bộ events tổng hợp: 1 goal, 2 executor (A hub + B dsh, B phụ thuộc A),
+/* ---- bộ events tổng hợp: 1 goal, 2 executor (A axio-dispatcher + B dsh, B phụ thuộc A),
    B: verify FAIL → review REJECT → repair → recovering → verify PASS → review
    APPROVED → done; goal verified. Mô phỏng đúng payload engine phát. ---- */
 function syntheticEvents() {
@@ -40,14 +40,14 @@ function syntheticEvents() {
   const ev = (type, fields = {}, payload = {}) => ({ seq: ++seq, at: `2026-11-15T00:00:${String(seq).padStart(2, '0')}Z`, type, goalId: fields.goalId ?? G, taskId: fields.taskId ?? null, payload })
   return [
     ev('axio.goal.accepted', {}, { text: 'gate 3 test', parts: ['brief', 'note'] }),
-    ev('axio.route.decided', { taskId: A }, { taskId: A, ruleId: 'R1-dag-multi-step-verify', chosen: 'hub-orchestrator', reason: 'dag' }),
+    ev('axio.route.decided', { taskId: A }, { taskId: A, ruleId: 'R1-multi-step-dispatcher', chosen: 'axio-dispatcher', reason: 'dag' }),
     ev('axio.route.decided', { taskId: B }, { taskId: B, ruleId: 'R2-single-file-write', chosen: 'dsh-agent-loop', reason: 'single' }),
-    ev('axio.task.planned', { taskId: A }, { taskId: A, name: 'brief', kind: 'analysis-dag', executor: 'hub-orchestrator', idempotencyKey: `axio:${G}:brief`, dependencies: [], maxAttempts: 2, verifyChecks: [] }),
+    ev('axio.task.planned', { taskId: A }, { taskId: A, name: 'brief', kind: 'analysis-dag', executor: 'axio-dispatcher', idempotencyKey: `axio:${G}:brief`, dependencies: [], maxAttempts: 2, verifyChecks: [] }),
     ev('axio.task.planned', { taskId: B }, { taskId: B, name: 'note', kind: 'single-file-write', executor: 'dsh-agent-loop', idempotencyKey: `axio:${G}:note`, dependencies: ['brief'], maxAttempts: 2, verifyChecks: [{ type: 'sha256-equals', path: 'note.md', sha256: 'x' }] }),
-    ev('axio.task.accepted', { taskId: A }, { executor: 'hub-orchestrator' }),
+    ev('axio.task.accepted', { taskId: A }, { executor: 'axio-dispatcher' }),
     ev('axio.task.accepted', { taskId: B }, { executor: 'dsh-agent-loop' }),
     ev('axio.task.running', { taskId: A }, { from: 'accepted', reason: 'dispatch' }),
-    ev('axio.task.dispatched', { taskId: A }, { executor: 'hub-orchestrator', hubTaskId: 'hubtask-1', runId: 'run-1', admissionStatus: 202, attempt: 1 }),
+    ev('axio.task.dispatched', { taskId: A }, { executor: 'axio-dispatcher', runId: 'run-1', attempt: 1 }),
     ev('axio.task.running', { taskId: B }, { from: 'accepted', reason: 'dispatch' }),
     ev('axio.task.side_effect.planned', { taskId: B }, { writeId: `axio:${G}:note:w1`, path: 'note.md', sha256: 'bad' }),
     ev('axio.task.dispatched', { taskId: B }, { executor: 'dsh-agent-loop', pid: 4242, attempt: 1 }),
@@ -69,11 +69,13 @@ function syntheticEvents() {
     ev('axio.task.artifact.diff', { taskId: B }, { path: 'note.md', sizeBytes: 40, diffSource: 'git diff --no-index', diffChars: 120, truncated: false, diffText: 'diff --git a/note.md +noi dung dung' }),
     ev('axio.task.review', { taskId: B }, { reviewer: 'deterministic-diff-v1', verdict: 'approved', blockers: [], repairs: 1, maxRepairs: 1 }),
     ev('axio.task.done', { taskId: B }, { from: 'verifying', reason: 'verify plan PASS + reviewer APPROVED' }),
-    // — Task A: Hub verdict (finished + ok + approved)
-    ev('axio.task.verifying', { taskId: A }, { from: 'running', reason: 'hub state=finished ok=true' }),
-    ev('axio.task.verify', { taskId: A }, { source: 'hub', passed: true, hubState: 'finished', hubApproved: true, tokensUsed: 1600 }),
-    ev('axio.task.artifact.diff', { taskId: A }, { path: 'brief-1.md', diffSource: 'hub /v1/changes', diffChars: 200, truncated: false, diffText: 'diff --git a/brief-1.md +ke hoach' }),
-    ev('axio.task.done', { taskId: A }, { from: 'verifying', reason: 'hub verdict: finished + ok + approved' }),
+    // — Task A: Universal dispatcher verdict
+    ev('axio.task.budget.used', { taskId: A }, { usedTokens: 1600, tokensUnknown: false, stoppedBy: 'completed' }),
+    ev('axio.dispatcher.run', { taskId: A }, { executor: 'axio-dispatcher', runId: 'run-1', attemptId: 1, stoppedBy: 'completed', usedTokens: 1600, turns: 2, toolCalls: 1, model: 'test-nim', provider: 'nvidia-nim', receipts: [], error: null }),
+    ev('axio.task.verifying', { taskId: A }, { from: 'running', reason: 'dispatcher loop finished' }),
+    ev('axio.task.verify', { taskId: A }, { source: 'bridge-node', passed: true, results: [], tokensUsed: 1600 }),
+    ev('axio.task.artifact.diff', { taskId: A }, { path: 'brief-1.md', diffSource: 'git diff --no-index', diffChars: 200, truncated: false, diffText: 'diff --git a/brief-1.md +ke hoach' }),
+    ev('axio.task.done', { taskId: A }, { from: 'verifying', reason: 'verify plan PASS + reviewer APPROVED' }),
     ev('axio.verdict.issued', {}, { verdict: 'verified', tasks: [{ taskId: A, status: 'done' }, { taskId: B, status: 'done' }] }),
   ]
 }
@@ -123,16 +125,16 @@ test('V1 — Board/Members/Graph dùng CÙNG projection: trạng thái khớp t�
   const members = views.members.members
   assert.equal(members.length, 2, '2 members theo executor')
   const dsh = members.find((m) => m.id === 'dsh-agent-loop')
-  const hub = members.find((m) => m.id === 'hub-orchestrator')
+  const dispatcher = members.find((m) => m.id === 'axio-dispatcher')
   assert.equal(dsh.ownershipCount, 1)
-  assert.equal(hub.ownershipCount, 1)
+  assert.equal(dispatcher.ownershipCount, 1)
   assert.equal(dsh.attempts.dispatchCount, 2, 'B: 2 dispatched (crash + repair)')
   assert.equal(dsh.attempts.spawnCount, 2)
-  assert.deepEqual(hub.capabilities, ['dag', 'multi-file', 'independent-verify', 'review', 'worktree', 'budget-run'], 'capabilities từ catalog EXECUTORS (một nguồn)')
-  assert.equal(hub.usage.usedTokens, 1600)
-  assert.equal(hub.usage.tokensUnknown, false)
+  assert.deepEqual(dispatcher.capabilities, ['single-file', 'multi-file', 'dag', 'independent-verify', 'review', 'fs-write', 'fs-read', 'tool-loop', 'budget-session'], 'capabilities từ catalog EXECUTORS (một nguồn)')
+  assert.equal(dispatcher.usage.usedTokens, 1600)
+  assert.equal(dispatcher.usage.tokensUnknown, false)
   assert.equal(dsh.usage.tokensUnknown, true)
-  assert.equal(hub.health.state, 'ok')
+  assert.equal(dispatcher.health.state, 'ok')
   assert.equal(dsh.health.state, 'ok')
 })
 
@@ -302,7 +304,7 @@ test('V9 (census) — card=goal, task trong card, member=nhóm executor: mọi �
   assert.equal(census.goals, 1)
   assert.equal(census.tasks, 2)
   assert.equal(census.boardCards, 1, 'board card = GOAL (không phải task)')
-  assert.equal(census.members, 2, 'member = NHÓM EXECUTOR (hub + dsh)')
+  assert.equal(census.members, 2, 'member = NHÓM EXECUTOR (axio-dispatcher + dsh)')
   assert.equal(census.tasksPerGoal[0].taskCount, 2)
   assert.equal(census.tasksPerGoal[0].taskIds.length, 2)
   const ownershipSum = census.memberOwnership.reduce((s, m) => s + m.taskCount, 0)
@@ -310,27 +312,15 @@ test('V9 (census) — card=goal, task trong card, member=nhóm executor: mọi �
   assert.equal(census.tasksPerGoal.reduce((s, g) => s + g.taskCount, 0), census.tasks, 'Σ task mỗi goal == số task')
   assert.equal(census.reconcile.consistent, true)
   assert.ok(census.relationNote.includes('board card = goal'), 'relationNote ghi rõ quan hệ')
-  assert.ok(census.relationNote.includes('Hub subtask'))
+  assert.ok(census.relationNote.includes('2 native executors'))
 })
 
-test('V9b (census) — Hub subtask: event GATE 3.5 mang count/nodes; task cũ ⇒ UNKNOWN (luật §2)', () => {
+test('V9b (census) — bỏ Hub subtask: hubSubtasks luôn null/empty với 2 executor native', () => {
   const events = syntheticEvents()
-  // Thêm event hub.subtasks (payload mô phỏng đúng engine phát từ status Hub)
-  const withSub = [...events, {
-    seq: events.length + 1, at: '2026-11-15T00:01:00Z', type: 'axio.task.hub.subtasks',
-    goalId: events[0].goalId, taskId: events[3].taskId,
-    payload: { count: 2, nodes: [{ id: 'p1', title: 'Bước 1', status: 'ok' }, { id: 'p2', title: 'Bước 2', status: 'ok' }], source: 'hub /v1/orchestrator/status graph.nodes' },
-  }]
-  const { live } = buildOrchestrationViewsWithReplay(withSub)
-  const hubTask = live.board.goals[0].tasks.find((t) => t.executor?.id === 'hub-orchestrator')
-  assert.equal(hubTask.hubSubtasks.count, 2)
-  assert.equal(hubTask.hubSubtasks.nodes[0].title, 'Bước 1')
-  assert.equal(live.census.hubSubtasks[0].count, 2)
-  // Task cũ (không có event) ⇒ count null (UNKNOWN), không suy từ số khác
-  const { live: old } = buildOrchestrationViewsWithReplay(events)
-  const oldHub = old.board.goals[0].tasks.find((t) => t.executor?.id === 'hub-orchestrator')
-  assert.equal(oldHub.hubSubtasks.count, null, 'UNKNOWN — không suy diễn')
-  assert.equal(old.census.hubSubtasks[0].count, null)
+  const { live } = buildOrchestrationViewsWithReplay(events)
+  const taskA = live.board.goals[0].tasks.find((t) => t.executor?.id === 'axio-dispatcher')
+  assert.equal(taskA.hubSubtasks, null, 'không còn hub-orchestrator ⇒ hubSubtasks là null')
+  assert.deepEqual(live.census.hubSubtasks, [])
 })
 
 test('V9c (census) — replay tại seq: census nhất quán với projection tại seq', () => {
@@ -372,14 +362,14 @@ test('V9d (apps) — catalog + điều budget executor TỰ khai + system facts 
   const projection = buildOrchestrationProjection(all, { generatedAt: 'X' })
   const views = buildOrchestrationViews(projection, all)
   const apps = views.apps
-  assert.equal(apps.executors.length, 3, 'catalog đóng: hub + dsh + axio-dispatcher')
+  assert.equal(apps.executors.length, 2, 'catalog đóng: dsh-agent-loop + axio-dispatcher')
   const dsh = apps.executors.find((e) => e.id === 'dsh-agent-loop')
-  const hub = apps.executors.find((e) => e.id === 'hub-orchestrator')
+  const dispatcher = apps.executors.find((e) => e.id === 'axio-dispatcher')
   assert.equal(dsh.declared.runtimeEnforcement, 'BUDGET_ENFORCEMENT_UNSUPPORTED', 'điều executor khai — passthrough, không nâng cấp')
   assert.equal(dsh.declared.hardCap, false)
   assert.equal(dsh.ownershipCount, 1)
-  assert.equal(hub.declared, null, 'executor chưa từng khai trong journal ⇒ UNKNOWN, không suy')
-  assert.equal(hub.ownershipCount, 1)
+  assert.equal(dispatcher.declared, null, 'executor chưa từng khai trong journal ⇒ UNKNOWN, không suy')
+  assert.equal(dispatcher.ownershipCount, 1)
   assert.equal(apps.system.eventCount, all.length)
   assert.equal(apps.system.headSeq, all[all.length - 1].seq)
   assert.equal(apps.system.goals, projection.goals.length)

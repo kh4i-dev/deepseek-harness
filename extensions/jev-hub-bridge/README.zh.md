@@ -48,8 +48,9 @@ AXIOREN 尚无 Full Access UI 开关。不要将 adapter 描述为已完成的�
 |---|---|
 | `AXIO_HOME` | 隔离的 bridge home：日志、检查点、token 和写锁 |
 | `AXIO_BRIDGE_PORT` | Loopback 命令监听器；`0` 请求 OS 分配端口，并记入 plugin.log |
-| `AXIO_HUB_URL` | 指定的 Hub daemon；验收不能使用旧生产实例 |
-| `AXIO_WORK_ROOT`, `AXIO_DSH_WORK`, `AXIO_HUB_WORK` | 运行目录和工作区 |
+| `AXIO_ORCHESTRATOR` | 设为 `0` 时以直连模式运行，不启动编排桥接引擎 |
+| `AXIO_SIDECAR` | 设为 `1` 时启用 Rust sidecar IPC 运行时 |
+| `AXIO_WORK_ROOT`, `AXIO_DSH_WORK` | 运行目录和工作区 |
 | `AXIO_SCRATCH_ROOT` | 授予的 scratch 根目录，不是通用平台 TEMP |
 | `AXIO_DSH_HOME`, `AXIO_AGENTS_HOME` | 隔离的 worker homes；无效或缺失时在启动前阻止 |
 | `AXIO_CLI_ENTRY`, `AXIO_PATCH_FILE` | 已构建 CLI 和 worker profile overlay |
@@ -59,7 +60,7 @@ AXIOREN 尚无 Full Access UI 开关。不要将 adapter 描述为已完成的�
 
 命令 endpoint 使用每个 home 独立的 Bearer token、Host/Origin/CSRF 检查，且不提供 wildcard CORS。UI 通过 host authentication 读取 same-origin `/axio-bridge/*`，不从 localStorage 猜测端口。读取路由包括 health、projection、events 和 orchestration/replay。Same-origin POST 被拒绝；已认证的命令 POST 使用独立监听器。
 
-在创建 engine/timer/writer 前解析认证。禁用插件会停止接收任务，排空操作和自有进程，然后关闭 server/writer。executor 仅终止自己创建的 child handles，不终止任意 PID。禁用前已经发送的远程 admission 仍需与 Hub 协调；shutdown 不宣称回滚远程副作用。
+在创建 engine/timer/writer 前解析认证。禁用插件会停止接收任务，排空操作和自有进程，然后关闭 server/writer。executor 仅终止自己创建的 child handles，不终止任意 PID。所有编排均通过本地 `dsh-agent-loop`、`axio-dispatcher` 与可选 Rust sidecar 运行，不依赖外部编排守护进程。
 
 ## 测试与证据范围
 

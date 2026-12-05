@@ -1,15 +1,12 @@
 /** Thin adapter from the command plane to the existing bridge engine and executors.
  *
- * Capability answers come from the executor itself (a real `HubExecutor` health
- * probe), never from a constant. Acceptance is only reported when the engine
- * emitted `axio.task.dispatched` after its executor call, so there is no fake ACK.
- * The adapter deliberately implements `assign` for `hub-orchestrator` only: DSH
- * dispatch would spawn a model-backed CLI, which this worker must not do.
+ * Capability answers come from the native executors (`axio-dispatcher` and
+ * `dsh-agent-loop`), never from a fake constant. Acceptance is only reported
+ * when the engine emitted `axio.task.dispatched`, so there is no fake ACK.
  */
-export function createBridgeEnginePorts({ engine, store, hubExecutor = null, maxEvents = 1000000 } = {}) {
+export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000 } = {}) {
   if (!engine || typeof engine.dispatchTask !== 'function') throw new Error('bridge engine adapter requires the existing BridgeEngine')
   if (!store || typeof store.eventsSince !== 'function' || !Number.isInteger(store.eventSeq)) throw new Error('bridge engine adapter requires the existing bridge store')
-  if (!hubExecutor || typeof hubExecutor.health !== 'function') throw new Error('bridge engine adapter requires the existing HubExecutor')
   const events = () => store.eventsSince(0, maxEvents)
 
   /** Shared dispatch body: only accepts when the engine really emitted the event.
@@ -17,11 +14,9 @@ export function createBridgeEnginePorts({ engine, store, hubExecutor = null, max
    * @returns {Promise<object>} Acknowledgement carrying engine evidence.
    */
   async function dispatch({ task, executor, requestId, lease, previousFence = null, resumed = false, requeue = false }) {
-    if (executor !== 'hub-orchestrator') return { accepted: false, reason: `bridge adapter does not implement ${executor} dispatch` }
-    // A handoff or resume takes over a task whose previous worker is gone. The
-    // engine dispatches from `accepted` or from the recovery path, so the task is
-    // walked along legal transitions only. `blocked`, `done`, `failed` and
-    // `cancelled` are terminal: no command may revive them.
+    if (executor !== 'axio-dispatcher' && executor !== 'dsh-agent-loop') {
+      return { accepted: false, reason: `bridge adapter does not implement ${executor} dispatch` }
+    }
     if (requeue && task.status !== 'accepted') {
       const from = task.status
       if (from === 'running') engine.setTask(task, 'interrupted', 'command plane took ownership; previous worker no longer holds the task')
@@ -49,8 +44,7 @@ export function createBridgeEnginePorts({ engine, store, hubExecutor = null, max
         eventType: dispatched.type,
         previousFence,
         resumed,
-        hubTaskId: task.hub?.hubTaskId ?? null,
-        runId: task.hub?.runId ?? null,
+        runId: task.loopOwner?.runId ?? task.dispatcher?.runId ?? null,
         engineLease: task.lease ?? null,
         commandLeaseFence: lease?.fence ?? null,
       },
@@ -61,22 +55,30 @@ export function createBridgeEnginePorts({ engine, store, hubExecutor = null, max
     adapters: {
       /** Probe the executor itself; unavailable executors never dispatch. */
       capability: async (executor) => {
-        if (executor === 'hub-orchestrator') {
-          try {
-            const health = await hubExecutor.health()
-            return { available: true, id: executor, evidence: { source: 'hub /v1/health', projectRoot: health?.project_root ?? null } }
-          } catch (error) {
-            return { available: false, id: executor, reason: `hub health failed: ${error?.message ?? 'unknown error'}` }
+        if (executor === 'axio-dispatcher') {
+          if (engine.dispatcher?.available === true) {
+            return {
+              available: true,
+              id: executor,
+              evidence: { source: 'dispatcher model config', model: engine.dispatcher.modelIdentity?.model ?? null },
+            }
           }
+          return { available: false, id: executor, reason: 'axio-dispatcher has no configured model (NENE_KEY_NVIDIA missing)' }
         }
         if (executor === 'dsh-agent-loop') {
-          return { available: false, id: executor, reason: 'dsh dispatch is not implemented by this worker; it would spawn a model-backed CLI' }
+          const ok = Boolean(engine.dsh?.cliEntry) && engine.isolation?.ok === true
+          if (ok) {
+            return {
+              available: true,
+              id: executor,
+              evidence: { source: 'dsh spawn gate', cliEntry: engine.dsh.cliEntry },
+            }
+          }
+          return { available: false, id: executor, reason: 'dsh executor or isolation not ready' }
         }
-        return { available: false, id: String(executor), reason: `executor ${executor} has no bridge adapter` }
+        return { available: false, id: String(executor), reason: `executor ${executor} is unknown` }
       },
     },
-    // G2: Apps Center điều hành adapter qua port riêng — describe/probe/toggle
-    // đọc và ghi qua BridgeEngine (journal một writer), không lộ engine thô.
     adapterRegistry: {
       describe: () => engine.describeAdapters(),
       probe: (adapterId) => engine.adapterProbe(adapterId),
@@ -96,10 +98,6 @@ export function createBridgeEnginePorts({ engine, store, hubExecutor = null, max
           engine.finishTask(task)
           return { accepted: true, evidence: { source: 'bridge-engine.cancel', taskId: task.taskId, status: task.status, requestId: requestId ?? null } }
         }
-        // G1.4: một running task axio-dispatcher KHÔNG có worker process — loop
-        // owner là adapter in-process; cancel phải tới ĐÚNG owner đó (hợp tác:
-        // không unit mới sau yêu cầu). Task kết thúc bởi engine khi vòng trả
-        // stoppedBy 'cancelled' — blocked 'cancelled by operator', không tự retry.
         if (task.status === 'running' && task.executor === 'axio-dispatcher' && typeof engine.dispatcher?.requestCancel === 'function') {
           const ack = engine.dispatcher.requestCancel(task.taskId)
           if (ack?.requested !== true) return { accepted: false, reason: ack?.reason ?? 'dispatcher has no active run for this task' }

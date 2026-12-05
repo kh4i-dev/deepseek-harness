@@ -11,7 +11,7 @@ import os from 'node:os'
 // suite must not depend on residue from an earlier session.
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:)/u, '')), '../..')
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-gate35-'))
-for (const d of ['dsh-home/profiles', 'agents-home', 'bridge-home', 'work/dsh', 'work/hub', 'hub-home', 'tmp']) fs.mkdirSync(path.join(root, d), { recursive: true })
+for (const d of ['dsh-home/profiles', 'agents-home', 'bridge-home', 'work/dsh', 'tmp']) fs.mkdirSync(path.join(root, d), { recursive: true })
 
 // Optional recorded journal for UI replay evidence. Completed tasks are folded,
 // not submitted again; the capture caller deliberately supplies no live key.
@@ -124,39 +124,9 @@ const freePort = () => new Promise((resolve, reject) => {
     probe.close(() => resolve(port))
   })
 })
-// The bridge loopback port gets its own probe: deriving it as web+1 raced the
-// hub daemon, which the OS hands the next sequential ephemeral port — the
-// bridge then died with EADDRINUSE and only the same-origin route survived.
-const PORTS = { web: await freePort(), bridge: await freePort(), hub: await freePort(), mock: await freePort() }
+const PORTS = { web: await freePort(), bridge: await freePort() }
 const baseEnv = { ...process.env, TEMP: path.join(root, 'tmp'), TMP: path.join(root, 'tmp') }
 for (const k of Object.keys(baseEnv)) if (/API_KEY|NENE_KEY|NVIDIA_KEY|NIM_KEY/i.test(k)) delete baseEnv[k]
-
-// --- Hub daemon (Lealia-HUB, isolated home, mock provider) ---
-// Lealia-HUB is an external service this repository does not vendor. When it is
-// absent the harness still boots the web host and the bridge, and hub-routed
-// tasks fail with an honest verdict — the hub is a prerequisite for the hub
-// cases only, never a reason to hide an application failure.
-const hub = process.env.AXIO_HUB_ENTRY ?? 'E:/Tools/Lealia-HUB/hub/bin/hub.js'
-const hubAvailable = fs.existsSync(hub)
-const hubCwd = path.join(root, 'work/hub')
-const hubEnv = { ...baseEnv, LEALIA_HOME: path.join(root, 'hub-home'), HUB_MCP_CONFIG: path.join(root, 'mcp-empty.json'), AXIO_MOCK_KEY: 'dummy-gate35-only' }
-fs.writeFileSync(hubEnv.HUB_MCP_CONFIG, '{"mcpServers":{}}')
-if (hubAvailable) {
-  for (const args of [
-    ['init'],
-    ['config', 'set', 'providerBaseURLs', `{"axio-mock":"http://127.0.0.1:${PORTS.mock}"}`],
-    ['config', 'set', 'providerKeys', '{"axio-mock":"dummy-gate35-only"}'],
-    ['config', 'set', 'model', 'axio-mock/planner'],
-    ['config', 'set', 'mode', 'proceed'],
-    ['projects', 'add', '--name', 'gate35-closeout', '--root', hubCwd, '--model', 'axio-mock/planner', '--key-env', 'AXIO_MOCK_KEY'],
-  ]) {
-    execFileSync(process.execPath, [hub, ...args], { cwd: hubCwd, env: hubEnv, stdio: 'pipe', timeout: 30000 })
-  }
-} else {
-  console.log(`hub entry not found at ${hub}; booting without a hub daemon`)
-}
-execFileSync('git', ['init'], { cwd: hubCwd, stdio: 'pipe' })
-execFileSync('git', ['-c', 'user.name=Gate35', '-c', 'user.email=gate35@local.invalid', 'commit', '--allow-empty', '-m', 'scratch baseline'], { cwd: hubCwd, stdio: 'pipe' })
 
 const children = []
 const launch = (label, args, env, cwd) => {
@@ -168,12 +138,7 @@ const launch = (label, args, env, cwd) => {
   return c
 }
 
-// Mock model provider + Hub serve.
-const mockPath = path.join(repo, 'audit/independent-2026-11-15-161205/reproduce/mock/mock.mjs')
-if (fs.existsSync(mockPath)) launch('mock', [mockPath], { ...hubEnv, AXIO_MOCK_PORT: String(PORTS.mock) }, repo)
-launch('hub', [hub, 'serve', '--port', String(PORTS.hub)], hubEnv, hubCwd)
-
-// --- AXIOREN web host (jev profile, bridge plugin, source launch) ---
+// --- AXIOREN web host (jev profile, native orchestrator, source launch) ---
 const webEnv = {
   ...baseEnv,
   DSH_HOME: path.join(root, 'dsh-home'),
@@ -185,26 +150,15 @@ const webEnv = {
   AXIO_HOME: path.join(root, 'bridge-home'),
   AXIO_WORK_ROOT: path.join(root, 'work'),
   AXIO_DSH_WORK: path.join(root, 'work/dsh'),
-  AXIO_HUB_WORK: path.join(root, 'work/hub'),
   AXIO_SCRATCH_ROOT: root,
   AXIO_DSH_HOME: path.join(root, 'dsh-home'),
   AXIO_AGENTS_HOME: path.join(root, 'agents-home'),
-  // Built artifact plane: the child process has no tsconfig `paths`, so a source
-  // entry resolves @deepseek-ai/cordis to built lib/index.js where FiberState is a
-  // const enum with no runtime export, and the worker dies at boot. The audited
-  // recipe always used the built bin.js for the same reason.
   AXIO_CLI_ENTRY: path.join(repo, 'apps/cli/lib/bin.js'),
   AXIO_PATCH_FILE: path.join(repo, 'extensions/jev-hub-bridge/patches/axio-headless.patch.yml'),
   AXIO_BRIDGE_PORT: String(PORTS.bridge),
-  AXIO_HUB_URL: `http://127.0.0.1:${PORTS.hub}`,
-  // Deployment-controlled worker hold: the stop test needs a worker that is
-  // still alive when the operator clicks Stop. Unset means the worker finishes
-  // as fast as the faux model allows.
+  ...(process.env.AXIO_SIDECAR ? { AXIO_SIDECAR: process.env.AXIO_SIDECAR } : {}),
+  ...(process.env.AXIO_DISPATCHER_MODEL ? { AXIO_DISPATCHER_MODEL: process.env.AXIO_DISPATCHER_MODEL } : {}),
   ...(process.env.AXIO_FAUX_SLOW_FINISH_MS ? { AXIO_FAUX_SLOW_FINISH_MS: process.env.AXIO_FAUX_SLOW_FINISH_MS } : {}),
-  // Live-model opt-in (REVIEW-11 P2): the generic strip above removes every
-  // key-shaped variable, so the live dispatcher test passes the key under this
-  // explicit name and it is forwarded under the name the bridge reads. Never
-  // printed, never written into any log.
   ...(process.env.AXIO_NIM_KEY ? { NENE_KEY_NVIDIA: process.env.AXIO_NIM_KEY } : {}),
 }
 const webOut = fs.openSync(path.join(root, 'web.log'), 'a')

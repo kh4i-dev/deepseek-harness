@@ -1,17 +1,11 @@
-/** Real dispatch: command plane -> BridgeEngine -> HubExecutor -> local hub fixture.
- *
- * The hub is a real loopback HTTP server standing in for the external service; no
- * model is called. The engine, executor, store and journal are the shipped ones.
- */
+/** Real dispatch: command plane -> BridgeEngine -> DshExecutor (controlled worker). */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { BridgeStore } from '../../store.js'
 import { BridgeEngine } from '../../engine.js'
-import { HubExecutor } from '../../hub-executor.js'
 import { createCommandPlane } from '../plane.js'
 import { createBridgeStorePorts } from '../bridge-store.js'
 import { createBridgeEnginePorts } from '../bridge-engine.js'
@@ -20,44 +14,23 @@ import { createFakes } from './fakes.js'
 
 const SUPERVISOR = Object.freeze({ authenticated: true, role: 'supervisor', id: 'sup-real' })
 
-function readBody(req) {
-  return new Promise((resolve) => {
-    const chunks = []
-    req.on('data', (chunk) => chunks.push(chunk))
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
-  })
-}
-
-async function startHub(projectRoot) {
-  const requests = []
-  const server = http.createServer(async (req, res) => {
-    const raw = await readBody(req)
-    let body = null
-    try { body = raw ? JSON.parse(raw) : null } catch { body = null }
-    requests.push({ method: req.method, url: req.url, body })
-    const json = (status, payload) => {
-      res.writeHead(status, { 'content-type': 'application/json' })
-      res.end(JSON.stringify(payload))
-    }
-    if (req.method === 'GET' && req.url === '/v1/health') return json(200, { ok: true, project_root: projectRoot })
-    if (req.method === 'PUT' && req.url === '/v1/config') return json(200, { ok: true })
-    if (req.method === 'POST' && req.url === '/v1/orchestrator/run') return json(202, { ok: true, data: { taskId: 'hub-task-1', runId: 'run-1', state: 'accepted' } })
-    return json(404, { error: 'not found' })
-  })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return { server, requests, url: `http://127.0.0.1:${server.address().port}` }
-}
-
 function seedStore(home) {
   let store = new BridgeStore(home)
   store.load()
   store.acquireWriter()
   store.append('axio.goal.accepted', { goalId: 'g1', payload: { text: 'dispatch goal' } })
-  for (const [taskId, name] of [['t1', 'hub-a'], ['t2', 'hub-b']]) {
+  for (const [taskId, name] of [['t1', 'dsh-a'], ['t2', 'dsh-b']]) {
     store.append('axio.task.planned', {
       goalId: 'g1',
       taskId,
-      payload: { taskId, name, executor: 'hub-orchestrator', idempotencyKey: `axio:g1:${name}`, status: 'accepted', spec: { description: `demo ${name}`, pool: ['axio-mock/planner'] } },
+      payload: {
+        taskId,
+        name,
+        executor: 'dsh-agent-loop',
+        idempotencyKey: `axio:g1:${name}`,
+        status: 'accepted',
+        spec: { description: `demo ${name}`, writes: [] },
+      },
     })
   }
   store.close()
@@ -67,20 +40,43 @@ function seedStore(home) {
   return store
 }
 
-test('assign dispatches through the real BridgeEngine and HubExecutor', async () => {
+test('assign dispatches through the real BridgeEngine and DshExecutor', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-dispatch-'))
-  const dirs = { workRoot: path.join(home, 'work'), dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') }
+  const dirs = { workRoot: path.join(home, 'work'), dshWork: path.join(home, 'dsh-work') }
   for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true })
   let store = null
-  let hub = null
   let engine = null
+  const pendingExits = []
   try {
     store = seedStore(home)
-    hub = await startHub(dirs.hubWork)
-    const hubExecutor = new HubExecutor({ hubUrl: hub.url })
-    engine = new BridgeEngine({ store, hubExecutor, dshExecutor: null, dirs, maxWorkers: 1, log: () => {} })
+    let spawns = 0
+    const dshExecutor = {
+      cliEntry: 'controlled',
+      spawn() {
+        spawns += 1
+        return {
+          pid: 510000 + spawns,
+          outPath: 'out',
+          errPath: 'err',
+          exitPromise: new Promise((resolve) => pendingExits.push(resolve)),
+        }
+      },
+      isAlive: () => true,
+      dispose() {
+        while (pendingExits.length > 0) pendingExits.pop()({ code: null, signal: 'SIGKILL', killed: true, stdoutTail: '' })
+      },
+    }
+    engine = new BridgeEngine({
+      store,
+      dshExecutor,
+      dirs,
+      isolation: { ok: true, scratchRoot: home, dshHome: home, agentsHome: home },
+      scratchRoot: home,
+      maxWorkers: 1,
+      log: () => {},
+    })
     const storePorts = createBridgeStorePorts(store)
-    const enginePorts = createBridgeEnginePorts({ engine, store, hubExecutor })
+    const enginePorts = createBridgeEnginePorts({ engine, store })
     const fakes = createFakes()
     const plane = createCommandPlane({
       registry: storePorts.registry,
@@ -100,34 +96,26 @@ test('assign dispatches through the real BridgeEngine and HubExecutor', async ()
     assert.equal(first.code, 'OK', first.reason ?? '')
     assert.equal(first.data.dispatch.status, 'running')
     assert.ok(Number.isInteger(first.data.dispatch.eventSeq))
-    assert.equal(first.data.dispatch.hubTaskId, 'hub-task-1')
-    assert.equal(first.data.dispatch.runId, 'run-1')
+    assert.ok(first.data.dispatch.runId)
     const task = store.getTask('t1')
     assert.equal(task.status, 'running')
-    assert.equal(task.hub.runId, 'run-1')
-    assert.equal(task.hub.hubTaskId, 'hub-task-1')
     const dispatched = store.eventsSince(0).filter((event) => event.type === 'axio.task.dispatched' && event.taskId === 't1')
     assert.equal(dispatched.length, 1)
     assert.equal(dispatched[0].seq, first.data.dispatch.eventSeq)
-    assert.equal(hub.requests.filter((request) => request.method === 'POST' && request.url === '/v1/orchestrator/run').length, 1)
-    assert.equal(hub.requests.filter((request) => request.method === 'PUT' && request.url === '/v1/config').length, 1)
-    assert.ok(hub.requests.some((request) => request.method === 'GET' && request.url === '/v1/health'))
+    assert.equal(spawns, 1)
 
     const duplicate = await plane.execute({ command: 'task.assign', payload: { requestId: 'req-real-0001', taskId: 't1' }, principal: SUPERVISOR })
     assert.equal(duplicate.code, 'DUPLICATE')
-    assert.equal(hub.requests.filter((request) => request.method === 'POST' && request.url === '/v1/orchestrator/run').length, 1)
+    assert.equal(spawns, 1)
 
-    await new Promise((resolve) => {
-      hub.server.close(resolve)
-      hub.server.closeAllConnections?.()
-    })
+    // Remove cliEntry -> adapter capability becomes UNSUPPORTED
+    dshExecutor.cliEntry = null
     const unavailable = await plane.execute({ command: 'task.assign', payload: { requestId: 'req-real-0002', taskId: 't2' }, principal: SUPERVISOR })
     assert.equal(unavailable.code, 'UNSUPPORTED')
     assert.equal(store.eventsSince(0).filter((event) => event.type === 'axio.task.lease.claimed' && event.taskId === 't2').length, 0)
     assert.equal(store.getTask('t2').status, 'accepted')
   } finally {
     await engine?.stop?.()
-    if (hub && hub.server.listening) await new Promise((resolve) => { hub.server.close(resolve); hub.server.closeAllConnections?.() })
     store?.close?.()
     fs.rmSync(home, { recursive: true, force: true })
   }

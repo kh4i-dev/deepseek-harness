@@ -26,7 +26,7 @@ dependencies = [
 
 [[package]]
 name = "axio-sidecar"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "napi",
  "napi-derive",

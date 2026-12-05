@@ -33,14 +33,15 @@ function dshControlled() {
   return { dsh, exits }
 }
 
-function hubMock() {
+function dispatcherMock(workDir) {
   return {
-    async health() { return { project_root: 'C:\\tmp\\hub-work' } },
-    async ensurePlanner() { return true },
-    async admit() { return { status: 202, taskId: 'hubtask-p2', runId: 'run-p2', state: 'queued' } },
-    async admissionState() { return { state: 'finished', ok: true } },
-    async status() { return { approved: true, usage: { total: 1600 }, verification: { passed: true }, review: { by: 'hub-reviewer', approved: true, findings: [] } } },
-    async changes() { return [] },
+    available: true,
+    modelIdentity: { model: 'test-nim', provider: 'nvidia-nim' },
+    async execute() {
+      fs.mkdirSync(workDir, { recursive: true })
+      fs.writeFileSync(path.join(workDir, 'brief.md'), 'brief projection ok', 'utf8')
+      return { ok: true, stoppedBy: 'completed', usedTokens: 1600, turns: 2, toolCalls: 1, model: 'test-nim', receipts: [], error: null }
+    },
   }
 }
 
@@ -58,9 +59,10 @@ async function runScenario(home) {
   const store = new BridgeStore(home)
   store.load()
   store.state.instanceId = 'bridge-proj-1'
+  const dshWork = path.join(home, 'dsh-work')
   const engine = new BridgeEngine({
-    store, hubExecutor: hubMock(), dshExecutor: dsh,
-    dirs: { workRoot: home, dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') },
+    store, dispatcherExecutor: dispatcherMock(dshWork), dshExecutor: dsh,
+    dirs: { workRoot: home, dshWork },
     isAlive: () => false,
     isolation: isolationEvidence(resolveDshIsolation({
       env: { AXIO_DSH_HOME: path.join(home, 'dsh-home'), AXIO_AGENTS_HOME: path.join(home, 'agents-home') },
@@ -71,8 +73,14 @@ async function runScenario(home) {
   const goal = engine.acceptGoal({
     text: 'projection chuan hoa A1/A2',
     parts: [
-      // Task A: multi-step + verify độc lập → Hub (executor identity = hubTaskId/runId).
-      { name: 'brief', kind: 'analysis-dag', complexity: 'multi-step', needsIndependentVerify: true, spec: { description: 'dag 2 cap PHU THUOC' } },
+      // Task A: multi-step + verify độc lập → axio-dispatcher (identity = runId).
+      {
+        name: 'brief', kind: 'analysis-dag', complexity: 'multi-step', needsIndependentVerify: true,
+        spec: {
+          writes: [{ path: 'brief.md', content: 'brief projection ok' }],
+          verifyChecks: [{ type: 'file-exists', path: 'brief.md' }],
+        },
+      },
       // Task B: single-file → DSH (executor identity = pid/spawnCount) + phụ thuộc A.
       // check 'contains' ⇒ lượt 1 ghi 'sai' bị REJECT → repair (đủ review cho shape).
       {
@@ -85,8 +93,7 @@ async function runScenario(home) {
     ],
   })
   const taskA = store.getTask(goal.tasks.find((t) => t.name === 'brief').taskId)
-  await waitUntil(() => taskA.hub?.hubTaskId != null)
-  await engine.pollHubTask(taskA)
+  await waitUntil(() => taskA.status === 'done')
   const taskB = store.getTask(goal.tasks.find((t) => t.name === 'note').taskId)
   // Lượt 1 sai → REJECT → repair; lượt 2 đúng → PASS (đủ review + recovery cho shape).
   await waitUntil(() => exits.length >= 1)
@@ -132,19 +139,18 @@ test('P2.1 — shape chuẩn hoá: goal + dependencies + executor identity + att
     Object.keys(b).sort(),
     'task shape cố định v1 (+hubSubtasks GATE 3.5, +worker G1.4 A2, +io G2 D1.3)',
   )
-  // Task DSH không có Hub subtask; Task Hub có — event cũ không mang ⇒ count null (UNKNOWN)
+  // Không còn hub-orchestrator ⇒ hubSubtasks luôn null
   assert.equal(b.hubSubtasks, null)
-  assert.equal(a.hubSubtasks.count, null, 'không có event hub.subtasks ⇒ UNKNOWN, không suy diễn')
+  assert.equal(a.hubSubtasks, null)
 
   // dependencies: Task B khai dependsOn [brief] — đi qua planned event, rebuild đủ.
   assert.deepEqual(b.dependencies, ['brief'])
   assert.deepEqual(a.dependencies, [])
 
-  // executor identity: A=Hub (hubTaskId + runId), B=DSH (pid + spawnCount=2 sau repair).
-  assert.equal(a.executor.id, 'hub-orchestrator')
-  assert.equal(a.executor.identity.kind, 'hub')
-  assert.equal(a.executor.identity.hubTaskId, 'hubtask-p2')
-  assert.equal(a.executor.identity.runId, 'run-p2')
+  // executor identity: A=axio-dispatcher (runId), B=DSH (pid + spawnCount=2 sau repair).
+  assert.equal(a.executor.id, 'axio-dispatcher')
+  assert.equal(a.executor.identity.kind, 'dispatcher')
+  assert.equal(typeof a.executor.identity.runId, 'string')
   assert.equal(b.executor.id, 'dsh-agent-loop')
   assert.equal(b.executor.identity.kind, 'dsh')
   assert.equal(typeof b.executor.identity.pid, 'number')
@@ -169,14 +175,14 @@ test('P2.1 — shape chuẩn hoá: goal + dependencies + executor identity + att
   assert.equal(b.recovery.recovered, true)
   assert.equal(a.recovery.recovered, false)
 
-  // usage: Task A đọc từ Hub (usedTokens=1600, known); Task B unknown (không bịa).
+  // usage: Task A đọc từ dispatcher (usedTokens=1600, known); Task B unknown (không bịa).
   assert.equal(a.usage.usedTokens, 1600)
   assert.equal(a.usage.tokensUnknown, false)
   assert.equal(b.usage.tokensUnknown, true)
   assert.equal(b.usage.usedTokens, null)
 
-  // verify nguồn: A=hub, B=bridge-node.
-  assert.equal(a.verify.source, 'hub')
+  // verify nguồn: cả A và B = bridge-node.
+  assert.equal(a.verify.source, 'bridge-node')
   assert.equal(b.verify.source, 'bridge-node')
   assert.equal(b.verify.passed, true)
 

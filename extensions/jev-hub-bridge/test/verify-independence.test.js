@@ -42,33 +42,42 @@ function dshMock() {
   }
 }
 
-function hubMock() {
+function dispatcherMock(override = {}) {
   return {
-    admitCalls: 0,
-    async health() { return { project_root: 'C:\\tmp\\hub-work' } },
-    async ensurePlanner() { return true },
-    async admit({ idempotencyKey }) { this.admitCalls += 1; return { status: 202, taskId: `hubtask-${this.admitCalls}`, runId: 'run-1', state: 'queued' } },
-    async admissionState() { return { state: 'running' } },
-    async status() { return { approved: true, usage: { total: 900 }, verification: { passed: true, command: 'node verify.js' }, review: { by: 'reviewer-model-x', model: 'reviewer-model-x', approved: true, findings: [] } } },
-    async changes() { return [] },
-    async change() { return null },
+    available: true,
+    calls: [],
+    modelIdentity: { model: 'nvidia/nemotron-3.5-lightning-30b-a3b', provider: 'nvidia-nim' },
+    async execute(task, { runId }) {
+      this.calls.push({ taskId: task.taskId, runId })
+      return {
+        ok: true,
+        stoppedBy: 'completed',
+        usedTokens: 900,
+        turns: 1,
+        toolCalls: 0,
+        model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+        receipts: [],
+        error: null,
+      }
+    },
+    ...override,
   }
 }
 
-function makeEngine(home, hubOverride = {}) {
+function makeEngine(home, dispatcherOverride = {}) {
   const store = new BridgeStore(home)
   store.load()
   store.state.instanceId = 'bridge-verif-1'
   const dsh = dshMock()
-  const hub = { ...hubMock(), ...hubOverride }
+  const dispatcher = dispatcherMock(dispatcherOverride)
   const engine = new BridgeEngine({
-    store, hubExecutor: hub, dshExecutor: dsh,
-    dirs: { workRoot: home, dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') },
+    store, dispatcherExecutor: dispatcher, dshExecutor: dsh,
+    dirs: { workRoot: home, dshWork: path.join(home, 'dsh-work') },
     isAlive: () => false,
     isolation: okIsolation(home),
     scratchRoot: home,
   })
-  return { store, engine, dsh, hub }
+  return { store, engine, dsh, dispatcher }
 }
 
 function taskBWithClaim(store, { fileText = null, claim = 'PASS — tôi đã ghi file xong rồi' } = {}) {
@@ -165,75 +174,79 @@ test('CONTROL — artifact ĐÚNG (verify node PASS) ⇒ approved (verified) dù
   assert.equal(diffEvents.length, 1, 'event axio.task.artifact.diff ghi đúng 1 lần cho 1 file')
 })
 
-test('TASK A — verdict Hub mang verify evidence (verify.js + reviewer) vào event verify + task projection', async () => {
+test('TASK A — dispatcher hoàn tất + artifact đúng trên đĩa ⇒ verified + verify evidence & usage trong journal', async () => {
   const home = tmpHome()
-  const { store, engine } = makeEngine(home, { admissionState: async () => ({ state: 'finished', ok: true }) })
+  const workDir = path.join(home, 'dsh-work')
+  const { store, engine } = makeEngine(home, {
+    async execute(task, { runId }) {
+      fs.mkdirSync(workDir, { recursive: true })
+      fs.writeFileSync(path.join(workDir, 'brief.md'), 'ke hoach ok', 'utf8')
+      return { ok: true, stoppedBy: 'completed', usedTokens: 900, turns: 2, toolCalls: 1, model: 'test-nim', receipts: [], error: null, runId }
+    },
+  })
   const task = {
+    workspaceBefore: beforeSnapshots.get(home),
     taskId: 'axio-goal-hv:brief', goalId: 'axio-goal-hv', name: 'brief', kind: 'analysis-dag',
-    executor: 'hub-orchestrator', idempotencyKey: 'axio:axio-goal-hv:brief', title: 'brief',
-    spec: {}, status: 'running', statusReason: 'dispatch', attempts: 1, maxAttempts: 2,
+    executor: 'axio-dispatcher', idempotencyKey: 'axio:axio-goal-hv:brief', title: 'brief',
+    spec: { writes: [{ path: 'brief.md', content: 'ke hoach ok' }], maxReviewerRepairs: 0 },
+    status: 'running', statusReason: 'dispatch', attempts: 1, maxAttempts: 2,
     sideEffects: [], budget: { tokenBudget: null, usedTokens: null, tokensUnknown: true },
-    verify: { checks: [], passed: null, ranAt: null, source: null },
-    hub: { hubTaskId: 'hubtask-1', projectRoot: 'C:\\tmp\\hub-work', final: { state: 'finished', ok: true } },
+    verify: { checks: [{ type: 'file-exists', path: 'brief.md' }, { type: 'contains', path: 'brief.md', text: 'ke hoach ok' }], passed: null, ranAt: null, source: null },
     dsh: null, lease: null, verdict: null,
   }
   store.upsertTask(task)
   store.upsertGoal({ goalId: 'axio-goal-hv', text: 'g', createdAt: new Date().toISOString(), verdict: null, tasks: [task.taskId] })
 
-  await engine.pollHubTask(task)
-  await new Promise((r) => setTimeout(r, 30))
+  await engine.dispatchDispatcher(task)
 
   assert.equal(task.status, 'done')
   assert.equal(task.verdict, 'verified')
-  assert.equal(task.verify.source, 'hub')
-  // EVIDENCE bắt buộc (mục 8): verification (verify.js) + review (reviewer verdict).
-  assert.deepEqual(task.hub.verifyEvidence.verification, { passed: true, command: 'node verify.js' })
-  assert.equal(task.hub.verifyEvidence.review.by, 'reviewer-model-x')
-  assert.equal(task.hub.verifyEvidence.review.approved, true)
+  assert.equal(task.verify.source, 'bridge-node')
+  assert.equal(task.budget.usedTokens, 900)
+  assert.equal(task.budget.tokensUnknown, false)
   const verifyEvents = store.eventsSince(0, 1000).filter((e) => e.type === 'axio.task.verify' && e.taskId === task.taskId)
   assert.equal(verifyEvents.length, 1)
-  assert.deepEqual(verifyEvents[0].payload.verification, { passed: true, command: 'node verify.js' }, 'event verify mang verification của Hub')
-  assert.equal(verifyEvents[0].payload.review.by, 'reviewer-model-x', 'event verify mang reviewer của Hub')
+  assert.equal(verifyEvents[0].payload.passed, true)
+  const runEvents = store.eventsSince(0, 1000).filter((e) => e.type === 'axio.dispatcher.run' && e.taskId === task.taskId)
+  assert.equal(runEvents.length, 1)
 })
 
-test('TASK A — Hub verify FAIL/reviewer không approved ⇒ KHÔNG approved (theo đúng verdict Hub)', async () => {
+test('TASK A — dispatcher báo completed NHƯNG artifact thiếu trên đĩa ⇒ FAIL/rejected (fail-closed)', async () => {
   const home = tmpHome()
-  const { store, engine } = makeEngine(home, {
-    admissionState: async () => ({ state: 'finished', ok: true }),
-    status: async () => ({ approved: false, rejected: true, usage: { total: 900 }, verification: { passed: false, command: 'node verify.js' }, review: { by: 'reviewer-model-x', approved: false, findings: [{ severity: 'major', note: 'thiếu file' }] } }),
-  })
+  const { store, engine } = makeEngine(home)
   const task = {
+    workspaceBefore: beforeSnapshots.get(home),
     taskId: 'axio-goal-hv2:brief', goalId: 'axio-goal-hv2', name: 'brief', kind: 'analysis-dag',
-    executor: 'hub-orchestrator', idempotencyKey: 'axio:axio-goal-hv2:brief', title: 'brief',
-    spec: {}, status: 'running', statusReason: 'dispatch', attempts: 1, maxAttempts: 2,
+    executor: 'axio-dispatcher', idempotencyKey: 'axio:axio-goal-hv2:brief', title: 'brief',
+    spec: { writes: [{ path: 'brief.md', content: 'ke hoach ok' }], maxReviewerRepairs: 0 },
+    status: 'running', statusReason: 'dispatch', attempts: 1, maxAttempts: 2,
     sideEffects: [], budget: { tokenBudget: null, usedTokens: null, tokensUnknown: true },
-    verify: { checks: [], passed: null, ranAt: null, source: null },
-    hub: { hubTaskId: 'hubtask-1', projectRoot: 'C:\\tmp\\hub-work', final: { state: 'finished', ok: true } },
+    verify: { checks: [{ type: 'file-exists', path: 'brief.md' }], passed: null, ranAt: null, source: null },
     dsh: null, lease: null, verdict: null,
   }
   store.upsertTask(task)
   store.upsertGoal({ goalId: 'axio-goal-hv2', text: 'g', createdAt: new Date().toISOString(), verdict: null, tasks: [task.taskId] })
 
-  await engine.pollHubTask(task)
-  await new Promise((r) => setTimeout(r, 30))
+  await engine.dispatchDispatcher(task)
 
-  // Hub final finished+ok NHƯNG status approved=false ⇒ verify.passed=false (fail-closed theo Hub).
-  assert.equal(task.verify.passed, false, 'approved=false ⇒ verify KHÔNG pass dù final ok')
+  // Dispatcher completed=true NHƯNG file không tồn tại ⇒ verify.passed=false (fail-closed).
+  assert.equal(task.verify.passed, false)
   assert.equal(task.status, 'failed')
   assert.equal(task.verdict, 'rejected')
-  assert.equal(task.hub.verifyEvidence.review.approved, false, 'reviewer không approved — evidence ghi nguyên trạng')
-  assert.deepEqual(task.hub.verifyEvidence.review.findings, [{ severity: 'major', note: 'thiếu file' }], 'blockers (findings) được mang về projection')
+  assert.equal(task.review?.verdict, 'rejected')
 })
 
 test('route.decided mang khối verification first-class (nguồn verify + số check khai sẵn)', () => {
   const { routeDecisions } = routeGoal({
     goalId: 'axio-goal-rv', text: 'x',
     parts: [
-      { name: 'brief', kind: 'analysis-dag', complexity: 'multi-step', needsIndependentVerify: true, spec: { verifyPlan: { checks: [{ type: 'file-exists', path: 'a.md' }] } } },
+      { name: 'brief', kind: 'analysis-dag', complexity: 'multi-step', needsIndependentVerify: true, spec: { verifyChecks: [{ type: 'file-exists', path: 'a.md' }] } },
       { name: 'note', kind: 'single-file-write', complexity: 'focused', spec: { verifyChecks: [{ type: 'file-exists', path: 'b.md' }, { type: 'contains', path: 'b.md', text: 'x' }] } },
     ],
-  }, { hubAvailable: true, dshAvailable: true })
+  }, { dispatcherAvailable: true, dshAvailable: true })
   const [a, b] = routeDecisions
-  assert.deepEqual(a.verification, { needsIndependentVerify: true, verifySource: 'hub', checksPlanned: 0 }, 'Task A: verifySource=hub (verifyPlan nằm ở spec)')
-  assert.deepEqual(b.verification, { needsIndependentVerify: false, verifySource: 'bridge-node', checksPlanned: 2 }, 'Task B: verifySource=bridge-node + 2 check khai từ part')
+  assert.equal(a.chosen, 'axio-dispatcher')
+  assert.deepEqual(a.verification, { needsIndependentVerify: true, verifySource: 'bridge-node', checksPlanned: 1 })
+  assert.equal(b.chosen, 'dsh-agent-loop')
+  assert.deepEqual(b.verification, { needsIndependentVerify: false, verifySource: 'bridge-node', checksPlanned: 2 })
 })

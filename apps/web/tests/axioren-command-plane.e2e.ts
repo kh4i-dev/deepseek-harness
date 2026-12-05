@@ -538,9 +538,9 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     await openWorkspace()
     await page.locator('[data-axio-ws-tab="apps"]').click()
     await page.locator('[data-axio-view="apps"]').waitFor({ timeout: 15_000 })
-    const card = page.locator('[data-axio-app="hub-orchestrator"]')
+    const card = page.locator('[data-axio-app="dsh-agent-loop"]')
     await card.waitFor({ timeout: 15_000 })
-    // Test connection probes the real hub daemon through the command plane.
+    // Test connection probes the native DSH adapter through the command plane.
     const testButton = card.getByRole('button', { name: 'Test connection' })
     await expect.poll(async () => testButton.count(), { timeout: 15_000 }).toBe(1)
     await testButton.click()
@@ -552,7 +552,7 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     await expect.poll(async () => card.textContent(), { timeout: 15_000 }).toContain('DISABLED')
     await expect.poll(async () => {
       const view = await bridgeGet('/orchestration') as { views?: { apps?: { executors?: { id: string; enabled?: boolean }[] } } }
-      return view.views?.apps?.executors?.find(executor => executor.id === 'hub-orchestrator')?.enabled
+      return view.views?.apps?.executors?.find(executor => executor.id === 'dsh-agent-loop')?.enabled
     }, { timeout: 15_000 }).toBe(false)
     // Re-enable restores admission; the DISABLED badge disappears and the
     // projection agrees.
@@ -561,7 +561,7 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     await expect.poll(async () => card.textContent(), { timeout: 15_000 }).not.toContain('DISABLED')
     await expect.poll(async () => {
       const view = await bridgeGet('/orchestration') as { views?: { apps?: { executors?: { id: string; enabled?: boolean }[] } } }
-      return view.views?.apps?.executors?.find(executor => executor.id === 'hub-orchestrator')?.enabled
+      return view.views?.apps?.executors?.find(executor => executor.id === 'dsh-agent-loop')?.enabled
     }, { timeout: 15_000 }).toBe(true)
   })
 
@@ -695,6 +695,35 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     expect((await page.locator('[data-axio-replay-seq="current"]').textContent()) ?? '').toContain('live @')
   })
 
+  it('Agent exchanges open their real Replay event and executor details stay keyboard accessible', { timeout: 300_000 }, async () => {
+    await openGoalCenter('focused')
+    const marker = `agt${Date.now().toString(36)}`
+    const goalId = await createGoalFromComposer(marker, `agents-${marker}.md`)
+    expect(goalId).not.toBe('')
+    await expect.poll(async () => {
+      const projection = await bridgeGet('/projection') as { goals?: { goalId: string; verdict?: string }[] }
+      return (projection.goals ?? []).find(goal => goal.goalId === goalId)?.verdict ?? 'pending'
+    }, { timeout: 180_000 }).toBe('verified')
+
+    await page.locator('[data-axio-ws-tab="agents"]').click()
+    const exchange = page.locator('[data-axio-agent-row]').first()
+    await exchange.waitFor()
+    const seq = Number(await exchange.getAttribute('data-axio-agent-seq'))
+    expect(seq).toBeGreaterThan(0)
+    await exchange.focus()
+    await exchange.press('Enter')
+    await page.locator('[data-axio-view="replay"]').waitFor()
+    await page.locator('[data-axio-replay-snapshot]').waitFor()
+    expect((await page.locator('[data-axio-replay-seq="current"]').textContent()) ?? '').toContain(`seq ${seq}/`)
+
+    await page.locator('[data-axio-ws-tab="apps"]').click()
+    const executor = page.locator('[data-axio-app="dsh-agent-loop"]')
+    await executor.focus()
+    await executor.press('Enter')
+    await page.locator('[data-axio-detail-executor="dsh-agent-loop"]').waitFor()
+    await page.locator('[data-axio-detail-close]').click()
+  })
+
   // The dispatcher path runs a REAL NIM model — without the key the router
   // honestly blocks the goal, so this test skips for the documented reason.
   it.skipIf(!process.env.AXIO_NIM_KEY)('the graph V2 overview renders the real execution flow and opens the inspector (P2)', { timeout: 300_000 }, async () => {
@@ -796,16 +825,5 @@ describe.skipIf(prerequisite !== null)('web e2e: AXIOREN bridge command plane', 
     expect(spansResult.byDsh.status).toBe(200)
     expect(spansResult.byDsh.spans, `spans for session ${sessionId}`).toBeGreaterThan(0)
     expect(spansResult.byFallback.spans).toBeGreaterThan(0)
-  })
-
-  it.skipIf(true)('the hub-routed goal fails with an honest rejected verdict', async () => {
-    await openGoalCenter('multi-step')
-    const goalId = await createGoalFromComposer('gate closure hub goal')
-    expect(goalId).not.toBe('')
-    await expect.poll(async () => page.evaluate(async (id) => {
-      const projection = await (await fetch('/axio-bridge/projection', { credentials: 'same-origin' })).json()
-      const goal = (projection.goals ?? []).find((g: { goalId: string }) => g.goalId === id)
-      return goal?.verdict ?? 'pending'
-    }, goalId), { timeout: 120_000 }).toBe('rejected')
   })
 })

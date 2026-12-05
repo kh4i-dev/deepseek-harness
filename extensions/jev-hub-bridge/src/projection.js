@@ -71,12 +71,11 @@ export function buildOrchestrationProjection(rawEvents, { generatedAt = new Date
     const lastReview = reviews[reviews.length - 1]?.payload ?? null
     const dispatcherRun = evs.findLast((event) => event.type === 'axio.dispatcher.run')?.payload
 
-    // Executor identity (P2): A=Hub (hubTaskId + runId), B=DSH (pid + spawnCount).
     let executorIdentity = null
-    if (t.executor === 'hub-orchestrator') {
-      executorIdentity = { kind: 'hub', hubTaskId: t.hub?.hubTaskId ?? null, runId: t.hub?.runId ?? null, admissionKey: t.idempotencyKey }
-    } else if (t.executor === 'dsh-agent-loop') {
+    if (t.executor === 'dsh-agent-loop') {
       executorIdentity = { kind: 'dsh', pid: t.dsh?.pid ?? null, spawnCount: t.dsh?.spawnCount ?? 0, patchFile: t.dsh?.patchFile ?? null }
+    } else if (t.executor === 'axio-dispatcher') {
+      executorIdentity = { kind: 'dispatcher', runId: t.dispatcher?.runId ?? t.loopOwner?.runId ?? null }
     }
 
     return {
@@ -160,16 +159,8 @@ export function buildOrchestrationProjection(rawEvents, { generatedAt = new Date
             lastAt: t.dsh.io.lastAt ?? null,
           }
         : null,
-      // GATE 3.5 mục 9 (census): subtask nội bộ của run Hub (từ event
-      // `axio.task.hub.subtasks` — status Hub). Thiếu event (task cũ) ⇒ null
-      // (UNKNOWN — luật §2), KHÔNG suy từ số khác.
-      hubSubtasks: t.executor === 'hub-orchestrator'
-        ? {
-            count: typeof t.hub?.subtasks?.count === 'number' ? t.hub.subtasks.count : null,
-            nodes: Array.isArray(t.hub?.subtasks?.nodes) ? t.hub.subtasks.nodes : null,
-            source: t.hub?.subtasks?.source ?? null,
-          }
-        : null,
+      // Optional legacy census field retained as null when absent.
+      hubSubtasks: null,
       gates: {
         isolation: isolation
           ? { blocked: true, code: isolation.payload?.code ?? null, at: isolation.at }

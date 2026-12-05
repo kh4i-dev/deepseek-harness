@@ -10,33 +10,13 @@
 // DSH. Lý do ghi tại README.md §"Quyết định projection". Tất cả event type dưới
 // đây sống trong projection của plugin, không trong session log.
 
-/** Executor catalog — mỗi executor một capability record (routing đọc, không hardcode model). */
-export const EXECUTORS = {
-  'hub-orchestrator': {
-    id: 'hub-orchestrator',
-    title: 'Hub orchestrator (service ngoai, DAG + verify/review + budget run)',
-    toolSupport: ['dag', 'multi-file', 'independent-verify', 'review', 'worktree', 'budget-run'],
-    latency: 'high',
-    contextCapacity: 'large',
-    costModel: 'run-budget',
-  },
-  'dsh-agent-loop': {
-    id: 'dsh-agent-loop',
-    title: 'DSH agent-loop (mot process con headless, CLI tools that)',
-    toolSupport: ['single-file', 'shell', 'fs-write', 'quick'],
-    latency: 'low',
-    contextCapacity: 'medium',
-    costModel: 'session-tokens',
-  },
-  'axio-dispatcher': {
-    id: 'axio-dispatcher',
-    title: 'Universal dispatcher (vong model/tool co policy trong workspace)',
-    toolSupport: ['single-file', 'fs-write', 'fs-read', 'tool-loop', 'budget-session'],
-    latency: 'low',
-    contextCapacity: 'medium',
-    costModel: 'session-tokens',
-  },
-}
+export {
+  EXECUTORS,
+  ROUTE_RULES,
+  routeCriteria,
+  verificationBlock,
+  routeGoal,
+} from './routing/router.js'
 
 /** Trạng thái task — machine hop le duy nhất (RECOVERY §1: khong co trang thai khac). */
 export const STATUSES = [
@@ -61,160 +41,6 @@ const TRANSITIONS = {
 
 export function canTransition(from, to) {
   return (TRANSITIONS[from] ?? []).includes(to)
-}
-
-/** 8 tiêu chí routing (ADAPTIVE_ROUTING §2) — dữ liệu có thể cung cấp cho MỘT quyết định route. */
-export function routeCriteria(input) {
-  return {
-    c1_complexity: input.complexity ?? 'unknown',
-    c2_modelCapabilities: input.capabilities ?? 'unknown',
-    c3_toolSupport: input.toolSupport ?? 'unknown',
-    // Historical chưa đủ mẫu — luật §5.3: no-op nhưng phải ghi rõ trong quyết định.
-    c4_historicalSuccess: input.historicalSuccess ?? 'chua-du-mau',
-    c5_costTokenBudget: input.costTokenBudget ?? 'unknown',
-    c6_latency: input.latency ?? 'unknown',
-    c7_contextCapacity: input.contextCapacity ?? 'unknown',
-    c8_availability: input.availability ?? 'unknown',
-  }
-}
-
-/**
- * Bộ quy tắc routing deterministic có thứ tự (ADAPTIVE_ROUTING §2 "quy tắc tổng hợp"):
- * phủ từ trên xuống; rule đầu khớp thắng. Caller không được hardcode executor —
- * caller chỉ khai NGHIỆP VỤ (kind); router quyết executor.
- */
-export const ROUTE_RULES = [
-  {
-    id: 'R0-dispatcher-tool-loop',
-    when: (part) => Boolean(part.spec?.dispatcher),
-    executor: 'axio-dispatcher',
-    reason: 'part khai spec.dispatcher ⇒ universal dispatcher chạy vòng model/tool có policy trong workspace (REVIEW-11 P2 vertical slice)',
-  },
-  {
-    id: 'R1-dag-multi-step-verify',
-    when: (part) => part.complexity === 'multi-step'
-      && (part.needsIndependentVerify === true || (part.toolNeeds ?? []).includes('dag')),
-    executor: 'hub-orchestrator',
-    reason: 'nhiều bước có thứ tự/không phụ thuộc + cần verify/review độc lập theo run ⇒ Hub orchestrator',
-  },
-  {
-    id: 'R2-single-file-write',
-    when: (part) => part.complexity === 'trivial' || part.complexity === 'focused',
-    executor: 'dsh-agent-loop',
-    reason: 'một artifact đơn, latency thấp, CLI đủ ⇒ DSH agent-loop',
-  },
-]
-
-/**
- * Khối verification của MỘT quyết định route (GATE 2 mục 8 — verify/review như
- * capability first-class): quyết định route phải khai RÕ cách kết quả sẽ được
- * kiểm chứng và bởi ai — executor 'hub-orchestrator' mang verify/review ĐỘC LẬP
- * của Hub (verify.js + reviewer fail-closed), 'dsh-agent-loop' mang verify
- * bridge-side (node chạy check trên artifact). Caller không được tự chọn nguồn —
- * dữ liệu này đi vào event `axio.route.decided`.
- */
-export function verificationBlock(part, chosen) {
-  return {
-    needsIndependentVerify: part.needsIndependentVerify === true,
-    verifySource: chosen === 'hub-orchestrator' ? 'hub' : chosen === 'dsh-agent-loop' ? 'bridge-node' : null,
-    checksPlanned: Array.isArray(part.verifyChecks) ? part.verifyChecks.length : (Array.isArray(part.spec?.verifyChecks) ? part.spec.verifyChecks.length : 0),
-  }
-}
-
-/**
- * Route một goal thành danh sách task. Mỗi part của goal là NGHIỆP VỤ;
- * executor do ROUTE_RULES quyết. Trả { tasks, routeDecisions }.
- *
- * @param {object} goal  { goalId, text, parts: [{name, kind, complexity, toolNeeds?, needsIndependentVerify?, spec}] }
- * @param {object} env   { hubAvailable: boolean, dshAvailable: boolean, ... }
- */
-export function routeGoal(goal, env = {}) {
-  const tasks = []
-  const routeDecisions = []
-  for (const part of goal.parts ?? []) {
-    const availability = {}
-    const hubAvail = env.hubAvailable === true
-    const dshAvail = env.dshAvailable === true
-    let rule = ROUTE_RULES.find((r) => {
-      try { return r.when(part) === true } catch { return false }
-    })
-    let chosen = rule?.executor ?? null
-    let reason = rule?.reason ?? 'khong rule khop'
-    // Availability chặn: executor chọn mà hạ tầng không sống ⇒ dừng có verdict rõ (không rơi mù sang executor khác).
-    if (chosen === 'hub-orchestrator' && !hubAvail) {
-      chosen = null
-      reason = 'hub-orchestrator được chọn theo rule nhưng Hub service không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked'
-    }
-    if (chosen === 'dsh-agent-loop' && !dshAvail) {
-      chosen = null
-      reason = 'dsh-agent-loop được chọn theo rule nhưng DSH CLI không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked'
-    }
-    if (chosen === 'axio-dispatcher' && env.dispatcherAvailable !== true) {
-      chosen = null
-      reason = 'axio-dispatcher được chọn theo rule nhưng không có model thật (thiếu NIM key) ⇒ KHÔNG fallback mù, task blocked'
-    }
-    // G2: adapter bị operator disable (Apps Center) ⇒ không nhận task mới; lý do
-    // ghi rõ thay vì availability mù — không fallback sang executor khác.
-    const disabledAdapters = env.disabledAdapters instanceof Set ? env.disabledAdapters : new Set(env.disabledAdapters ?? [])
-    if (chosen !== null && disabledAdapters.has(chosen)) {
-      const disabledId = chosen
-      chosen = null
-      reason = `${disabledId} được rule chọn nhưng adapter đang bị operator disable (Apps Center) ⇒ KHÔNG fallback mù, task blocked`
-    }
-    const criteria = routeCriteria({
-      complexity: part.complexity,
-      capabilities: chosen ? EXECUTORS[chosen]?.title : 'khong-chon',
-      toolSupport: chosen ? (EXECUTORS[chosen]?.toolSupport ?? []).join('+') : 'khong-chon',
-      historicalSuccess: 'chua-du-mau',
-      costTokenBudget: chosen === 'hub-orchestrator' ? 'run-budget(hub)' : 'session-tokens(dsh)',
-      latency: chosen ? EXECUTORS[chosen]?.latency : 'unknown',
-      contextCapacity: chosen ? EXECUTORS[chosen]?.contextCapacity : 'unknown',
-      availability: chosen === 'hub-orchestrator' ? (hubAvail ? 'hub-ok' : 'hub-unavailable') : (dshAvail ? 'dsh-ok' : 'dsh-unavailable'),
-    })
-    // Verify checks: MỘT quy tắc đọc — part.verifyChecks (cấp part) hoặc
-    // part.spec.verifyChecks (khuôn driver GATE 2 dùng) — khớp verificationBlock().
-    // BUG GATE 2.1 đã vá: trước đây routeGoal chỉ đọc part.verifyChecks trong khi
-    // driver khai trong spec ⇒ task.verify.checks rỗng ⇒ verify "pass" khuyết
-    // (results=0) — reviewer P1 bắt được ca này (verify-evidence-invalid).
-    const verifyChecks = part.verifyChecks ?? part.spec?.verifyChecks ?? []
-    const taskId = `axio-${goal.goalId}-${part.name}`
-    const task = {
-      taskId,
-      goalId: goal.goalId,
-      name: part.name,
-      kind: part.kind,
-      executor: chosen, // null ⇒ blocked ngay khi dispatch
-      idempotencyKey: `axio:${goal.goalId}:${part.name}`,
-      title: part.title ?? part.name,
-      spec: part.spec ?? {},
-      complexity: part.complexity ?? 'unknown',
-      // GATE 2.1 (P2 — projection chuẩn hoá): phụ thuộc nghiệp vụ khai ở part,
-      // đi vào planned event để projection dựng lại được từ events.jsonl.
-      dependencies: Array.isArray(part.dependsOn) ? part.dependsOn.map(String) : [],
-      status: chosen === null ? 'blocked' : 'accepted',
-      statusReason: chosen === null ? reason : null,
-      attempts: 0,
-      maxAttempts: part.maxAttempts ?? 2,
-      sideEffects: [],
-      budget: { tokenBudget: part.tokenBudget ?? null, usedTokens: null, tokensUnknown: true },
-      verify: { checks: verifyChecks, passed: null, ranAt: null, source: null },
-      hub: null,
-      dsh: null,
-      lease: null,
-      verdict: null,
-    }
-    tasks.push(task)
-    routeDecisions.push({
-      at: new Date().toISOString(),
-      taskId,
-      ruleId: chosen === null ? (rule?.id ?? 'no-rule') : rule.id,
-      chosen,
-      criteria,
-      verification: verificationBlock(part, chosen),
-      reason,
-    })
-  }
-  return { tasks, routeDecisions }
 }
 
 /** Idempotency key của một side-effect (write) — dùng cho journal + double-write check. */

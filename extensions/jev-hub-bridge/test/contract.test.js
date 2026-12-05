@@ -7,7 +7,7 @@ import {
   EXECUTORS, ROUTE_RULES, STATUSES, canTransition, routeGoal, writeIdOf, goalVerdict, classifyFailure,
 } from '../src/contract.js'
 
-test('route: multi-step + cần verify độc lập → hub-orchestrator', () => {
+test('route: multi-step + cần verify độc lập → axio-dispatcher', () => {
   const goal = {
     goalId: 'axio-goal-t1',
     text: 'soạn tài liệu nghiệm thu',
@@ -15,11 +15,11 @@ test('route: multi-step + cần verify độc lập → hub-orchestrator', () =>
       { name: 'brief', kind: 'analysis-dag', complexity: 'multi-step', needsIndependentVerify: true, spec: {} },
     ],
   }
-  const { tasks, routeDecisions } = routeGoal(goal, { hubAvailable: true, dshAvailable: true })
+  const { tasks, routeDecisions } = routeGoal(goal, { dshAvailable: true, dispatcherAvailable: true })
   assert.equal(tasks.length, 1)
-  assert.equal(tasks[0].executor, 'hub-orchestrator')
-  assert.equal(routeDecisions[0].ruleId, 'R1-dag-multi-step-verify')
-  assert.equal(routeDecisions[0].chosen, 'hub-orchestrator')
+  assert.equal(tasks[0].executor, 'axio-dispatcher')
+  assert.equal(routeDecisions[0].ruleId, 'R1-multi-step-dispatcher')
+  assert.equal(routeDecisions[0].chosen, 'axio-dispatcher')
 })
 
 test('route: focused/trivial → dsh-agent-loop', () => {
@@ -27,7 +27,7 @@ test('route: focused/trivial → dsh-agent-loop', () => {
     goalId: 'axio-goal-t2',
     text: 'ghi ghi chú',
     parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: {} }],
-  }, { hubAvailable: true, dshAvailable: true })
+  }, { dshAvailable: true, dispatcherAvailable: true })
   assert.equal(tasks[0].executor, 'dsh-agent-loop')
 })
 
@@ -36,10 +36,10 @@ test('route: executor chọn nhưng hạ tầng không sống ⇒ KHÔNG fallbac
     goalId: 'axio-goal-t3',
     text: 'x',
     parts: [{ name: 'brief', kind: 'analysis-dag', complexity: 'multi-step', needsIndependentVerify: true, spec: {} }],
-  }, { hubAvailable: false, dshAvailable: true })
+  }, { dshAvailable: true, dispatcherAvailable: false })
   assert.equal(tasks[0].executor, null)
   assert.equal(tasks[0].status, 'blocked')
-  assert.match(routeDecisions[0].reason, /không khả dụng/)
+  assert.match(routeDecisions[0].reason, /không có model thật|không khả dụng/)
 })
 
 test('route decision ghi đủ 8 tiêu chí + historical ghi rõ "chưa đủ mẫu"', () => {
@@ -50,7 +50,7 @@ test('route decision ghi đủ 8 tiêu chí + historical ghi rõ "chưa đủ m�
       { name: 'a', complexity: 'multi-step', needsIndependentVerify: true, spec: {} },
       { name: 'b', complexity: 'focused', spec: {} },
     ],
-  }, { hubAvailable: true, dshAvailable: true })
+  }, { dshAvailable: true, dispatcherAvailable: true })
   for (const d of routeDecisions) {
     const keys = Object.keys(d.criteria)
     assert.equal(keys.length, 8, `8 tiêu chí, nhận ${keys.join(',')}`)
@@ -100,9 +100,10 @@ test('phân loại lỗi: crash/timeout/unknown theo dấu hiệu (ADAPTIVE_ROUT
   assert.equal(classifyFailure({ shaMismatch: true }), 'unknown')
 })
 
-test('executor catalog có 3 executor với toolSupport phân biệt', () => {
-  assert.ok(EXECUTORS['hub-orchestrator'].toolSupport.includes('dag'))
+test('executor catalog có 2 executor native với toolSupport phân biệt', () => {
+  assert.ok(EXECUTORS['axio-dispatcher'].toolSupport.includes('dag'))
   assert.ok(EXECUTORS['dsh-agent-loop'].toolSupport.includes('single-file'))
+  assert.equal(Object.keys(EXECUTORS).length, 2)
   assert.equal(ROUTE_RULES.length, 3)
   assert.equal(STATUSES.length, 9)
 })

@@ -18,6 +18,7 @@ import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
+import { requestSidecar } from './sidecar-client.js'
 
 export function sha256(text) {
   return createHash('sha256').update(text, 'utf8').digest('hex')
@@ -227,8 +228,6 @@ function applyEventToState(state, e) {
         // dispatch event twice (append then load) must not double-count a spawn.
         const attempt = Number.isInteger(p.attempt) ? p.attempt : (task.dsh?.attempt ?? 0) + 1
         task.dsh = { ...(task.dsh ?? {}), pid: p.pid ?? task.dsh?.pid ?? null, attempt, spawnCount: Math.max(task.dsh?.spawnCount ?? 0, attempt), exitCode: task.dsh?.exitCode ?? null }
-      } else if (p.executor === 'hub-orchestrator') {
-        task.hub = { ...(task.hub ?? {}), hubTaskId: p.hubTaskId ?? task.hub?.hubTaskId ?? null, runId: p.runId ?? task.hub?.runId ?? null, admissionKey: task.idempotencyKey }
       }
       break
     }
@@ -406,12 +405,15 @@ function applyEventToState(state, e) {
 }
 
 export class BridgeStore {
-  constructor(homeDir) {
+  constructor(homeDir, { sidecar = null } = {}) {
     this.homeDir = homeDir
     this.eventsPath = path.join(homeDir, 'events.jsonl')
     this.statePath = path.join(homeDir, 'state.json')
     this.state = { version: 1, instanceId: null, startedAt: null, goals: [], tasks: [], eventSeq: 0 }
     this.listeners = new Set()
+    // When present, the independent Rust process is the only writer. This store
+    // keeps the historical synchronous API and a local read/snapshot cache.
+    this.sidecar = sidecar
   }
 
   /** The log determines durable state; snapshots are replaceable checkpoints. */
@@ -429,8 +431,14 @@ export class BridgeStore {
     return this.state
   }
 
-  /** Hold an OS-released SQLite write lock for this home until close or process death. */
+  /** Verify the Rust writer or hold the legacy SQLite lock until close/process death. */
   acquireWriter() {
+    if (this.sidecar) {
+      if (this.sidecarReady) return
+      requestSidecar({ ...this.sidecar, request: { op: 'ping' } })
+      this.sidecarReady = true
+      return
+    }
     if (this.writerDb) return
     fs.mkdirSync(this.homeDir, { recursive: true })
     const db = new DatabaseSync(path.join(this.homeDir, 'writer.sqlite'))
@@ -441,8 +449,12 @@ export class BridgeStore {
     this.writerDb = db
   }
 
-  /** Release only this store's writer ownership. */
+  /** Release this store's readiness or legacy writer ownership, never the sidecar process. */
   close() {
+    if (this.sidecar) {
+      this.sidecarReady = false
+      return
+    }
     if (!this.writerDb) return
     this.writerDb.close(); this.writerDb = null
   }
@@ -459,22 +471,29 @@ export class BridgeStore {
   /** Ghi 1 event + cap nhat state + flush state.json (atomic). */
   append(type, { goalId = null, taskId = null, payload = {} } = {}) {
     if (this.failed) throw journalError('writer failed; restart and reconcile before further effects')
-    const temporaryOwner = !this.writerDb
+    const temporaryOwner = !this.sidecar && !this.writerDb
     this.acquireWriter()
     try {
-      const canonical = readEventsFile(this.eventsPath)
-      const head = canonical.at(-1)?.seq ?? 0
-      if (head !== this.eventSeq) throw journalError('writer state is stale; reload canonical events')
-      const event = { seq: head + 1, at: new Date().toISOString(), type, goalId, taskId, payload }
-      // Torn tail (crash giữa append): canonical đã bỏ dòng dở — truncate file về
-      // đúng phần hợp lệ TRƯỚC khi ghi event mới, nếu không dòng dở sẽ nằm giữa
-      // log và lần load sau fail-closed vì corrupt middle line.
-      const raw = fs.existsSync(this.eventsPath) ? fs.readFileSync(this.eventsPath, 'utf8') : ''
-      if (raw.length > 0 && !raw.endsWith('\n')) {
-        fs.writeFileSync(this.eventsPath, canonical.map(item => JSON.stringify(item)).join('\n') + '\n', 'utf8')
+      let event
+      if (this.sidecar) {
+        const response = requestSidecar({ ...this.sidecar, request: { op: 'append', type, goalId, taskId, payload } })
+        event = response.event
+        if (!event || event.seq !== this.eventSeq + 1 || event.type !== type) throw journalError('sidecar returned an unexpected event; restart and reconcile')
+      } else {
+        const canonical = readEventsFile(this.eventsPath)
+        const head = canonical.at(-1)?.seq ?? 0
+        if (head !== this.eventSeq) throw journalError('writer state is stale; reload canonical events')
+        event = { seq: head + 1, at: new Date().toISOString(), type, goalId, taskId, payload }
+        // Torn tail (crash giữa append): canonical đã bỏ dòng dở — truncate file về
+        // đúng phần hợp lệ TRƯỚC khi ghi event mới, nếu không dòng dở sẽ nằm giữa
+        // log và lần load sau fail-closed vì corrupt middle line.
+        const raw = fs.existsSync(this.eventsPath) ? fs.readFileSync(this.eventsPath, 'utf8') : ''
+        if (raw.length > 0 && !raw.endsWith('\n')) {
+          fs.writeFileSync(this.eventsPath, canonical.map(item => JSON.stringify(item)).join('\n') + '\n', 'utf8')
+        }
+        const fd = fs.openSync(this.eventsPath, 'a')
+        try { fs.writeFileSync(fd, `${JSON.stringify(event)}\n`, 'utf8'); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
       }
-      const fd = fs.openSync(this.eventsPath, 'a')
-      try { fs.writeFileSync(fd, `${JSON.stringify(event)}\n`, 'utf8'); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
       // Fold the appended event into memory so a live host reads the same state a
       // restart would rebuild from the journal; without this, a task stays absent
       // from the registry until the next load().

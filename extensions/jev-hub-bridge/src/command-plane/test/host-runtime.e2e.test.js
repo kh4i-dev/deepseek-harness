@@ -10,12 +10,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { BridgeStore } from '../../store.js'
 import { BridgeEngine } from '../../engine.js'
-import { HubExecutor } from '../../hub-executor.js'
 import { createCommandPlane } from '../plane.js'
 import { createBridgeStorePorts } from '../bridge-store.js'
 import { createBridgeEnginePorts } from '../bridge-engine.js'
@@ -34,27 +32,6 @@ async function waitUntil(fn, { timeoutMs = 4000, step = 20 } = {}) {
   return fn()
 }
 
-function readBody(req) {
-  return new Promise((resolve) => {
-    const chunks = []
-    req.on('data', (chunk) => chunks.push(chunk))
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
-  })
-}
-
-async function startHub(projectRoot) {
-  const server = http.createServer(async (req, res) => {
-    await readBody(req)
-    const json = (status, payload) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(payload)) }
-    if (req.method === 'GET' && req.url === '/v1/health') return json(200, { ok: true, project_root: projectRoot })
-    if (req.method === 'PUT' && req.url === '/v1/config') return json(200, { ok: true })
-    if (req.method === 'POST' && req.url === '/v1/orchestrator/run') return json(202, { ok: true, data: { taskId: `hub-${Date.now()}`, runId: `run-${Date.now()}`, state: 'accepted' } })
-    return json(404, { error: 'not found' })
-  })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return { server, url: `http://127.0.0.1:${server.address().port}` }
-}
-
 function seedStore(home, taskIds = ['t1']) {
   let store = new BridgeStore(home)
   store.load()
@@ -64,7 +41,7 @@ function seedStore(home, taskIds = ['t1']) {
     store.append('axio.task.planned', {
       goalId: 'g1',
       taskId,
-      payload: { taskId, name: `name-${taskId}`, executor: 'hub-orchestrator', idempotencyKey: `axio:g1:${taskId}`, status: 'accepted', spec: { description: `demo ${taskId}`, pool: ['axio-mock/planner'] } },
+      payload: { taskId, name: `name-${taskId}`, executor: 'dsh-agent-loop', idempotencyKey: `axio:g1:${taskId}`, status: 'accepted', spec: { description: `demo ${taskId}`, writes: [] } },
     })
   }
   store.close()
@@ -77,14 +54,31 @@ function seedStore(home, taskIds = ['t1']) {
 /** Build a host that owns a real engine plus runtime-owned worker handles. */
 async function buildHost({ owner1 = 'plane-a', owner2 = 'plane-b' } = {}, taskIds = ['t1']) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-host-runtime-'))
-  const dirs = { workRoot: path.join(home, 'work'), dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') }
+  const dirs = { workRoot: path.join(home, 'work'), dshWork: path.join(home, 'dsh-work') }
   for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true })
   const store = seedStore(home, taskIds)
-  const hub = await startHub(dirs.hubWork)
-  const hubExecutor = new HubExecutor({ hubUrl: hub.url })
-  const engine = new BridgeEngine({ store, hubExecutor, dshExecutor: null, dirs, maxWorkers: 2, log: () => {} })
+  const pendingExits = []
+  let spawns = 0
+  const dshExecutor = {
+    cliEntry: 'controlled',
+    spawn() {
+      spawns += 1
+      return {
+        pid: 520000 + spawns,
+        outPath: 'out',
+        errPath: 'err',
+        exitPromise: new Promise((resolve) => pendingExits.push(resolve)),
+      }
+    },
+    isAlive: () => false,
+    dispose() {
+      while (pendingExits.length > 0) pendingExits.pop()({ code: null, signal: 'SIGKILL', killed: true, stdoutTail: '' })
+    },
+  }
+  const isolation = { ok: true, scratchRoot: home, dshHome: home, agentsHome: home }
+  const engine = new BridgeEngine({ store, dshExecutor, dirs, isolation, scratchRoot: home, maxWorkers: 2, log: () => {} })
   const storePorts = createBridgeStorePorts(store)
-  const enginePorts = createBridgeEnginePorts({ engine, store, hubExecutor })
+  const enginePorts = createBridgeEnginePorts({ engine, store })
 
   const handles = new Map()
   const desktops = new Map()
@@ -116,9 +110,9 @@ async function buildHost({ owner1 = 'plane-a', owner2 = 'plane-b' } = {}, taskId
     })
   }
   return {
-    home, dirs, store, engine, hub, handles, hostPorts, planes,
+    home, dirs, store, engine, dshExecutor, isolation, handles, hostPorts, planes,
     setKillable: (value) => { killable = value },
-    cleanup: () => { hub.server.close(); store.close() },
+    cleanup: () => { void engine.stop(); store.close() },
   }
 }
 
@@ -238,7 +232,7 @@ test('AC4 — a supervised stop is terminal: the engine never retries the stoppe
 })
 
 test('admission gate closes and reopens dispatch, and the gate survives restart', async () => {
-  const host = await buildHost({ }, ['t1', 't2'])
+  const host = await buildHost({ }, ['t2'])
   try {
     const paused = await host.planes['plane-a'].execute({ command: 'dispatch.pause', payload: { requestId: 'gate-pause-01', reason: 'operator pause' }, principal: SUPERVISOR })
     assert.equal(paused.code, 'OK', paused.reason ?? '')
@@ -264,7 +258,7 @@ test('admission gate closes and reopens dispatch, and the gate survives restart'
     assert.equal(host.store.eventsSince(0, 10000).filter((event) => event.type === 'axio.task.dispatched' && event.taskId === 't2').length, 1, 'no duplicate dispatch after the refusal')
     // Rebuild the engine from the canonical journal: the closed gate is restored.
     await host.planes['plane-a'].execute({ command: 'dispatch.pause', payload: { requestId: 'gate-pause-02', reason: 'pause before restart' }, principal: SUPERVISOR })
-    const reopened = new BridgeEngine({ store: host.store, hubExecutor: new HubExecutor({ hubUrl: host.hub.url }), dshExecutor: null, dirs: host.dirs, maxWorkers: 2, log: () => {} })
+    const reopened = new BridgeEngine({ store: host.store, dshExecutor: host.dshExecutor, dirs: host.dirs, isolation: host.isolation, scratchRoot: host.home, maxWorkers: 2, log: () => {} })
     assert.equal(reopened.dispatchGate.open, false, 'a paused gate must survive restart')
   } finally { host.cleanup() }
 })

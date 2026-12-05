@@ -1,8 +1,8 @@
 [package]
 name = "axio-sidecar"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
-description = "POC: Rust sidecar owning the canonical event journal (events.jsonl), the single-writer lock (writer.sqlite) and ConPTY/Job worker supervision for AXIOREN bridge"
+description = "Rust sidecar owning the canonical event journal (events.jsonl), the single-writer lock (writer.sqlite) and ConPTY/Job worker supervision for AXIOREN bridge"
 license = "MIT"
 
 # Standalone crate: not part of any parent cargo workspace.

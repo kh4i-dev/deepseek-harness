@@ -15,6 +15,7 @@ import path from 'node:path'
 import { BridgeStore, sha256, readEventsFile } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
 import { resolveDshIsolation, isolationEvidence } from '../src/isolation.js'
+import { inventoryWorkspace } from '../src/workspace-inventory.js'
 
 function tmpHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'axio-once-'))
@@ -37,28 +38,20 @@ function dshMock() {
   }
 }
 
-function hubMock() {
-  const admissions = new Map() // idempotencyKey → taskId (Hub CHỦ admission theo key)
+/** Mock Universal Dispatcher cho exactly-once & idempotency tests. */
+function dispatcherMock(workDir) {
   return {
-    admitLog: [],
-    admitCalls: 0,
-    async health() { return { project_root: 'C:\\tmp\\hub-work' } },
-    async ensurePlanner() { return true },
-    async admit({ idempotencyKey, title }) {
-      this.admitCalls += 1
-      if (admissions.has(idempotencyKey)) {
-        // Hub thật: cùng key ⇒ 409 + trả lại CÙNG task (không tạo run thứ hai).
-        return { status: 409, taskId: admissions.get(idempotencyKey), runId: 'run-1', state: 'running' }
+    available: true,
+    calls: [],
+    modelIdentity: { model: 'test-nim', provider: 'nvidia-nim' },
+    async execute(task, { runId }) {
+      this.calls.push({ taskId: task.taskId, idempotencyKey: task.idempotencyKey, runId })
+      if (workDir) {
+        fs.mkdirSync(workDir, { recursive: true })
+        fs.writeFileSync(path.join(workDir, 'brief.md'), 'brief ok', 'utf8')
       }
-      const taskId = `hubtask-${admissions.size + 1}`
-      admissions.set(idempotencyKey, taskId)
-      this.admitLog.push({ idempotencyKey, taskId, title })
-      return { status: 202, taskId, runId: 'run-1', state: 'queued' }
+      return { ok: true, stoppedBy: 'completed', usedTokens: 120, turns: 1, toolCalls: 0, model: 'test-nim', receipts: [], error: null }
     },
-    admissionCount(key) { return admissions.has(key) ? 1 : 0 },
-    admissionTask(key) { return admissions.get(key) ?? null },
-    async admissionState() { return { state: 'running' } },
-    async status() { return { approved: true, usage: { total: 100 } } },
   }
 }
 
@@ -67,10 +60,11 @@ function makeEngine(home) {
   store.load()
   store.state.instanceId = 'bridge-once-1'
   const dsh = dshMock()
-  const hub = hubMock()
+  const dshWork = path.join(home, 'dsh-work')
+  const dispatcher = dispatcherMock(dshWork)
   const engine = new BridgeEngine({
-    store, hubExecutor: hub, dshExecutor: dsh,
-    dirs: { workRoot: home, dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') },
+    store, dispatcherExecutor: dispatcher, dshExecutor: dsh,
+    dirs: { workRoot: home, dshWork },
     isAlive: () => false,
     // GATE 2.1 P0: engine dựng như production — isolation resolve trước khi dispatch.
     isolation: isolationEvidence(resolveDshIsolation({
@@ -79,20 +73,20 @@ function makeEngine(home) {
     })),
     scratchRoot: home,
   })
-  return { store, engine, dsh, hub }
+  return { store, engine, dsh, dispatcher }
 }
 
 const GOAL = {
   text: 'hardening exactly-once',
   parts: [
-    { name: 'brief', kind: 'analysis-dag', complexity: 'multi-step', needsIndependentVerify: true, spec: { description: 'PHU THUOC: dag 2 cap' } },
+    { name: 'brief', kind: 'analysis-dag', complexity: 'multi-step', needsIndependentVerify: true, spec: { writes: [{ path: 'brief.md', content: 'brief ok' }], verifyChecks: [{ type: 'file-exists', path: 'brief.md' }] } },
     { name: 'note', kind: 'single-file-write', complexity: 'focused', spec: { writes: [{ path: 'axio-note.md', content: 'noi dung exactly-once' }] } },
   ],
 }
 
 test('(d) POST /goal trùng goalId: store 1 goal, dispatch count + spawn count KHÔNG tăng', async () => {
   const home = tmpHome()
-  const { store, engine, dsh, hub } = makeEngine(home)
+  const { store, engine, dsh, dispatcher } = makeEngine(home)
 
   const first = engine.acceptGoal({ ...GOAL, goalId: 'axio-goal-once-1' })
   await new Promise((r) => setTimeout(r, 30)) // dispatch async chạy xong
@@ -108,19 +102,12 @@ test('(d) POST /goal trùng goalId: store 1 goal, dispatch count + spawn count K
   for (const e of events) {
     if (e.type === 'axio.task.dispatched') dispatchedPerTask[e.taskId] = (dispatchedPerTask[e.taskId] ?? 0) + 1
   }
-  // Task A (hub) có thể dispatch lần đầu; task B (dsh) 1 lần —KHÔNG task nào tăng vì goal trùng.
   const dispatchedAfterSecond = readEventsFile(store.eventsPath).filter((e) => e.type === 'axio.task.dispatched').length
   assert.equal(dispatchedAfterSecond, Object.keys(dispatchedPerTask).length, 'goal trùng KHÔNG phát thêm event dispatched mới')
 
   assert.equal(dsh.calls.length, 1, `Task B spawn ĐÚNG 1 process (nhận ${dsh.calls.length})`)
-  assert.equal(dshMockAdmissionKey(events, 'axio:axio-goal-once-1:note'), null, 'task B không lên Hub')
-  assert.equal(hub.admitLog.filter((a) => a.idempotencyKey === 'axio:axio-goal-once-1:brief').length, 1, 'Task A admission đúng 1 lần theo key')
+  assert.equal(dispatcher.calls.length, 1, `Task A (axio-dispatcher) execute ĐÚNG 1 lần (nhận ${dispatcher.calls.length})`)
 })
-
-function dshMockAdmissionKey(events, key) {
-  const e = events.find((e) => e.type === 'axio.task.dispatched' && e.payload?.executor === 'hub-orchestrator' && e.taskId?.endsWith(':note'))
-  return e ? key : null
-}
 
 test('(a+b) dispatch count (events) == spawn count (mock log) cho Task B qua cả retry path', async () => {
   const home = tmpHome()
@@ -151,24 +138,45 @@ test('(a+b) dispatch count (events) == spawn count (mock log) cho Task B qua c�
   assert.equal(task.dsh.spawnCount, 2, 'task.dsh.spawnCount (accounting trong task) = 2')
 })
 
-test('(c) Hub idempotency admission: resubmit cùng key ⇒ CÙNG hubTaskId, count=1 (không run thứ hai)', async () => {
+test('(c) Universal dispatcher reconcile idempotent: side-effect đã đủ trên đĩa ⇒ KHÔNG execute lại', async () => {
   const home = tmpHome()
-  const { store, engine, hub } = makeEngine(home)
-  const goal = engine.acceptGoal({ ...GOAL, goalId: 'axio-goal-once-3' })
-  const task = store.getTask(goal.tasks[0].taskId)
-  await new Promise((r) => setTimeout(r, 30))
-  const firstTaskId = task.hub.hubTaskId
-
-  // Crash + resubmit CÙNG key (đường reconcileHub) — Hub phải trả CÙNG admission.
-  engine.setTask(task, 'interrupted', 'bridge chết giữa chừng (test)')
-  await engine.reconcileHub(task, 'reconcile-on-boot (test)')
-  await new Promise((r) => setTimeout(r, 10))
-
-  assert.equal(hub.admissionCount(task.idempotencyKey), 1, 'Hub chỉ có MỘT admission cho key (count=1)')
-  assert.equal(task.hub.hubTaskId, firstTaskId, 'hubTaskId KHÔNG đổi sau resubmit')
-  assert.equal(hub.admitLog.length, 1, 'admitLog (nguồn mock) đúng 1 bản ghi admission')
-  const dispatchHubEvents = readEventsFile(store.eventsPath).filter((e) => e.type === 'axio.task.dispatched' && e.payload?.executor === 'hub-orchestrator')
-  assert.equal(dispatchHubEvents.length, 2, '2 event dispatched (lần đầu + resubmit) là QUAN SÁT, không phải 2 admission')
+  const content = 'brief ok'
+  fs.mkdirSync(path.join(home, 'dsh-work'), { recursive: true })
+  const workspaceBefore = inventoryWorkspace(path.join(home, 'dsh-work'))
+  fs.writeFileSync(path.join(home, 'dsh-work', 'brief.md'), content, 'utf8')
+  const { store, engine, dispatcher } = makeEngine(home)
+  const task = {
+    workspaceBefore,
+    taskId: 'axio-goal-once-3:brief',
+    goalId: 'axio-goal-once-3',
+    name: 'brief',
+    kind: 'analysis-dag',
+    executor: 'axio-dispatcher',
+    idempotencyKey: 'axio:axio-goal-once-3:brief',
+    title: 'brief',
+    spec: { writes: [{ path: 'brief.md', content }], verifyChecks: [{ type: 'file-exists', path: 'brief.md' }] },
+    status: 'interrupted',
+    statusReason: 'boot recovery',
+    attempts: 1,
+    maxAttempts: 2,
+    sideEffects: [{
+      writeId: 'axio:axio-goal-once-3:brief:w1',
+      path: 'brief.md',
+      content,
+      expectedSha256: sha256(content),
+      acknowledgedAt: null,
+      reconciledFrom: null,
+    }],
+    budget: { tokenBudget: null, usedTokens: null, tokensUnknown: true },
+    verify: { checks: [{ type: 'file-exists', path: 'brief.md' }], passed: null, ranAt: null, source: null },
+    dsh: null, lease: null, verdict: null,
+  }
+  store.upsertTask(task)
+  store.upsertGoal({ goalId: 'axio-goal-once-3', text: 'idempotent', createdAt: new Date().toISOString(), verdict: null, tasks: [task.taskId] })
+  await engine.reconcileDsh(task, 'reconcile-on-boot (test)')
+  assert.equal(dispatcher.calls.length, 0, 'side-effect đã đủ ⇒ không execute dispatcher lại')
+  assert.equal(task.status, 'done')
+  assert.equal(task.verdict, 'verified')
 })
 
 test('(e) independent write audit: 3 nguồn độc lập cùng khẳng định "ghi đúng 1 lần, không spawn lại"', async () => {
@@ -178,7 +186,7 @@ test('(e) independent write audit: 3 nguồn độc lập cùng khẳng định 
   fs.mkdirSync(path.join(home, 'dsh-work'), { recursive: true })
   fs.writeFileSync(path.join(home, 'dsh-work', 'axio-note.md'), content, 'utf8')
 
-  const { store, engine, dsh, hub } = makeEngine(home)
+  const { store, engine, dsh } = makeEngine(home)
   // Goal MỘT part (chỉ Task B) — verdict của goal không phụ thuộc task khác.
   const goal = engine.acceptGoal({
     text: 'audit 3 nguon',
@@ -215,5 +223,4 @@ test('(e) independent write audit: 3 nguồn độc lập cùng khẳng định 
   assert.equal(task.status, 'done')
   const verdicts = events.filter((e) => e.type === 'axio.verdict.issued')
   assert.equal(verdicts.length, 1, 'verdict.issued đúng 1 lần')
-  assert.ok(hub.admitLog.every((a) => a.idempotencyKey !== task.idempotencyKey), 'Task B không bao giờ chạm Hub admission')
 })

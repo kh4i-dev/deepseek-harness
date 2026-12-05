@@ -6,7 +6,7 @@ import vm from 'node:vm'
 // Expose the unmodified view inside the bundle factory for isolated rendering.
 function loadViews() {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-    .replace('function apply(ctx) {', 'globalThis.__views = { ReplayView, WorkspaceStatusStrip, GraphView, GraphV2View, ReviewWorkspace, BoardView, AppsView, InspectorOverview }; function apply(ctx) {')
+    .replace('function apply(ctx) {', 'globalThis.__views = { ReplayView, WorkspaceStatusStrip, GraphView, GraphV2View, ReviewWorkspace, BoardView, AppsView, AgentsView, InspectorOverview }; function apply(ctx) {')
   let factory
   const sandbox = { window: { __ModuleLoader__: { load: (definition) => { factory = definition.factory } } }, console, URL, setTimeout, clearTimeout, setInterval, clearInterval, fetch: () => {} }
   vm.runInNewContext(source, sandbox)
@@ -80,6 +80,18 @@ test('Review goal heading opens the goal inspector', () => {
   assert.equal(opened.length, 1)
   assert.equal(opened[0].kind, 'goal')
   assert.equal(opened[0].id, 'g1')
+})
+
+test('Agent exchange opens Replay at its canonical event sequence', () => {
+  const { AgentsView } = loadViews()
+  const selected = []
+  const data = { views: { agents: { exchanges: [{ seq: 7, kind: 'review', from: 'reviewer', to: 'worker', summary: 'approved', at: '2026-12-01T00:00:00Z' }] } } }
+  const tree = flatten(AgentsView({ data, onOpenReplay: (seq) => selected.push(seq) }))
+  const row = tree.find((item) => item?.props?.['data-axio-agent-seq'] === 7)
+  assert.equal(row.props.type, 'button')
+  assert.equal(row.props['aria-label'], 'Replay review exchange at event 7')
+  row.props.onClick()
+  assert.deepEqual(selected, [7])
 })
 
 test('admission pause stays available without a known state; unsupported commands stay disabled', () => {

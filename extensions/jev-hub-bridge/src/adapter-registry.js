@@ -3,16 +3,14 @@
 // MỘT NGUỒN cho describe/probe/enable/disable của từng executor. Nguyên tắc:
 //   - Describe đọc capability TỰ TUYÊN BỐ của executor (budgetCapability /
 //     describeCapabilities) + catalog tĩnh; không bịa capability không có.
-//   - Probe là phản hồi runtime THẬT (hub health, DSH spawn gate, dispatcher
-//     config); probe không được thì báo UNKNOWN — không giả HEALTHY.
+//   - Probe là phản hồi runtime THẬT (DSH spawn gate, dispatcher config);
+//     probe không được thì báo UNKNOWN/UNSUPPORTED — không giả HEALTHY.
 //   - Enable/disable là SỰ KIỆN journal (một writer qua engine.ev()) — state
 //     sống sót restart bằng replay (cùng khuôn dispatchGate). Disable chỉ chặn
 //     ADMISSION MỚI; task đang chạy không bị ngắt (operator stop riêng).
-//   - UNKNOWN ≠ OFFLINE ≠ UNSUPPORTED ≠ HEALTHY: bốn trạng thái phân biệt,
-//     mỗi cái kèm nguồn (source) và thời điểm đo (measuredAt).
 
 /** Danh mục adapter đóng — id khớp executor id mà routeGoal/dispatchTask dùng. */
-export const ADAPTER_IDS = Object.freeze(['dsh-agent-loop', 'hub-orchestrator', 'axio-dispatcher'])
+export const ADAPTER_IDS = Object.freeze(['dsh-agent-loop', 'axio-dispatcher'])
 
 /** Adapter id lạ ⇒ lỗi có cấu trúc (routes trả 404-equivalent, không crash Apps). */
 export class UnknownAdapterError extends Error {
@@ -20,7 +18,7 @@ export class UnknownAdapterError extends Error {
 }
 
 /**
- * Replay trạng thái enable/disable từ journal — sự kiện SAO CÙNG id thắng.
+ * Replay trạng thái enable/disable từ journal — sự kiện SAU CÙNG id thắng.
  * @param {Array} events — canonical events (seq tăng dần).
  * @returns {Map<string, {disabled: boolean, at: string|null, seq: number|null, reason: string|null, requestId: string|null}>}
  */
@@ -42,7 +40,7 @@ export function adapterDisabledState(events) {
  * Describe MỘT adapter — metadata trung thực từ executor + catalog route.
  * @param {object} o
  * @param {string} o.id — adapter id (ADAPTER_IDS).
- * @param {object|null} o.executor — executor instance của engine (hub/dsh/dispatcher).
+ * @param {object|null} o.executor — executor instance của engine (dsh/dispatcher).
  * @param {boolean} o.disabled — trạng thái journal.
  * @param {{at: string|null, reason: string|null, seq: number|null}|null} o.disabledMeta
  * @returns {object} mô tả adapter (không chứa secret).
@@ -54,14 +52,11 @@ export function describeAdapter({ id, executor, disabled, disabledMeta }) {
   return {
     id,
     kind: id === 'dsh-agent-loop' ? 'coding-cli'
-      : id === 'hub-orchestrator' ? 'orchestrator-service'
-        : id === 'axio-dispatcher' ? 'in-process-model-loop' : 'unknown',
+      : id === 'axio-dispatcher' ? 'in-process-model-loop' : 'unknown',
     displayName: id === 'dsh-agent-loop' ? 'DSH agent loop'
-      : id === 'hub-orchestrator' ? 'Hub orchestrator'
-        : id === 'axio-dispatcher' ? 'Universal dispatcher' : id,
+      : id === 'axio-dispatcher' ? 'Universal dispatcher' : id,
     description: id === 'dsh-agent-loop' ? 'DSH CLI headless (child process, real agent loop)'
-      : id === 'hub-orchestrator' ? 'Hub daemon (REST /v1/orchestrator, external service)'
-        : id === 'axio-dispatcher' ? 'In-workspace NIM model + tool loop (AgentExecutionAdapter)' : null,
+      : id === 'axio-dispatcher' ? 'In-workspace NIM model + tool loop (AgentExecutionAdapter)' : null,
     available: executor ? executor.available !== false : false,
     configured: id === 'axio-dispatcher'
       ? (executor?.modelIdentity != null || executor?.available === true)
@@ -84,16 +79,7 @@ export function describeAdapter({ id, executor, disabled, disabledMeta }) {
 export async function probeAdapter(engine, id) {
   const measuredAt = new Date().toISOString()
   const executor = id === 'dsh-agent-loop' ? engine.dsh
-    : id === 'hub-orchestrator' ? engine.hub
-      : id === 'axio-dispatcher' ? engine.dispatcher : null
-  if (id === 'hub-orchestrator') {
-    try {
-      await engine.hub.health()
-      return { ok: true, state: 'HEALTHY', source: 'hub.health() probe', detail: 'hub answered its health check', measuredAt }
-    } catch (error) {
-      return { ok: false, state: 'OFFLINE', source: 'hub.health() probe', detail: String(error?.message ?? error).slice(0, 200), measuredAt }
-    }
-  }
+    : id === 'axio-dispatcher' ? engine.dispatcher : null
   if (id === 'dsh-agent-loop') {
     const ok = Boolean(executor && executor.cliEntry) && engine.isolation?.ok === true
     return ok

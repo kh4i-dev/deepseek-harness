@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+/**
+ * Unified 2-Mode launcher for AXIOREN without any external Lealia-HUB daemon.
+ *
+ * Modes:
+ *   - orchestrator (default): Mode 1 Direct Agent + Mode 2 Native Orchestrator
+ *     (`dsh-agent-loop`, `axio-dispatcher`, Rust sidecar) via `jev` profile.
+ *   - direct: Pure Mode 1 DeepSeek Harness baseline (`web` profile, `AXIO_ORCHESTRATOR=0`).
+ */
+
+import fs from 'node:fs'
+import path from 'node:path'
+import os from 'node:os'
+import { createServer } from 'node:net'
+import { execFileSync, spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const cliBin = path.join(repoRoot, 'apps/cli/lib/bin.js')
+const bridgePkg = path.join(repoRoot, 'extensions/jev-hub-bridge')
+const headlessPatch = path.join(bridgePkg, 'patches/axio-headless.patch.yml')
+
+function parseArgs(argv) {
+  const opts = { mode: 'orchestrator', port: null, home: null, workdir: null, open: false }
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === '--mode' && argv[i + 1]) opts.mode = argv[++i]
+    else if (a.startsWith('--mode=')) opts.mode = a.slice('--mode='.length)
+    else if (a === '--port' && argv[i + 1]) opts.port = Number(argv[++i])
+    else if (a.startsWith('--port=')) opts.port = Number(a.slice('--port='.length))
+    else if (a === '--home' && argv[i + 1]) opts.home = path.resolve(argv[++i])
+    else if (a.startsWith('--home=')) opts.home = path.resolve(a.slice('--home='.length))
+    else if (a === '--workdir' && argv[i + 1]) opts.workdir = path.resolve(argv[++i])
+    else if (a.startsWith('--workdir=')) opts.workdir = path.resolve(a.slice('--workdir='.length))
+    else if (a === '--open') opts.open = true
+  }
+  if (!['orchestrator', 'direct'].includes(opts.mode)) {
+    throw new Error(`Invalid --mode "${opts.mode}". Expected "orchestrator" or "direct".`)
+  }
+  if (opts.port !== null && (!Number.isInteger(opts.port) || opts.port <= 0 || opts.port > 65535)) {
+    throw new Error(`Invalid --port "${opts.port}".`)
+  }
+  return opts
+}
+
+function findFreePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer()
+    server.unref()
+    server.on('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address()
+      const port = typeof addr === 'object' && addr ? addr.port : 0
+      server.close(() => resolve(port))
+    })
+  })
+}
+
+function ensureJunction(target, linkPath) {
+  fs.mkdirSync(path.dirname(linkPath), { recursive: true })
+  if (fs.existsSync(linkPath)) return
+  fs.symlinkSync(target, linkPath, 'junction')
+}
+
+function ensureOrchestratorProfile(dshHome, seedEnv) {
+  const jevProfile = path.join(dshHome, 'profiles', 'jev')
+  if (!fs.existsSync(path.join(jevProfile, 'cordis.yml'))) {
+    execFileSync(process.execPath, [
+      cliBin, '--profile', 'jev', '--from-default-profile', 'web', '--dump-config',
+    ], { cwd: repoRoot, env: seedEnv, stdio: 'pipe', timeout: 60_000 })
+  }
+  const manifestPath = path.join(jevProfile, 'package.json')
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  const deps = { ...(manifest.dependencies ?? {}) }
+  if (!deps['jev-hub-bridge']) deps['jev-hub-bridge'] = `file:${bridgePkg}`
+  const bundles = [...new Set([...(manifest.dsh?.profile?.bundles ?? []), 'jev-hub-bridge'])]
+  manifest.dependencies = deps
+  manifest.dsh = { ...(manifest.dsh ?? {}), profile: { ...(manifest.dsh?.profile ?? {}), bundles } }
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+  ensureJunction(bridgePkg, path.join(jevProfile, 'node_modules', 'jev-hub-bridge'))
+  ensureJunction(bridgePkg, path.join(dshHome, 'profiles', 'headless', 'node_modules', 'jev-hub-bridge'))
+  fs.writeFileSync(path.join(jevProfile, 'cordis.patch.yml'), [
+    '- insert:',
+    '    - id: jev-hub-bridge',
+    "      name: 'jev-hub-bridge'",
+    '',
+  ].join('\n'))
+}
+
+async function main() {
+  if (!fs.existsSync(cliBin)) {
+    throw new Error(`Built CLI missing at ${cliBin}. Run "pnpm run build" first.`)
+  }
+  const opts = parseArgs(process.argv.slice(2))
+  const root = opts.home ?? path.join(os.tmpdir(), 'axio-2mode-preview')
+  const dshHome = path.join(root, 'dsh-home')
+  const agentsHome = path.join(root, 'agents-home')
+  const bridgeHome = path.join(root, 'bridge-home')
+  const workRoot = opts.workdir ? opts.workdir : path.join(root, 'work')
+  const dshWork = opts.workdir ? opts.workdir : path.join(root, 'work/dsh')
+  const tmpDir = path.join(root, 'tmp')
+  for (const dir of [dshHome, path.join(dshHome, 'profiles'), agentsHome, bridgeHome, workRoot, dshWork, tmpDir]) {
+    fs.mkdirSync(dir, { recursive: true })
+  }
+
+  const webPort = opts.port ?? await findFreePort()
+  const bridgePort = opts.mode === 'orchestrator' ? await findFreePort() : 0
+  const env = {
+    ...process.env,
+    DSH_HOME: dshHome,
+    DSH_AGENTS_HOME: agentsHome,
+    DSH_TELEMETRY_DISABLED: '1',
+    DSH_CLIENT_TITLE: process.env.DSH_CLIENT_TITLE ?? 'AXIOREN',
+  }
+
+  let cliArgs
+  if (opts.mode === 'direct') {
+    env.AXIO_ORCHESTRATOR = '0'
+    cliArgs = [cliBin, 'web', '--host', '127.0.0.1', '--port', String(webPort)]
+  } else {
+    Object.assign(env, {
+      AXIO_HOME: bridgeHome,
+      AXIO_WORK_ROOT: workRoot,
+      AXIO_DSH_WORK: dshWork,
+      AXIO_SCRATCH_ROOT: root,
+      AXIO_DSH_HOME: dshHome,
+      AXIO_AGENTS_HOME: agentsHome,
+      AXIO_CLI_ENTRY: cliBin,
+      AXIO_PATCH_FILE: headlessPatch,
+      AXIO_BRIDGE_PORT: String(bridgePort),
+      AXIO_SIDECAR: process.env.AXIO_SIDECAR ?? '1',
+      AXIO_DISPATCHER_MODEL: process.env.AXIO_DISPATCHER_MODEL ?? 'nvidia/nemotron-3.5-lightning-30b-a3b',
+    })
+    ensureOrchestratorProfile(dshHome, env)
+    cliArgs = [cliBin, '--profile', 'jev', '--host', '127.0.0.1', '--port', String(webPort)]
+  }
+  if (!opts.open) cliArgs.push('--no-open')
+
+  console.log(JSON.stringify({
+    event: 'axioren.launch',
+    mode: opts.mode,
+    webPort,
+    bridgePort: opts.mode === 'orchestrator' ? bridgePort : null,
+    sidecar: opts.mode === 'orchestrator' ? env.AXIO_SIDECAR : null,
+    dispatcherModel: opts.mode === 'orchestrator' ? env.AXIO_DISPATCHER_MODEL : null,
+    nimKeyConfigured: Boolean(env.NENE_KEY_NVIDIA),
+    dshHome,
+    workDir: dshWork,
+  }))
+
+  const child = spawn(process.execPath, cliArgs, {
+    cwd: repoRoot,
+    env,
+    stdio: 'inherit',
+  })
+
+  const forwardSignal = (sig) => {
+    if (!child.killed) child.kill(sig)
+  }
+  process.on('SIGINT', () => forwardSignal('SIGINT'))
+  process.on('SIGTERM', () => forwardSignal('SIGTERM'))
+
+  child.on('exit', (code, signal) => {
+    process.exit(code ?? (signal ? 1 : 0))
+  })
+}
+
+main().catch((err) => {
+  console.error(err?.stack ?? String(err))
+  process.exit(1)
+})

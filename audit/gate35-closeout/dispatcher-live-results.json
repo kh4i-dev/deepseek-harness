@@ -1,0 +1,231 @@
+{
+  "at": "2026-11-17T21:36:12.423Z",
+  "root": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axio-gate35-olGSsd",
+  "usedTokens": 1302,
+  "results": [
+    {
+      "name": "goal admitted (202)",
+      "ok": true,
+      "detail": {
+        "status": 202,
+        "body": {
+          "ok": true,
+          "goalId": "livemwl7oiwf-goal",
+          "duplicate": false,
+          "tasks": [
+            {
+              "taskId": "axio-livemwl7oiwf-goal-step-livemwl7oiwf",
+              "executor": "axio-dispatcher",
+              "idempotencyKey": "axio:livemwl7oiwf-goal:step-livemwl7oiwf",
+              "status": "running"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "task id present",
+      "ok": true,
+      "detail": {
+        "ok": true,
+        "goalId": "livemwl7oiwf-goal",
+        "duplicate": false,
+        "tasks": [
+          {
+            "taskId": "axio-livemwl7oiwf-goal-step-livemwl7oiwf",
+            "executor": "axio-dispatcher",
+            "idempotencyKey": "axio:livemwl7oiwf-goal:step-livemwl7oiwf",
+            "status": "running"
+          }
+        ]
+      }
+    },
+    {
+      "name": "task reached a terminal state",
+      "ok": true
+    },
+    {
+      "name": "dispatcher run event exists",
+      "ok": true,
+      "detail": [
+        "axio.route.decided",
+        "axio.task.planned",
+        "axio.task.accepted",
+        "axio.task.running",
+        "axio.task.side_effect.planned",
+        "axio.task.workspace.before",
+        "axio.task.dispatched",
+        "axio.task.budget.used",
+        "axio.dispatcher.run",
+        "axio.task.verifying",
+        "axio.task.reconciled",
+        "axio.task.verify",
+        "axio.task.workspace.review",
+        "axio.task.artifact.diff",
+        "axio.task.review",
+        "axio.task.done"
+      ]
+    },
+    {
+      "name": "real usage counted (usedTokens > 0)",
+      "ok": true,
+      "detail": {
+        "executor": "axio-dispatcher",
+        "stoppedBy": "final",
+        "usedTokens": 1302,
+        "turns": 2,
+        "toolCalls": 1,
+        "receipts": [
+          {
+            "seq": 0,
+            "name": "fs_write",
+            "adapter": "filesystem",
+            "m3": true,
+            "m5": "allow",
+            "m4": true,
+            "m6ok": true,
+            "code": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "live model answered with tool_calls then final (m2)",
+      "ok": true,
+      "detail": {
+        "executor": "axio-dispatcher",
+        "stoppedBy": "final",
+        "usedTokens": 1302,
+        "turns": 2,
+        "toolCalls": 1,
+        "receipts": [
+          {
+            "seq": 0,
+            "name": "fs_write",
+            "adapter": "filesystem",
+            "m3": true,
+            "m5": "allow",
+            "m4": true,
+            "m6ok": true,
+            "code": null
+          }
+        ],
+        "error": null
+      }
+    },
+    {
+      "name": "schema validator passed (m3)",
+      "ok": true,
+      "detail": {
+        "seq": 0,
+        "name": "fs_write",
+        "adapter": "filesystem",
+        "m3": true,
+        "m5": "allow",
+        "m4": true,
+        "m6ok": true,
+        "code": null
+      }
+    },
+    {
+      "name": "policy allowed in-boundary write (m5 allow)",
+      "ok": true,
+      "detail": {
+        "seq": 0,
+        "name": "fs_write",
+        "adapter": "filesystem",
+        "m3": true,
+        "m5": "allow",
+        "m4": true,
+        "m6ok": true,
+        "code": null
+      }
+    },
+    {
+      "name": "filesystem adapter executed (m4)",
+      "ok": true,
+      "detail": {
+        "seq": 0,
+        "name": "fs_write",
+        "adapter": "filesystem",
+        "m3": true,
+        "m5": "allow",
+        "m4": true,
+        "m6ok": true,
+        "code": null
+      }
+    },
+    {
+      "name": "tool result ok (m6)",
+      "ok": true,
+      "detail": {
+        "seq": 0,
+        "name": "fs_write",
+        "adapter": "filesystem",
+        "m3": true,
+        "m5": "allow",
+        "m4": true,
+        "m6ok": true,
+        "code": null
+      }
+    },
+    {
+      "name": "exactly one dispatch",
+      "ok": true,
+      "detail": [
+        "axio.route.decided",
+        "axio.task.planned",
+        "axio.task.accepted",
+        "axio.task.running",
+        "axio.task.side_effect.planned",
+        "axio.task.workspace.before",
+        "axio.task.dispatched",
+        "axio.task.budget.used",
+        "axio.dispatcher.run",
+        "axio.task.verifying",
+        "axio.task.reconciled",
+        "axio.task.verify",
+        "axio.task.workspace.review",
+        "axio.task.artifact.diff",
+        "axio.task.review",
+        "axio.task.done"
+      ]
+    },
+    {
+      "name": "no recovering detour",
+      "ok": true,
+      "detail": [
+        "axio.route.decided",
+        "axio.task.planned",
+        "axio.task.accepted",
+        "axio.task.running",
+        "axio.task.side_effect.planned",
+        "axio.task.workspace.before",
+        "axio.task.dispatched",
+        "axio.task.budget.used",
+        "axio.dispatcher.run",
+        "axio.task.verifying",
+        "axio.task.reconciled",
+        "axio.task.verify",
+        "axio.task.workspace.review",
+        "axio.task.artifact.diff",
+        "axio.task.review",
+        "axio.task.done"
+      ]
+    },
+    {
+      "name": "goal verdict VERIFIED",
+      "ok": true
+    },
+    {
+      "name": "budget capability declared SUPPORTED (hard cap real)",
+      "ok": true,
+      "detail": {
+        "tokenBudget": null,
+        "usedTokens": 1302,
+        "tokensUnknown": false
+      }
+    }
+  ]
+}

@@ -8,8 +8,7 @@
 //   Projection RIÊNG (quyết định Q1 — xem README), crash recovery có kiểm soát.
 //
 // Cấu hình qua ENV (tránh thêm dependency schemastery cho PoC):
-//   AXIO_HUB_URL        — Hub daemon base URL (vd http://127.0.0.1:19612)
-//   AXIO_BRIDGE_PORT    — port HTTP server của bridge (127.0.0.1)
+//   AXIO_BRIDGE_PORT    — port HTTP server của bridge (127.0.0.1, mặc định 0)
 //   AXIO_HOME           — thư mục projection của bridge (events.jsonl + state.json)
 //   AXIO_WORK_ROOT      — thư mục làm việc gốc (logs Task B)
 //   AXIO_DSH_WORK       — workspace Task B (cwd của headless)
@@ -44,7 +43,7 @@ import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 import { BridgeStore } from './store.js'
-import { HubExecutor } from './hub-executor.js'
+import { startRustSidecar } from './rust-runtime.js'
 import { DshExecutor } from './dsh-executor.js'
 import { buildDispatcherExecutor } from './axio-dispatcher.js'
 import { BridgeEngine } from './engine.js'
@@ -61,65 +60,78 @@ export const inject = []
 
 export function apply(ctx) {
   const env = process.env
-  const port = Number(env.AXIO_BRIDGE_PORT ?? 0)
-  if (!Object.hasOwn(env, 'AXIO_BRIDGE_PORT') || !Number.isInteger(port) || port < 0 || port > 65535 || !env.AXIO_HOME || !env.AXIO_HUB_URL) {
-    ctx.logger?.warn?.('jev-hub-bridge: thiếu AXIO_BRIDGE_PORT/AXIO_HOME/AXIO_HUB_URL — bridge KHÔNG khởi động (không lỗi boot)')
+  if (env.AXIO_ORCHESTRATOR === '0') {
+    ctx.logger?.info?.('jev-hub-bridge: AXIO_ORCHESTRATOR=0 — chạy thuần Mode 1 Agent')
     return
   }
-  const auth = resolveBridgeToken({ authHome: env.AXIO_HOME, envToken: env.AXIO_BRIDGE_TOKEN })
+  const axioHome = env.AXIO_HOME || (env.DSH_HOME ? path.join(env.DSH_HOME, 'orchestrator') : null)
+  const port = Object.hasOwn(env, 'AXIO_BRIDGE_PORT') ? Number(env.AXIO_BRIDGE_PORT) : 0
+  if (!axioHome || !Number.isInteger(port) || port < 0 || port > 65535) {
+    ctx.logger?.warn?.('jev-hub-bridge: thiếu AXIO_HOME/DSH_HOME hoặc AXIO_BRIDGE_PORT không hợp lệ — orchestrator KHÔNG khởi động')
+    return
+  }
+  const auth = resolveBridgeToken({ authHome: axioHome, envToken: env.AXIO_BRIDGE_TOKEN })
   const dirs = {
-    workRoot: env.AXIO_WORK_ROOT ?? path.join(env.AXIO_HOME, 'work'),
-    dshWork: env.AXIO_DSH_WORK ?? path.join(env.AXIO_HOME, 'dsh-work'),
-    hubWork: env.AXIO_HUB_WORK ?? path.join(env.AXIO_HOME, 'hub-work'),
+    workRoot: env.AXIO_WORK_ROOT ?? path.join(axioHome, 'work'),
+    dshWork: env.AXIO_DSH_WORK ?? path.join(axioHome, 'dsh-work'),
   }
   for (const d of Object.values(dirs)) { try { fs.mkdirSync(d, { recursive: true }) } catch { /* tồn tại */ } }
 
-  const store = new BridgeStore(env.AXIO_HOME)
+  let sidecarRuntime = null
+  if (env.AXIO_SIDECAR === '1' || env.AXIO_SIDECAR_BIN) {
+    sidecarRuntime = startRustSidecar({
+      home: axioHome,
+      env,
+      log: (msg) => {
+        try { ctx.logger?.info?.(`[jev-hub-bridge] ${msg}`) } catch { /* im */ }
+      },
+    })
+  }
+  const store = sidecarRuntime
+    ? new BridgeStore(axioHome, { sidecar: { port: sidecarRuntime.port, token: sidecarRuntime.token } })
+    : new BridgeStore(axioHome)
   let engine, server
-  store.acquireWriter()
+  try {
+    store.acquireWriter()
+  } catch (error) {
+    void sidecarRuntime?.close().catch(() => {})
+    throw error
+  }
   ctx.effect(() => async () => {
     const closed = server ? new Promise(resolve => server.close(resolve)) : Promise.resolve()
     await engine?.stop()
     await closed
     store.close()
+    await sidecarRuntime?.close().catch(() => {})
   }, 'jev-hub-bridge: owned runtime')
-  try { store.load() } catch (error) { store.close(); throw error }
+  try { store.load() } catch (error) { store.close(); void sidecarRuntime?.close().catch(() => {}); throw error }
   const instanceId = `bridge-${process.pid}-${Date.now().toString(36)}`
   store.state.instanceId = instanceId
   store.state.startedAt = new Date().toISOString()
   store.flush()
-  const debugLogPath = path.join(env.AXIO_HOME, 'plugin.log')
+  const debugLogPath = path.join(axioHome, 'plugin.log')
   const log = (...a) => {
     const line = `[${new Date().toISOString()}] ${a.join(' ')}`
     try { fs.appendFileSync(debugLogPath, `${line}\n`) } catch { /* không được làm chết plugin */ }
     try { ctx.logger?.info?.(`[jev-hub-bridge] ${a.join(' ')}`) } catch { /* im */ }
   }
-  log('boot', instanceId, 'home=', env.AXIO_HOME)
+  log('boot', instanceId, 'home=', axioHome, sidecarRuntime ? `sidecar=127.0.0.1:${sidecarRuntime.port}` : 'sidecar=off')
 
   // ISOLATION (GATE 2.1 P0 — fail-closed): scratch root + DSH home resolve MỘT lần
-  // ở boot. Fail KHÔNG làm chết bridge (Task A vẫn chạy được) nhưng Task B sẽ bị
-  // blocked có cấu trúc ở dispatch — KHÔNG spawn, KHÔNG fallback, không tự xoá gì
-  // ở home thật (báo qua event axio.task.isolation.blocked + plugin.log).
+  // ở boot. Task B sẽ bị blocked có cấu trúc ở dispatch nếu isolation không hợp lệ.
   const scratchResolved = resolveScratchRoot({ env })
   const scratchRoot = scratchResolved.ok ? scratchResolved.scratchRoot : null
   const isolation = resolveDshIsolation({ env, scratchRoot, ensureDir: true })
   if (isolation.ok) {
     log('isolation OK dshHome=', isolation.dshHome, 'agentsHome=', isolation.agentsHome, 'scratchRoot=', isolation.scratchRoot, `(nguồn scratch: ${scratchResolved.source})`)
   } else {
-    // Báo rõ + giữ evidence — KHÔNG tự xoá dữ liệu ở DSH_HOME thật (P0).
     log('ISOLATION FAIL-CLOSED code=', isolationEvidence(isolation).code, '— Task B sẽ bị chặn:', isolation.message)
     ctx.logger?.warn?.(`[jev-hub-bridge] isolation fail-closed (${isolationEvidence(isolation).code}) — Task B blocked, không spawn`)
   }
 
-  const hubExecutor = new HubExecutor({ hubUrl: env.AXIO_HUB_URL, log })
-  // G1.4 PHASE A1: AXIO_NATIVE_WORKER_HOST=1 bật Native WorkerHost thật làm
-  // process owner của dsh worker; lifecycle vào CÙNG events.jsonl qua store
-  // (một writer). Mặc định tắt để không đổi hành vi production hiện tại.
   let native = null
   if (env.AXIO_NATIVE_WORKER_HOST === '1') {
     const { createNativeWorkerHost } = require('./native-worker-host.js')
-    // src/ -> jev-hub-bridge -> extensions -> repo root. The extension may load
-    // through a profile junction, so resolve from the real module URL.
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
     native = createNativeWorkerHost({ store, repoRoot, hostInstanceId: `bridge-host-${instanceId}`, log })
     log('NATIVE WORKER HOST enabled (Win32ProcessWorkerHost, single-writer sink)')
@@ -133,17 +145,13 @@ export function apply(ctx) {
     native,
     log,
   })
-  // REVIEW-11 P2 vertical slice: universal dispatcher là executor thứ BA —
-  // vòng model/tool (schema → policy → filesystem) với model THẬT khi NIM key
-  // có mặt trong env (NENE_KEY_NVIDIA). Không key ⇒ null ⇒ router chặn, task
-  // blocked có verdict rõ. Policy CÙNG resolvePolicyConfig với engine (một nguồn).
   const dispatcherExecutor = buildDispatcherExecutor({
     policy: resolvePolicyConfig({ dirs, scratchRoot }),
     workDir: dirs.dshWork,
     env,
     log,
   })
-  engine = new BridgeEngine({ store, hubExecutor, dshExecutor, dispatcherExecutor, dirs, log, isolation: isolationEvidence(isolation), scratchRoot, maxWorkers: Number(env.AXIO_MAX_WORKERS ?? 2) })
+  engine = new BridgeEngine({ store, dshExecutor, dispatcherExecutor, dirs, log, isolation: isolationEvidence(isolation), scratchRoot, maxWorkers: Number(env.AXIO_MAX_WORKERS ?? 2) })
 
   // P4 E02: bridge journal events broadcast qua Cordis event system — plugin
   // Observability tiêu thụ như derived telemetry (không tạo state owner thứ hai).
@@ -173,7 +181,7 @@ export function apply(ctx) {
   const storePorts = createBridgeStorePorts(store, { logger: (m) => log(`command-plane: ${m}`) })
   const commandPlane = createCommandPlane({
     ...storePorts,
-    ...createBridgeEnginePorts({ engine, store, hubExecutor }),
+    ...createBridgeEnginePorts({ engine, store }),
     admission: createAdmissionPort(engine, store),
     runtime: createBridgeRuntimePort({ store, dshExecutor }),
     ...createHandoffPorts(store, (taskId) => Boolean(dshExecutor?.isAlive?.(store.getTask(taskId)?.dsh?.pid))),

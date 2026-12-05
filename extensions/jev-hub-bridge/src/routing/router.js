@@ -1,0 +1,273 @@
+// routing/router.js — Adaptive 8-criteria deterministic router (ADAPTIVE_ROUTING.md §2-4).
+// Single source of truth for executor catalog, deterministic rules, and route decisions.
+
+/** Executor catalog — mỗi executor một capability record (routing đọc, không hardcode model). */
+export const EXECUTORS = {
+  'dsh-agent-loop': {
+    id: 'dsh-agent-loop',
+    title: 'DSH agent-loop (mot process con headless, CLI tools that)',
+    toolSupport: ['single-file', 'shell', 'fs-write', 'quick'],
+    latency: 'low',
+    contextCapacity: 'medium',
+    costModel: 'session-tokens',
+  },
+  'axio-dispatcher': {
+    id: 'axio-dispatcher',
+    title: 'Universal dispatcher (vong model/tool co policy trong workspace)',
+    toolSupport: ['single-file', 'multi-file', 'dag', 'independent-verify', 'review', 'fs-write', 'fs-read', 'tool-loop', 'budget-session'],
+    latency: 'low',
+    contextCapacity: 'medium',
+    costModel: 'session-tokens',
+  },
+}
+
+/** 8 tiêu chí routing (ADAPTIVE_ROUTING §2) — dữ liệu cho MỘT quyết định route. */
+export function routeCriteria(input) {
+  return {
+    c1_complexity: input.complexity ?? 'unknown',
+    c2_modelCapabilities: input.capabilities ?? 'unknown',
+    c3_toolSupport: input.toolSupport ?? 'unknown',
+    // Historical chưa đủ mẫu — luật §5.3: no-op nhưng phải ghi rõ trong quyết định.
+    c4_historicalSuccess: input.historicalSuccess ?? 'chua-du-mau',
+    c5_costTokenBudget: input.costTokenBudget ?? 'unknown',
+    c6_latency: input.latency ?? 'unknown',
+    c7_contextCapacity: input.contextCapacity ?? 'unknown',
+    c8_availability: input.availability ?? 'unknown',
+  }
+}
+
+/**
+ * Bộ quy tắc routing deterministic có thứ tự (ADAPTIVE_ROUTING §2 "quy tắc tổng hợp"):
+ * phủ từ trên xuống; rule đầu khớp thắng. Caller chỉ khai NGHIỆP VỤ; router quyết executor.
+ */
+export const ROUTE_RULES = [
+  {
+    id: 'R0-dispatcher-tool-loop',
+    when: (part) => Boolean(part.spec?.dispatcher),
+    executor: 'axio-dispatcher',
+    reason: 'part khai spec.dispatcher ⇒ universal dispatcher chạy vòng model/tool có policy trong workspace',
+  },
+  {
+    id: 'R1-multi-step-dispatcher',
+    when: (part) => part.complexity === 'multi-step',
+    executor: 'axio-dispatcher',
+    reason: 'nhiều bước / DAG / cần verify độc lập ⇒ Universal dispatcher (native AXIOREN)',
+  },
+  {
+    id: 'R2-single-file-write',
+    when: (part) => part.complexity === 'trivial' || part.complexity === 'focused',
+    executor: 'dsh-agent-loop',
+    reason: 'một artifact đơn, latency thấp, CLI đủ ⇒ DSH agent-loop',
+  },
+]
+
+/**
+ * Khối verification của MỘT quyết định route (verify/review là capability first-class).
+ */
+export function verificationBlock(part, chosen) {
+  const verifySource = chosen === 'dsh-agent-loop' || chosen === 'axio-dispatcher' ? 'bridge-node' : null
+  return {
+    needsIndependentVerify: part.needsIndependentVerify === true,
+    verifySource,
+    checksPlanned: Array.isArray(part.verifyChecks)
+      ? part.verifyChecks.length
+      : (Array.isArray(part.spec?.verifyChecks) ? part.spec.verifyChecks.length : 0),
+  }
+}
+
+function isInfraAvailable(executorId, env) {
+  if (executorId === 'dsh-agent-loop') return env.dshAvailable === true
+  if (executorId === 'axio-dispatcher') return env.dispatcherAvailable === true
+  return false
+}
+
+function unavailableReason(executorId, isDisabled) {
+  if (isDisabled) {
+    return `${executorId} được rule chọn nhưng adapter đang bị operator disable (Apps Center) ⇒ KHÔNG fallback mù, task blocked`
+  }
+  if (executorId === 'dsh-agent-loop') {
+    return 'dsh-agent-loop được chọn theo rule nhưng DSH CLI không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked'
+  }
+  if (executorId === 'axio-dispatcher') {
+    return 'axio-dispatcher được chọn theo rule nhưng không có model thật (thiếu NIM key) ⇒ KHÔNG fallback mù, task blocked'
+  }
+  return `${executorId} không khả dụng`
+}
+
+function availabilityLabel(executorId, env, disabledAdapters) {
+  if (!executorId) {
+    return env.dshAvailable === true ? 'dsh-ok' : 'dsh-unavailable'
+  }
+  if (disabledAdapters.has(executorId)) return `${executorId}:operator-disabled`
+  if (executorId === 'dsh-agent-loop') return env.dshAvailable === true ? 'dsh-ok' : 'dsh-unavailable'
+  if (executorId === 'axio-dispatcher') return env.dispatcherAvailable === true ? 'dispatcher-ok' : 'dispatcher-unavailable'
+  return 'unknown'
+}
+
+/**
+ * Evaluate whether a candidate executor satisfies toolNeeds, availability, and context constraints.
+ * @param {string} executorId Candidate executor id.
+ * @param {object} part Goal part specification.
+ * @param {object} env Runtime environment flags.
+ * @param {Set<string>} disabledAdapters Disabled adapter ids.
+ * @returns {{ eligible: boolean, missingTools: string[], disabled: boolean, infraOk: boolean, reason: string|null }}
+ */
+export function evaluateExecutorEligibility(executorId, part, env = {}, disabledAdapters = new Set()) {
+  const spec = EXECUTORS[executorId]
+  if (!spec) {
+    return { eligible: false, missingTools: [], disabled: false, infraOk: false, reason: `unknown executor ${executorId}` }
+  }
+  const disabled = disabledAdapters.has(executorId)
+  const infraOk = isInfraAvailable(executorId, env)
+  const needs = Array.isArray(part.toolNeeds) ? part.toolNeeds : []
+  const missingTools = needs.filter((tool) => !spec.toolSupport.includes(tool))
+  if (missingTools.length > 0) {
+    return {
+      eligible: false,
+      missingTools,
+      disabled,
+      infraOk,
+      reason: `${executorId} thiếu toolSupport bắt buộc (${missingTools.join(', ')})`,
+    }
+  }
+  if (disabled || !infraOk) {
+    return {
+      eligible: false,
+      missingTools: [],
+      disabled,
+      infraOk,
+      reason: unavailableReason(executorId, disabled),
+    }
+  }
+  return { eligible: true, missingTools: [], disabled: false, infraOk: true, reason: null }
+}
+
+function selectFallbackCandidate(primaryId, part, env, disabledAdapters) {
+  if (part.needsIndependentVerify === true || part.complexity === 'multi-step') return null
+  const order = Object.keys(EXECUTORS).filter((id) => id !== primaryId)
+  for (const candidate of order) {
+    const check = evaluateExecutorEligibility(candidate, part, env, disabledAdapters)
+    if (check.eligible) return candidate
+  }
+  return null
+}
+
+function formatHistoricalSuccess(executorId, env) {
+  const stats = executorId ? env.historicalStats?.[executorId] : null
+  if (stats && Number.isFinite(stats.samples) && stats.samples >= 5 && Number.isFinite(stats.passRate)) {
+    return `passRate=${stats.passRate.toFixed(2)}(n=${stats.samples})`
+  }
+  return 'chua-du-mau'
+}
+
+function formatBudgetCriterion(part) {
+  const base = 'session-tokens(axio)'
+  if (part.tokenBudget === 0) return `${base}:budget-zero`
+  if (typeof part.tokenBudget === 'number' && part.tokenBudget > 0) return `${base}:cap=${part.tokenBudget}`
+  return base
+}
+
+/**
+ * Decide executor route deterministically for one goal part using the 8 canonical criteria.
+ * @param {object} part Goal part payload.
+ * @param {object} [env] Runtime availability and historical metrics.
+ * @returns {{ ruleId: string, chosen: string|null, fallback: string|null, criteria: object, verification: object, reason: string }}
+ */
+export function decideRoute(part, env = {}) {
+  const disabledAdapters = env.disabledAdapters instanceof Set
+    ? env.disabledAdapters
+    : new Set(env.disabledAdapters ?? [])
+
+  const rule = ROUTE_RULES.find((r) => {
+    try { return r.when(part) === true } catch { return false }
+  })
+  const primary = rule?.executor ?? null
+  let chosen = primary
+  let reason = rule?.reason ?? 'khong rule khop'
+  const fallbackCandidate = primary ? selectFallbackCandidate(primary, part, env, disabledAdapters) : null
+
+  if (chosen !== null) {
+    const eligibility = evaluateExecutorEligibility(chosen, part, env, disabledAdapters)
+    if (!eligibility.eligible) {
+      if (part.allowFallback === true && fallbackCandidate) {
+        chosen = fallbackCandidate
+        reason = `${eligibility.reason}; fallback có kiểm soát sang ${fallbackCandidate}`
+      } else {
+        chosen = null
+        reason = eligibility.reason
+      }
+    }
+  }
+
+  const criteria = routeCriteria({
+    complexity: part.complexity,
+    capabilities: chosen ? EXECUTORS[chosen]?.title : 'khong-chon',
+    toolSupport: chosen ? (EXECUTORS[chosen]?.toolSupport ?? []).join('+') : 'khong-chon',
+    historicalSuccess: formatHistoricalSuccess(chosen, env),
+    costTokenBudget: formatBudgetCriterion(part),
+    latency: part.maxLatency ?? (chosen ? EXECUTORS[chosen]?.latency : 'unknown'),
+    contextCapacity: part.contextSize ?? (chosen ? EXECUTORS[chosen]?.contextCapacity : 'unknown'),
+    availability: availabilityLabel(chosen ?? primary, env, disabledAdapters),
+  })
+
+  return {
+    ruleId: chosen === null ? (rule?.id ?? 'no-rule') : rule.id,
+    chosen,
+    fallback: chosen && fallbackCandidate && fallbackCandidate !== chosen ? fallbackCandidate : null,
+    criteria,
+    verification: verificationBlock(part, chosen),
+    reason,
+  }
+}
+
+/**
+ * Route một goal thành danh sách task. Mỗi part của goal là NGHIỆP VỤ;
+ * executor do ROUTE_RULES + 8 tiêu chí quyết. Trả { tasks, routeDecisions }.
+ *
+ * @param {object} goal  { goalId, text, parts: [{name, kind, complexity, toolNeeds?, needsIndependentVerify?, spec}] }
+ * @param {object} [env] { dshAvailable: boolean, dispatcherAvailable?: boolean, disabledAdapters?: Set<string>|string[] }
+ */
+export function routeGoal(goal, env = {}) {
+  const tasks = []
+  const routeDecisions = []
+  const now = new Date().toISOString()
+  for (const part of goal.parts ?? []) {
+    const decision = decideRoute(part, env)
+    const verifyChecks = part.verifyChecks ?? part.spec?.verifyChecks ?? []
+    const taskId = `axio-${goal.goalId}-${part.name}`
+    const task = {
+      taskId,
+      goalId: goal.goalId,
+      name: part.name,
+      kind: part.kind,
+      executor: decision.chosen, // null ⇒ blocked ngay khi dispatch
+      idempotencyKey: `axio:${goal.goalId}:${part.name}`,
+      title: part.title ?? part.name,
+      spec: part.spec ?? {},
+      complexity: part.complexity ?? 'unknown',
+      dependencies: Array.isArray(part.dependsOn) ? part.dependsOn.map(String) : [],
+      status: decision.chosen === null ? 'blocked' : 'accepted',
+      statusReason: decision.chosen === null ? decision.reason : null,
+      attempts: 0,
+      maxAttempts: part.maxAttempts ?? 2,
+      sideEffects: [],
+      budget: { tokenBudget: part.tokenBudget ?? null, usedTokens: null, tokensUnknown: true },
+      verify: { checks: verifyChecks, passed: null, ranAt: null, source: null },
+      dsh: null,
+      lease: null,
+      verdict: null,
+    }
+    tasks.push(task)
+    routeDecisions.push({
+      at: now,
+      taskId,
+      ruleId: decision.ruleId,
+      chosen: decision.chosen,
+      fallback: decision.fallback,
+      criteria: decision.criteria,
+      verification: decision.verification,
+      reason: decision.reason,
+    })
+  }
+  return { tasks, routeDecisions }
+}

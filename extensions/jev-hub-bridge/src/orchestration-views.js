@@ -237,10 +237,10 @@ export function buildMembersView(projection, events, { uptoSeq = null } = {}) {
     members.push({
       id: key,
       title: catalog?.title ?? null,
-      app: key === 'hub-orchestrator'
-        ? 'Hub daemon (REST /v1/orchestrator, service ngoài)'
-        : key === 'dsh-agent-loop'
-          ? 'DSH CLI headless (child process, real agent loop)'
+      app: key === 'dsh-agent-loop'
+        ? 'DSH CLI headless (child process, real agent loop)'
+        : key === 'axio-dispatcher'
+          ? 'Universal dispatcher (in-workspace NIM model + tool loop)'
           : null,
       model: [...new Set(tasks.map((task) => task.dispatcher?.model).filter(Boolean))].join(', ') || UNKNOWN,
       capabilities: catalog?.toolSupport ?? null,
@@ -490,16 +490,7 @@ export function buildCensusView(projection, events, { uptoSeq = null } = {}) {
     groups.get(key).push(t.taskId)
   }
   const memberOwnership = [...groups.entries()].map(([executorId, taskIds]) => ({ executorId, taskCount: taskIds.length, taskIds }))
-  // Hub subtask: chỉ khi event `axio.task.hub.subtasks` tồn tại (GATE 3.5 trở đi —
-  // projection mang sẵn `hubSubtasks`); task cũ/không có ⇒ UNKNOWN (luật §2).
-  const hubSubtasks = tasks
-    .filter((t) => t.executor?.id === 'hub-orchestrator')
-    .map((t) => ({
-      taskId: t.taskId,
-      count: t.hubSubtasks?.count ?? null,
-      nodes: t.hubSubtasks?.nodes ?? null,
-      source: t.hubSubtasks?.source ?? null,
-    }))
+  const hubSubtasks = []
   const tasksPerGoalSum = tasksPerGoal.reduce((s, g) => s + g.taskCount, 0)
   const memberOwnershipSum = memberOwnership.reduce((s, m) => s + m.taskCount, 0)
   return {
@@ -520,9 +511,8 @@ export function buildCensusView(projection, events, { uptoSeq = null } = {}) {
     },
     relationNote:
       'board card = goal (each card contains exactly the tasks of that goal — no task sits outside its card); '
-      + 'members = grouped BY EXECUTOR (members ≠ tasks count is the correct structure); '
-      + 'a Hub subtask is an internal run INSIDE the Hub task (owner: the Hub daemon — the bridge only lists it from the Hub status), '
-      + 'not a bridge task and not a separate card on the board',
+      + 'members = grouped BY EXECUTOR (2 native executors: dsh-agent-loop and axio-dispatcher; members ≠ tasks count is the correct structure); '
+      + 'all verification runs deterministically inside AXIOREN without external daemons',
   }
 }
 
@@ -567,13 +557,11 @@ export function buildAppsView(projection, events, { uptoSeq = null } = {}) {
     const catalog = EXECUTORS[id] ?? null
     const tasks = tasksByExecutor.get(id) ?? []
     const health = memberHealth(tasks)
-    const app = id === 'hub-orchestrator'
-      ? 'Hub daemon (REST /v1/orchestrator, service ngoài)'
-      : id === 'dsh-agent-loop'
-        ? 'DSH CLI headless (child process, real agent loop)'
-        : id === 'axio-dispatcher'
-          ? 'Universal dispatcher (in-workspace NIM model + tool loop)'
-          : null
+    const app = id === 'dsh-agent-loop'
+      ? 'DSH CLI headless (child process, real agent loop)'
+      : id === 'axio-dispatcher'
+        ? 'Universal dispatcher (in-workspace NIM model + tool loop)'
+        : null
     const disabledMeta = disabledState.get(id) ?? null
     return {
       id,

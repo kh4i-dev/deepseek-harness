@@ -8,9 +8,9 @@ import { CommandCode } from './codes.js'
 const REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9:_-]{7,127}$/
 const TASK_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 const HANDLE_ID = /^[a-z][a-z0-9_-]*(?::[A-Za-z0-9._-]{2,})$/
-const EXECUTORS = new Set(['dsh-agent-loop', 'hub-orchestrator'])
+const EXECUTORS = new Set(['dsh-agent-loop', 'axio-dispatcher'])
 // G2: adapter id trùng executor id mà engine route — Apps Center điều hành.
-const ADAPTERS = new Set(['dsh-agent-loop', 'hub-orchestrator', 'axio-dispatcher'])
+const ADAPTERS = new Set(['dsh-agent-loop', 'axio-dispatcher'])
 
 const COMMON = ['requestId']
 

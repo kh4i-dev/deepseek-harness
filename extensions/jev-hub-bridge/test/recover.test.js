@@ -39,33 +39,29 @@ function dshMock() {
   }
 }
 
-/** Executor Hub giả — mô phỏng REST daemon. */
-function hubMock({ healthOk = true } = {}) {
+/** Mock Universal Dispatcher cho recovery tests. */
+function dispatcherMock({ ok = true, writes = null } = {}) {
   return {
-    admitCalls: 0,
-    healthOk,
-    async health() {
-      if (!this.healthOk) throw new Error('ECONNREFUSED')
-      return { project_root: 'C:\\tmp\\hub-work' }
+    available: true,
+    calls: 0,
+    modelIdentity: { model: 'test-nim', provider: 'nvidia-nim' },
+    async execute(task, { runId }) {
+      this.calls += 1
+      if (typeof writes === 'function') writes(task)
+      return { ok, stoppedBy: ok ? 'completed' : 'error', usedTokens: 1234, turns: 1, toolCalls: 0, model: 'test-nim', receipts: [], error: ok ? null : 'mock error', runId }
     },
-    async admit() {
-      this.admitCalls += 1
-      return { status: 202, taskId: 'hubtask-1', runId: 'run-1', state: 'queued' }
-    },
-    async admissionState() { return { state: 'running' } },
-    async status() { return { approved: true, usage: { total: 1234 } } },
   }
 }
 
-function makeEngine({ home, dsh, hub, files = () => ({}) }) {
+function makeEngine({ home, dsh, dispatcher = dispatcherMock() }) {
   const store = new BridgeStore(home)
   store.load()
   store.state.instanceId = 'bridge-test-1'
   const engine = new BridgeEngine({
     store,
-    hubExecutor: hub,
+    dispatcherExecutor: dispatcher,
     dshExecutor: dsh,
-    dirs: { workRoot: home, dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') },
+    dirs: { workRoot: home, dshWork: path.join(home, 'dsh-work') },
     isAlive: () => false,
     isolation: okIsolation(home),
     scratchRoot: home,
@@ -117,7 +113,7 @@ test('CA CHÍNH — write ĐÃ xảy ra nhưng CHƯA ghi acknowledgment: reconci
   fs.writeFileSync(path.join(home, 'dsh-work', 'axio-task-b.md'), content, 'utf8')
 
   const dsh = dshMock()
-  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const { store, engine } = makeEngine({ home, dsh })
   const task = runningTaskB(store, { content })
 
   await engine.reconcileDsh(task, 'worker pid 999999 mat (crash co kiem soat)')
@@ -146,7 +142,7 @@ test('CA CHÍNH — write ĐÃ xảy ra nhưng CHƯA ghi acknowledgment: reconci
 test('write CHƯA xảy ra + còn biên retry → retry CÓ GIỚI HẠN (spawn lại đúng 1 lần)', async () => {
   const home = tmpHome()
   const dsh = dshMock()
-  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const { store, engine } = makeEngine({ home, dsh })
   const task = runningTaskB(store, {})
   // file KHÔNG tồn tại.
 
@@ -163,7 +159,7 @@ test('FAIL-CLOSED: write tồn tại nhưng hash LỆCH → blocked, KHÔNG retr
   fs.mkdirSync(path.join(home, 'dsh-work'), { recursive: true })
   fs.writeFileSync(path.join(home, 'dsh-work', 'axio-task-b.md'), 'noi dung LECH — khac expected', 'utf8')
   const dsh = dshMock()
-  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const { store, engine } = makeEngine({ home, dsh })
   const task = runningTaskB(store, { content: 'noi dung that B' })
 
   await engine.reconcileDsh(task, 'worker chet giua write')
@@ -180,7 +176,7 @@ test('FAIL-CLOSED: write tồn tại nhưng hash LỆCH → blocked, KHÔNG retr
 test('hết biên retry (attempts = maxAttempts) → blocked escalate', async () => {
   const home = tmpHome()
   const dsh = dshMock()
-  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const { store, engine } = makeEngine({ home, dsh })
   const task = runningTaskB(store, {})
   task.attempts = 2 // đã retry đủ
   store.upsertTask(task)
@@ -199,7 +195,7 @@ test('onDshExit: worker bị KILL khi bridge CÒN SỐNG → interrupted → rec
   fs.writeFileSync(path.join(home, 'dsh-work', 'axio-task-b.md'), content, 'utf8')
 
   const dsh = dshMock()
-  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const { store, engine } = makeEngine({ home, dsh })
   const task = runningTaskB(store, { content })
 
   await engine.onDshExit(task, { code: null, killed: true, signal: 'SIGTERM' })
@@ -222,7 +218,7 @@ test('G1.3 — loop-owner trace đường DSH: exit 0 ⇒ close stoppedBy final;
   fs.writeFileSync(path.join(home, 'dsh-work', 'axio-task-b.md'), content, 'utf8')
 
   const dsh = dshMock()
-  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const { store, engine } = makeEngine({ home, dsh })
   const task = runningTaskB(store, { content })
   // Seed planned event để rebuild từ events có task (fold create-if-absent —
   // live state không đổi vì task đã tồn tại).
@@ -254,7 +250,7 @@ test('G1.3 — loop-owner trace đường DSH: exit 0 ⇒ close stoppedBy final;
 test('G1.4 — loop-owner trace DSH: supervised stop ⇒ close stoppedBy cancelled; task blocked, không retry', async () => {
   const home = tmpHome()
   const dsh = dshMock()
-  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const { store, engine } = makeEngine({ home, dsh })
   const task = runningTaskB(store, { content: 'chua ghi gi' })
   task.loopOwner = { runId: 'axio-run-test-2', attemptId: 1, executorId: 'dsh-agent-loop', owner: 'dsh-headless-native-loop', open: true, openedAt: new Date().toISOString() }
   store.upsertTask(task)
@@ -279,7 +275,7 @@ test('G1.3 — native session evidence vào canonical journal: sessionId/final t
   fs.writeFileSync(path.join(home, 'dsh-work', 'axio-task-b.md'), content, 'utf8')
 
   const dsh = dshMock()
-  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const { store, engine } = makeEngine({ home, dsh })
   const task = runningTaskB(store, { content })
   store.append('axio.task.planned', { goalId: task.goalId, taskId: task.taskId, payload: { taskId: task.taskId, name: task.name, kind: task.kind, executor: task.executor, idempotencyKey: task.idempotencyKey, title: task.title, spec: task.spec, status: 'accepted' } })
   task.loopOwner = { runId: 'axio-run-test-3', attemptId: 1, executorId: 'dsh-agent-loop', owner: 'dsh-headless-native-loop', open: true, openedAt: new Date().toISOString() }
@@ -311,7 +307,7 @@ test('worker CÒN SỐNG (lease hợp lệ) → tick không đụng task', async
   const home = tmpHome()
   const dsh = dshMock()
   dsh.isAlive = () => true
-  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const { store, engine } = makeEngine({ home, dsh })
   const task = runningTaskB(store, {})
   store.upsertTask(task)
 
@@ -319,84 +315,88 @@ test('worker CÒN SỐNG (lease hợp lệ) → tick không đụng task', async
   assert.equal(task.status, 'running', 'worker sống → không interrupted')
 })
 
-test('TASK A reconnect: Hub admission đã finished + ok → verifying → done theo verdict Hub, KHÔNG resubmit tạo run mới', async () => {
+test('TASK A boot recovery (axio-dispatcher): side-effect đã đủ trên đĩa ⇒ verify & done, KHÔNG re-run', async () => {
   const home = tmpHome()
-  const hub = hubMock()
-  hub.admissionState = async () => ({ state: 'finished', ok: true })
-  const { store, engine } = makeEngine({ home, dsh: dshMock(), hub })
+  const content = 'brief ok'
+  fs.writeFileSync(path.join(home, 'dsh-work', 'brief.md'), content, 'utf8')
+  const dispatcher = dispatcherMock()
+  const { store, engine } = makeEngine({ home, dsh: dshMock(), dispatcher })
   const task = {
+    workspaceBefore: beforeSnapshots.get(home),
     taskId: 'axio-goal-h1:brief', goalId: 'axio-goal-h1', name: 'brief', kind: 'analysis-dag',
-    executor: 'hub-orchestrator', idempotencyKey: 'axio:axio-goal-h1:brief', title: 'brief',
-    spec: {}, status: 'running', statusReason: 'dispatch', attempts: 1, maxAttempts: 2,
-    sideEffects: [], budget: { tokenBudget: null, usedTokens: null, tokensUnknown: true },
-    verify: { checks: [], passed: null, ranAt: null, source: null },
-    hub: { hubTaskId: 'hubtask-1', projectRoot: 'C:\\tmp\\hub-work' }, dsh: null, lease: null, verdict: null,
+    executor: 'axio-dispatcher', idempotencyKey: 'axio:axio-goal-h1:brief', title: 'brief',
+    spec: { writes: [{ path: 'brief.md', content }] }, status: 'running', statusReason: 'dispatch', attempts: 1, maxAttempts: 2,
+    sideEffects: [{ writeId: 'axio:axio-goal-h1:brief:w1', path: 'brief.md', content, expectedSha256: sha256(content), acknowledgedAt: null, reconciledFrom: null }],
+    budget: { tokenBudget: null, usedTokens: null, tokensUnknown: true },
+    verify: { checks: [{ type: 'file-exists', path: 'brief.md' }], passed: null, ranAt: null, source: null },
+    dsh: null, lease: null, verdict: null,
   }
   store.upsertTask(task)
   store.upsertGoal({ goalId: 'axio-goal-h1', text: 'g', createdAt: new Date().toISOString(), verdict: null, tasks: [task.taskId] })
 
-  await engine.pollHubTask(task)
-  await new Promise((r) => setTimeout(r, 10))
+  await engine.recoverOnBoot()
 
-  assert.equal(task.status, 'done', `Hub finished+ok+approved ⇒ done (nhận ${task.status}: ${task.statusReason})`)
+  assert.equal(task.status, 'done')
   assert.equal(task.verdict, 'verified')
-  assert.equal(hub.admitCalls, 0, 'poll KHÔNG được resubmit admission (run chỉ có 1)')
-  assert.equal(task.budget.usedTokens, 1234, 'budget đọc số đo từ Hub (unknown ≠ 0)')
-  assert.equal(task.budget.tokensUnknown, false)
-  assert.equal(task.verify.source, 'hub', 'verify Task A đọc verdict Hub — bridge không chấm lại')
+  assert.equal(dispatcher.calls, 0, 'side-effect đã đủ trên đĩa ⇒ recoverOnBoot KHÔNG re-run dispatcher')
+  assert.equal(task.verify.source, 'bridge-node')
 })
 
-test('TASK A bridge chết TRƯỚC khi POST tới Hub → reconcile resubmit idempotent CÙNG key', async () => {
+test('TASK A bridge chết TRƯỚC khi side-effect xuống đĩa → recoverOnBoot retry qua dispatchDispatcher (attempt=2)', async () => {
   const home = tmpHome()
-  const hub = hubMock()
-  hub.ensurePlanner = async () => true
-  let lastAdmitKey = null
-  hub.admit = async ({ idempotencyKey }) => { lastAdmitKey = idempotencyKey; hub.admitCalls += 1; return { status: 202, taskId: 'hubtask-2', runId: 'run-2' } }
-  const { store, engine } = makeEngine({ home, dsh: dshMock(), hub })
+  const content = 'brief ok'
+  const dispatcher = dispatcherMock({
+    writes: () => { fs.writeFileSync(path.join(home, 'dsh-work', 'brief.md'), content, 'utf8') },
+  })
+  const { store, engine } = makeEngine({ home, dsh: dshMock(), dispatcher })
   const task = {
+    workspaceBefore: beforeSnapshots.get(home),
     taskId: 'axio-goal-h2:brief', goalId: 'axio-goal-h2', name: 'brief', kind: 'analysis-dag',
-    executor: 'hub-orchestrator', idempotencyKey: 'axio:axio-goal-h2:brief', title: 'brief',
-    spec: {}, status: 'interrupted', statusReason: 'boot: instance cũ chết', attempts: 1, maxAttempts: 2,
-    sideEffects: [], budget: { tokenBudget: null, usedTokens: null, tokensUnknown: true },
-    verify: { checks: [], passed: null, ranAt: null, source: null },
-    hub: { projectRoot: 'C:\\tmp\\hub-work' }, dsh: null, lease: null, verdict: null,
+    executor: 'axio-dispatcher', idempotencyKey: 'axio:axio-goal-h2:brief', title: 'brief',
+    spec: { writes: [{ path: 'brief.md', content }] }, status: 'interrupted', statusReason: 'boot: instance cũ chết', attempts: 1, maxAttempts: 2,
+    sideEffects: [{ writeId: 'axio:axio-goal-h2:brief:w1', path: 'brief.md', content, expectedSha256: sha256(content), acknowledgedAt: null, reconciledFrom: null }],
+    budget: { tokenBudget: null, usedTokens: null, tokensUnknown: true },
+    verify: { checks: [{ type: 'file-exists', path: 'brief.md' }], passed: null, ranAt: null, source: null },
+    dsh: null, lease: null, verdict: null,
   }
   store.upsertTask(task)
   store.upsertGoal({ goalId: 'axio-goal-h2', text: 'g', createdAt: new Date().toISOString(), verdict: null, tasks: [task.taskId] })
 
-  await engine.reconcileHub(task, 'reconcile-on-boot')
+  await engine.recoverOnBoot()
 
-  assert.equal(task.status, 'running')
-  assert.equal(lastAdmitKey, 'axio:axio-goal-h2:brief', 'resubmit phải dùng CÙNG idempotency key')
-  assert.equal(task.hub.hubTaskId, 'hubtask-2')
+  assert.equal(dispatcher.calls, 1, 'retry 1 lần qua dispatchDispatcher')
+  assert.equal(task.attempts, 2)
+  assert.equal(task.status, 'done')
+  assert.equal(task.verdict, 'verified')
 })
 
-test('TASK A Hub không sống sau nhiều lần → blocked (không re-run mù)', async () => {
+test('TASK A hết biên retry khi vẫn thiếu side-effect ⇒ blocked fail-closed (không re-run mù)', async () => {
   const home = tmpHome()
-  const hub = hubMock({ healthOk: false })
-  const { store, engine } = makeEngine({ home, dsh: dshMock(), hub })
+  const content = 'brief ok'
+  const dispatcher = dispatcherMock()
+  const { store, engine } = makeEngine({ home, dsh: dshMock(), dispatcher })
   const task = {
+    workspaceBefore: beforeSnapshots.get(home),
     taskId: 'axio-goal-h3:brief', goalId: 'axio-goal-h3', name: 'brief', kind: 'analysis-dag',
-    executor: 'hub-orchestrator', idempotencyKey: 'axio:axio-goal-h3:brief', title: 'brief',
-    spec: {}, status: 'interrupted', statusReason: 'x', attempts: 1, maxAttempts: 2,
-    sideEffects: [], budget: { tokenBudget: null, usedTokens: null, tokensUnknown: true },
-    verify: { checks: [], passed: null, ranAt: null, source: null },
-    hub: { projectRoot: 'C:\\tmp\\hub-work' }, dsh: null, lease: null, verdict: null,
+    executor: 'axio-dispatcher', idempotencyKey: 'axio:axio-goal-h3:brief', title: 'brief',
+    spec: { writes: [{ path: 'brief.md', content }] }, status: 'interrupted', statusReason: 'x', attempts: 2, maxAttempts: 2,
+    sideEffects: [{ writeId: 'axio:axio-goal-h3:brief:w1', path: 'brief.md', content, expectedSha256: sha256(content), acknowledgedAt: null, reconciledFrom: null }],
+    budget: { tokenBudget: null, usedTokens: null, tokensUnknown: true },
+    verify: { checks: [{ type: 'file-exists', path: 'brief.md' }], passed: null, ranAt: null, source: null },
+    dsh: null, lease: null, verdict: null,
   }
   store.upsertTask(task)
   store.upsertGoal({ goalId: 'axio-goal-h3', text: 'g', createdAt: new Date().toISOString(), verdict: null, tasks: [task.taskId] })
 
-  for (let i = 0; i < 5; i++) {
-    await engine.reconcileHub(task, `poll mat lan ${i + 1}`)
-  }
-  assert.equal(task.status, 'blocked', 'hết 5 lần không chạm được Hub ⇒ escalate')
-  assert.equal(hub.admitCalls, 0, 'không resubmit khi Hub chưa sống')
+  await engine.recoverOnBoot()
+  assert.equal(task.status, 'blocked', 'hết maxAttempts ⇒ escalate blocked fail-closed')
+  assert.equal(dispatcher.calls, 0, 'không execute khi hết biên retry')
 })
 
 test('verdict hợp nhất goal phát ra đúng một lần cho mỗi chuyển tiếp', async () => {
   const home = tmpHome()
   const dsh = dshMock()
-  const { store, engine } = makeEngine({ home, dsh, hub: hubMock() })
+  const { store, engine } = makeEngine({ home, dsh })
   const taskA = runningTaskB(store, { content: 'a' })
   taskA.taskId = 'axio-goal-v1:brief'
   taskA.goalId = 'axio-goal-v1'

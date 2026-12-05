@@ -24,7 +24,7 @@ import { ADAPTER_IDS, UnknownAdapterError, adapterDisabledState, describeAdapter
 const TRANSITION = 'transition'
 
 export class BridgeEngine {
-  constructor({ store, hubExecutor, dshExecutor, dispatcherExecutor = null, dirs, log = () => {}, isAlive = null, isolation = null, scratchRoot = null, maxWorkers = 2 }) {
+  constructor({ store, dshExecutor, dispatcherExecutor = null, dirs, log = () => {}, isAlive = null, isolation = null, scratchRoot = null, maxWorkers = 2 }) {
     if (!Number.isInteger(maxWorkers) || maxWorkers < 1) throw new AdmissionError('maxWorkers must be a positive integer')
     this.maxWorkers = maxWorkers
     this.operations = new Set()
@@ -32,17 +32,15 @@ export class BridgeEngine {
     this.scheduling = false
     this.stopped = false
     this.store = store
-    this.hub = hubExecutor
     this.dsh = dshExecutor
-    // REVIEW-11 P2: universal dispatcher là executor thứ BA — in-process tool
-    // loop (schema validator → policy → filesystem adapter) với model THẬT khi
-    // có key; null ⇒ router chặn, task blocked có verdict (không faux fallback).
+    // Universal dispatcher — in-process tool loop (schema validator → policy →
+    // filesystem adapter) với model THẬT khi có key; null ⇒ router chặn, task
+    // blocked có verdict (không faux fallback).
     this.dispatcher = dispatcherExecutor
-    this.dirs = dirs // { workRoot, dshWork, hubWork }
+    this.dirs = dirs // { workRoot, dshWork }
     this.log = log
     this.isAlive = isAlive ?? ((pid) => this.dsh?.isAlive(pid) ?? false)
     this.timers = []
-    this.hubPollFails = new Map() // taskId → số lần poll Hub thất bại liên tiếp
     // ISOLATION (GATE 2.1 P0 — JEV-R-005 điều kiện 1): kết quả resolve MỘT lần ở
     // index.js (canonical trong scratch root được cấp); fail ⇒ Task B blocked có
     // cấu trúc, KHÔNG spawn, KHÔNG fallback (dsh-executor tự gate lại khi spawn).
@@ -75,8 +73,7 @@ export class BridgeEngine {
   describeAdapters() {
     return ADAPTER_IDS.map((id) => {
       const executor = id === 'dsh-agent-loop' ? this.dsh
-        : id === 'hub-orchestrator' ? this.hub
-          : id === 'axio-dispatcher' ? this.dispatcher : null
+        : id === 'axio-dispatcher' ? this.dispatcher : null
       const meta = this.adapterState.get(id) ?? null
       return describeAdapter({ id, executor, disabled: meta?.disabled === true, disabledMeta: meta })
     })
@@ -174,7 +171,6 @@ export class BridgeEngine {
       return { goal: existing, tasks, duplicate: true }
     }
     const env = {
-      hubAvailable: true, // dispatcher probe trước khi gọi — xem dispatchTask
       dshAvailable: Boolean(this.dsh && this.dsh.cliEntry),
       dispatcherAvailable: Boolean(this.dispatcher?.available === true),
       // G2: adapter bị operator disable ⇒ router từ chối với lý do đúng, không
@@ -271,8 +267,7 @@ export class BridgeEngine {
    */
   budgetCapability(task) {
     const executor = task.executor === 'dsh-agent-loop' ? this.dsh
-      : task.executor === 'hub-orchestrator' ? this.hub
-        : task.executor === 'axio-dispatcher' ? this.dispatcher : null
+      : task.executor === 'axio-dispatcher' ? this.dispatcher : null
     const declared = executor?.budgetCapability
     if (!declared) {
       return { hardCap: false, usageSignal: false, source: task.executor, reason: 'executor declares no token budget capability' }
@@ -340,8 +335,6 @@ export class BridgeEngine {
 
     if (task.executor === 'dsh-agent-loop') {
       this.dispatchDsh(task)
-    } else if (task.executor === 'hub-orchestrator') {
-      await this.dispatchHub(task)
     } else if (task.executor === 'axio-dispatcher') {
       await this.dispatchDispatcher(task)
     }
@@ -494,52 +487,6 @@ export class BridgeEngine {
     void this.track(run.exitPromise.then((exit) => this.stopped || task.dsh?.attempt !== launchedAttempt ? undefined : this.onDshExit(task, exit))).catch(error => { this.log(`worker settlement blocked: ${String(error)}`); this.stopped = true })
   }
 
-  /** Task A: verify plan + admission idempotent lên Hub. */
-  async dispatchHub(task) {
-    task.hub = task.hub ?? {}
-    const probe = await this.hub.health().catch((error) => ({ error: String(error) }))
-    if (probe.error) {
-      // Hub không sống lúc dispatch — interrupted; reconcile sẽ resubmit bounded.
-      this.setTask(task, 'interrupted', `hub health loi: ${probe.error}`)
-      return
-    }
-    if (this.stopped) return
-    const hubRoot = probe.project_root ?? this.dirs.hubWork
-    task.hub.projectRoot = hubRoot
-    try {
-      await this.hub.ensurePlanner(hubRoot, task.spec?.plannerModel ?? 'axio-mock/planner')
-    } catch (error) {
-      this.setTask(task, 'interrupted', `hub planner config loi: ${String(error).slice(0, 160)}`)
-      return
-    }
-    if (this.stopped) return
-    const description = task.spec?.description ?? task.title
-    const pool = task.spec?.pool ?? ['axio-mock/planner', 'axio-mock/coder']
-    const verifyPlan = task.spec?.verifyPlan ?? null
-    const adm = await this.hub.admit({
-      projectRoot: hubRoot,
-      idempotencyKey: task.idempotencyKey,
-      title: task.title,
-      description,
-      pool,
-      verifyPlan,
-    }).catch((error) => ({ status: 0, error: String(error) }))
-    if (adm.error || (adm.status !== 202 && adm.status !== 409)) {
-      this.setTask(task, 'interrupted', `hub admission loi: status=${adm.status ?? '?'} ${adm.error ?? ''}`.trim())
-      return
-    }
-    if (this.stopped) return
-    task.hub.hubTaskId = adm.taskId ?? task.hub.hubTaskId ?? null
-    task.hub.runId = adm.runId ?? task.hub.runId ?? null
-    task.hub.admissionKey = task.idempotencyKey
-    this.ev('axio.task.dispatched', {
-      goalId: task.goalId,
-      taskId: task.taskId,
-      payload: { executor: 'hub-orchestrator', hubTaskId: task.hub.hubTaskId, runId: task.hub.runId, admissionStatus: adm.status, attempt: task.attempts },
-    })
-    this.store.upsertTask(task)
-  }
-
   /** REVIEW-11 P2: task của universal dispatcher — vòng model/tool in-process. */
   async dispatchDispatcher(task) {
     if (this.dispatcher?.available !== true) {
@@ -652,6 +599,29 @@ export class BridgeEngine {
         this.setTask(task, 'blocked', 'cancelled by operator: loop stopped at the next boundary; task will not be retried automatically')
         this.finishTask(task)
         return
+      }
+      if (run.stoppedBy === 'budget') {
+        const tokenBudget = task.budget?.tokenBudget ?? null
+        const tokensUnknown = typeof run.usedTokens !== 'number'
+        task.budget = {
+          ...(task.budget ?? {}),
+          tokenBudget,
+          usedTokens: tokensUnknown ? null : run.usedTokens,
+          tokensUnknown,
+          enforced: 'budget-exhausted',
+        }
+        this.ev('axio.task.budget.blocked', {
+          goalId: task.goalId,
+          taskId: task.taskId,
+          payload: {
+            tokenBudget,
+            usedTokens: task.budget.usedTokens,
+            tokensUnknown,
+            enforced: 'budget-exhausted',
+            stage: 'runtime-mid-run',
+          },
+        })
+        this.store.upsertTask(task)
       }
       this.setTask(task, 'blocked', run.stoppedBy === 'budget'
         ? `token budget ${task.budget?.tokenBudget ?? '?'}: loop dừng TRƯỚC call vượt ngân sách (usedTokens=${run.usedTokens})`
@@ -778,62 +748,12 @@ export class BridgeEngine {
       task.attempts += 1
       this.log(`recovery retry ${task.taskId} attempt ${task.attempts}/${task.maxAttempts}`)
       this.setTask(task, 'running', `retry ${task.attempts}/${task.maxAttempts} sau: ${cause}`)
-      this.dispatchDsh(task)
+      if (task.executor === 'axio-dispatcher') await this.track(this.dispatchDispatcher(task))
+      else this.dispatchDsh(task)
     } else {
       this.setTask(task, 'blocked', `het biên retry (${task.attempts}/${task.maxAttempts}) — escalate, không retry thêm`)
       this.finishTask(task)
     }
-  }
-
-  /**
-   * RECONCILE task A (Hub): reconnect không tạo run trùng — resubmit idempotent
-   * theo admission key, poll tiếp; verify/review đọc verdict của Hub (một nguồn).
-   */
-  async reconcileHub(task, cause) {
-    if (task.status === 'running') this.setTask(task, 'interrupted', cause)
-    this.setTask(task, 'recovering', cause)
-    if (this.stopped) return
-    const hubRoot = task.hub?.projectRoot ?? this.dirs.hubWork
-    const health = await this.hub.health().then(() => true).catch(() => false)
-    if (this.stopped) return
-    if (!health) {
-      const fails = (this.hubPollFails.get(task.taskId) ?? 0) + 1
-      this.hubPollFails.set(task.taskId, fails)
-      if (fails >= 5) {
-        this.setTask(task, 'blocked', 'hub khong the cham sau nhieu lan — escalate (khong re-run mù)')
-        this.finishTask(task)
-        return
-      }
-      this.setTask(task, 'running', `hub chua song, poll lai (${fails}/5)`)
-      return
-    }
-    // Admission idempotent: key cũ ⇒ Hub trả cùng admission; nếu chưa từng POST
-    // tới Hub (bridge chết trước) ⇒ tạo admission mới CÙNG key (không run trùng).
-    try {
-      await this.hub.ensurePlanner(hubRoot, task.spec?.plannerModel ?? 'axio-mock/planner')
-    } catch (error) {
-      this.setTask(task, 'running', `planner config loi tam thoi: ${String(error).slice(0, 120)}`)
-      return
-    }
-    if (this.stopped) return
-    const adm = await this.hub.admit({
-      projectRoot: hubRoot,
-      idempotencyKey: task.idempotencyKey,
-      title: task.title,
-      description: task.spec?.description ?? task.title,
-      pool: task.spec?.pool ?? ['axio-mock/planner', 'axio-mock/coder'],
-      verifyPlan: task.spec?.verifyPlan ?? null,
-    }).catch((error) => ({ status: 0, error: String(error) }))
-    if (this.stopped) return
-    if (adm.error) {
-      this.setTask(task, 'running', `resubmit loi tam thoi: ${adm.error}`)
-      return
-    }
-    task.hub.hubTaskId = adm.taskId ?? task.hub.hubTaskId
-    task.hub.runId = adm.runId ?? task.hub.runId
-    this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: 'hub-orchestrator', resumed: true, admissionStatus: adm.status, hubTaskId: task.hub.hubTaskId, attempt: task.attempts } })
-    this.setTask(task, 'running', `reconnect resubmit idempotent (status=${adm.status})`)
-    this.store.upsertTask(task)
   }
 
   /** Keep all queued workspace consumers stopped until the uncertain writer is resolved. */
@@ -861,19 +781,21 @@ export class BridgeEngine {
     for (const task of [...this.store.state.tasks]) {
       if (task.status === 'verifying') {
         if (this.workerUnsettled(task)) { this.quarantine(task); continue }
-        if (task.executor === 'dsh-agent-loop') await this.verifyTask(task)
-        else { this.setTask(task, 'blocked', 'Hub verification interrupted; detailed verdict must be re-established'); this.finishTask(task) }
+        if (task.executor === 'dsh-agent-loop' || task.executor === 'axio-dispatcher') await this.verifyTask(task)
+        else { this.setTask(task, 'blocked', 'unsupported executor verification interrupted'); this.finishTask(task) }
       } else if (['running', 'recovering', 'interrupted'].includes(task.status) && task.executor === 'dsh-agent-loop') {
         const live = task.dsh?.pid && this.dsh.isAlive(task.dsh.pid)
         if (live || (task.spawnIntent && (!task.dsh?.pid || task.dsh.attempt !== task.spawnIntent.attempt))) {
           this.quarantine(task)
         } else await this.reconcileDsh(task, 'boot: worker no longer alive; inspect recorded inventory and effects')
-      } else if (['interrupted','recovering'].includes(task.status) && task.executor === 'hub-orchestrator') await this.reconcileHub(task, 'boot: reconnect idempotent admission')
+      } else if (['running', 'recovering', 'interrupted'].includes(task.status) && task.executor === 'axio-dispatcher') {
+        await this.reconcileDsh(task, 'boot: dispatcher in-process loop terminated; inspect recorded inventory and effects')
+      }
     }
     this.scheduleReady()
   }
 
-  /** Poll mỗi nhịp: task A running → hỏi Hub; task B running → liveness. */
+  /** Poll mỗi nhịp: task running → liveness check. */
   async tick() {
     if (this.stopped || this.ticking) return
     this.ticking = true
@@ -881,9 +803,6 @@ export class BridgeEngine {
     this.scheduleReady()
     const tasks = [...this.store.state.tasks]
     for (const task of tasks) {
-      if (task.status === 'running' && task.executor === 'hub-orchestrator') {
-        await this.pollHubTask(task)
-      }
       if (task.status === 'running' && task.executor === 'dsh-agent-loop') {
         // The owned exit callback records a supervised stop and settles the task.
         if (task.supervisedStop === true) continue
@@ -901,130 +820,8 @@ export class BridgeEngine {
     } finally { this.ticking = false }
   }
 
-  async pollHubTask(task) {
-    const hubRoot = task.hub?.projectRoot ?? this.dirs.hubWork
-    const adm = await this.hub.admissionState(hubRoot, task.idempotencyKey).catch(() => null)
-    if (this.stopped) return
-    if (adm === null) {
-      const fails = (this.hubPollFails.get(task.taskId) ?? 0) + 1
-      this.hubPollFails.set(task.taskId, fails)
-      if (fails >= 5) {
-        this.setTask(task, 'interrupted', `hub poll mat lien tiep ${fails} nhịp`)
-        void this.reconcileHub(task, `hub poll mat lien tiep ${fails}`)
-      }
-      return
-    }
-    this.hubPollFails.set(task.taskId, 0)
-    if (['finished', 'failed', 'blocked', 'cancelled'].includes(adm.state)) {
-      task.hub.final = { state: adm.state, ok: adm.ok === true }
-      await this.finishHubByVerdict(task)
-    }
-  }
-
-  /** Xác định verifying/done/blocked của task A TRÊN VERDICT CỦA HUB (một nguồn). */
-  async finishHubByVerdict(task) {
-    const final = task.hub.final ?? {}
-    this.setTask(task, 'verifying', `hub state=${final.state} ok=${final.ok}`)
-    const st = task.hub.hubTaskId ? await this.hub.status(task.hub.hubTaskId).catch(() => null) : null
-    if (this.stopped) return
-    task.hub.status = st
-    // GATE 3.5 mục 9 (census — JEV-R-007): quan hệ bridge-task ↔ Hub-subtask phải
-    // nằm trong PROJECTION (events), không nằm chỉ trong state runtime. Hub status
-    // phơi `graph.nodes` = các subtask nội bộ của run Hub (kèm status). Event
-    // additive; không phát khi status không đọc được (UNKNOWN theo luật §2).
-    const hubNodes = Array.isArray(st?.graph?.nodes) ? st.graph.nodes : null
-    if (st && hubNodes !== null) {
-      this.ev('axio.task.hub.subtasks', {
-        goalId: task.goalId, taskId: task.taskId,
-        payload: {
-          count: hubNodes.length,
-          nodes: hubNodes.slice(0, 20).map((n) => ({ id: n.id ?? null, title: n.title ?? null, status: n.status ?? null })),
-          source: 'hub /v1/orchestrator/status graph.nodes',
-        },
-      })
-    }
-    // Budget (số đo từ Hub): tokens.used tổng nếu status phơi.
-    const used = st?.usage?.total ?? st?.tokens?.used ?? null
-    task.budget.usedTokens = typeof used === 'number' ? used : null
-    task.budget.tokensUnknown = typeof used !== 'number'
-    // VERIFY EVIDENCE (GATE 2 mục 8) — verdict phải mang bằng chứng verify/review
-    // ĐỘC LẬP của Hub (verify.js passed + reviewer verdict/blockers), bridge KHÔNG
-    // chấm lại; thiếu evidence thì ghi null (không bịa).
-    task.hub.verifyEvidence = {
-      verification: st?.verification ?? null,
-      review: st?.review ?? null,
-      approved: st?.approved === true,
-      rejected: st?.rejected === true,
-      phase: st?.phase ?? null,
-    }
-    this.store.upsertTask(task)
-    // Verify Task A = ĐỌC verdict Hub: finished+ok + approved. Bridge KHÔNG chấm lại.
-    // GATE 2 (fail-closed chặt): khi status Hub ĐỌC ĐƯỢC thì approved PHẢI lấy từ
-    // status (`task.approved` của Hub); fallback final.ok chỉ dùng khi status
-    // không đọc được — hai tín hiệu lệch nhau ⇒ phía an toàn (không approved).
-    const approved = st ? st.approved === true : final.ok === true
-    task.verify.source = 'hub'
-    task.verify.passed = final.state === 'finished' && final.ok === true && approved
-    task.verify.ranAt = new Date().toISOString()
-    this.ev('axio.task.verify', {
-      goalId: task.goalId, taskId: task.taskId,
-      payload: { source: 'hub', passed: task.verify.passed, hubState: final.state, hubApproved: approved, tokensUsed: task.budget.usedTokens, verification: task.hub.verifyEvidence.verification, review: task.hub.verifyEvidence.review },
-    })
-    if (task.verify.passed) {
-      task.verdict = 'verified'
-      this.setTask(task, 'done', 'hub verdict: finished + ok + approved')
-    } else if (final.state === 'blocked') {
-      task.verdict = 'blocked'
-      this.setTask(task, 'blocked', 'hub verdict: blocked')
-    } else {
-      task.verdict = 'rejected'
-      this.setTask(task, 'failed', `hub verdict: state=${final.state} ok=${final.ok}`)
-    }
-    this.finishTask(task)
-    // DIFF THẬT của Task A = thuộc HUB (A3/A4): đọc /v1/changes của projectRoot —
-    // bridge chỉ ĐỌC projection, không tự git-diff worktree của Hub.
-    await this.captureHubDiff(task)
-  }
-
-  /** Đọc diff thật từ Hub (`GET /v1/changes`) cho các file Task A đã publish. */
-  async captureHubDiff(task) {
-    if (!task.verify.passed) return // artifact fail — không có diff để trình bày
-    if (typeof this.hub?.changes !== 'function') {
-      // Executor Hub không phơi changes (mock cũ/tests) — trung thực: không diff,
-      // không bịa. Hash/budget từ Hub vẫn là bằng chứng chính.
-      task.artifact = { source: 'unavailable', capturedAt: new Date().toISOString(), files: [], reason: 'hub executor không phơi /v1/changes' }
-      this.store.upsertTask(task)
-      return
-    }
-    const root = task.hub?.projectRoot ?? this.dirs.hubWork
-    const list = await this.hub.changes(root).catch(() => null)
-    if (!Array.isArray(list) || list.length === 0) {
-      task.artifact = { source: 'hub /v1/changes', capturedAt: new Date().toISOString(), files: [], reason: 'Hub không trả danh sách thay đổi (unknown — không bịa)' }
-      this.store.upsertTask(task)
-      return
-    }
-    const files = []
-    for (const c of list.slice(0, 5)) { // giới hạn trình bày 5 file đầu
-      const one = await this.hub.change(root, c.path).catch(() => null)
-      const diff = one?.diff ?? one?.unifiedDiff ?? null
-      files.push({
-        path: c.path,
-        diff: diff != null
-          ? { source: 'hub /v1/changes', text: String(diff).slice(0, 4000), truncated: String(diff).length > 4000 }
-          : { source: 'hub /v1/changes', text: null, truncated: false, reason: 'Hub không trả diff nội dung cho file này' },
-      })
-      this.ev('axio.task.artifact.diff', {
-        goalId: task.goalId, taskId: task.taskId,
-        // GATE 3: diffText vào event (cắt 4000) — replay dựng lại được nội dung diff Hub.
-        payload: { path: c.path, diffSource: 'hub /v1/changes', diffChars: diff != null ? String(diff).length : 0, truncated: diff != null && String(diff).length > 4000, diffText: diff != null ? String(diff).slice(0, 4000) : null },
-      })
-    }
-    task.artifact = { source: 'hub /v1/changes', capturedAt: new Date().toISOString(), files }
-    this.store.upsertTask(task)
-  }
-
   /**
-   * Verify Task B — node chạy THẬT trên artifact (RECOVERY §2.1.2: không nhận claim).
+   * Verify Task — node chạy THẬT trên artifact (RECOVERY §2.1.2: không nhận claim).
    * checks: file-exists · sha256-equals · contains.
    * GATE 2.1 (P1 — JEV-R-005 điều kiện 3): sau verify chạy INDEPENDENT REVIEWER
    * diff-aware (chỉ đọc bằng chứng đĩa — diff thật + verify evidence; KHÔNG đọc
@@ -1211,13 +1008,10 @@ export class BridgeEngine {
           tasks: tasks.map((t) => ({
             taskId: t.taskId, status: t.status, executor: t.executor, verdict: t.verdict,
             verify: { source: t.verify?.source ?? null, passed: t.verify?.passed ?? null },
-            reviewer: t.hub?.verifyEvidence?.review ?? null,
-            // GATE 2.1 (P1): bằng chứng review độc lập Task B (deterministic) —
-            // verdict/blockers/số lần repair đi cùng verdict goal.
+            reviewer: t.review ?? null,
             review: t.review
               ? { reviewer: t.review.reviewer, verdict: t.review.verdict, blockers: t.review.blockers, repairs: t.review.repairs, maxRepairs: t.review.maxRepairs }
               : null,
-            hubVerification: t.hub?.verifyEvidence?.verification ?? null,
             permission: t.permission ? { mode: t.permission.mode, decision: t.permission.decision, sideEffectBlocked: t.permission.sideEffectBlocked === true } : null,
           })),
         },

@@ -1,0 +1,328 @@
+{
+  "at": "2026-11-17T19:38:42.686Z",
+  "root": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axio-gate35-qpAaZK",
+  "results": [
+    {
+      "name": "goal admitted (202)",
+      "ok": true,
+      "detail": {
+        "status": 202,
+        "body": {
+          "ok": true,
+          "goalId": "r1mwl3hz7r-goal",
+          "duplicate": false,
+          "tasks": [
+            {
+              "taskId": "axio-r1mwl3hz7r-goal-step-r1mwl3hz7r",
+              "executor": "dsh-agent-loop",
+              "idempotencyKey": "axio:r1mwl3hz7r-goal:step-r1mwl3hz7r",
+              "status": "running"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "task id present",
+      "ok": true,
+      "detail": {
+        "ok": true,
+        "goalId": "r1mwl3hz7r-goal",
+        "duplicate": false,
+        "tasks": [
+          {
+            "taskId": "axio-r1mwl3hz7r-goal-step-r1mwl3hz7r",
+            "executor": "dsh-agent-loop",
+            "idempotencyKey": "axio:r1mwl3hz7r-goal:step-r1mwl3hz7r",
+            "status": "running"
+          }
+        ]
+      }
+    },
+    {
+      "name": "task reached verifying",
+      "ok": true
+    },
+    {
+      "name": "kill landed before the terminal event",
+      "ok": true,
+      "detail": [
+        "axio.route.decided",
+        "axio.task.planned",
+        "axio.task.accepted",
+        "axio.task.running",
+        "axio.task.side_effect.planned",
+        "axio.task.workspace.before",
+        "axio.task.spawn.intent",
+        "axio.task.dispatched",
+        "axio.task.worker.exit",
+        "axio.task.verifying",
+        "axio.task.side_effect.acked"
+      ]
+    },
+    {
+      "name": "host #1 is gone",
+      "ok": true,
+      "detail": {
+        "pid": 24904
+      }
+    },
+    {
+      "name": "host #2 booted over the same journal",
+      "ok": true,
+      "detail": "dsh web: http://127.0.0.1:54806/?token=Z9LjvlQBxzJaAdEzKrDKuFoUCjFFd5OkFgptx0_sWns\n"
+    },
+    {
+      "name": "task settled done after recovery",
+      "ok": true
+    },
+    {
+      "name": "goal verdict issued",
+      "ok": true
+    },
+    {
+      "name": "exactly one dispatch across the crash",
+      "ok": true,
+      "detail": [
+        "axio.route.decided",
+        "axio.task.planned",
+        "axio.task.accepted",
+        "axio.task.running",
+        "axio.task.side_effect.planned",
+        "axio.task.workspace.before",
+        "axio.task.spawn.intent",
+        "axio.task.dispatched",
+        "axio.task.worker.exit",
+        "axio.task.verifying",
+        "axio.task.side_effect.acked",
+        "axio.task.verify",
+        "axio.task.workspace.review",
+        "axio.task.artifact.diff",
+        "axio.task.review",
+        "axio.task.done"
+      ]
+    },
+    {
+      "name": "no second spawn intent",
+      "ok": true,
+      "detail": [
+        "axio.route.decided",
+        "axio.task.planned",
+        "axio.task.accepted",
+        "axio.task.running",
+        "axio.task.side_effect.planned",
+        "axio.task.workspace.before",
+        "axio.task.spawn.intent",
+        "axio.task.dispatched",
+        "axio.task.worker.exit",
+        "axio.task.verifying",
+        "axio.task.side_effect.acked",
+        "axio.task.verify",
+        "axio.task.workspace.review",
+        "axio.task.artifact.diff",
+        "axio.task.review",
+        "axio.task.done"
+      ]
+    },
+    {
+      "name": "no recovering detour",
+      "ok": true,
+      "detail": [
+        "axio.route.decided",
+        "axio.task.planned",
+        "axio.task.accepted",
+        "axio.task.running",
+        "axio.task.side_effect.planned",
+        "axio.task.workspace.before",
+        "axio.task.spawn.intent",
+        "axio.task.dispatched",
+        "axio.task.worker.exit",
+        "axio.task.verifying",
+        "axio.task.side_effect.acked",
+        "axio.task.verify",
+        "axio.task.workspace.review",
+        "axio.task.artifact.diff",
+        "axio.task.review",
+        "axio.task.done"
+      ]
+    },
+    {
+      "name": "artifact write NOT repeated (sha unchanged)",
+      "ok": true,
+      "detail": {
+        "shaBefore": "97ca46ce8767b306ba72433c964d2b27b5ff041e41fd704c8e47683072a36aec",
+        "shaAfter": "97ca46ce8767b306ba72433c964d2b27b5ff041e41fd704c8e47683072a36aec"
+      }
+    },
+    {
+      "name": "artifact mtime unchanged",
+      "ok": true,
+      "detail": {
+        "mtimeBefore": 1794944315100.4507,
+        "mtimeAfter": 1794944315100.4507
+      }
+    },
+    {
+      "name": "projection holds the terminal task",
+      "ok": true,
+      "detail": {
+        "taskId": "axio-r1mwl3hz7r-goal-step-r1mwl3hz7r",
+        "goalId": "r1mwl3hz7r-goal",
+        "name": "step-r1mwl3hz7r",
+        "kind": "analysis-dag",
+        "executor": "dsh-agent-loop",
+        "idempotencyKey": "axio:r1mwl3hz7r-goal:step-r1mwl3hz7r",
+        "title": "step-r1mwl3hz7r",
+        "spec": {
+          "verifyChecks": [
+            {
+              "type": "file-exists",
+              "path": "r1-r1mwl3hz7r.md"
+            },
+            {
+              "type": "contains",
+              "path": "r1-r1mwl3hz7r.md",
+              "text": "r1 runtime restart probe baseline"
+            }
+          ]
+        },
+        "complexity": "focused",
+        "dependencies": [],
+        "status": "done",
+        "statusReason": "verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)",
+        "attempts": 1,
+        "maxAttempts": 2,
+        "sideEffects": [
+          {
+            "writeId": "axio:r1mwl3hz7r-goal:step-r1mwl3hz7r:w1",
+            "path": "r1-r1mwl3hz7r.md",
+            "acknowledgedAt": "2026-11-17T19:38:35.199Z",
+            "reconciledFrom": null,
+            "expectedSha256": "97ca46ce8767"
+          }
+        ],
+        "budget": {
+          "tokenBudget": null,
+          "usedTokens": null,
+          "tokensUnknown": true
+        },
+        "verify": {
+          "checks": [
+            {
+              "type": "file-exists",
+              "path": "r1-r1mwl3hz7r.md"
+            },
+            {
+              "type": "contains",
+              "path": "r1-r1mwl3hz7r.md",
+              "text": "r1 runtime restart probe baseline"
+            }
+          ],
+          "passed": true,
+          "results": [
+            {
+              "type": "file-exists",
+              "path": "r1-r1mwl3hz7r.md",
+              "ok": true,
+              "detail": null
+            },
+            {
+              "type": "contains",
+              "path": "r1-r1mwl3hz7r.md",
+              "ok": true,
+              "detail": null
+            }
+          ],
+          "ranAt": "2026-11-17T19:38:40.794Z",
+          "source": "bridge-node"
+        },
+        "hub": null,
+        "dsh": {
+          "pid": 23220,
+          "attempt": 1,
+          "spawnCount": 1,
+          "exitCode": 0
+        },
+        "lease": null,
+        "verdict": "verified",
+        "routeDecision": {
+          "at": "2026-11-17T19:38:32.666Z",
+          "ruleId": "R2-single-file-write",
+          "chosen": "dsh-agent-loop",
+          "reason": "một artifact đơn, latency thấp, CLI đủ ⇒ DSH agent-loop",
+          "criteria": {
+            "c1_complexity": "focused",
+            "c2_modelCapabilities": "DSH agent-loop (mot process con headless, CLI tools that)",
+            "c3_toolSupport": "single-file+shell+fs-write+quick",
+            "c4_historicalSuccess": "chua-du-mau",
+            "c5_costTokenBudget": "session-tokens(dsh)",
+            "c6_latency": "low",
+            "c7_contextCapacity": "medium",
+            "c8_availability": "dsh-ok"
+          }
+        },
+        "statusChangedAt": "2026-11-17T19:38:42.145Z",
+        "workspaceBefore": {
+          "root": "C:\\Users\\My PC\\AppData\\Local\\Temp\\axio-gate35-qpAaZK\\work\\dsh",
+          "complete": true,
+          "files": {},
+          "issues": [],
+          "outsideEffects": "UNKNOWN"
+        },
+        "spawnIntent": {
+          "attempt": 1
+        },
+        "workerExited": true,
+        "artifact": {
+          "source": "git diff --no-index",
+          "capturedAt": "2026-11-17T19:38:42.140Z",
+          "reason": null,
+          "files": [
+            {
+              "path": "r1-r1mwl3hz7r.md",
+              "sha256": "97ca46ce8767",
+              "sizeBytes": 33,
+              "diff": {
+                "source": "git diff --no-index",
+                "text": "diff --git \"a/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axio-gate35-qpAaZK\\\\work\\\\dsh\\\\r1-r1mwl3hz7r.md\" \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axio-gate35-qpAaZK\\\\work\\\\dsh\\\\r1-r1mwl3hz7r.md\"\nnew file mode 100644\nindex 00000000..9c3464a7\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axio-gate35-qpAaZK\\\\work\\\\dsh\\\\r1-r1mwl3hz7r.md\"\n@@ -0,0 +1 @@\n+r1 runtime restart probe baseline\n\\ No newline at end of file\n",
+                "truncated": false,
+                "reason": null
+              }
+            }
+          ]
+        },
+        "review": {
+          "reviewer": "deterministic-diff-v1",
+          "verdict": "approved",
+          "blockers": [],
+          "checks": {
+            "diffPresent": true,
+            "diffSource": "git diff --no-index",
+            "filesReviewed": 1,
+            "inScope": true,
+            "verifyEvidenceValid": true,
+            "parsed": true
+          },
+          "reviewedAt": "2026-11-17T19:38:42.142Z",
+          "repairs": 0,
+          "maxRepairs": 1,
+          "history": [
+            {
+              "seq": 17,
+              "at": "2026-11-17T19:38:42.142Z",
+              "verdict": "approved",
+              "blockers": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "journal seq contiguous across the restart",
+      "ok": true,
+      "detail": {
+        "head": 19
+      }
+    }
+  ]
+}
