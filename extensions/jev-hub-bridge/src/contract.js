@@ -11,16 +11,20 @@
 // đây sống trong projection của plugin, không trong session log.
 
 export {
+  BYOA_EXECUTORS,
   EXECUTORS,
   ROUTE_RULES,
   routeCriteria,
+  preferredAgentOf,
   verificationBlock,
+  decideRoute,
+  evaluateExecutorEligibility,
   routeGoal,
 } from './routing/router.js'
 
 /** Trạng thái task — machine hop le duy nhất (RECOVERY §1: khong co trang thai khac). */
 export const STATUSES = [
-  'accepted', 'running', 'interrupted', 'recovering', 'verifying', 'done', 'blocked', 'failed', 'cancelled',
+  'accepted', 'running', 'interrupted', 'recovering', 'verifying', 'done', 'merge_conflict', 'blocked', 'failed', 'cancelled',
 ]
 
 /** Chuyển trạng thái hợp lệ — một nguồn; mọi transition phải qua canTransition().
@@ -33,7 +37,8 @@ const TRANSITIONS = {
   interrupted: ['recovering', 'blocked', 'cancelled'],
   recovering: ['running', 'verifying', 'blocked'],
   verifying: ['done', 'blocked', 'failed', 'recovering'],
-  done: [],
+  done: ['merge_conflict'],
+  merge_conflict: ['done', 'failed'],
   blocked: [],
   failed: [],
   cancelled: [],
@@ -42,6 +47,7 @@ const TRANSITIONS = {
 export function canTransition(from, to) {
   return (TRANSITIONS[from] ?? []).includes(to)
 }
+
 
 /** Idempotency key của một side-effect (write) — dùng cho journal + double-write check. */
 export function writeIdOf(task, index) {
@@ -65,4 +71,75 @@ export function classifyFailure(sign) {
   if (sign.shaMismatch === true) return 'unknown'
   if (sign.timeout === true) return 'timeout'
   return 'unknown'
+}
+
+export const WORKSPACE_MODES = ['shared', 'worktree']
+
+export const WORKSPACE_EVENT_TYPES = {
+  ALLOCATED: 'axio.task.workspace.allocated',
+  RELEASED: 'axio.task.workspace.released',
+  QUARANTINED: 'axio.task.workspace.quarantined',
+}
+
+/**
+ * Project a task's workspace allocation lifecycle from canonical journal events.
+ * @param {Array<object>} events Task events (in order or unordered with `seq`).
+ * @returns {{ mode: string|null, dir: string|null, branch: string|null, baseRef: string|null, status: string, quarantined: boolean, allocatedAt: string|null, releasedAt: string|null } | null}
+ */
+export function projectTaskWorkspace(events) {
+  const wsEvents = (Array.isArray(events) ? events : [])
+    .filter((e) => e && (
+      e.type === WORKSPACE_EVENT_TYPES.ALLOCATED
+      || e.type === WORKSPACE_EVENT_TYPES.RELEASED
+      || e.type === WORKSPACE_EVENT_TYPES.QUARANTINED
+    ))
+    .slice()
+    .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
+  if (wsEvents.length === 0) return null
+  let state = {
+    mode: null,
+    dir: null,
+    branch: null,
+    baseRef: null,
+    status: 'allocated',
+    quarantined: false,
+    allocatedAt: null,
+    releasedAt: null,
+  }
+  for (const ev of wsEvents) {
+    const p = ev.payload ?? {}
+    if (ev.type === WORKSPACE_EVENT_TYPES.ALLOCATED) {
+      state = {
+        mode: p.mode ?? state.mode,
+        dir: p.dir ?? state.dir,
+        branch: p.branch ?? null,
+        baseRef: p.baseRef ?? null,
+        status: 'allocated',
+        quarantined: false,
+        allocatedAt: ev.at ?? state.allocatedAt,
+        releasedAt: null,
+      }
+    } else if (ev.type === WORKSPACE_EVENT_TYPES.RELEASED) {
+      state = {
+        ...state,
+        mode: p.mode ?? state.mode,
+        dir: p.dir ?? state.dir,
+        branch: p.branch ?? state.branch,
+        baseRef: p.baseRef ?? state.baseRef,
+        status: 'released',
+        releasedAt: ev.at ?? state.releasedAt,
+      }
+    } else if (ev.type === WORKSPACE_EVENT_TYPES.QUARANTINED) {
+      state = {
+        ...state,
+        mode: p.mode ?? state.mode,
+        dir: p.dir ?? state.dir,
+        branch: p.branch ?? state.branch,
+        baseRef: p.baseRef ?? state.baseRef,
+        status: 'quarantined',
+        quarantined: true,
+      }
+    }
+  }
+  return state
 }

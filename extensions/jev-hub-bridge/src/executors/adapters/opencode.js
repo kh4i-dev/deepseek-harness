@@ -1,0 +1,131 @@
+import {
+  CliAgentAdapter,
+  buildUsageEvent,
+  extractFileWriteFromTool,
+  parseJsonLine,
+} from '../cli-agent-adapter.js'
+
+/**
+ * BYOA CLI adapter for OpenCode (`opencode run --format json`).
+ */
+export class OpenCodeAdapter extends CliAgentAdapter {
+  /**
+   * @param {object} [options]
+   */
+  constructor(options = {}) {
+    super({
+      id: 'opencode',
+      label: 'OpenCode CLI',
+      binary: options.binary ?? 'opencode',
+      command: options.command ?? null,
+      baseArgs: options.baseArgs ?? [],
+      env: options.env ?? {},
+      detectTimeoutMs: options.detectTimeoutMs,
+      cancelGraceMs: options.cancelGraceMs,
+      budgetCapability: {
+        hardCap: false,
+        usageSignal: true,
+        reason: 'OpenCode CLI reports step_finish token usage in JSON mode, but external CLI execution has no bridge-enforced hard token cap.',
+      },
+    })
+  }
+
+  /**
+   * Build non-interactive `opencode run --format json` arguments.
+   * @param {{ prompt: string }} params
+   * @returns {string[]}
+   */
+  buildArgs({ prompt }) {
+    return ['run', '--format', 'json', prompt]
+  }
+
+  /**
+   * Parse an OpenCode JSON event line or plain-text output line into normalized events.
+   * @param {string} line
+   * @returns {object | object[] | null}
+   */
+  parseLine(line) {
+    const obj = parseJsonLine(line)
+    if (!obj) {
+      return { type: 'message', role: 'assistant', text: line }
+    }
+
+    const events = []
+    if (obj.type === 'text') {
+      const text = obj.part?.text ?? obj.text ?? ''
+      if (typeof text === 'string' && text.length > 0) {
+        return { type: 'message', role: 'assistant', text, raw: obj }
+      }
+      return null
+    }
+
+    if (obj.type === 'message') {
+      const text = obj.text ?? obj.content ?? obj.part?.text ?? ''
+      if (typeof text === 'string' && text.length > 0) {
+        return { type: 'message', role: obj.role ?? 'assistant', text, raw: obj }
+      }
+      return null
+    }
+
+    if (obj.type === 'tool_use') {
+      const part = obj.part && typeof obj.part === 'object' ? obj.part : obj
+      const state = part.state && typeof part.state === 'object' ? part.state : {}
+      const name = String(part.tool ?? part.name ?? 'tool')
+      const callId = part.callID ?? part.callId ?? part.id ?? null
+      const status = state.status === 'error'
+        ? 'error'
+        : (state.status === 'running' || state.status === 'pending' ? 'started' : 'completed')
+      const input = state.input ?? part.input ?? null
+      const output = state.output ?? part.output ?? undefined
+
+      events.push({
+        type: 'tool',
+        name,
+        callId: callId ? String(callId) : null,
+        status,
+        input,
+        output,
+        raw: obj,
+      })
+      const fileWrite = extractFileWriteFromTool(name, input, callId ? String(callId) : null, obj)
+      if (fileWrite) events.push(fileWrite)
+      return events
+    }
+
+    if (obj.type === 'step_finish') {
+      const part = obj.part && typeof obj.part === 'object' ? obj.part : obj
+      const tokens = part.tokens ?? obj.usage ?? null
+      if (tokens || Number.isFinite(part.cost)) {
+        events.push(buildUsageEvent({
+          inputTokens: tokens?.input ?? tokens?.input_tokens,
+          outputTokens: tokens?.output ?? tokens?.output_tokens,
+          totalTokens: tokens?.total ?? tokens?.total_tokens,
+          cacheReadTokens: tokens?.cache?.read,
+          cacheWriteTokens: tokens?.cache?.write,
+          costUsd: part.cost,
+          raw: obj,
+        }))
+      }
+      if (part.reason === 'stop' || part.reason === 'end_turn') {
+        events.push({ type: 'done', reason: part.reason, raw: obj })
+      }
+      return events.length > 0 ? events : null
+    }
+
+    if (obj.type === 'done') {
+      return { type: 'done', reason: obj.reason ?? 'completed', text: obj.text ?? null, raw: obj }
+    }
+
+    if (obj.type === 'error') {
+      const msg = obj.error?.data?.message ?? obj.error?.message ?? obj.message ?? 'OpenCode error'
+      return {
+        type: 'error',
+        message: String(msg),
+        code: obj.error?.name ?? obj.code ?? 'OPENCODE_ERROR',
+        raw: obj,
+      }
+    }
+
+    return null
+  }
+}

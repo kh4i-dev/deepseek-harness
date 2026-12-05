@@ -10,25 +10,60 @@
 
 import { validateGoal, AdmissionError } from './admission.js'
 import { inventoryWorkspace, reviewWorkspace } from './workspace-inventory.js'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { canTransition, goalVerdict, routeGoal, writeIdOf } from './contract.js'
+import { canTransition, goalVerdict, routeGoal, writeIdOf, projectTaskWorkspace } from './contract.js'
 import { inspectWrite, sha256 } from './store.js'
-import { resolvePolicyConfig, checkTaskWrites } from './policy.js'
+import { resolvePolicyConfig, checkTaskWrites, ROOT_KINDS, toLongPath } from './policy.js'
+import { WorkspaceAllocator, WorkspaceError, resolveWorkspaceMode, isGitRepository } from './workspace-allocator.js'
+import {
+  createCheckpoint,
+  listCheckpoints,
+  rollbackToCheckpoint,
+  diffWorktree,
+  mergeWorktree,
+  createPullRequest,
+  WorktreeGitError,
+  GIT_OP_CODES,
+} from './worktree-git-ops.js'
 import { gitDiffForFile, diffEvidence } from './artifact-diff.js'
 import { isolationEvidence } from './isolation.js'
 import { reviewTaskBDiff, parseReviewerVerdict } from './reviewer.js'
+import { runLayer2LlmReview } from './reviewer-llm.js'
+import { createDefaultRegistry } from './executors/registry.js'
 import { newRunId } from './dispatcher/agent-execution-adapter.js'
 import { ADAPTER_IDS, UnknownAdapterError, adapterDisabledState, describeAdapter, probeAdapter } from './adapter-registry.js'
 
 const TRANSITION = 'transition'
 
 export class BridgeEngine {
-  constructor({ store, dshExecutor, dispatcherExecutor = null, dirs, log = () => {}, isAlive = null, isolation = null, scratchRoot = null, maxWorkers = 2 }) {
+  constructor({
+    store,
+    dshExecutor,
+    dispatcherExecutor = null,
+    dirs,
+    log = () => {},
+    isAlive = null,
+    isolation = null,
+    scratchRoot = null,
+    maxWorkers = 2,
+    workspaceMode = undefined,
+    worktreesRoot = undefined,
+    env = process.env,
+    retainWorktree = false,
+    autoCheckpoint = false,
+    executorRegistry = null,
+    reviewerMode = undefined,
+    llmReviewer = null,
+    fullAccessEnabled = false,
+    pullRequestRunner = createPullRequest,
+  }) {
     if (!Number.isInteger(maxWorkers) || maxWorkers < 1) throw new AdmissionError('maxWorkers must be a positive integer')
     this.maxWorkers = maxWorkers
     this.operations = new Set()
     this.verifyingTasks = new Set()
+    this.activeByoaHandles = new Map()
     this.scheduling = false
     this.stopped = false
     this.store = store
@@ -39,8 +74,25 @@ export class BridgeEngine {
     this.dispatcher = dispatcherExecutor
     this.dirs = dirs // { workRoot, dshWork }
     this.log = log
+    this.env = env
     this.isAlive = isAlive ?? ((pid) => this.dsh?.isAlive(pid) ?? false)
     this.timers = []
+    this.retainWorktree = Boolean(retainWorktree)
+    this.autoCheckpoint = Boolean(autoCheckpoint)
+    this.executors = executorRegistry ?? createDefaultRegistry()
+    this.reviewerMode = reviewerMode ?? env?.AXIO_REVIEWER_MODE ?? 'deterministic'
+    this.llmReviewer = llmReviewer ?? null
+    this.pullRequestRunner = pullRequestRunner ?? createPullRequest
+    this.workspaceMode = resolveWorkspaceMode({ mode: workspaceMode, env })
+    this.worktreesRoot = worktreesRoot ?? path.join(dirs.workRoot, 'worktrees')
+    this.allocator = new WorkspaceAllocator({
+      mode: this.workspaceMode,
+      env,
+      repoDir: dirs.dshWork,
+      worktreesRoot: this.worktreesRoot,
+      log,
+    })
+    this.quarantinedWorktrees = new Set()
     // ISOLATION (GATE 2.1 P0 — JEV-R-005 điều kiện 1): kết quả resolve MỘT lần ở
     // index.js (canonical trong scratch root được cấp); fail ⇒ Task B blocked có
     // cấu trúc, KHÔNG spawn, KHÔNG fallback (dsh-executor tự gate lại khi spawn).
@@ -62,6 +114,501 @@ export class BridgeEngine {
     const bootEvents = store.eventsSince(0, 1000000)
     this.adapterState = new Map()
     for (const [id, meta] of adapterDisabledState(bootEvents)) this.adapterState.set(id, meta)
+    const wsEventsByTask = new Map()
+    for (const ev of bootEvents) {
+      if (ev.taskId && ev.type?.startsWith('axio.task.workspace.')) {
+        if (!wsEventsByTask.has(ev.taskId)) wsEventsByTask.set(ev.taskId, [])
+        wsEventsByTask.get(ev.taskId).push(ev)
+      }
+    }
+    for (const task of this.store.state.tasks) {
+      const projected = projectTaskWorkspace(wsEventsByTask.get(task.taskId) ?? [])
+      if (projected && !task.workspace) task.workspace = projected
+      if (task.workspace?.quarantined || task.workspaceQuarantined) {
+        task.workspaceQuarantined = true
+        if (task.workspace?.dir) this.quarantinedWorktrees.add(task.workspace.dir)
+      }
+      const cpEvents = bootEvents.filter((ev) => ev.taskId === task.taskId && ev.type === 'axio.task.checkpoint')
+      if (cpEvents.length > 0 && (!Array.isArray(task.checkpoints) || task.checkpoints.length === 0)) {
+        task.checkpoints = cpEvents.map((ev) => ({
+          turn: ev.payload?.turn,
+          ref: ev.payload?.ref,
+          sha: ev.payload?.sha,
+          changed: ev.payload?.changed === true,
+          message: ev.payload?.message ?? '',
+          at: ev.payload?.at ?? ev.at,
+        }))
+      }
+    }
+    const lastFullAccess = bootEvents.filter((ev) => ev.type === 'axio.sandbox.full_access.toggled').at(-1) ?? null
+    this.fullAccess = lastFullAccess
+      ? {
+          enabled: Boolean(lastFullAccess.payload?.enabled),
+          reason: lastFullAccess.payload?.reason ?? null,
+          requestId: lastFullAccess.payload?.requestId ?? null,
+          by: lastFullAccess.payload?.by ?? null,
+          at: lastFullAccess.payload?.at ?? lastFullAccess.at ?? null,
+        }
+      : { enabled: Boolean(fullAccessEnabled), reason: null, requestId: null, by: null, at: null }
+    this.fullAccessEnabled = this.fullAccess.enabled
+  }
+
+  #usesTaskWorkspace(executor) {
+    return executor === 'dsh-agent-loop' || executor === 'axio-dispatcher' || Boolean(this.executors?.has(executor))
+  }
+
+  /** Whether a task's worktree should remain on disk after `done` until merged or discarded. */
+  shouldRetainWorktree(task) {
+    return this.retainWorktree === true || task?.spec?.retainWorktree === true
+  }
+
+  #requireTask(taskId) {
+    const task = this.store.getTask(taskId)
+    if (!task) {
+      const err = new Error(`task not found: ${String(taskId)}`)
+      err.code = 'NOT_FOUND'
+      err.status = 404
+      throw err
+    }
+    return task
+  }
+
+  #defaultTargetBranch() {
+    try {
+      const branch = execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], {
+        cwd: this.dirs.dshWork,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      }).trim()
+      if (branch) return branch
+    } catch { /* fallback to main */ }
+    return 'main'
+  }
+
+  #maybeAutoCheckpoint(task, message) {
+    if (this.workspaceMode !== 'worktree') return null
+    if (this.autoCheckpoint !== true && task?.spec?.autoCheckpoint !== true) return null
+    if (!task?.workspace?.dir || task.workspace.status === 'released' || !fs.existsSync(task.workspace.dir)) return null
+    try {
+      return this.checkpointTask(task.taskId, { message })
+    } catch (error) {
+      this.log(`autoCheckpoint failed for ${task.taskId}: ${String(error?.message ?? error)}`)
+      return null
+    }
+  }
+
+  /**
+   * Create a git checkpoint commit/ref in a task's worktree and record it in the journal.
+   * @param {string} taskId
+   * @param {{ message?: string }} [options]
+   * @returns {{ ok: true, taskId: string, turn: number, ref: string, sha: string, changed: boolean, message: string, at: string }}
+   */
+  checkpointTask(taskId, { message } = {}) {
+    const task = this.#requireTask(taskId)
+    if (!task.workspace?.dir || task.workspace.status === 'released' || !fs.existsSync(task.workspace.dir)) {
+      throw new WorktreeGitError({
+        code: GIT_OP_CODES.INVALID_ARGUMENT,
+        message: `task ${taskId} has no active worktree to checkpoint`,
+        detail: { taskId, workspace: task.workspace ?? null },
+      })
+    }
+    const existing = Array.isArray(task.checkpoints) ? task.checkpoints : []
+    const maxTurn = existing.reduce((max, c) => (typeof c.turn === 'number' && c.turn > max ? c.turn : max), 0)
+    const turn = Math.max(existing.length, maxTurn) + 1
+    const cp = createCheckpoint({ worktreePath: task.workspace.dir, taskId: task.taskId, turn, message })
+    const entry = {
+      turn: cp.turn,
+      ref: cp.ref,
+      sha: cp.sha,
+      changed: cp.changed,
+      message: typeof message === 'string' && message.trim() !== '' ? message.trim() : `axio checkpoint ${task.taskId} turn ${cp.turn}`,
+      at: new Date().toISOString(),
+    }
+    task.checkpoints = [...existing, entry]
+    this.ev('axio.task.checkpoint', {
+      goalId: task.goalId,
+      taskId: task.taskId,
+      payload: { ...entry, branch: task.workspace.branch ?? null },
+    })
+    this.store.upsertTask(task)
+    return { ok: true, taskId: task.taskId, ...entry }
+  }
+
+  /**
+   * List recorded checkpoints for a task from git refs (falling back to task state).
+   * @param {string} taskId
+   * @returns {Array<{ turn: number|string, ref: string, sha: string, message: string, timestamp?: string, at?: string }>}
+   */
+  listTaskCheckpoints(taskId) {
+    const task = this.#requireTask(taskId)
+    const candidateDir = task.workspace?.dir && fs.existsSync(task.workspace.dir)
+      ? task.workspace.dir
+      : this.dirs.dshWork
+    if (candidateDir && isGitRepository(candidateDir)) {
+      try {
+        const refs = listCheckpoints({ repoDir: candidateDir, taskId: task.taskId })
+        if (refs.length > 0) return refs
+      } catch { /* fall back to task.checkpoints */ }
+    }
+    return Array.isArray(task.checkpoints) ? [...task.checkpoints] : []
+  }
+
+  /**
+   * Roll back a task's worktree to a checkpoint turn/ref or commit SHA and emit `axio.task.rollback`.
+   * @param {string} taskId
+   * @param {{ toCheckpoint?: number|string, sha?: string }} [options]
+   * @returns {{ ok: true, taskId: string, sha: string, toCheckpoint: number|string|null }}
+   */
+  rollbackTask(taskId, { toCheckpoint, sha } = {}) {
+    const task = this.#requireTask(taskId)
+    if (!task.workspace?.dir || task.workspace.status === 'released' || !fs.existsSync(task.workspace.dir)) {
+      throw new WorktreeGitError({
+        code: GIT_OP_CODES.ROLLBACK_FAILED,
+        message: `task ${taskId} has no active worktree to roll back`,
+        detail: { taskId, workspace: task.workspace ?? null },
+      })
+    }
+    let targetSha = typeof sha === 'string' && sha.trim() !== '' ? sha.trim() : null
+    if (!targetSha && toCheckpoint !== undefined && toCheckpoint !== null) {
+      const list = this.listTaskCheckpoints(taskId)
+      const match = list.find((c) =>
+        String(c.turn) === String(toCheckpoint) || c.ref === toCheckpoint || c.sha === toCheckpoint,
+      )
+      targetSha = match?.sha ?? match?.ref ?? (/^\d+$/.test(String(toCheckpoint)) ? `refs/axio/checkpoints/${task.taskId}/${toCheckpoint}` : String(toCheckpoint))
+    }
+    if (!targetSha) {
+      throw new WorktreeGitError({
+        code: GIT_OP_CODES.INVALID_ARGUMENT,
+        message: 'rollbackTask requires sha or toCheckpoint',
+        detail: { taskId },
+      })
+    }
+    const res = rollbackToCheckpoint({ worktreePath: task.workspace.dir, sha: targetSha })
+    this.ev('axio.task.rollback', {
+      goalId: task.goalId,
+      taskId: task.taskId,
+      payload: {
+        sha: res.sha,
+        toCheckpoint: toCheckpoint ?? null,
+        worktreePath: task.workspace.dir,
+        branch: task.workspace.branch ?? null,
+      },
+    })
+    task.rollback = { sha: res.sha, toCheckpoint: toCheckpoint ?? null, at: new Date().toISOString() }
+    this.store.upsertTask(task)
+    return { ok: true, taskId: task.taskId, sha: res.sha, toCheckpoint: toCheckpoint ?? null }
+  }
+
+  /**
+   * Compute git worktree diff between baseRef and the task's branch (falling back to captured artifact).
+   * @param {string} taskId
+   * @returns {object}
+   */
+  diffTask(taskId) {
+    const task = this.#requireTask(taskId)
+    if (this.workspaceMode === 'worktree' && task.workspace?.branch && task.workspace.status !== 'released') {
+      const repoDir = task.workspace.dir && fs.existsSync(task.workspace.dir)
+        ? task.workspace.dir
+        : this.dirs.dshWork
+      const baseRef = task.workspace.baseSha ?? task.workspace.baseRef ?? 'HEAD'
+      const diff = diffWorktree({ repoDir, baseRef, branch: task.workspace.branch })
+      return {
+        ok: true,
+        taskId: task.taskId,
+        source: 'git-worktree',
+        baseRef,
+        branch: task.workspace.branch,
+        ...diff,
+      }
+    }
+    return {
+      ok: true,
+      taskId: task.taskId,
+      source: task.artifact?.source ?? 'artifact',
+      stat: '',
+      files: task.artifact?.files ?? [],
+      patch: '',
+    }
+  }
+
+  /**
+   * Merge a retained task worktree branch into targetBranch (--no-ff).
+   * Fail-closed on conflict: aborts merge, records `task.merge`, transitions to `merge_conflict` if allowed, emits `axio.task.merge.conflict`.
+   * @param {string} taskId
+   * @param {{ targetBranch?: string }} [options]
+   * @returns {object}
+   */
+  mergeTask(taskId, { targetBranch } = {}) {
+    const task = this.#requireTask(taskId)
+    if (!task.workspace?.branch) {
+      throw new WorktreeGitError({
+        code: GIT_OP_CODES.INVALID_REF,
+        message: `task ${taskId} has no worktree branch to merge`,
+        detail: { taskId, workspace: task.workspace ?? null },
+      })
+    }
+    const resolvedTarget = targetBranch ?? (task.workspace.baseRef && task.workspace.baseRef !== 'HEAD' ? task.workspace.baseRef : this.#defaultTargetBranch())
+    const res = mergeWorktree({
+      repoDir: this.dirs.dshWork,
+      branch: task.workspace.branch,
+      targetBranch: resolvedTarget,
+    })
+    if (res.ok === false && res.code === GIT_OP_CODES.MERGE_CONFLICT) {
+      task.merge = {
+        status: 'merge_conflict',
+        conflicts: res.conflicts,
+        branch: res.branch,
+        targetBranch: res.targetBranch,
+        aborted: res.aborted === true,
+        at: new Date().toISOString(),
+      }
+      if (canTransition(task.status, 'merge_conflict')) {
+        this.setTask(task, 'merge_conflict', `merge conflict: ${res.conflicts.join(', ')}`)
+      }
+      this.ev('axio.task.merge.conflict', {
+        goalId: task.goalId,
+        taskId: task.taskId,
+        payload: {
+          branch: res.branch,
+          targetBranch: res.targetBranch,
+          conflicts: res.conflicts,
+          aborted: res.aborted === true,
+        },
+      })
+      this.store.upsertTask(task)
+      return {
+        ok: false,
+        code: GIT_OP_CODES.MERGE_CONFLICT,
+        conflicts: res.conflicts,
+        branch: res.branch,
+        targetBranch: res.targetBranch,
+        aborted: res.aborted === true,
+      }
+    }
+    task.merge = {
+      status: 'merged',
+      sha: res.sha,
+      branch: res.branch,
+      targetBranch: res.targetBranch,
+      mergedAt: new Date().toISOString(),
+    }
+    if (task.status === 'merge_conflict' && canTransition('merge_conflict', 'done')) {
+      this.setTask(task, 'done', `merged into ${res.targetBranch}`)
+    }
+    this.ev('axio.task.merged', {
+      goalId: task.goalId,
+      taskId: task.taskId,
+      payload: {
+        sha: res.sha,
+        branch: res.branch,
+        targetBranch: res.targetBranch,
+      },
+    })
+    this.releaseTaskWorkspace(task, 'merged')
+    this.store.upsertTask(task)
+    return {
+      ok: true,
+      taskId: task.taskId,
+      sha: res.sha,
+      branch: res.branch,
+      targetBranch: res.targetBranch,
+    }
+  }
+
+  /**
+   * Discard a retained task worktree and clean up its git worktree and branch.
+   * @param {string} taskId
+   * @param {{ reason?: string }} [options]
+   * @returns {{ ok: true, taskId: string, discarded: boolean, workspace: object|null }}
+   */
+  discardTask(taskId, { reason = 'discarded' } = {}) {
+    const task = this.#requireTask(taskId)
+    const releaseRes = this.releaseTaskWorkspace(task, reason)
+    return {
+      ok: true,
+      taskId: task.taskId,
+      discarded: Boolean(releaseRes?.removed || task.workspace?.status === 'released'),
+      workspace: task.workspace ?? null,
+    }
+  }
+
+  /**
+   * Create a GitHub pull request from a task's worktree branch.
+   * @param {string} taskId
+   * @param {{ title?: string, body?: string, base?: string }} [opts]
+   * @returns {{ ok: true, url: string, branch: string, base: string, title: string }}
+   */
+  createTaskPullRequest(taskId, opts = {}) {
+    const task = this.#requireTask(taskId)
+    if (!task.workspace?.branch) {
+      throw new WorktreeGitError({
+        code: GIT_OP_CODES.INVALID_REF,
+        message: `task ${taskId} has no worktree branch for pull request`,
+        detail: { taskId, workspace: task.workspace ?? null },
+      })
+    }
+    const base = opts.base ?? (task.workspace.baseRef && task.workspace.baseRef !== 'HEAD' ? task.workspace.baseRef : this.#defaultTargetBranch())
+    const title = opts.title ?? task.title ?? task.name ?? task.taskId
+    const body = opts.body ?? ''
+    const res = this.pullRequestRunner({
+      repoDir: this.dirs.dshWork,
+      branch: task.workspace.branch,
+      base,
+      title,
+      body,
+    })
+    task.pr = {
+      url: res.url,
+      branch: res.branch,
+      base: res.base,
+      title: res.title,
+      createdAt: new Date().toISOString(),
+    }
+    this.ev('axio.task.pr.created', {
+      goalId: task.goalId,
+      taskId: task.taskId,
+      payload: { ...task.pr },
+    })
+    this.store.upsertTask(task)
+    return res
+  }
+
+  /**
+   * Toggle sandbox full-access mode and record an audit event in the journal.
+   * @param {{ enabled: boolean, reason?: string|null, requestId?: string|null, by?: string|null }} [options]
+   * @returns {{ ok: true, enabled: boolean, reason: string|null, requestId: string|null, by: string|null, at: string }}
+   */
+  setFullAccessMode({ enabled, reason = null, requestId = null, by = 'operator' } = {}) {
+    const nextEnabled = Boolean(enabled)
+    const at = new Date().toISOString()
+    this.fullAccessEnabled = nextEnabled
+    this.fullAccess = {
+      enabled: nextEnabled,
+      reason: reason ?? null,
+      requestId: requestId ?? null,
+      by: by ?? 'operator',
+      at,
+    }
+    this.ev('axio.sandbox.full_access.toggled', {
+      payload: { ...this.fullAccess },
+    })
+    return { ok: true, ...this.fullAccess }
+  }
+
+  /** Effective working directory for a task (per-task worktree or shared dshWork). */
+  taskDir(task) {
+    return task?.workspace?.dir ?? this.dirs.dshWork
+  }
+
+  /** Policy scoped to a task's allocated worktree when running in worktree mode. */
+  taskPolicy(task) {
+    if (this.workspaceMode === 'worktree' && task?.workspace?.dir) {
+      const nonWorkspaceRoots = (this.policy?.roots ?? []).filter((r) => r.kind !== ROOT_KINDS.WORKSPACE)
+      return {
+        mode: this.policy?.mode ?? 'deny',
+        roots: [...nonWorkspaceRoots, { kind: ROOT_KINDS.WORKSPACE, root: toLongPath(task.workspace.dir).toLowerCase() }],
+      }
+    }
+    return this.policy
+  }
+
+  /** Allocate or reuse a task's isolated worktree in worktree mode; returns dir. */
+  ensureTaskWorkspace(task) {
+    if (this.workspaceMode !== 'worktree' || !this.#usesTaskWorkspace(task.executor)) {
+      return this.dirs.dshWork
+    }
+    if (task.workspace?.dir && task.workspace.status !== 'released' && fs.existsSync(task.workspace.dir)) {
+      return task.workspace.dir
+    }
+    const alloc = this.allocator.allocate({ taskId: task.taskId })
+    task.workspace = {
+      mode: alloc.mode,
+      dir: alloc.dir,
+      branch: alloc.branch,
+      baseRef: alloc.baseRef,
+      baseSha: alloc.baseSha ?? null,
+      status: 'allocated',
+      quarantined: false,
+      allocatedAt: new Date().toISOString(),
+      releasedAt: null,
+    }
+    this.ev('axio.task.workspace.allocated', {
+      goalId: task.goalId,
+      taskId: task.taskId,
+      payload: { dir: alloc.dir, branch: alloc.branch, baseRef: alloc.baseRef, mode: alloc.mode },
+    })
+    this.store.upsertTask(task)
+    return alloc.dir
+  }
+
+  /** Release a task's allocated worktree idempotently and emit workspace.released. */
+  releaseTaskWorkspace(task, reason = 'released') {
+    if (this.workspaceMode !== 'worktree' || !task?.workspace?.dir || task.workspace.status === 'released' || task.workspaceQuarantined) {
+      return null
+    }
+    const res = this.allocator.release(task.workspace)
+    task.workspace = {
+      ...task.workspace,
+      status: 'released',
+      releasedAt: new Date().toISOString(),
+      removed: res.removed,
+      branchDeleted: res.branchDeleted,
+    }
+    this.ev('axio.task.workspace.released', {
+      goalId: task.goalId,
+      taskId: task.taskId,
+      payload: {
+        dir: task.workspace.dir,
+        branch: task.workspace.branch,
+        baseRef: task.workspace.baseRef,
+        mode: task.workspace.mode,
+        reason,
+        removed: res.removed,
+        branchDeleted: res.branchDeleted,
+      },
+    })
+    this.store.upsertTask(task)
+    return res
+  }
+
+  /** Isolate quarantine to a single task/worktree without halting unrelated worktrees. */
+  quarantineWorkspace(task, reason) {
+    task.workspaceQuarantined = true
+    if (task.workspace?.dir) {
+      this.quarantinedWorktrees.add(task.workspace.dir)
+      task.workspace = { ...task.workspace, quarantined: true, status: 'quarantined' }
+    }
+    this.ev('axio.task.workspace.quarantined', {
+      goalId: task.goalId,
+      taskId: task.taskId,
+      payload: {
+        dir: task.workspace?.dir ?? null,
+        branch: task.workspace?.branch ?? null,
+        baseRef: task.workspace?.baseRef ?? null,
+        mode: this.workspaceMode,
+        reason: reason ?? 'workspace quarantined',
+      },
+    })
+    this.store.upsertTask(task)
+  }
+
+  /** Release finished un-released worktrees and remove orphaned worktrees on disk. */
+  reconcileOrphanedWorktrees() {
+    if (this.workspaceMode !== 'worktree') return { cleaned: [] }
+    for (const task of this.store.state.tasks) {
+      if (['done', 'cancelled'].includes(task.status) && task.workspace?.status === 'allocated' && !task.workspaceQuarantined && !this.shouldRetainWorktree(task)) {
+        this.releaseTaskWorkspace(task, 'reconcile')
+      }
+    }
+    const preserved = this.store.state.tasks.filter(
+      (t) => ['accepted', 'running', 'verifying', 'recovering', 'interrupted', 'merge_conflict'].includes(t.status)
+        || t.workspaceQuarantined === true
+        || (t.status === 'done' && t.workspace?.status === 'allocated' && this.shouldRetainWorktree(t)),
+    )
+    const activeDirs = preserved.map((t) => t.workspace?.dir).filter(Boolean)
+    const activeBranches = preserved.map((t) => t.workspace?.branch).filter(Boolean)
+    return this.allocator.reconcileOrphans({ activeDirs, activeBranches })
   }
 
   /** G2: adapter có bị operator disable không (journal replay, sống sót restart). */
@@ -73,9 +620,10 @@ export class BridgeEngine {
   describeAdapters() {
     return ADAPTER_IDS.map((id) => {
       const executor = id === 'dsh-agent-loop' ? this.dsh
-        : id === 'axio-dispatcher' ? this.dispatcher : null
+        : id === 'axio-dispatcher' ? this.dispatcher
+          : (this.executors?.get(id) ?? null)
       const meta = this.adapterState.get(id) ?? null
-      return describeAdapter({ id, executor, disabled: meta?.disabled === true, disabledMeta: meta })
+      return describeAdapter({ id, executor, disabled: meta?.disabled === true, disabledMeta: meta, engine: this })
     })
   }
 
@@ -161,7 +709,7 @@ export class BridgeEngine {
    * goalId ⇒ trả lại goal ĐÃ CÓ, KHÔNG dispatch lại (spawn/admission không tăng).
    * Trả { goal, tasks, duplicate: boolean }.
    */
-  acceptGoal({ text, parts, goalId }) {
+  acceptGoal({ text, parts, goalId, availableAgents } = {}) {
     validateGoal({ text, parts, goalId })
     const id = goalId ?? `axio-goal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
     const existing = this.store.getGoal(id)
@@ -176,6 +724,8 @@ export class BridgeEngine {
       // G2: adapter bị operator disable ⇒ router từ chối với lý do đúng, không
       // fallback mù sang executor khác (cùng khuôn availability).
       disabledAdapters: new Set(ADAPTER_IDS.filter((id) => this.adapterDisabled(id))),
+      executorRegistry: this.executors,
+      ...(availableAgents !== undefined ? { availableAgents } : {}),
     }
     const { tasks, routeDecisions } = routeGoal({ goalId: id, text, parts }, env)
     const goal = {
@@ -232,7 +782,16 @@ export class BridgeEngine {
         if (deps.some(t => t.status !== 'done' || t.verdict !== 'verified')) continue
         const active = this.store.state.tasks.filter(t => ['running', 'verifying', 'recovering', 'interrupted'].includes(t.status))
         if (active.length >= this.maxWorkers) continue
-        if (task.executor === 'dsh-agent-loop' && (this.store.state.workspaceQuarantined || active.some(t => t.executor === 'dsh-agent-loop'))) continue
+        if (task.executor === 'dsh-agent-loop') {
+          if (this.workspaceMode === 'shared') {
+            if (this.store.state.workspaceQuarantined || active.some(t => t.executor === 'dsh-agent-loop')) continue
+          } else {
+            if (task.workspaceQuarantined || (task.workspace?.dir && this.quarantinedWorktrees.has(task.workspace.dir))) continue
+          }
+        }
+        if (task.executor !== 'dsh-agent-loop' && this.#usesTaskWorkspace(task.executor) && this.workspaceMode === 'worktree') {
+          if (task.workspaceQuarantined || (task.workspace?.dir && this.quarantinedWorktrees.has(task.workspace.dir))) continue
+        }
         void this.track(this.dispatchTask(task)).catch(error => {
           this.log(`dispatch failed: ${String(error)}`)
           if (['accepted', 'running', 'verifying', 'recovering'].includes(task.status)) this.setTask(task, 'blocked', 'dispatch failed; inspect evidence before retry')
@@ -267,8 +826,10 @@ export class BridgeEngine {
    */
   budgetCapability(task) {
     const executor = task.executor === 'dsh-agent-loop' ? this.dsh
-      : task.executor === 'axio-dispatcher' ? this.dispatcher : null
+      : task.executor === 'axio-dispatcher' ? this.dispatcher
+        : (this.executors?.get(task.executor) ?? null)
     const declared = executor?.budgetCapability
+      ?? (this.executors?.has(task.executor) ? this.executors.budgetCapability(task.executor) : null)
     if (!declared) {
       return { hardCap: false, usageSignal: false, source: task.executor, reason: 'executor declares no token budget capability' }
     }
@@ -328,6 +889,19 @@ export class BridgeEngine {
       })
       this.store.upsertTask(task)
     }
+    if (this.workspaceMode === 'worktree' && this.#usesTaskWorkspace(task.executor)) {
+      try {
+        this.ensureTaskWorkspace(task)
+      } catch (error) {
+        const code = error instanceof WorkspaceError ? error.code : 'WORKSPACE_ALLOCATE_FAILED'
+        const message = String(error?.message ?? error)
+        task.workspaceError = { code, message }
+        this.store.upsertTask(task)
+        this.setTask(task, 'blocked', `${code}: ${message}`)
+        this.finishTask(task)
+        return
+      }
+    }
     this.setTask(task, 'running', 'dispatch')
     task.attempts = (task.attempts ?? 0) + 1
     task.lease = { owner: this.store.state.instanceId, pid: process.pid, acquiredAt: Date.now(), expiresAt: Date.now() + 120000 }
@@ -337,31 +911,19 @@ export class BridgeEngine {
       this.dispatchDsh(task)
     } else if (task.executor === 'axio-dispatcher') {
       await this.dispatchDispatcher(task)
+    } else if (this.executors?.has(task.executor)) {
+      this.dispatchByoa(task)
+    } else {
+      this.releaseTaskWorkspace(task, 'unknown-executor')
+      this.setTask(task, 'blocked', `unknown executor: ${String(task.executor)}`)
+      this.finishTask(task)
     }
   }
 
-  /** Task B: plan journal (expected writes) + spawn DSH headless. */
-  dispatchDsh(task) {
-    // ISOLATION GATE (GATE 2.1 P0 — JEV-R-005 điều kiện 1): đứng TRƯỚC mọi gate
-    // khác. Isolation chưa resolve/fail ⇒ KHÔNG spawn, KHÔNG plan side-effect —
-    // blocked có cấu trúc (code + detail) + event riêng; KHÔNG fallback về home thật.
-    if (this.isolation?.ok !== true) {
-      const evidence = isolationEvidence(this.isolation)
-      task.isolation = { ...evidence, enforcedAt: new Date().toISOString(), spawnBlocked: true }
-      this.ev('axio.task.isolation.blocked', {
-        goalId: task.goalId, taskId: task.taskId,
-        payload: { code: evidence.code, message: evidence.message, detail: evidence.detail, spawnBlocked: true, doNotDeleteRealHome: true },
-      })
-      this.store.upsertTask(task)
-      this.setTask(task, 'blocked', `isolation ${evidence.code}: ${evidence.message}`)
-      this.finishTask(task)
-      return
-    }
+  /** Shared write-policy gate, side-effect planning, and workspace inventory capture. */
+  #prepareWorkspaceExecution(task, { workDir, policy, inventoryBlockedMessage }) {
     const writes = task.spec?.writes ?? []
-    // RANH GIỚI GHI (GATE 2 mục 7) — gate TRƯỚC khi plan side-effect/spawn:
-    // path ngoài workspace + platform-TEMP ⇒ deny/ask ⇒ task blocked, side effect
-    // KHÔNG bao giờ được thử (không spawn, không ghi file — chặn ở ranh giới).
-    const gate = checkTaskWrites(task, this.policy, this.dirs.dshWork)
+    const gate = checkTaskWrites(task, policy, workDir)
     if (gate.decision !== 'allow') {
       task.permission = {
         mode: this.policy.mode,
@@ -376,9 +938,10 @@ export class BridgeEngine {
         payload: { mode: this.policy.mode, decision: gate.decision, violations: gate.violations, checked: gate.checked, sideEffectBlocked: true },
       })
       this.store.upsertTask(task)
+      this.releaseTaskWorkspace(task, 'permission-blocked')
       this.setTask(task, 'blocked', `policy ${gate.decision}: ghi ngoài ranh giới (workspace + platform-TEMP) — side effect bị chặn trước dispatch`)
       this.finishTask(task)
-      return
+      return false
     }
     if (task.sideEffects.length === 0) {
       task.sideEffects = writes.map((w, i) => ({
@@ -395,14 +958,44 @@ export class BridgeEngine {
       this.store.upsertTask(task)
     }
     if (!task.workspaceBefore) {
-      fs.mkdirSync(this.dirs.dshWork, { recursive: true })
-      task.workspaceBefore = inventoryWorkspace(this.dirs.dshWork)
+      fs.mkdirSync(workDir, { recursive: true })
+      task.workspaceBefore = inventoryWorkspace(workDir)
       this.ev('axio.task.workspace.before', { goalId: task.goalId, taskId: task.taskId, payload: task.workspaceBefore })
       this.store.upsertTask(task)
     }
     if (!task.workspaceBefore.complete) {
-      this.setTask(task, 'blocked', 'workspace inventory incomplete; no worker launched')
+      this.releaseTaskWorkspace(task, 'inventory-incomplete')
+      this.setTask(task, 'blocked', inventoryBlockedMessage)
       this.finishTask(task)
+      return false
+    }
+    return true
+  }
+
+  /** Task B: plan journal (expected writes) + spawn DSH headless. */
+  dispatchDsh(task) {
+    // ISOLATION GATE (GATE 2.1 P0 — JEV-R-005 điều kiện 1): đứng TRƯỚC mọi gate
+    // khác. Isolation chưa resolve/fail ⇒ KHÔNG spawn, KHÔNG plan side-effect —
+    // blocked có cấu trúc (code + detail) + event riêng; KHÔNG fallback về home thật.
+    if (this.isolation?.ok !== true) {
+      const evidence = isolationEvidence(this.isolation)
+      task.isolation = { ...evidence, enforcedAt: new Date().toISOString(), spawnBlocked: true }
+      this.ev('axio.task.isolation.blocked', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: { code: evidence.code, message: evidence.message, detail: evidence.detail, spawnBlocked: true, doNotDeleteRealHome: true },
+      })
+      this.store.upsertTask(task)
+      this.releaseTaskWorkspace(task, 'isolation-blocked')
+      this.setTask(task, 'blocked', `isolation ${evidence.code}: ${evidence.message}`)
+      this.finishTask(task)
+      return
+    }
+    const workDir = this.taskDir(task)
+    if (!this.#prepareWorkspaceExecution(task, {
+      workDir,
+      policy: this.taskPolicy(task),
+      inventoryBlockedMessage: 'workspace inventory incomplete; no worker launched',
+    })) {
       return
     }
     const prompt = task.spec?.prompt ?? buildDshPrompt(task)
@@ -413,7 +1006,7 @@ export class BridgeEngine {
       this.ev('axio.task.spawn.intent', { goalId: task.goalId, taskId: task.taskId, payload: { attempt: task.attempts } })
       const spawned = this.dsh.spawn({
         prompt,
-        cwd: this.dirs.dshWork,
+        cwd: workDir,
         workRoot: this.dirs.workRoot,
         taskId: task.taskId,
         fauxWrite: task.sideEffects[0]
@@ -492,46 +1085,19 @@ export class BridgeEngine {
     if (this.dispatcher?.available !== true) {
       // Router đã chọn theo rule nhưng model chưa cấu hình ⇒ blocked có verdict
       // rõ (không fallback mù sang executor khác, không faux).
+      this.releaseTaskWorkspace(task, 'dispatcher-unavailable')
       this.setTask(task, 'blocked', 'axio-dispatcher được chọn nhưng không có model thật (thiếu NIM key) — không fallback faux')
       this.finishTask(task)
       return
     }
     if (this.stopped) return
-    const writes = task.spec?.writes ?? []
-    // Cùng ranh giới ghi với Task B (một nguồn policy): path ngoài workspace +
-    // platform-TEMP ⇒ blocked TRƯỚC khi model kịp gọi tool nào.
-    const gate = checkTaskWrites(task, this.policy, this.dirs.dshWork)
-    if (gate.decision !== 'allow') {
-      task.permission = { mode: this.policy.mode, decision: gate.decision, checked: gate.checked, violations: gate.violations, enforcedAt: new Date().toISOString(), sideEffectBlocked: true }
-      this.ev('axio.task.permission.blocked', { goalId: task.goalId, taskId: task.taskId, payload: { mode: this.policy.mode, decision: gate.decision, violations: gate.violations, checked: gate.checked, sideEffectBlocked: true } })
-      this.store.upsertTask(task)
-      this.setTask(task, 'blocked', `policy ${gate.decision}: ghi ngoài ranh giới (workspace + platform-TEMP) — side effect bị chặn trước dispatch`)
-      this.finishTask(task)
-      return
-    }
-    if (task.sideEffects.length === 0) {
-      task.sideEffects = writes.map((w, i) => ({
-        writeId: writeIdOf(task, i),
-        path: w.path,
-        content: w.content,
-        expectedSha256: sha256(w.content),
-        acknowledgedAt: null,
-        reconciledFrom: null,
-      }))
-      for (const w of task.sideEffects) {
-        this.ev('axio.task.side_effect.planned', { goalId: task.goalId, taskId: task.taskId, payload: { writeId: w.writeId, path: w.path, sha256: w.expectedSha256 } })
-      }
-      this.store.upsertTask(task)
-    }
-    if (!task.workspaceBefore) {
-      fs.mkdirSync(this.dirs.dshWork, { recursive: true })
-      task.workspaceBefore = inventoryWorkspace(this.dirs.dshWork)
-      this.ev('axio.task.workspace.before', { goalId: task.goalId, taskId: task.taskId, payload: task.workspaceBefore })
-      this.store.upsertTask(task)
-    }
-    if (!task.workspaceBefore.complete) {
-      this.setTask(task, 'blocked', 'workspace inventory incomplete; no model loop launched')
-      this.finishTask(task)
+    const workDir = this.taskDir(task)
+    const taskPolicy = this.taskPolicy(task)
+    if (!this.#prepareWorkspaceExecution(task, {
+      workDir,
+      policy: taskPolicy,
+      inventoryBlockedMessage: 'workspace inventory incomplete; no model loop launched',
+    })) {
       return
     }
     this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: 'axio-dispatcher', attempt: task.attempts } })
@@ -554,7 +1120,7 @@ export class BridgeEngine {
     this.store.upsertTask(task)
     let run
     try {
-      run = await this.dispatcher.execute(task, { runId })
+      run = await this.dispatcher.execute(task, { runId, cwd: workDir, policy: taskPolicy })
     } catch (error) {
       task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: 'executor-error' }
       this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
@@ -633,8 +1199,197 @@ export class BridgeEngine {
     // worker exit 0; verify/review đọc CÙNG workspace.
     this.setTask(task, 'verifying', 'dispatcher loop finished')
     await this.ackWritesFromDisk(task, 'dispatcher-exit')
+    this.#maybeAutoCheckpoint(task, `auto-checkpoint dispatcher attempt ${task.attempts}`)
     this.store.upsertTask(task)
     await this.verifyTask(task)
+  }
+
+  /** P3: dispatch a task to an external BYOA CLI adapter registered in `this.executors`. */
+  dispatchByoa(task) {
+    const adapter = this.executors?.get(task.executor) ?? null
+    if (!adapter) {
+      this.releaseTaskWorkspace(task, 'byoa-adapter-missing')
+      this.setTask(task, 'blocked', `BYOA adapter not registered: ${String(task.executor)}`)
+      this.finishTask(task)
+      return
+    }
+    const workDir = this.taskDir(task)
+    const taskPolicy = this.taskPolicy(task)
+    if (!this.#prepareWorkspaceExecution(task, {
+      workDir,
+      policy: taskPolicy,
+      inventoryBlockedMessage: 'workspace inventory incomplete; no BYOA worker launched',
+    })) {
+      return
+    }
+    if (task.loopOwner?.open === true) {
+      this.setTask(task, 'blocked', `loop owner ${task.loopOwner.runId} (attempt ${task.loopOwner.attemptId}) chưa đóng — không dispatch vòng song song`)
+      this.finishTask(task)
+      return
+    }
+
+    const prompt = task.spec?.prompt ?? task.spec?.description ?? buildDshPrompt(task)
+    const runId = newRunId()
+    const attemptId = task.attempts
+    const runMeta = {
+      usedTokens: null,
+      eventsCount: 0,
+      model: task.spec?.model ?? null,
+    }
+    let handle
+    try {
+      task.spawnIntent = { attempt: attemptId }
+      task.workerExited = false
+      this.ev('axio.task.spawn.intent', { goalId: task.goalId, taskId: task.taskId, payload: { attempt: attemptId, executor: task.executor } })
+      handle = adapter.start({
+        cwd: workDir,
+        prompt,
+        budget: task.budget,
+        env: task.spec?.env,
+        onEvent: (ev) => {
+          runMeta.eventsCount += 1
+          if (ev?.type === 'usage') {
+            const total = Number.isFinite(ev.totalTokens)
+              ? ev.totalTokens
+              : (Number.isFinite(ev.inputTokens) && Number.isFinite(ev.outputTokens) ? ev.inputTokens + ev.outputTokens : null)
+            if (total !== null) runMeta.usedTokens = (runMeta.usedTokens ?? 0) + total
+          }
+          if (typeof ev?.model === 'string' && ev.model.trim() !== '') {
+            runMeta.model = ev.model
+          }
+          this.ev('axio.task.byoa.event', {
+            goalId: task.goalId,
+            taskId: task.taskId,
+            payload: { executor: task.executor, attempt: attemptId, runId, event: ev },
+          })
+        },
+      })
+    } catch (error) {
+      const code = error?.code ?? 'BYOA_SPAWN_ERROR'
+      const message = String(error?.message ?? error).slice(0, 300)
+      this.releaseTaskWorkspace(task, 'byoa-spawn-error')
+      this.setTask(task, 'blocked', `${code}: ${message}`)
+      this.finishTask(task)
+      return
+    }
+
+    this.activeByoaHandles.set(task.taskId, { handle, attemptId, runId })
+    task.byoa = {
+      ...(task.byoa ?? {}),
+      executor: task.executor,
+      attempt: attemptId,
+      runId,
+      pid: handle.pid ?? null,
+      cwd: workDir,
+      model: runMeta.model,
+      exitCode: null,
+      cancelled: false,
+    }
+    task.loopOwner = {
+      runId,
+      attemptId,
+      executorId: task.executor,
+      owner: `${task.executor}/CliAgentAdapter`,
+      open: true,
+      openedAt: new Date().toISOString(),
+    }
+    this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
+    this.ev('axio.task.dispatched', {
+      goalId: task.goalId,
+      taskId: task.taskId,
+      payload: { executor: task.executor, pid: handle.pid ?? null, attempt: attemptId, runId, cwd: workDir },
+    })
+    this.store.upsertTask(task)
+
+    void this.track(
+      Promise.resolve(handle.exitPromise).then((exit) => this.onByoaExit(task, attemptId, exit, runMeta)),
+    ).catch((error) => {
+      this.log(`BYOA settlement failed for ${task.taskId}: ${String(error)}`)
+    })
+  }
+
+  /** Settle a BYOA CLI run after exit or cancellation, handing valid exits to verifyTask(). */
+  async onByoaExit(task, launchedAttempt, exit, runMeta = {}) {
+    const active = this.activeByoaHandles.get(task.taskId)
+    if (active?.attemptId === launchedAttempt) {
+      this.activeByoaHandles.delete(task.taskId)
+    }
+    if (this.stopped || task.status !== 'running' || task.attempts !== launchedAttempt) return
+    task.workerExited = true
+    const cancelled = exit?.cancelled === true || task.supervisedStop === true
+    const stoppedBy = cancelled ? 'cancelled' : exit?.ok === true ? 'final' : `byoa-exit-${exit?.code ?? 'null'}`
+    if (task.loopOwner?.open === true) {
+      task.loopOwner = {
+        ...task.loopOwner,
+        open: false,
+        closedAt: new Date().toISOString(),
+        stoppedBy,
+        exitCode: exit?.code ?? null,
+        signal: exit?.signal ?? null,
+      }
+      this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
+    }
+    task.byoa = {
+      ...(task.byoa ?? {}),
+      exitCode: exit?.code ?? null,
+      signal: exit?.signal ?? null,
+      cancelled,
+      ok: exit?.ok === true,
+      model: runMeta.model ?? task.byoa?.model ?? null,
+      usedTokens: runMeta.usedTokens ?? null,
+      eventsCount: runMeta.eventsCount ?? 0,
+      error: exit?.error ?? null,
+    }
+    if (typeof runMeta.usedTokens === 'number' && runMeta.usedTokens > 0) {
+      task.budget = { ...(task.budget ?? {}), usedTokens: runMeta.usedTokens, tokensUnknown: false }
+      this.ev('axio.task.budget.used', {
+        goalId: task.goalId,
+        taskId: task.taskId,
+        payload: { usedTokens: runMeta.usedTokens, tokensUnknown: false, stoppedBy },
+      })
+    }
+    this.store.upsertTask(task)
+
+    if (cancelled) {
+      this.setTask(task, 'blocked', 'cancelled by operator: BYOA adapter stopped; task will not be retried automatically')
+      this.finishTask(task)
+      return
+    }
+    if (exit?.ok === true) {
+      this.setTask(task, 'verifying', `${task.executor} exit 0`)
+      await this.ackWritesFromDisk(task, 'byoa-exit')
+      this.#maybeAutoCheckpoint(task, `auto-checkpoint ${task.executor} attempt ${task.attempts}`)
+      this.store.upsertTask(task)
+      await this.verifyTask(task)
+      return
+    }
+    const cause = `${task.executor} exit code=${exit?.code ?? 'null'} ${exit?.error ? String(exit.error).slice(0, 120) : ''}`.trim()
+    await this.reconcileByoa(task, cause)
+  }
+
+  /** Cancel an accepted or running BYOA/DSH/dispatcher task through the engine. */
+  async cancelTask(taskId, { reason = 'cancelled by operator' } = {}) {
+    const task = this.#requireTask(taskId)
+    if (task.status === 'cancelled') return { ok: true, taskId: task.taskId, status: 'cancelled', alreadyCancelled: true }
+    if (task.status === 'accepted') {
+      this.setTask(task, 'cancelled', reason)
+      this.finishTask(task)
+      return { ok: true, taskId: task.taskId, status: task.status }
+    }
+    if (task.status === 'running') {
+      const entry = this.activeByoaHandles.get(task.taskId)
+      if (entry?.handle?.cancel) {
+        task.supervisedStop = true
+        this.store.upsertTask(task)
+        const exit = await entry.handle.cancel()
+        return { ok: true, taskId: task.taskId, status: task.status, cancelled: exit?.cancelled === true }
+      }
+      if (task.executor === 'axio-dispatcher' && typeof this.dispatcher?.requestCancel === 'function') {
+        const ack = this.dispatcher.requestCancel(task.taskId)
+        return { ok: ack?.requested === true, taskId: task.taskId, ...ack }
+      }
+    }
+    return { ok: false, taskId: task.taskId, status: task.status, reason: `task ${task.taskId} cannot be cancelled in state ${task.status}` }
   }
 
   /** Exit của worker B (được gọi từ exitPromise) — xác định verifying/interrupted. */
@@ -670,6 +1425,7 @@ export class BridgeEngine {
       // Xong bình thường — ack journal theo đĩa rồi sang verifying.
       this.setTask(task, 'verifying', 'worker exit 0')
       await this.ackWritesFromDisk(task, 'worker-exit')
+      this.#maybeAutoCheckpoint(task, `auto-checkpoint dsh attempt ${task.attempts}`)
       this.store.upsertTask(task)
       await this.verifyTask(task)
     } else if (task.supervisedStop === true) {
@@ -696,20 +1452,41 @@ export class BridgeEngine {
    * đọc journal + đĩa, quyết ack/retry/fail-closed, KHÔNG double-write.
    */
   async reconcileDsh(task, cause) {
+    return await this.#reconcileDiskEffects(task, cause, () => (
+      task.executor === 'axio-dispatcher'
+        ? this.track(this.dispatchDispatcher(task))
+        : this.dispatchDsh(task)
+    ))
+  }
+
+  /** Reconcile an interrupted/failed dispatcher run using the same disk-evidence contract. */
+  async reconcileDispatcher(task, cause) {
+    return await this.#reconcileDiskEffects(task, cause, () => this.track(this.dispatchDispatcher(task)))
+  }
+
+  /** Reconcile an interrupted/failed BYOA CLI run using the same disk-evidence contract. */
+  async reconcileByoa(task, cause) {
+    return await this.#reconcileDiskEffects(task, cause, () => this.dispatchByoa(task))
+  }
+
+  async #reconcileDiskEffects(task, cause, onRetry) {
     // Phát hiện crash luôn ghi interrupted trước (không nhảy cóc — RECOVERY bước 1).
     if (task.status === 'running') this.setTask(task, 'interrupted', cause)
     this.setTask(task, 'recovering', cause)
-    const observation = reviewWorkspace(task.workspaceBefore, inventoryWorkspace(this.dirs.dshWork), task.spec?.writes ?? [])
+    const workDir = this.taskDir(task)
+    const observation = reviewWorkspace(task.workspaceBefore, inventoryWorkspace(workDir), task.spec?.writes ?? [])
     if (!observation.complete || observation.outOfScope.length) {
+      if (this.workspaceMode === 'worktree') {
+        this.quarantineWorkspace(task, 'original workspace inventory missing or undeclared changes detected')
+      }
       this.setTask(task, 'blocked', 'original workspace inventory missing or undeclared changes detected; no automatic retry')
       this.finishTask(task)
       return
     }
     let anyAmbiguous = false
-    let anyAbsent = false
     for (const w of task.sideEffects) {
       if (w.acknowledgedAt) continue
-      const found = inspectWrite({ path: w.path, expectedSha256: w.expectedSha256 }, this.dirs.dshWork)
+      const found = inspectWrite({ path: w.path, expectedSha256: w.expectedSha256 }, workDir)
       if (found.state === 'written') {
         // WRITE ĐÃ XẢY RA NHƯNG CHƯA GHI ACKNOWLEDGMENT — reconcile acknowledgment
         // từ trạng thái đĩa (hash khớp), KHÔNG ghi lại.
@@ -720,7 +1497,6 @@ export class BridgeEngine {
           payload: { writeId: w.writeId, path: w.path, state: 'written', hash: found.hash, reconciledFrom: cause, doubleWrite: false },
         })
       } else if (found.state === 'absent') {
-        anyAbsent = true
         this.ev('axio.task.reconciled', { goalId: task.goalId, taskId: task.taskId, payload: { writeId: w.writeId, path: w.path, state: 'absent' } })
       } else {
         anyAmbiguous = true
@@ -740,6 +1516,7 @@ export class BridgeEngine {
       // Side-effect đã đủ → KHÔNG chạy lại worker (không double-write) → verify.
       // (GATE 2.1: verifyTask ASYNC — await để caller thấy verdict chốt, không treo verifying.)
       this.setTask(task, 'verifying', 'reconcile: side-effect da du tren dia — resume bang verify, khong chay lai worker')
+      this.#maybeAutoCheckpoint(task, `auto-checkpoint reconcile attempt ${task.attempts}`)
       await this.verifyTask(task)
       return
     }
@@ -748,8 +1525,7 @@ export class BridgeEngine {
       task.attempts += 1
       this.log(`recovery retry ${task.taskId} attempt ${task.attempts}/${task.maxAttempts}`)
       this.setTask(task, 'running', `retry ${task.attempts}/${task.maxAttempts} sau: ${cause}`)
-      if (task.executor === 'axio-dispatcher') await this.track(this.dispatchDispatcher(task))
-      else this.dispatchDsh(task)
+      await onRetry()
     } else {
       this.setTask(task, 'blocked', `het biên retry (${task.attempts}/${task.maxAttempts}) — escalate, không retry thêm`)
       this.finishTask(task)
@@ -758,6 +1534,12 @@ export class BridgeEngine {
 
   /** Keep all queued workspace consumers stopped until the uncertain writer is resolved. */
   quarantine(task) {
+    if (this.workspaceMode === 'worktree') {
+      this.quarantineWorkspace(task, 'unsettled worker attempt')
+      this.setTask(task, 'blocked', 'worker outcome or ownership unknown; task worktree quarantined')
+      this.finishTask(task)
+      return
+    }
     this.store.state.workspaceQuarantined = true
     this.ev('axio.workspace.quarantined', { goalId: task.goalId, taskId: task.taskId, payload: { reason: 'unsettled worker attempt', attempt: task.spawnIntent?.attempt ?? null } })
     this.setTask(task, 'blocked', 'worker outcome or ownership unknown; workspace quarantined')
@@ -765,6 +1547,12 @@ export class BridgeEngine {
   }
 
   workerUnsettled(task) {
+    if (this.executors?.has(task.executor)) {
+      return Boolean(
+        this.activeByoaHandles.has(task.taskId)
+        || (task.spawnIntent && (!task.byoa || task.spawnIntent.attempt !== task.byoa.attempt || task.workerExited !== true)),
+      )
+    }
     return Boolean((task.dsh?.pid && this.dsh?.isAlive?.(task.dsh.pid)) || (task.spawnIntent && (!task.dsh?.pid || task.spawnIntent.attempt !== task.dsh.attempt)))
   }
 
@@ -781,7 +1569,7 @@ export class BridgeEngine {
     for (const task of [...this.store.state.tasks]) {
       if (task.status === 'verifying') {
         if (this.workerUnsettled(task)) { this.quarantine(task); continue }
-        if (task.executor === 'dsh-agent-loop' || task.executor === 'axio-dispatcher') await this.verifyTask(task)
+        if (task.executor === 'dsh-agent-loop' || task.executor === 'axio-dispatcher' || this.executors?.has(task.executor)) await this.verifyTask(task)
         else { this.setTask(task, 'blocked', 'unsupported executor verification interrupted'); this.finishTask(task) }
       } else if (['running', 'recovering', 'interrupted'].includes(task.status) && task.executor === 'dsh-agent-loop') {
         const live = task.dsh?.pid && this.dsh.isAlive(task.dsh.pid)
@@ -789,9 +1577,12 @@ export class BridgeEngine {
           this.quarantine(task)
         } else await this.reconcileDsh(task, 'boot: worker no longer alive; inspect recorded inventory and effects')
       } else if (['running', 'recovering', 'interrupted'].includes(task.status) && task.executor === 'axio-dispatcher') {
-        await this.reconcileDsh(task, 'boot: dispatcher in-process loop terminated; inspect recorded inventory and effects')
+        await this.reconcileDispatcher(task, 'boot: dispatcher in-process loop terminated; inspect recorded inventory and effects')
+      } else if (['running', 'recovering', 'interrupted'].includes(task.status) && this.executors?.has(task.executor)) {
+        await this.reconcileByoa(task, 'boot: BYOA worker no longer alive; inspect recorded inventory and effects')
       }
     }
+    this.reconcileOrphanedWorktrees()
     this.scheduleReady()
   }
 
@@ -844,10 +1635,11 @@ export class BridgeEngine {
       delete process.env.AXIO_FAUX_SLOW_VERIFY_MS
       await new Promise((resolve) => setTimeout(resolve, slowVerify))
     }
+    const workDir = this.taskDir(task)
     const results = []
     let passed = true
     for (const check of task.verify?.checks ?? []) {
-      const full = path.isAbsolute(check.path) ? check.path : path.join(this.dirs.dshWork, check.path)
+      const full = path.isAbsolute(check.path) ? check.path : path.join(workDir, check.path)
       let ok = false
       let detail = null
       if (check.type === 'file-exists') {
@@ -882,10 +1674,27 @@ export class BridgeEngine {
     await this.captureArtifactDiff(task)
     if (this.stopped) return
 
-    // INDEPENDENT REVIEWER (G2.1 P1) — deterministic cho test cơ chế; verdict qua
-    // parser fail-closed (verdict lạ/garbage ⇒ rejected). KHÔNG đọc claim worker.
-    const rawReview = reviewTaskBDiff({ task, spec: task.spec, verify: task.verify, artifact: task.artifact })
-    const review = parseReviewerVerdict(rawReview)
+    // INDEPENDENT REVIEWER (G2.1 P1 + P5): deterministic first; when
+    // reviewerMode === 'deterministic+llm' and deterministic approves, run layer-2
+    // LLM judge fail-closed (errors/timeouts/unparseable/same-model -> rejected).
+    const detReview = parseReviewerVerdict(reviewTaskBDiff({ task, spec: task.spec, verify: task.verify, artifact: task.artifact }))
+    let review = detReview
+    if (this.reviewerMode === 'deterministic+llm' && detReview.verdict === 'approved') {
+      const rawLlm = await runLayer2LlmReview({
+        task,
+        spec: task.spec,
+        verify: task.verify,
+        artifact: task.artifact,
+        llmReviewer: this.llmReviewer,
+        env: this.env,
+      })
+      review = parseReviewerVerdict(rawLlm)
+      review.checks = {
+        ...review.checks,
+        deterministicApproved: true,
+        reviewerMode: 'deterministic+llm',
+      }
+    }
     const maxRepairs = Number.isFinite(task.spec?.maxReviewerRepairs) ? task.spec.maxReviewerRepairs : 1
     // History is derived state owned by the journal fold, which records this
     // review when the event below is appended. Building it here as well would
@@ -907,6 +1716,9 @@ export class BridgeEngine {
 
     if (passed && review.verdict === 'approved') {
       task.verdict = 'verified'
+      if (!this.shouldRetainWorktree(task)) {
+        this.releaseTaskWorkspace(task, 'verified')
+      }
       this.setTask(task, 'done', 'verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)')
       this.finishTask(task)
       return
@@ -929,6 +1741,8 @@ export class BridgeEngine {
         // Repair của executor in-process: chạy lại vòng model/tool (tracked
         // fire-and-forget — verifyTask này trả xong, vòng mới tự settle).
         void this.track(this.dispatchDispatcher(task)).catch((error) => { this.log(`dispatcher repair dispatch failed: ${String(error)}`) })
+      } else if (this.executors?.has(task.executor)) {
+        this.dispatchByoa(task)
       } else {
         this.dispatchDsh(task)
       }
@@ -945,13 +1759,17 @@ export class BridgeEngine {
    * không mutate workspace). Kết quả vào task.artifact + event axio.task.artifact.diff.
    */
   async captureArtifactDiff(task) {
+    const workDir = this.taskDir(task)
     const writes = task.sideEffects ?? []
-    const after = inventoryWorkspace(this.dirs.dshWork)
+    const after = inventoryWorkspace(workDir)
     const workspace = reviewWorkspace(task.workspaceBefore, after, task.spec?.writes ?? [])
     this.ev('axio.task.workspace.review', { goalId: task.goalId, taskId: task.taskId, payload: workspace })
+    if (this.workspaceMode === 'worktree' && workspace.complete && workspace.outOfScope.length > 0) {
+      this.quarantineWorkspace(task, 'out-of-scope write detected during verification')
+    }
     const files = []
     for (const w of writes) {
-      const full = path.isAbsolute(w.path) ? w.path : path.join(this.dirs.dshWork, w.path)
+      const full = path.isAbsolute(w.path) ? w.path : path.join(workDir, w.path)
       let sizeBytes = null
       try { sizeBytes = fs.statSync(full).size } catch { /* absent — verify đã ghi FAIL */ }
       const diff = sizeBytes == null ? { source: 'absent', text: null, truncated: false, reason: 'file không tồn tại trên đĩa' } : diffEvidence(await gitDiffForFile(full))
@@ -970,9 +1788,10 @@ export class BridgeEngine {
 
   /** ack journal từ đĩa sau khi worker exit 0 (bình thường). */
   async ackWritesFromDisk(task, cause) {
+    const workDir = this.taskDir(task)
     for (const w of task.sideEffects) {
       if (w.acknowledgedAt) continue
-      const found = inspectWrite({ path: w.path, expectedSha256: w.expectedSha256 }, this.dirs.dshWork)
+      const found = inspectWrite({ path: w.path, expectedSha256: w.expectedSha256 }, workDir)
       if (found.state === 'written') {
         w.acknowledgedAt = new Date().toISOString()
         w.reconciledFrom = cause
@@ -1035,6 +1854,10 @@ export class BridgeEngine {
     this.stopped = true
     for (const t of this.timers) clearInterval(t)
     this.timers = []
+    for (const entry of this.activeByoaHandles.values()) {
+      try { await entry.handle?.cancel?.() } catch { /* best-effort cancel on stop */ }
+    }
+    this.activeByoaHandles.clear()
     await this.dsh?.dispose?.()
     await this.dispatcher?.dispose?.()
     while (this.operations.size) await Promise.allSettled([...this.operations])

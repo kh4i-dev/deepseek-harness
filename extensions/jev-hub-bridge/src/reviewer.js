@@ -22,6 +22,9 @@ export const BLOCKERS = {
   DIFF_OUT_OF_SCOPE: 'diff-out-of-scope', // file nằm ngoài spec.writes của task
   VERIFY_EVIDENCE_INVALID: 'verify-evidence-invalid', // verify không pass / sai nguồn
   VERDICT_UNPARSEABLE: 'verdict-unparseable', // verdict không parse được — fail-closed
+  LLM_REVIEW_ERROR: 'llm-review-error', // layer-2 LLM review error/timeout/unavailable — fail-closed
+  LLM_REVIEW_REJECTED: 'llm-review-rejected', // layer-2 LLM reviewer rejected or inconclusive
+  MODEL_INDEPENDENCE_VIOLATION: 'model-independence-violation', // task model equals reviewer model
 }
 
 /**

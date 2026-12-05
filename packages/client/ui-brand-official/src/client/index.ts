@@ -14,8 +14,8 @@ export type { ProductBrand } from './product-brand.ts'
 export { Config } from '../config.ts'
 import { Config } from '../config.ts'
 
-/** Required service: the UI slot registry. */
-export const inject = ['slots']
+/** Required services: the UI slot registry, and `theme`, whose owner publishes the `useTheme` prop the whale reads. */
+export const inject = ['slots', 'theme']
 
 /**
  * Install the build's brand in the sidebar and blank conversation.

@@ -13,11 +13,23 @@
 // Usage: NIM trả usage từng call ⇒ usedTokens đếm THẬT; chạm tokenBudget ⇒
 // dừng TRƯỚC call tiếp theo; không bảo đảm giới hạn request đang chạy.
 
+import path from 'node:path'
 import { ToolDispatcher } from './dispatcher/dispatcher.js'
 import { createDispatcherPolicy } from './dispatcher/policy-engine.js'
 import { createFilesystemAdapter } from './dispatcher/adapters.js'
 import { createDispatcherExecutionAdapter, declareCapabilities } from './dispatcher/agent-execution-adapter.js'
 import { NimClient, nimCallModel } from './nim-client.js'
+import { ROOT_KINDS, toLongPath, withinDir } from './policy.js'
+
+function scopePolicyToDir(basePolicy, workDir) {
+  const dirNorm = toLongPath(workDir).toLowerCase()
+  const roots = Array.isArray(basePolicy?.roots) ? basePolicy.roots : []
+  if (roots.some((r) => withinDir(dirNorm, r.root))) return basePolicy
+  return {
+    mode: basePolicy?.mode ?? 'deny',
+    roots: [...roots, { kind: ROOT_KINDS.WORKSPACE, root: dirNorm }],
+  }
+}
 
 // G1 capability metadata (REVIEW-12) cho đường axio-dispatcher: khai ĐỦ 8
 // capability; unsupported phải khai thật — không quảng cáo streaming/cancel/
@@ -144,16 +156,18 @@ export class DispatcherExecutor {
    * (start lần hai khi vòng đang chạy ⇒ LoopOwnerError); runId do engine cấp để
    * correlation khớp canonical journal (G1.3).
    * @param {object} task
-   * @param {{runId?: string|null}} [ids] — correlation do engine cấp.
+   * @param {{runId?: string|null, cwd?: string|null, policy?: object|null}} [ids] — correlation + per-task workspace cwd do engine cấp.
    * @returns {Promise<{ok: boolean, runId: string|null, stoppedBy: string, usedTokens: number|null, turns: number, toolCalls: number, receipts: Array, finalText: string|null, error: string|null}>}
    */
-  async execute(task, { runId = null } = {}) {
+  async execute(task, { runId = null, cwd = null, policy = null } = {}) {
     if (this.nim === null && this.callModel === null) return { ok: false, runId: null, stoppedBy: 'unavailable', usedTokens: 0, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: 'axio-dispatcher không có model: thiếu NIM key (không fallback faux)' }
+    const workDir = cwd ? path.resolve(cwd) : this.workDir
+    const effectivePolicy = policy ?? (cwd ? scopePolicyToDir(this.policy, workDir) : this.policy)
     const execution = createDispatcherExecutionAdapter({
       createDispatcher: () => {
         const dispatcher = new ToolDispatcher({
-          policyEngine: createDispatcherPolicy({ policy: this.policy, workspaceDir: this.workDir, writeApproval: 'allow' }),
-          adapters: new Map([['filesystem', createFilesystemAdapter({ policy: this.policy, workspaceDir: this.workDir })]]),
+          policyEngine: createDispatcherPolicy({ policy: effectivePolicy, workspaceDir: workDir, writeApproval: 'allow' }),
+          adapters: new Map([['filesystem', createFilesystemAdapter({ policy: effectivePolicy, workspaceDir: workDir })]]),
           log: this.log,
         })
         for (const tool of FS_TOOLS) dispatcher.registerTool(tool)

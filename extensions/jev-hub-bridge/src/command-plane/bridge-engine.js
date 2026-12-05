@@ -1,9 +1,14 @@
 /** Thin adapter from the command plane to the existing bridge engine and executors.
  *
- * Capability answers come from the native executors (`axio-dispatcher` and
- * `dsh-agent-loop`), never from a fake constant. Acceptance is only reported
- * when the engine emitted `axio.task.dispatched`, so there is no fake ACK.
+ * Capability answers come from the native executors (`axio-dispatcher`,
+ * `dsh-agent-loop`) or BYOA `adapter.detect()`, never from a fake constant.
+ * Acceptance is only reported when the engine emitted `axio.task.dispatched`
+ * after its executor call, so there is no fake ACK.
  */
+import { BYOA_EXECUTORS } from '../contract.js'
+
+const BYOA_SET = new Set(BYOA_EXECUTORS)
+
 export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000 } = {}) {
   if (!engine || typeof engine.dispatchTask !== 'function') throw new Error('bridge engine adapter requires the existing BridgeEngine')
   if (!store || typeof store.eventsSince !== 'function' || !Number.isInteger(store.eventSeq)) throw new Error('bridge engine adapter requires the existing bridge store')
@@ -14,9 +19,14 @@ export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000 } =
    * @returns {Promise<object>} Acknowledgement carrying engine evidence.
    */
   async function dispatch({ task, executor, requestId, lease, previousFence = null, resumed = false, requeue = false }) {
-    if (executor !== 'axio-dispatcher' && executor !== 'dsh-agent-loop') {
+    const canDispatchByoa = BYOA_SET.has(executor) && Boolean(engine.executors?.has?.(executor))
+    if (executor !== 'axio-dispatcher' && executor !== 'dsh-agent-loop' && !canDispatchByoa) {
       return { accepted: false, reason: `bridge adapter does not implement ${executor} dispatch` }
     }
+    // A handoff or resume takes over a task whose previous worker is gone. The
+    // engine dispatches from `accepted` or from the recovery path, so the task is
+    // walked along legal transitions only. `blocked`, `done`, `failed` and
+    // `cancelled` are terminal: no command may revive them.
     if (requeue && task.status !== 'accepted') {
       const from = task.status
       if (from === 'running') engine.setTask(task, 'interrupted', 'command plane took ownership; previous worker no longer holds the task')
@@ -76,6 +86,21 @@ export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000 } =
           }
           return { available: false, id: executor, reason: 'dsh executor or isolation not ready' }
         }
+        if (BYOA_SET.has(executor)) {
+          const adapter = engine.executors?.get?.(executor) ?? null
+          if (!adapter || typeof adapter.detect !== 'function') {
+            return { available: false, id: executor, reason: `BYOA executor ${executor} is not registered in engine.executors` }
+          }
+          try {
+            const probe = await adapter.detect()
+            if (probe?.available === true) {
+              return { available: true, id: executor, evidence: { source: `${executor}.detect()`, version: probe.version ?? null, binaryPath: probe.binaryPath ?? null } }
+            }
+            return { available: false, id: executor, reason: `${executor} CLI binary is not installed or unavailable` }
+          } catch (error) {
+            return { available: false, id: executor, reason: `${executor} probe failed: ${error?.message ?? 'unknown error'}` }
+          }
+        }
         return { available: false, id: String(executor), reason: `executor ${executor} is unknown` }
       },
     },
@@ -111,6 +136,21 @@ export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000 } =
       },
       /** Stop admitting new work; Mission Control owns admission through the gate. */
       stop: async ({ reason }) => ({ evidence: { source: 'bridge-engine.stop', stopped: engine.stopped === true, reason: reason ?? null, at: new Date().toISOString() } }),
+      ...(typeof engine.checkpointTask === 'function'
+        ? { checkpointTask: (taskId, opts) => engine.checkpointTask(taskId, opts) }
+        : {}),
+      ...(typeof engine.rollbackTask === 'function'
+        ? { rollbackTask: (taskId, opts) => engine.rollbackTask(taskId, opts) }
+        : {}),
+      ...(typeof engine.mergeTask === 'function'
+        ? { mergeTask: (taskId, opts) => engine.mergeTask(taskId, opts) }
+        : {}),
+      ...(typeof engine.createTaskPullRequest === 'function'
+        ? { createTaskPullRequest: (taskId, opts) => engine.createTaskPullRequest(taskId, opts) }
+        : {}),
+      ...(typeof engine.setFullAccessMode === 'function'
+        ? { setFullAccessMode: (opts) => engine.setFullAccessMode(opts) }
+        : {}),
     },
   }
 }

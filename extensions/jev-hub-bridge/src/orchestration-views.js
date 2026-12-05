@@ -14,9 +14,19 @@
 // Mức tin cậy (AGENTS §2): deterministic fold của event đã ghi. Trường thiếu
 // ⇒ UNKNOWN (không tự suy diễn, không rỗng im lặng, không bịa).
 
-import { EXECUTORS } from './contract.js'
+import { EXECUTORS, projectTaskWorkspace } from './contract.js'
 import { buildOrchestrationProjection } from './projection.js'
 import { adapterDisabledState } from './adapter-registry.js'
+import { buildUnifiedPermissionDock, deriveFullAccessState } from './permission-dock.js'
+
+const APP_LABELS = {
+  'dsh-agent-loop': 'DSH CLI headless (child process, real agent loop)',
+  'axio-dispatcher': 'Universal dispatcher (in-workspace NIM model + tool loop)',
+  'claude-code': 'Claude Code CLI (BYOA subprocess adapter)',
+  codex: 'OpenAI Codex CLI (BYOA subprocess adapter)',
+  opencode: 'OpenCode CLI (BYOA subprocess adapter)',
+  'gemini-cli': 'Gemini CLI (BYOA subprocess adapter)',
+}
 
 export const VIEWS_VERSION = 1
 
@@ -92,7 +102,63 @@ export function buildBoardView(projection, events, { uptoSeq = null } = {}) {
   }
 }
 
+function foldTaskWorktreeMeta(rawEvents, taskId, uptoSeq) {
+  const evs = eventsUpto(rawEvents, uptoSeq).filter((e) => e && e.taskId === taskId)
+  const checkpoints = []
+  const rollbacks = []
+  let merge = null
+  for (const e of evs) {
+    const p = e.payload ?? {}
+    if (e.type === 'axio.task.checkpoint') {
+      checkpoints.push({
+        turn: p.turn ?? checkpoints.length + 1,
+        ref: p.ref ?? null,
+        sha: p.sha ?? null,
+        changed: p.changed === true,
+        message: p.message ?? '',
+        branch: p.branch ?? null,
+        at: p.at ?? e.at ?? null,
+        seq: e.seq ?? null,
+      })
+    } else if (e.type === 'axio.task.rollback') {
+      rollbacks.push({
+        sha: p.sha ?? null,
+        toCheckpoint: p.toCheckpoint ?? null,
+        worktreePath: p.worktreePath ?? null,
+        branch: p.branch ?? null,
+        at: e.at ?? null,
+        seq: e.seq ?? null,
+      })
+    } else if (e.type === 'axio.task.merged') {
+      merge = {
+        status: 'merged',
+        sha: p.sha ?? null,
+        branch: p.branch ?? null,
+        targetBranch: p.targetBranch ?? null,
+        mergedAt: e.at ?? null,
+        seq: e.seq ?? null,
+      }
+    } else if (e.type === 'axio.task.merge.conflict') {
+      merge = {
+        status: 'merge_conflict',
+        conflicts: Array.isArray(p.conflicts) ? p.conflicts : [],
+        branch: p.branch ?? null,
+        targetBranch: p.targetBranch ?? null,
+        aborted: p.aborted === true,
+        at: e.at ?? null,
+        seq: e.seq ?? null,
+      }
+    }
+  }
+  const workspace = projectTaskWorkspace(evs)
+  return { workspace, checkpoints, rollbacks, merge }
+}
+
 function boardTaskView(t, events, uptoSeq) {
+  const worktreeMeta = foldTaskWorktreeMeta(events, t.taskId, uptoSeq)
+  const checkpoints = worktreeMeta.checkpoints.length > 0
+    ? worktreeMeta.checkpoints
+    : (Array.isArray(t.checkpoints) ? t.checkpoints : [])
   return {
     taskId: t.taskId,
     name: t.name,
@@ -132,6 +198,9 @@ function boardTaskView(t, events, uptoSeq) {
     // G2 D1.3: structured-stdio fault counters the Inspector renders.
     io: t.io ?? null,
     gates: t.gates ?? null,
+    workspace: t.workspace ?? worktreeMeta.workspace ?? null,
+    checkpoints,
+    merge: worktreeMeta.merge ?? t.merge ?? null,
     // Bằng chứng click-node (acceptance 5): dựng từ events TẠI seq — cùng nguồn.
     detail: buildTaskDetailFromEvents(events, t.taskId, uptoSeq),
   }
@@ -190,6 +259,7 @@ export function buildTaskDetailFromEvents(rawEvents, taskId, uptoSeq = null) {
     .map((e) => ({ at: e.at, seq: e.seq, executor: e.payload?.executor ?? null, attempt: e.payload?.attempt ?? null, pid: e.payload?.pid ?? null, hubTaskId: e.payload?.hubTaskId ?? null, runId: e.payload?.runId ?? null, resumed: e.payload?.resumed === true }))
   const isolation = evs.find((e) => e.type === 'axio.task.isolation.blocked')?.payload ?? null
   const permission = evs.find((e) => e.type === 'axio.task.permission.blocked')?.payload ?? null
+  const worktreeMeta = foldTaskWorktreeMeta(evs, taskId, null)
   return {
     taskId,
     uptoSeq,
@@ -206,6 +276,10 @@ export function buildTaskDetailFromEvents(rawEvents, taskId, uptoSeq = null) {
     transitions,
     dispatched,
     gates: { isolation, permission },
+    workspace: worktreeMeta.workspace,
+    checkpoints: worktreeMeta.checkpoints,
+    rollbacks: worktreeMeta.rollbacks,
+    merge: worktreeMeta.merge,
     eventCount: evs.length,
   }
 }
@@ -237,11 +311,7 @@ export function buildMembersView(projection, events, { uptoSeq = null } = {}) {
     members.push({
       id: key,
       title: catalog?.title ?? null,
-      app: key === 'dsh-agent-loop'
-        ? 'DSH CLI headless (child process, real agent loop)'
-        : key === 'axio-dispatcher'
-          ? 'Universal dispatcher (in-workspace NIM model + tool loop)'
-          : null,
+      app: APP_LABELS[key] ?? null,
       model: [...new Set(tasks.map((task) => task.dispatcher?.model).filter(Boolean))].join(', ') || UNKNOWN,
       capabilities: catalog?.toolSupport ?? null,
       identity: {
@@ -557,11 +627,7 @@ export function buildAppsView(projection, events, { uptoSeq = null } = {}) {
     const catalog = EXECUTORS[id] ?? null
     const tasks = tasksByExecutor.get(id) ?? []
     const health = memberHealth(tasks)
-    const app = id === 'dsh-agent-loop'
-      ? 'DSH CLI headless (child process, real agent loop)'
-      : id === 'axio-dispatcher'
-        ? 'Universal dispatcher (in-workspace NIM model + tool loop)'
-        : null
+    const app = APP_LABELS[id] ?? null
     const disabledMeta = disabledState.get(id) ?? null
     return {
       id,
@@ -615,7 +681,15 @@ export function buildAppsView(projection, events, { uptoSeq = null } = {}) {
  * Dựng TOÀN BỘ view từ (projection, events) — MỘT điểm gọi cho HTTP handler.
  * projection PHẢI đã dựng ở đúng seq (live hoặc replay) bởi caller.
  */
-export function buildOrchestrationViews(projection, events, { uptoSeq = null } = {}) {
+export function buildOrchestrationViews(projection, events, { uptoSeq = null, dshApprovals = [], fullAccess = null, auditEvents = [] } = {}) {
+  const evs = eventsUpto(events, uptoSeq)
+  const effectiveFullAccess = fullAccess ?? deriveFullAccessState(evs)
+  const permissionDock = buildUnifiedPermissionDock({
+    bridgeEvents: evs,
+    dshApprovals,
+    fullAccess: effectiveFullAccess,
+    auditEvents,
+  })
   return {
     version: VIEWS_VERSION,
     board: buildBoardView(projection, events, { uptoSeq }),
@@ -624,6 +698,7 @@ export function buildOrchestrationViews(projection, events, { uptoSeq = null } =
     agents: buildAgentsView(events, { uptoSeq }),
     census: buildCensusView(projection, events, { uptoSeq }),
     apps: buildAppsView(projection, events, { uptoSeq }),
+    permissionDock,
   }
 }
 

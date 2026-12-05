@@ -100,10 +100,17 @@ test('phân loại lỗi: crash/timeout/unknown theo dấu hiệu (ADAPTIVE_ROUT
   assert.equal(classifyFailure({ shaMismatch: true }), 'unknown')
 })
 
-test('executor catalog có 2 executor native với toolSupport phân biệt', () => {
+test('executor catalog có đủ 6 executor với toolSupport phân biệt', () => {
   assert.ok(EXECUTORS['axio-dispatcher'].toolSupport.includes('dag'))
   assert.ok(EXECUTORS['dsh-agent-loop'].toolSupport.includes('single-file'))
-  assert.equal(Object.keys(EXECUTORS).length, 2)
-  assert.equal(ROUTE_RULES.length, 3)
-  assert.equal(STATUSES.length, 9)
+  for (const id of ['claude-code', 'codex', 'opencode', 'gemini-cli']) {
+    assert.ok(EXECUTORS[id]?.toolSupport.includes('byoa'), `${id} in EXECUTORS`)
+  }
+  assert.equal(Object.keys(EXECUTORS).length, 6)
+  assert.equal(ROUTE_RULES.length, 4)
+  assert.equal(STATUSES.length, 10)
+  assert.ok(STATUSES.includes('merge_conflict'))
+  assert.equal(canTransition('done', 'merge_conflict'), true)
+  assert.equal(canTransition('merge_conflict', 'done'), true)
+  assert.equal(canTransition('merge_conflict', 'failed'), true)
 })

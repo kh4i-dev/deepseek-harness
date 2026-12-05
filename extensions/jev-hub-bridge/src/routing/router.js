@@ -1,6 +1,9 @@
 // routing/router.js — Adaptive 8-criteria deterministic router (ADAPTIVE_ROUTING.md §2-4).
 // Single source of truth for executor catalog, deterministic rules, and route decisions.
 
+/** BYOA CLI executor identifiers supported by the bridge ExecutorRegistry. */
+export const BYOA_EXECUTORS = Object.freeze(['claude-code', 'codex', 'opencode', 'gemini-cli'])
+
 /** Executor catalog — mỗi executor một capability record (routing đọc, không hardcode model). */
 export const EXECUTORS = {
   'dsh-agent-loop': {
@@ -19,6 +22,38 @@ export const EXECUTORS = {
     contextCapacity: 'medium',
     costModel: 'session-tokens',
   },
+  'claude-code': {
+    id: 'claude-code',
+    title: 'Claude Code CLI (BYOA external coding agent)',
+    toolSupport: ['single-file', 'multi-file', 'shell', 'fs-write', 'worktree', 'byoa'],
+    latency: 'medium',
+    contextCapacity: 'large',
+    costModel: 'external-cli',
+  },
+  codex: {
+    id: 'codex',
+    title: 'Codex CLI (BYOA external coding agent)',
+    toolSupport: ['single-file', 'multi-file', 'shell', 'fs-write', 'worktree', 'byoa'],
+    latency: 'medium',
+    contextCapacity: 'large',
+    costModel: 'external-cli',
+  },
+  opencode: {
+    id: 'opencode',
+    title: 'OpenCode CLI (BYOA external coding agent)',
+    toolSupport: ['single-file', 'multi-file', 'shell', 'fs-write', 'worktree', 'byoa'],
+    latency: 'medium',
+    contextCapacity: 'large',
+    costModel: 'external-cli',
+  },
+  'gemini-cli': {
+    id: 'gemini-cli',
+    title: 'Gemini CLI (BYOA external coding agent)',
+    toolSupport: ['single-file', 'multi-file', 'shell', 'fs-write', 'worktree', 'byoa'],
+    latency: 'medium',
+    contextCapacity: 'large',
+    costModel: 'external-cli',
+  },
 }
 
 /** 8 tiêu chí routing (ADAPTIVE_ROUTING §2) — dữ liệu cho MỘT quyết định route. */
@@ -36,11 +71,73 @@ export function routeCriteria(input) {
   }
 }
 
+/** Resolve an explicit preferred agent requested on a part or its spec. */
+export function preferredAgentOf(part) {
+  const raw = part?.preferredAgent ?? part?.spec?.preferredAgent ?? null
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+function readAvailableAgentsEntry(availableAgents, id) {
+  if (availableAgents === undefined || availableAgents === null) return undefined
+  if (availableAgents instanceof Set) return availableAgents.has(id)
+  if (availableAgents instanceof Map) {
+    if (!availableAgents.has(id)) return false
+    const entry = availableAgents.get(id)
+    return entry === true || entry?.available === true
+  }
+  if (Array.isArray(availableAgents)) return availableAgents.includes(id)
+  if (typeof availableAgents === 'object') {
+    if (!Object.prototype.hasOwnProperty.call(availableAgents, id)) return false
+    const entry = availableAgents[id]
+    return entry === true || entry?.available === true
+  }
+  return undefined
+}
+
+function isKnownExecutor(id, env) {
+  return Boolean(EXECUTORS[id]) || Boolean(env?.executorRegistry?.has?.(id))
+}
+
+function isAgentAvailable(id, env) {
+  const fromMap = readAvailableAgentsEntry(env?.availableAgents, id)
+  if (id === 'dsh-agent-loop') {
+    if (env?.dshAvailable === false) return false
+    if (env?.dshAvailable === true) return fromMap !== false
+    return fromMap === true
+  }
+  if (id === 'axio-dispatcher') {
+    if (env?.dispatcherAvailable === false) return false
+    if (env?.dispatcherAvailable === true) return fromMap !== false
+    return fromMap === true
+  }
+  const registry = env?.executorRegistry ?? null
+  const regAdapter = typeof registry?.get === 'function' ? registry.get(id) : null
+  const regHas = typeof registry?.has === 'function' ? registry.has(id) : Boolean(regAdapter)
+  if (fromMap !== undefined) {
+    if (fromMap !== true) return false
+    if (registry && (!regHas || regAdapter?.available === false)) return false
+    return true
+  }
+  if (registry) {
+    return Boolean(regHas) && regAdapter?.available !== false
+  }
+  return false
+}
+
 /**
  * Bộ quy tắc routing deterministic có thứ tự (ADAPTIVE_ROUTING §2 "quy tắc tổng hợp"):
  * phủ từ trên xuống; rule đầu khớp thắng. Caller chỉ khai NGHIỆP VỤ; router quyết executor.
  */
 export const ROUTE_RULES = [
+  {
+    id: 'R-preferred-agent',
+    when: (part) => preferredAgentOf(part) !== null,
+    executor: null,
+    resolveExecutor: (part) => preferredAgentOf(part),
+    reason: 'part khai preferredAgent ⇒ route theo agent được chỉ định',
+  },
   {
     id: 'R0-dispatcher-tool-loop',
     when: (part) => Boolean(part.spec?.dispatcher),
@@ -65,23 +162,17 @@ export const ROUTE_RULES = [
  * Khối verification của MỘT quyết định route (verify/review là capability first-class).
  */
 export function verificationBlock(part, chosen) {
-  const verifySource = chosen === 'dsh-agent-loop' || chosen === 'axio-dispatcher' ? 'bridge-node' : null
+  const bridgeVerified = chosen === 'dsh-agent-loop' || chosen === 'axio-dispatcher' || BYOA_EXECUTORS.includes(chosen)
   return {
     needsIndependentVerify: part.needsIndependentVerify === true,
-    verifySource,
+    verifySource: bridgeVerified ? 'bridge-node' : null,
     checksPlanned: Array.isArray(part.verifyChecks)
       ? part.verifyChecks.length
       : (Array.isArray(part.spec?.verifyChecks) ? part.spec.verifyChecks.length : 0),
   }
 }
 
-function isInfraAvailable(executorId, env) {
-  if (executorId === 'dsh-agent-loop') return env.dshAvailable === true
-  if (executorId === 'axio-dispatcher') return env.dispatcherAvailable === true
-  return false
-}
-
-function unavailableReason(executorId, isDisabled) {
+function unavailableReason(executorId, isDisabled, isPreferred = false) {
   if (isDisabled) {
     return `${executorId} được rule chọn nhưng adapter đang bị operator disable (Apps Center) ⇒ KHÔNG fallback mù, task blocked`
   }
@@ -90,6 +181,9 @@ function unavailableReason(executorId, isDisabled) {
   }
   if (executorId === 'axio-dispatcher') {
     return 'axio-dispatcher được chọn theo rule nhưng không có model thật (thiếu NIM key) ⇒ KHÔNG fallback mù, task blocked'
+  }
+  if (isPreferred) {
+    return `${executorId} được yêu cầu qua preferredAgent nhưng agent không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked`
   }
   return `${executorId} không khả dụng`
 }
@@ -101,7 +195,7 @@ function availabilityLabel(executorId, env, disabledAdapters) {
   if (disabledAdapters.has(executorId)) return `${executorId}:operator-disabled`
   if (executorId === 'dsh-agent-loop') return env.dshAvailable === true ? 'dsh-ok' : 'dsh-unavailable'
   if (executorId === 'axio-dispatcher') return env.dispatcherAvailable === true ? 'dispatcher-ok' : 'dispatcher-unavailable'
-  return 'unknown'
+  return isAgentAvailable(executorId, env) ? `${executorId}-ok` : `${executorId}-unavailable`
 }
 
 /**
@@ -110,17 +204,23 @@ function availabilityLabel(executorId, env, disabledAdapters) {
  * @param {object} part Goal part specification.
  * @param {object} env Runtime environment flags.
  * @param {Set<string>} disabledAdapters Disabled adapter ids.
+ * @param {{ isPreferred?: boolean }} [options] Routing context flags.
  * @returns {{ eligible: boolean, missingTools: string[], disabled: boolean, infraOk: boolean, reason: string|null }}
  */
-export function evaluateExecutorEligibility(executorId, part, env = {}, disabledAdapters = new Set()) {
-  const spec = EXECUTORS[executorId]
-  if (!spec) {
-    return { eligible: false, missingTools: [], disabled: false, infraOk: false, reason: `unknown executor ${executorId}` }
+export function evaluateExecutorEligibility(executorId, part, env = {}, disabledAdapters = new Set(), { isPreferred = false } = {}) {
+  const known = isKnownExecutor(executorId, env)
+  if (!known) {
+    const reason = isPreferred
+      ? `${executorId} được yêu cầu qua preferredAgent nhưng không thuộc danh mục executor hợp lệ ⇒ KHÔNG fallback mù, task blocked`
+      : `unknown executor ${executorId}`
+    return { eligible: false, missingTools: [], disabled: false, infraOk: false, reason }
   }
+  const spec = EXECUTORS[executorId] ?? null
   const disabled = disabledAdapters.has(executorId)
-  const infraOk = isInfraAvailable(executorId, env)
+  const infraOk = isAgentAvailable(executorId, env)
   const needs = Array.isArray(part.toolNeeds) ? part.toolNeeds : []
-  const missingTools = needs.filter((tool) => !spec.toolSupport.includes(tool))
+  const toolSupport = spec?.toolSupport ?? []
+  const missingTools = spec ? needs.filter((tool) => !toolSupport.includes(tool)) : []
   if (missingTools.length > 0) {
     return {
       eligible: false,
@@ -136,7 +236,7 @@ export function evaluateExecutorEligibility(executorId, part, env = {}, disabled
       missingTools: [],
       disabled,
       infraOk,
-      reason: unavailableReason(executorId, disabled),
+      reason: unavailableReason(executorId, disabled, isPreferred),
     }
   }
   return { eligible: true, missingTools: [], disabled: false, infraOk: true, reason: null }
@@ -160,8 +260,10 @@ function formatHistoricalSuccess(executorId, env) {
   return 'chua-du-mau'
 }
 
-function formatBudgetCriterion(part) {
-  const base = 'session-tokens(axio)'
+function formatBudgetCriterion(part, chosen) {
+  const base = chosen && EXECUTORS[chosen]?.costModel && chosen !== 'dsh-agent-loop' && chosen !== 'axio-dispatcher'
+    ? EXECUTORS[chosen].costModel
+    : 'session-tokens(axio)'
   if (part.tokenBudget === 0) return `${base}:budget-zero`
   if (typeof part.tokenBudget === 'number' && part.tokenBudget > 0) return `${base}:cap=${part.tokenBudget}`
   return base
@@ -181,15 +283,21 @@ export function decideRoute(part, env = {}) {
   const rule = ROUTE_RULES.find((r) => {
     try { return r.when(part) === true } catch { return false }
   })
-  const primary = rule?.executor ?? null
+  const primary = typeof rule?.resolveExecutor === 'function' ? rule.resolveExecutor(part) : (rule?.executor ?? null)
+  const isPreferred = rule?.id === 'R-preferred-agent' && primary !== null
   let chosen = primary
   let reason = rule?.reason ?? 'khong rule khop'
-  const fallbackCandidate = primary ? selectFallbackCandidate(primary, part, env, disabledAdapters) : null
+  if (isPreferred) {
+    reason = `part khai preferredAgent=${primary} ⇒ route theo agent được chỉ định`
+  }
+  const fallbackCandidate = primary && !isPreferred
+    ? selectFallbackCandidate(primary, part, env, disabledAdapters)
+    : null
 
   if (chosen !== null) {
-    const eligibility = evaluateExecutorEligibility(chosen, part, env, disabledAdapters)
+    const eligibility = evaluateExecutorEligibility(chosen, part, env, disabledAdapters, { isPreferred })
     if (!eligibility.eligible) {
-      if (part.allowFallback === true && fallbackCandidate) {
+      if (!isPreferred && part.allowFallback === true && fallbackCandidate) {
         chosen = fallbackCandidate
         reason = `${eligibility.reason}; fallback có kiểm soát sang ${fallbackCandidate}`
       } else {
@@ -201,12 +309,12 @@ export function decideRoute(part, env = {}) {
 
   const criteria = routeCriteria({
     complexity: part.complexity,
-    capabilities: chosen ? EXECUTORS[chosen]?.title : 'khong-chon',
+    capabilities: chosen ? (EXECUTORS[chosen]?.title ?? chosen) : 'khong-chon',
     toolSupport: chosen ? (EXECUTORS[chosen]?.toolSupport ?? []).join('+') : 'khong-chon',
     historicalSuccess: formatHistoricalSuccess(chosen, env),
-    costTokenBudget: formatBudgetCriterion(part),
-    latency: part.maxLatency ?? (chosen ? EXECUTORS[chosen]?.latency : 'unknown'),
-    contextCapacity: part.contextSize ?? (chosen ? EXECUTORS[chosen]?.contextCapacity : 'unknown'),
+    costTokenBudget: formatBudgetCriterion(part, chosen),
+    latency: part.maxLatency ?? (chosen ? (EXECUTORS[chosen]?.latency ?? 'unknown') : 'unknown'),
+    contextCapacity: part.contextSize ?? (chosen ? (EXECUTORS[chosen]?.contextCapacity ?? 'unknown') : 'unknown'),
     availability: availabilityLabel(chosen ?? primary, env, disabledAdapters),
   })
 
@@ -224,8 +332,8 @@ export function decideRoute(part, env = {}) {
  * Route một goal thành danh sách task. Mỗi part của goal là NGHIỆP VỤ;
  * executor do ROUTE_RULES + 8 tiêu chí quyết. Trả { tasks, routeDecisions }.
  *
- * @param {object} goal  { goalId, text, parts: [{name, kind, complexity, toolNeeds?, needsIndependentVerify?, spec}] }
- * @param {object} [env] { dshAvailable: boolean, dispatcherAvailable?: boolean, disabledAdapters?: Set<string>|string[] }
+ * @param {object} goal  { goalId, text, parts: [{name, kind, complexity, toolNeeds?, needsIndependentVerify?, preferredAgent?, spec}] }
+ * @param {object} [env] { dshAvailable: boolean, dispatcherAvailable?: boolean, availableAgents?, executorRegistry?, disabledAdapters?: Set<string>|string[] }
  */
 export function routeGoal(goal, env = {}) {
   const tasks = []
@@ -254,6 +362,7 @@ export function routeGoal(goal, env = {}) {
       budget: { tokenBudget: part.tokenBudget ?? null, usedTokens: null, tokensUnknown: true },
       verify: { checks: verifyChecks, passed: null, ranAt: null, source: null },
       dsh: null,
+      workspace: null,
       lease: null,
       verdict: null,
     }

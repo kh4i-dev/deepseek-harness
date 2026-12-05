@@ -12,13 +12,91 @@ function sanitizeSegment(value) {
 }
 
 /**
+ * Check whether `repoDir` is inside a valid git work tree.
+ * @param {string} repoDir Directory to probe.
+ * @returns {boolean}
+ */
+export function isGitRepository(repoDir) {
+  if (!repoDir || typeof repoDir !== 'string') return false
+  const resolved = path.resolve(repoDir)
+  if (!fs.existsSync(resolved)) return false
+  try {
+    const out = execFileSync('git', ['-C', resolved, 'rev-parse', '--is-inside-work-tree'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    })
+    return out.trim() === 'true'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Resolve a git ref (default `HEAD`) to its full commit SHA, or `null` if unresolvable.
+ * @param {string} repoDir Path to the backing git repository.
+ * @param {string} [ref] Git ref to resolve.
+ * @returns {string | null}
+ */
+export function resolveGitHead(repoDir, ref = 'HEAD') {
+  if (!repoDir) return null
+  const resolved = path.resolve(repoDir)
+  try {
+    const sha = execFileSync('git', ['-C', resolved, 'rev-parse', '--verify', ref], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    }).trim()
+    return sha || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * List registered git worktrees from `git worktree list --porcelain`.
+ * @param {string} repoDir Path to the backing git repository.
+ * @returns {Array<{ path: string, head: string | null, branch: string | null }>}
+ */
+export function listRegisteredWorktrees(repoDir) {
+  if (!isGitRepository(repoDir)) return []
+  const resolved = path.resolve(repoDir)
+  const raw = execFileSync('git', ['-C', resolved, 'worktree', 'list', '--porcelain'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  const entries = []
+  let current = null
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line) {
+      if (current) entries.push(current)
+      current = null
+      continue
+    }
+    if (line.startsWith('worktree ')) {
+      if (current) entries.push(current)
+      current = { path: path.resolve(line.slice('worktree '.length)), head: null, branch: null }
+    } else if (current && line.startsWith('HEAD ')) {
+      current.head = line.slice('HEAD '.length).trim()
+    } else if (current && line.startsWith('branch ')) {
+      const ref = line.slice('branch '.length).trim()
+      current.branch = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ref
+    }
+  }
+  if (current) entries.push(current)
+  return entries
+}
+
+/**
  * Create an isolated git worktree and branch for a single task execution.
  * @param {object} options
  * @param {string} options.repoDir Path to the backing git repository.
  * @param {string} options.worktreesRoot Parent directory confining all worktree directories.
  * @param {string} options.taskId Task identifier used to name the branch and worktree folder.
  * @param {string} [options.baseRef] Starting git ref (defaults to `HEAD`).
- * @returns {{ taskId: string, worktreePath: string, branch: string, repoDir: string }}
+ * @returns {{ taskId: string, worktreePath: string, branch: string, repoDir: string, baseRef: string }}
  */
 export function createTaskWorktree({ repoDir, worktreesRoot, taskId, baseRef = 'HEAD' }) {
   const resolvedRepo = path.resolve(repoDir)
@@ -33,8 +111,9 @@ export function createTaskWorktree({ repoDir, worktreesRoot, taskId, baseRef = '
   const branch = `axio-wt-${safeName}`
   execFileSync('git', ['-C', resolvedRepo, 'worktree', 'add', '-b', branch, targetPath, baseRef], {
     stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
   })
-  return { taskId, worktreePath: targetPath, branch, repoDir: resolvedRepo }
+  return { taskId, worktreePath: targetPath, branch, repoDir: resolvedRepo, baseRef }
 }
 
 /**
@@ -42,7 +121,7 @@ export function createTaskWorktree({ repoDir, worktreesRoot, taskId, baseRef = '
  * @param {object} options
  * @param {string} options.repoDir Path to the backing git repository.
  * @param {string} options.worktreePath Path returned by `createTaskWorktree`.
- * @param {string} [options.branch] Branch name returned by `createTaskWorktree`.
+ * @param {string | null} [options.branch] Branch name returned by `createTaskWorktree`.
  * @returns {{ removed: boolean, branchDeleted: boolean }}
  */
 export function cleanupTaskWorktree({ repoDir, worktreePath, branch = null }) {
@@ -50,20 +129,34 @@ export function cleanupTaskWorktree({ repoDir, worktreePath, branch = null }) {
   const resolvedWorktree = path.resolve(worktreePath)
   let removed = false
   if (fs.existsSync(resolvedWorktree)) {
-    execFileSync('git', ['-C', resolvedRepo, 'worktree', 'remove', '--force', resolvedWorktree], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    removed = true
+    try {
+      execFileSync('git', ['-C', resolvedRepo, 'worktree', 'remove', '--force', resolvedWorktree], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      })
+      removed = true
+    } catch {
+      fs.rmSync(resolvedWorktree, { recursive: true, force: true })
+      execFileSync('git', ['-C', resolvedRepo, 'worktree', 'prune'], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      })
+      removed = !fs.existsSync(resolvedWorktree)
+    }
   } else {
-    execFileSync('git', ['-C', resolvedRepo, 'worktree', 'prune'], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
+    try {
+      execFileSync('git', ['-C', resolvedRepo, 'worktree', 'prune'], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      })
+    } catch { /* repo or git unavailable during cleanup */ }
   }
   let branchDeleted = false
   if (branch) {
     try {
       execFileSync('git', ['-C', resolvedRepo, 'branch', '-D', branch], {
         stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
       })
       branchDeleted = true
     } catch {
