@@ -61,6 +61,7 @@ const DSH_EXECUTION_CAPABILITIES = {
 export class DshExecutor {
   constructor({ cliEntry, dshHome, agentsHome, patchFile, tsxEsm, isolation = null, native = null, log = () => {} }) {
     this.children = new Map()
+    this.spawnSeq = 0
     /** G1.4 A1: { host, brand } from createNativeWorkerHost, or null for legacy spawn. */
     this.native = native
     /** pid -> { command } for native-host workers. */
@@ -128,7 +129,8 @@ export class DshExecutor {
   spawn({ prompt, cwd, workRoot, fauxWrite = null, taskId = null }) {
     this.assertSpawnIsolation()
     fs.mkdirSync(cwd, { recursive: true })
-    const stamp = Date.now()
+    this.spawnSeq += 1
+    const stamp = `${Date.now()}-${this.spawnSeq}`
     const outPath = path.join(workRoot, `dsh-b-${stamp}.stdout.log`)
     const errPath = path.join(workRoot, `dsh-b-${stamp}.stderr.log`)
     fs.closeSync(fs.openSync(outPath, 'a'))
@@ -212,11 +214,22 @@ export class DshExecutor {
    * Lifecycle events (worker.spawn-requested/running/...) được host emit qua
    * sink → store.append (một writer duy nhất trên events.jsonl). stdout
    * frames ghi ra outPath, stderr lines ra errPath — evidence giữ nguyên.
+   *
+   * Note on `Win32ProcessWorkerHost` (`packages/subprocess/worker-host/lib/index.js`):
+   * `Win32ProcessWorkerHost` binds `#cwd` and `#env` at host construction time
+   * and its `SpawnWorkerCommand` does not consume per-command `cwd`/`env`.
+   * Only pass `cwd`/`env` on the command when the native host explicitly opts in
+   * (`native.supportsCommandCwd === true` or `host.supportsCommandCwd === true`);
+   * otherwise log a diagnostic guard when per-task `cwd` differs from `process.cwd()`.
    */
   async spawnNative({ args, env, cwd, outPath, errPath, stamp, taskId }) {
     const { host, brand } = this.native
     const workerId = brand.brandString(`dsh-w-${stamp}`)
     const attemptId = brand.brandString(`attempt-${stamp}`)
+    const supportsOverrides = this.native?.supportsCommandCwd === true || host?.supportsCommandCwd === true
+    if (!supportsOverrides && cwd && path.resolve(cwd) !== path.resolve(process.cwd())) {
+      this.log(`spawnNative guard: Win32ProcessWorkerHost binds cwd/env at host construction; per-task cwd=${cwd} is not forwarded`)
+    }
     const command = {
       workerId,
       attemptId,
@@ -224,6 +237,7 @@ export class DshExecutor {
       taskId: brand.brandString(taskId ?? 'task-unknown'),
       commandLine: process.execPath,
       args,
+      ...(supportsOverrides ? { cwd, env } : {}),
     }
     const record = await host.spawnWorker({ ...command, capabilities: ['force-terminate'] })
     // The host re-brands the worker id (w-<pid>-<gen>); follow-up calls need
@@ -330,7 +344,10 @@ export function parseHeadlessStream(stdoutText) {
       out.lines += 1
       if (e.type === 'session' && e.sessionId) out.sessionId = e.sessionId
       if (e.type === 'final') { out.finalText = e.text ?? null; out.reason = e.reason ?? null }
-      if (e.type === 'tool_call' && e.name) out.toolCalls.push({ name: e.name, id: e.id ?? null })
+      if (e.type === 'tool_call') {
+        const name = e.tool ?? e.name
+        if (name) out.toolCalls.push({ name, id: e.callId ?? e.id ?? null })
+      }
     } catch { /* dong rac */ }
   }
   return out

@@ -13,7 +13,7 @@
 // dữ liệu; trường thiếu ⇒ null/rỗng (không bịa).
 
 import { foldEvents, readEventsFile } from './store.js'
-import { goalVerdict } from './contract.js'
+import { goalVerdict, projectTaskWorkspace } from './contract.js'
 
 export const PROJECTION_VERSION = 1
 
@@ -70,6 +70,7 @@ export function buildOrchestrationProjection(rawEvents, { generatedAt = new Date
     const permission = evs.find((e) => e.type === 'axio.task.permission.blocked')
     const lastReview = reviews[reviews.length - 1]?.payload ?? null
     const dispatcherRun = evs.findLast((event) => event.type === 'axio.dispatcher.run')?.payload
+    const workspace = projectTaskWorkspace(evs)
 
     // Executor identity (P2): A=Hub (hubTaskId + runId), B=DSH (pid + spawnCount).
     let executorIdentity = null
@@ -178,6 +179,7 @@ export function buildOrchestrationProjection(rawEvents, { generatedAt = new Date
           ? { blocked: true, decision: permission.payload?.decision ?? null, at: permission.at }
           : { blocked: false, decision: null, at: null },
       },
+      ...(workspace ? { workspace } : {}),
     }
   })
 
