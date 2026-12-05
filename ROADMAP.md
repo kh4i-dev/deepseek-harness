@@ -28,15 +28,15 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 
 ## 1. Bảng tổng — 7 gates theo Directive §9
 
-| Gate | Tên (Directive §9) | Status hiện tại (cập nhật G0 2026-12-06; các gate khác theo R-008) |
+| Gate | Tên (Directive §9) | Status hiện tại (cập nhật P1-P5 2026-12-06 trên `feat/p1-p5-orchestrator`; baseline G0 `dsh-v0.2.3-alpha.3`) |
 | --- | --- | --- |
-| G0 | New repository + DSH baseline | **PARTIAL** — đã sync baseline `dsh-v0.2.3-alpha.3` (`841f76d3c5`); `build` (10/10) và `typecheck` (5/5) PASS; direct model-live UI chưa nghiệm thu |
+| G0 | New repository + DSH baseline | **PARTIAL** — đã sync baseline `dsh-v0.2.3-alpha.3` (`841f76d3c5`); sau Wave 2 (`b20c30082e`), `build` (10/10) và `typecheck` (5/5) PASS, `packages/core`/`session`/`llm` 0 sửa đổi; direct model-live UI chưa nghiệm thu |
 | G1 | AXIOREN architectural contracts | **PARTIAL** — canonical contracts có; trạng thái thực và phần chưa tích hợp xem R-008 |
-| G2 | Adaptive execution prototype | **PARTIAL** — scheduling/dependency có runtime proof; budget và role routing chưa tích hợp |
-| G3 | Crash recovery + verification | **PARTIAL** — recovery/inventory có nghiệm thu; kết quả chưa rõ bị BLOCKED |
-| G4 | Hub capability migration | PLANNED |
-| G5 | UI redesign (trên nền UI DSH) | **PARTIAL** — workspace Orchestrate đã redesign trọn hệ "Quiet Workspace" đo được (0 lỗi AA, ảnh light/dark 51 màn, E2E 9/9); còn hợp nhất quyền duyệt và nghiệm thu bản phân phối Desktop |
-| G6 | Full acceptance | PLANNED |
+| G2 | Adaptive execution prototype | **PARTIAL** — đã implement & test P1 (worktree-per-task + parallel `dsh-agent-loop`), P3 (BYOA `ExecutorRegistry` + 4 CLI adapters + `R-preferred-agent`), P5 (`AXIO_REVIEWER_MODE=deterministic+llm` fail-closed) trên `feat/p1-p5-orchestrator` (`8ec90b695b`, `b20c30082e`); unit/integration 331/331 PASS; Playwright E2E bị chặn local (thiếu `chromium_headless_shell-1228`) và live NIM E2E chưa nghiệm thu |
+| G3 | Crash recovery + verification | **PARTIAL** — recovery/inventory, bảo toàn worktree khi crash/restart (`P1`) và layer-2 fail-closed LLM reviewer (`P5`) PASS ở mức bridge unit/integration; acceptance crash/model-live thật vẫn mở |
+| G4 | Hub capability migration | **PARTIAL** — `G4-2` Worktree Isolation Mode (`WorkspaceAllocator` + `BridgeEngine` + `worktree-git-ops.js`: checkpoint/rollback/diff/`merge_conflict`/PR) và BYOA/Apps Center probe đã implement & verified ở mức bridge unit/integration (`p1-worktree-engine.test.js`, `p2-engine-checkpoint-merge.test.js`); Hub parity & multi-tenant live integration còn mở |
+| G5 | UI redesign (trên nền UI DSH) | **PARTIAL** — Quiet Workspace redesign đã đo 0 lỗi AA / 51 màn; đã thêm Worktree Diff/Checkpoint/Rollback/Merge/PR UI, Apps Center BYOA probe, Unified Permission Dock (`permission-dock.js`), Full Access toggle audit (`sandbox.toggleFullAccess`), và Windows ACL containment wrapper (`@deepseek-ai/dsh-sandbox-windows-acl`); Playwright E2E bị chặn local (thiếu `chromium_headless_shell-1228`), Desktop installer & model-live acceptance vẫn mở |
+| G6 | Full acceptance | **PLANNED** — mở sau khi G4, G5 và nghiệm thu Desktop/model-live hoàn tất |
 
 ---
 
@@ -55,7 +55,7 @@ Báo cáo hiện hành: JEV-R-008 (`C:/Users/My PC/.codex/outputs/axioren-r008-2
 | Product Gate 4 | Phần product flows thuộc G2/G5/G6 | PARTIAL: có Direct/Orchestrate và goal composer. Còn desktop lifecycle và benchmark |
 | Product Gate 5 | G5 UI/UX | PARTIAL: hệ thiết kế "Quiet Workspace" đã đo được trên Orchestrate + Direct (0 lỗi tương phản AA, font sàn 12px, focus ring đầy đủ — `audit/ui-redesign/`); còn desktop acceptance và dock quyền duyệt |
 
-GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. NIM dispatcher/reviewer helper có tests và saved MODEL-LIVE evidence nhưng chưa được host engine sử dụng như product flow; không gọi đây là integration hoàn thành. Gate tiếp theo chỉ mở khi Gate 3.5R có verdict theo đúng phạm vi nghiệm thu.
+GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. Các wave P1-P5 trên nhánh `feat/p1-p5-orchestrator` (`8ec90b695b`, `b20c30082e`) đã wire đầy đủ trong `extensions/jev-hub-bridge` (Wave 3 verified: 44 file / **331/331 PASS** `node --test --test-concurrency=1`, `native/sidecar` `cargo test --all` **5/5 PASS**, `pnpm run build` **10/10 PASS**, `pnpm run typecheck` **5/5 PASS**, Mode 1 isolation `AXIO_ORCHESTRATOR=0` / unset bridge env **PASS**). Tuy nhiên các kiểm tra unit/faux này không thay thế nghiệm thu model-live, Playwright E2E (đang bị chặn local do thiếu `chromium_headless_shell-1228`), hoặc Desktop installer acceptance. Gate tiếp theo chỉ mở khi đáp ứng đủ tiêu chí nghiệm thu thực tế theo phạm vi gate.
 
 
 ## 2. G0 — New repository + DSH baseline
@@ -70,9 +70,9 @@ GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. NIM dispatcher/
 **Kết quả current**: trên baseline `dsh-v0.2.3-alpha.3`, `pnpm run build` (10/10 gates) và `pnpm run typecheck` (5/5 gates) đều PASS; direct model-live UI chưa được nghiệm thu mới. Các checklist chưa đủ dưới đây không tự trở thành PASS.
 
 **Tiêu chí PASS** (tổng hợp từ runbook research §3.b-3.d):
-1. `pnpm run build` xanh — **PASS** trên `dsh-v0.2.3-alpha.3` (`10 passed, 0 failed, 0 skipped` trong `283.11s`; 410 client artifacts, 3 public values; observed 2026-12-06).
-2. `pnpm run typecheck` xanh — **PASS** trên `dsh-v0.2.3-alpha.3` (`5 passed, 0 failed, 0 skipped` trong `28.18s`: `Host Typert`, `host compiler`, `client compiler`, `client aggregate check`, `host aggregate check`; observed 2026-12-06).
-3. Focused baseline tests: trước sync đã VERIFIED 32 tests home-paths/startup và 148 tests package bridge (R-008); sau sync `dsh-v0.2.3-alpha.3` đã chạy focused unit tests cho các package client vừa sửa (`axioren-observability`, `ui-brand-official`, `ui-chat/ToolActivityView`, `ui-tool/chat-ptc-subcalls`: 6 files, 41/41 tests PASS; đang chờ thêm kết quả bridge/E2E từ swarm). Không thay bằng claim full-suite PASS.
+1. `pnpm run build` xanh — **PASS** trên `dsh-v0.2.3-alpha.3` (`10 passed, 0 failed, 0 skipped` trong `283.11s`; 410 client artifacts, 3 public values) và tái xác minh sau Wave 2 `feat/p1-p5-orchestrator` (`b20c30082e`: **10/10 PASS** trong `127.96s`, 410 client artifacts, 2 public values; observed 2026-12-06).
+2. `pnpm run typecheck` xanh — **PASS** trên `dsh-v0.2.3-alpha.3` (`5 passed, 0 failed, 0 skipped` trong `28.18s`) và tái xác minh sau Wave 2 `feat/p1-p5-orchestrator` (`b20c30082e`: **5/5 PASS** trong `27.99s`: `Host Typert`, `host compiler`, `client compiler`, `client aggregate check`, `host aggregate check`; observed 2026-12-06).
+3. Focused & bridge tests: trước sync đã VERIFIED 32 tests home-paths/startup và 148 tests package bridge (R-008); sau sync `dsh-v0.2.3-alpha.3` đã chạy focused client unit tests (`axioren-observability`, `ui-brand-official`, `ui-chat/ToolActivityView`, `ui-tool/chat-ptc-subcalls`: 6 files, 41/41 tests PASS); sau Wave 2 trên `feat/p1-p5-orchestrator` (`b20c30082e`), toàn bộ suite `extensions/jev-hub-bridge` (**44 files, 331/331 PASS** qua `node --test --test-concurrency=1`), `native/sidecar` (`cargo test --all` **5/5 PASS**), và Mode 1 isolation (`AXIO_ORCHESTRATOR=0` / unset bridge env: **PASS**) đều xanh; `packages/core`, `packages/session`, `packages/llm` giữ nguyên 0 sửa đổi so với `dsh-v0.2.3-alpha.3`. Không thay bằng claim full-suite repo hoặc model-live PASS.
 4. Một session thật chạy được: 1 turn model NVIDIA NIM qua `pnpm dsh web` scratch (`DSH_HOME` riêng) — chưa đo (chưa gọi model thật qua DSH).
 5. Queue/permission/reload giữ nguyên trạng thái (2 message khi bận + permission ask + F5) — chưa đo.
 6. Đo baseline CPU/RAM/số process tree (so cấu trúc với Hub daemon baseline 14/11 — chỉ đối chiếu cấu trúc) — chưa đo.
@@ -116,7 +116,7 @@ GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. NIM dispatcher/
 
 **Bằng chứng cần**: acceptance run thật (log + event + screenshot + artifact); parity ghi chú hai đường (nếu có).
 
-**Status**: xem bảng current và R-008; các tiêu chí chưa có evidence vẫn PLANNED/PARTIAL.
+**Status**: **PARTIAL** — xem bảng current và R-008. Cập nhật P1-P5 (`feat/p1-p5-orchestrator`, `8ec90b695b`, `b20c30082e`): đã wire worktree-per-task + chạy song song `dsh-agent-loop` + 2 bản vá `dsh-executor.js` (P1), BYOA `ExecutorRegistry` + 4 CLI adapters (`claude-code`/`codex`/`opencode`/`gemini-cli`) + routing `R-preferred-agent` (P3), và layer-2 fail-closed LLM reviewer (`AXIO_REVIEWER_MODE=deterministic+llm`, P5); bridge unit/integration PASS 331/331, nhưng Playwright E2E bị chặn local (thiếu `chromium_headless_shell-1228`) và model-live acceptance vẫn chưa thực hiện.
 
 ---
 
@@ -130,7 +130,7 @@ GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. NIM dispatcher/
 
 **Bằng chứng cần**: acceptance crash thật (log trước/sau, diff side-effect, event resume, verify result).
 
-**Status**: xem bảng current và R-008; các tiêu chí chưa có evidence vẫn PLANNED/PARTIAL.
+**Status**: **PARTIAL** — xem bảng current và R-008. Cập nhật P1/P5 (`feat/p1-p5-orchestrator`, `8ec90b695b`, `b20c30082e`): đã kiểm chứng bảo toàn worktree qua crash/restart với 0 duplicate write và orphan reconcile (`p1-worktree-engine.test.js`), cùng layer-2 fail-closed LLM reviewer (`p5-llm-reviewer-engine.test.js`); acceptance crash/model-live thật trên host đầy đủ vẫn mở.
 
 ---
 
@@ -148,7 +148,7 @@ GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. NIM dispatcher/
 
 **Bằng chứng cần**: log S2 + parity test result + văn bản owner schedule.
 
-**Status**: xem bảng current và R-008; các tiêu chí chưa có evidence vẫn PLANNED/PARTIAL.
+**Status**: **PARTIAL** — xem bảng current và R-008. Cập nhật P1-P3 (`feat/p1-p5-orchestrator`, `8ec90b695b`, `b20c30082e`): `G4-2` (Worktree Isolation Mode) đã **Done** với `WorkspaceAllocator` + `BridgeEngine` + `worktree-git-ops.js` (checkpoint/rollback/diff/`merge_conflict`/PR, verified bởi `p1-worktree-engine.test.js` và `p2-engine-checkpoint-merge.test.js`), và BYOA Apps Center probe (`adapter-registry.js`, `p3-routing-apps.test.js`) đã PASS unit/integration; Hub parity & multi-tenant live integration vẫn mở.
 
 ---
 
@@ -168,9 +168,11 @@ GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. NIM dispatcher/
 
 **Bằng chứng cần**: ảnh + đo console + lint log.
 
-**Evidence 21/11 (Quiet Workspace redesign)**: hệ token `--dsw-*`-alias trọn vẹn trong bundle (`extensions/jev-hub-bridge/lib/client.js`), đo trên app thật — 51 màn light/dark × 1366/1600/1920 + Direct + narrow: 0 lỗi tương phản AA (worst 5.21:1), font sàn 12px, focus ring qua Tab thật, console 0 lỗi, HTTP 0 lỗi (`audit/ui-redesign/baseline-measured/` → `after-final/`); E2E command-plane 9/9, bridge units 174+30+5, build:check 2/2. Tiêu chí 2 (dock quyền duyệt hợp nhất) và nghiệm thu Desktop vẫn mở.
+**Evidence 21/11 (Quiet Workspace redesign)**: hệ token `--dsw-*`-alias trọn vẹn trong bundle (`extensions/jev-hub-bridge/lib/client.js`), đo trên app thật — 51 màn light/dark × 1366/1600/1920 + Direct + narrow: 0 lỗi tương phản AA (worst 5.21:1), font sàn 12px, focus ring qua Tab thật, console 0 lỗi, HTTP 0 lỗi (`audit/ui-redesign/baseline-measured/` → `after-final/`); E2E command-plane 9/9, bridge units 174+30+5, build:check 2/2.
 
-**Status**: xem bảng current và R-008; các tiêu chí chưa có evidence vẫn PLANNED/PARTIAL.
+**Cập nhật P2-P4 (`feat/p1-p5-orchestrator`, `b20c30082e`, 2026-12-06)**: đã implement trong `extensions/jev-hub-bridge` các phần còn thiếu ở tầng bridge/UI — Windows ACL restricted containment wrapper qua `@deepseek-ai/dsh-sandbox-windows-acl` (`src/dispatcher/cli-capability.js`), Unified Permission Dock (`src/permission-dock.js`), Full Access toggle kèm audit event (`sandbox.toggleFullAccess`), Worktree Diff/Checkpoint/Rollback/Merge/PR UI và Apps Center BYOA probe (`lib/client.js`, `src/routes.js`, `src/orchestration-views.js`), đã PASS unit/integration (`p4-sandbox-permission.test.js` + full bridge suite 331/331). Tuy nhiên **G5 vẫn PARTIAL**: Playwright E2E `apps/web/tests/axioren-command-plane.e2e.ts` đang bị chặn local do thiếu binary `chromium_headless_shell-1228`, và nghiệm thu Desktop installer + model-live UI vẫn mở.
+
+**Status**: **PARTIAL** — xem bảng current và R-008.
 
 ---
 
