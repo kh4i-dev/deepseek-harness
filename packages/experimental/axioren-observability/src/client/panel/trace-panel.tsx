@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { AxiorenSpan, SpanStatus } from '../../types.ts'
 import type { AxiorenKey } from '../locales.ts'
 import { eventTypeOf } from '../span-view.ts'

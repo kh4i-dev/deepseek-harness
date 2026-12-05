@@ -80,7 +80,7 @@ const OMISSION_ICON = <IconEllipsisOutlineRegular size={14} />
 /** The omission row reveals sub-calls through its own button; its row is not a disclosure. */
 function noToggle(): void {}
 
-type SubCallListProps = Pick<ToolTreeProps, 'renderSlot' | 'cwd' | 'openFile' | 'inspectCall' | 'loadImage' | 'useDisclosure' | 't'> & {
+type SubCallListProps = Pick<ToolTreeFactoryProps, 'renderSlot' | 'cwd' | 'openFile' | 'inspectCall' | 'loadImage' | 'useDisclosure' | 't'> & {
   renderFallback: (owner: ToolCallOwnerProps) => ReactNode
   subCalls: readonly ToolCallBlock[]
   home?: string | undefined
@@ -129,7 +129,7 @@ function SubCallList({ subCalls, t, ...branch }: SubCallListProps) {
   )
 }
 
-type ProgramCallBranchProps = Pick<ToolTreeProps, 'renderSlot' | 'cwd' | 'openFile' | 'inspectCall' | 'loadImage' | 'useDisclosure' | 't'> & {
+type ProgramCallBranchProps = Pick<ToolTreeFactoryProps, 'renderSlot' | 'cwd' | 'openFile' | 'inspectCall' | 'loadImage' | 'useDisclosure' | 't'> & {
   renderFallback: (owner: ToolCallOwnerProps) => ReactNode
   /** Wire name of the program tool. */
   toolName: string
@@ -286,10 +286,10 @@ export function ToolCallTree({
 
 /** Render the one shared Tool call-tree Factory at a keyed consumer position. */
 export function ToolCallTreeEntry({
-  node, cwd, openFile, inspectCall, forkAt, loadImage, useDisclosure, useTurnData, useGroupAction, renderFactorySlot,
+  node, cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage, useDisclosure, useTurnData, useGroupAction, renderFactorySlot,
 }: ToolTreeEntryProps) {
   const owner = useMemo(() => ({
-    node, cwd, openFile, inspectCall, forkAt, loadImage, useDisclosure, useTurnData, useGroupAction,
-  }), [node, cwd, openFile, inspectCall, forkAt, loadImage, useDisclosure, useTurnData, useGroupAction])
+    node, cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage, useDisclosure, useTurnData, useGroupAction,
+  }), [node, cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage, useDisclosure, useTurnData, useGroupAction])
   return renderFactorySlot('tool.call.tree', owner)
 }

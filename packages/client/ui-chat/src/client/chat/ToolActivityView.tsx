@@ -9,7 +9,7 @@ import { useFlowHidden } from './flow-motion.ts'
 import { useChatViewport } from './use-chat-viewport.ts'
 import css from './ToolActivityView.module.css'
 
-interface ToolNodeProps extends Pick<ChatNodeOwnerProps, 'cwd' | 'openFile' | 'inspectCall' | 'forkAt' | 'loadImage'> {
+interface ToolNodeProps extends Pick<ChatNodeOwnerProps, 'cwd' | 'openFile' | 'inspectCall' | 'inspectRequest' | 'forkAt' | 'loadImage'> {
   readonly node: ChatNode<'tool-call'>
   readonly motion: FlowMotionRows
   readonly renderSlot: ToolActivityViewSlotProps['renderSlot']
@@ -37,7 +37,7 @@ function ToolNode({ node, motion, renderSlot, ...owner }: ToolNodeProps) {
  * The builder owns the data; this component only renders its ordered Nodes.
  */
 export function ToolActivityView({
-  useToolActivity, useSessions, renderSlot, sessionId, openFile, inspectCall, forkAt, loadImage, t,
+  useToolActivity, useSessions, renderSlot, sessionId, openFile, inspectCall, inspectRequest, forkAt, loadImage, t,
 }: ToolActivityViewSlotProps) {
   const order = useToolActivity(snapshot => snapshot.order)
   const nodeStore = useToolActivity(snapshot => snapshot.nodes)
@@ -69,6 +69,7 @@ export function ToolActivityView({
                   cwd={cwd}
                   openFile={openFile}
                   inspectCall={inspectCall}
+                  inspectRequest={inspectRequest}
                   forkAt={forkAt}
                   loadImage={loadImage}
                 />
