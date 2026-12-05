@@ -10,6 +10,9 @@
 // DSH. Lý do ghi tại README.md §"Quyết định projection". Tất cả event type dưới
 // đây sống trong projection của plugin, không trong session log.
 
+/** BYOA CLI executor identifiers supported by the bridge ExecutorRegistry. */
+export const BYOA_EXECUTORS = Object.freeze(['claude-code', 'codex', 'opencode', 'gemini-cli'])
+
 /** Executor catalog — mỗi executor một capability record (routing đọc, không hardcode model). */
 export const EXECUTORS = {
   'hub-orchestrator': {
@@ -36,11 +39,43 @@ export const EXECUTORS = {
     contextCapacity: 'medium',
     costModel: 'session-tokens',
   },
+  'claude-code': {
+    id: 'claude-code',
+    title: 'Claude Code CLI (BYOA external coding agent)',
+    toolSupport: ['single-file', 'multi-file', 'shell', 'fs-write', 'worktree', 'byoa'],
+    latency: 'medium',
+    contextCapacity: 'large',
+    costModel: 'external-cli',
+  },
+  codex: {
+    id: 'codex',
+    title: 'Codex CLI (BYOA external coding agent)',
+    toolSupport: ['single-file', 'multi-file', 'shell', 'fs-write', 'worktree', 'byoa'],
+    latency: 'medium',
+    contextCapacity: 'large',
+    costModel: 'external-cli',
+  },
+  opencode: {
+    id: 'opencode',
+    title: 'OpenCode CLI (BYOA external coding agent)',
+    toolSupport: ['single-file', 'multi-file', 'shell', 'fs-write', 'worktree', 'byoa'],
+    latency: 'medium',
+    contextCapacity: 'large',
+    costModel: 'external-cli',
+  },
+  'gemini-cli': {
+    id: 'gemini-cli',
+    title: 'Gemini CLI (BYOA external coding agent)',
+    toolSupport: ['single-file', 'multi-file', 'shell', 'fs-write', 'worktree', 'byoa'],
+    latency: 'medium',
+    contextCapacity: 'large',
+    costModel: 'external-cli',
+  },
 }
 
 /** Trạng thái task — machine hop le duy nhất (RECOVERY §1: khong co trang thai khac). */
 export const STATUSES = [
-  'accepted', 'running', 'interrupted', 'recovering', 'verifying', 'done', 'blocked', 'failed', 'cancelled',
+  'accepted', 'running', 'interrupted', 'recovering', 'verifying', 'done', 'merge_conflict', 'blocked', 'failed', 'cancelled',
 ]
 
 /** Chuyển trạng thái hợp lệ — một nguồn; mọi transition phải qua canTransition().
@@ -53,7 +88,8 @@ const TRANSITIONS = {
   interrupted: ['recovering', 'blocked', 'cancelled'],
   recovering: ['running', 'verifying', 'blocked'],
   verifying: ['done', 'blocked', 'failed', 'recovering'],
-  done: [],
+  done: ['merge_conflict'],
+  merge_conflict: ['done', 'failed'],
   blocked: [],
   failed: [],
   cancelled: [],
@@ -78,12 +114,79 @@ export function routeCriteria(input) {
   }
 }
 
+/** Resolve an explicit preferred agent requested on a part or its spec. */
+export function preferredAgentOf(part) {
+  const raw = part?.preferredAgent ?? part?.spec?.preferredAgent ?? null
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+function readAvailableAgentsEntry(availableAgents, id) {
+  if (availableAgents === undefined || availableAgents === null) return undefined
+  if (availableAgents instanceof Set) return availableAgents.has(id)
+  if (availableAgents instanceof Map) {
+    if (!availableAgents.has(id)) return false
+    const entry = availableAgents.get(id)
+    return entry === true || entry?.available === true
+  }
+  if (Array.isArray(availableAgents)) return availableAgents.includes(id)
+  if (typeof availableAgents === 'object') {
+    if (!Object.prototype.hasOwnProperty.call(availableAgents, id)) return false
+    const entry = availableAgents[id]
+    return entry === true || entry?.available === true
+  }
+  return undefined
+}
+
+function isKnownExecutor(id, env) {
+  return Boolean(EXECUTORS[id]) || Boolean(env?.executorRegistry?.has?.(id))
+}
+
+function isAgentAvailable(id, env) {
+  const fromMap = readAvailableAgentsEntry(env?.availableAgents, id)
+  if (id === 'hub-orchestrator') {
+    if (env?.hubAvailable === false) return false
+    if (env?.hubAvailable === true) return fromMap !== false
+    return fromMap === true
+  }
+  if (id === 'dsh-agent-loop') {
+    if (env?.dshAvailable === false) return false
+    if (env?.dshAvailable === true) return fromMap !== false
+    return fromMap === true
+  }
+  if (id === 'axio-dispatcher') {
+    if (env?.dispatcherAvailable === false) return false
+    if (env?.dispatcherAvailable === true) return fromMap !== false
+    return fromMap === true
+  }
+  const registry = env?.executorRegistry ?? null
+  const regAdapter = typeof registry?.get === 'function' ? registry.get(id) : null
+  const regHas = typeof registry?.has === 'function' ? registry.has(id) : Boolean(regAdapter)
+  if (fromMap !== undefined) {
+    if (fromMap !== true) return false
+    if (registry && (!regHas || regAdapter?.available === false)) return false
+    return true
+  }
+  if (registry) {
+    return Boolean(regHas) && regAdapter?.available !== false
+  }
+  return false
+}
+
 /**
  * Bộ quy tắc routing deterministic có thứ tự (ADAPTIVE_ROUTING §2 "quy tắc tổng hợp"):
  * phủ từ trên xuống; rule đầu khớp thắng. Caller không được hardcode executor —
  * caller chỉ khai NGHIỆP VỤ (kind); router quyết executor.
  */
 export const ROUTE_RULES = [
+  {
+    id: 'R-preferred-agent',
+    when: (part) => preferredAgentOf(part) !== null,
+    executor: null,
+    resolveExecutor: (part) => preferredAgentOf(part),
+    reason: 'part khai preferredAgent ⇒ route theo agent được chỉ định',
+  },
   {
     id: 'R0-dispatcher-tool-loop',
     when: (part) => Boolean(part.spec?.dispatcher),
@@ -109,14 +212,15 @@ export const ROUTE_RULES = [
  * Khối verification của MỘT quyết định route (GATE 2 mục 8 — verify/review như
  * capability first-class): quyết định route phải khai RÕ cách kết quả sẽ được
  * kiểm chứng và bởi ai — executor 'hub-orchestrator' mang verify/review ĐỘC LẬP
- * của Hub (verify.js + reviewer fail-closed), 'dsh-agent-loop' mang verify
- * bridge-side (node chạy check trên artifact). Caller không được tự chọn nguồn —
- * dữ liệu này đi vào event `axio.route.decided`.
+ * của Hub (verify.js + reviewer fail-closed), 'dsh-agent-loop' và các BYOA
+ * executor mang verify bridge-side (node chạy check trên artifact). Caller không
+ * được tự chọn nguồn — dữ liệu này đi vào event `axio.route.decided`.
  */
 export function verificationBlock(part, chosen) {
+  const bridgeVerified = chosen === 'dsh-agent-loop' || BYOA_EXECUTORS.includes(chosen)
   return {
     needsIndependentVerify: part.needsIndependentVerify === true,
-    verifySource: chosen === 'hub-orchestrator' ? 'hub' : chosen === 'dsh-agent-loop' ? 'bridge-node' : null,
+    verifySource: chosen === 'hub-orchestrator' ? 'hub' : bridgeVerified ? 'bridge-node' : null,
     checksPlanned: Array.isArray(part.verifyChecks) ? part.verifyChecks.length : (Array.isArray(part.spec?.verifyChecks) ? part.spec.verifyChecks.length : 0),
   }
 }
@@ -125,51 +229,78 @@ export function verificationBlock(part, chosen) {
  * Route một goal thành danh sách task. Mỗi part của goal là NGHIỆP VỤ;
  * executor do ROUTE_RULES quyết. Trả { tasks, routeDecisions }.
  *
- * @param {object} goal  { goalId, text, parts: [{name, kind, complexity, toolNeeds?, needsIndependentVerify?, spec}] }
- * @param {object} env   { hubAvailable: boolean, dshAvailable: boolean, ... }
+ * @param {object} goal  { goalId, text, parts: [{name, kind, complexity, toolNeeds?, needsIndependentVerify?, preferredAgent?, spec}] }
+ * @param {object} env   { hubAvailable: boolean, dshAvailable: boolean, availableAgents?, executorRegistry?, ... }
  */
 export function routeGoal(goal, env = {}) {
   const tasks = []
   const routeDecisions = []
+  const disabledAdapters = env.disabledAdapters instanceof Set ? env.disabledAdapters : new Set(env.disabledAdapters ?? [])
+  const hubAvail = env.hubAvailable === true
+  const dshAvail = env.dshAvailable === true
+
   for (const part of goal.parts ?? []) {
-    const availability = {}
-    const hubAvail = env.hubAvailable === true
-    const dshAvail = env.dshAvailable === true
-    let rule = ROUTE_RULES.find((r) => {
+    const rule = ROUTE_RULES.find((r) => {
       try { return r.when(part) === true } catch { return false }
     })
-    let chosen = rule?.executor ?? null
+    let chosen = typeof rule?.resolveExecutor === 'function' ? rule.resolveExecutor(part) : (rule?.executor ?? null)
+    const intended = chosen
     let reason = rule?.reason ?? 'khong rule khop'
-    // Availability chặn: executor chọn mà hạ tầng không sống ⇒ dừng có verdict rõ (không rơi mù sang executor khác).
-    if (chosen === 'hub-orchestrator' && !hubAvail) {
-      chosen = null
-      reason = 'hub-orchestrator được chọn theo rule nhưng Hub service không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked'
+    if (rule?.id === 'R-preferred-agent' && chosen) {
+      reason = `part khai preferredAgent=${chosen} ⇒ route theo agent được chỉ định`
     }
-    if (chosen === 'dsh-agent-loop' && !dshAvail) {
-      chosen = null
-      reason = 'dsh-agent-loop được chọn theo rule nhưng DSH CLI không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked'
-    }
-    if (chosen === 'axio-dispatcher' && env.dispatcherAvailable !== true) {
-      chosen = null
-      reason = 'axio-dispatcher được chọn theo rule nhưng không có model thật (thiếu NIM key) ⇒ KHÔNG fallback mù, task blocked'
-    }
+
     // G2: adapter bị operator disable (Apps Center) ⇒ không nhận task mới; lý do
     // ghi rõ thay vì availability mù — không fallback sang executor khác.
-    const disabledAdapters = env.disabledAdapters instanceof Set ? env.disabledAdapters : new Set(env.disabledAdapters ?? [])
     if (chosen !== null && disabledAdapters.has(chosen)) {
       const disabledId = chosen
       chosen = null
       reason = `${disabledId} được rule chọn nhưng adapter đang bị operator disable (Apps Center) ⇒ KHÔNG fallback mù, task blocked`
+    } else if (chosen !== null && !isKnownExecutor(chosen, env)) {
+      const unknownId = chosen
+      chosen = null
+      reason = `${unknownId} được yêu cầu qua preferredAgent nhưng không thuộc danh mục executor hợp lệ ⇒ KHÔNG fallback mù, task blocked`
+    } else if (chosen !== null && !isAgentAvailable(chosen, env)) {
+      // Availability chặn: executor chọn mà hạ tầng không sống ⇒ dừng có verdict rõ (không rơi mù sang executor khác).
+      const unavailableId = chosen
+      chosen = null
+      if (unavailableId === 'hub-orchestrator') {
+        reason = 'hub-orchestrator được chọn theo rule nhưng Hub service không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked'
+      } else if (unavailableId === 'dsh-agent-loop') {
+        reason = 'dsh-agent-loop được chọn theo rule nhưng DSH CLI không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked'
+      } else if (unavailableId === 'axio-dispatcher') {
+        reason = 'axio-dispatcher được chọn theo rule nhưng không có model thật (thiếu NIM key) ⇒ KHÔNG fallback mù, task blocked'
+      } else {
+        reason = `${unavailableId} được yêu cầu qua preferredAgent nhưng agent không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked`
+      }
     }
+
+    const costTokenBudget = chosen === 'hub-orchestrator'
+      ? 'run-budget(hub)'
+      : (chosen && EXECUTORS[chosen]?.costModel && chosen !== 'dsh-agent-loop' && chosen !== 'axio-dispatcher'
+          ? EXECUTORS[chosen].costModel
+          : 'session-tokens(dsh)')
+    const availabilityLabel = chosen === 'hub-orchestrator'
+      ? (hubAvail || isAgentAvailable('hub-orchestrator', env) ? 'hub-ok' : 'hub-unavailable')
+      : chosen === 'dsh-agent-loop'
+        ? (dshAvail || isAgentAvailable('dsh-agent-loop', env) ? 'dsh-ok' : 'dsh-unavailable')
+        : chosen
+          ? `${chosen}-ok`
+          : intended === 'hub-orchestrator'
+            ? 'hub-unavailable'
+            : intended && intended !== 'dsh-agent-loop'
+              ? `${intended}-unavailable`
+              : (dshAvail ? 'dsh-ok' : 'dsh-unavailable')
+
     const criteria = routeCriteria({
       complexity: part.complexity,
-      capabilities: chosen ? EXECUTORS[chosen]?.title : 'khong-chon',
+      capabilities: chosen ? (EXECUTORS[chosen]?.title ?? chosen) : 'khong-chon',
       toolSupport: chosen ? (EXECUTORS[chosen]?.toolSupport ?? []).join('+') : 'khong-chon',
       historicalSuccess: 'chua-du-mau',
-      costTokenBudget: chosen === 'hub-orchestrator' ? 'run-budget(hub)' : 'session-tokens(dsh)',
-      latency: chosen ? EXECUTORS[chosen]?.latency : 'unknown',
-      contextCapacity: chosen ? EXECUTORS[chosen]?.contextCapacity : 'unknown',
-      availability: chosen === 'hub-orchestrator' ? (hubAvail ? 'hub-ok' : 'hub-unavailable') : (dshAvail ? 'dsh-ok' : 'dsh-unavailable'),
+      costTokenBudget,
+      latency: chosen ? (EXECUTORS[chosen]?.latency ?? 'unknown') : 'unknown',
+      contextCapacity: chosen ? (EXECUTORS[chosen]?.contextCapacity ?? 'unknown') : 'unknown',
+      availability: availabilityLabel,
     })
     // Verify checks: MỘT quy tắc đọc — part.verifyChecks (cấp part) hoặc
     // part.spec.verifyChecks (khuôn driver GATE 2 dùng) — khớp verificationBlock().

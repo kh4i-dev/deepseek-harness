@@ -4,6 +4,119 @@
 import { buildOrchestrationProjection } from './projection.js'
 import { buildOrchestrationViews, buildGraphV2, eventsUpto, UNKNOWN } from './orchestration-views.js'
 import { HTTP_STATUS_BY_CODE, supervisorPrincipal } from './command-plane/host-mount.js'
+import { ADAPTER_IDS, UnknownAdapterError, adapterDisabledState, describeAdapter, probeAdapter } from './adapter-registry.js'
+import { buildUnifiedPermissionDock, deriveFullAccessState } from './permission-dock.js'
+
+const BYOA_META = {
+  'claude-code': { kind: 'byoa-cli', displayName: 'Claude Code', description: 'Claude Code CLI (BYOA subprocess adapter)' },
+  codex: { kind: 'byoa-cli', displayName: 'Codex CLI', description: 'OpenAI Codex CLI (BYOA subprocess adapter)' },
+  opencode: { kind: 'byoa-cli', displayName: 'OpenCode CLI', description: 'OpenCode CLI (BYOA subprocess adapter)' },
+  'gemini-cli': { kind: 'byoa-cli', displayName: 'Gemini CLI', description: 'Gemini CLI (BYOA subprocess adapter)' },
+}
+
+async function listAdaptersWithProbes(engine, events) {
+  const disabledState = adapterDisabledState(events)
+  const registryAdapters = typeof engine?.executors?.list === 'function' ? engine.executors.list() : []
+  const described = typeof engine?.describeAdapters === 'function' ? engine.describeAdapters() : []
+  const byId = new Map()
+
+  for (const item of described) {
+    if (item?.id) byId.set(item.id, item)
+  }
+
+  const allIds = [...new Set([...ADAPTER_IDS, ...byId.keys(), ...registryAdapters.map((a) => a.id)])]
+  const out = []
+
+  for (const id of allIds) {
+    const regAdapter = typeof engine?.executors?.get === 'function' ? engine.executors.get(id) : null
+    const disabledMeta = disabledState.get(id) ?? null
+    const disabled = disabledMeta?.disabled === true
+    let base = byId.get(id)
+    if (!base) {
+      const executor = id === 'dsh-agent-loop'
+        ? engine?.dsh ?? null
+        : id === 'hub-orchestrator'
+          ? engine?.hub ?? null
+          : id === 'axio-dispatcher'
+            ? engine?.dispatcher ?? null
+            : regAdapter
+      base = describeAdapter({ id, executor, disabled, disabledMeta })
+      if (BYOA_META[id]) {
+        base = {
+          ...base,
+          kind: base.kind === 'unknown' ? BYOA_META[id].kind : base.kind,
+          displayName: base.displayName === id ? (regAdapter?.label ?? BYOA_META[id].displayName) : base.displayName,
+          description: base.description ?? BYOA_META[id].description,
+          binary: regAdapter?.binary ?? null,
+        }
+      }
+    }
+
+    let probe
+    try {
+      probe = typeof engine?.adapterProbe === 'function'
+        ? await engine.adapterProbe(id)
+        : await probeAdapter(engine ?? {}, id)
+    } catch (error) {
+      if (error instanceof UnknownAdapterError && regAdapter && typeof regAdapter.detect === 'function') {
+        const measuredAt = new Date().toISOString()
+        try {
+          const detected = await regAdapter.detect()
+          probe = detected?.available === true
+            ? {
+                ok: true,
+                state: 'HEALTHY',
+                source: 'byoa.detect()',
+                detail: detected.version ? `${detected.version}${detected.binaryPath ? ` (${detected.binaryPath})` : ''}` : (detected.binaryPath ?? 'detected'),
+                version: detected.version ?? null,
+                binaryPath: detected.binaryPath ?? null,
+                measuredAt,
+              }
+            : {
+                ok: false,
+                state: 'OFFLINE',
+                source: 'byoa.detect()',
+                detail: detected?.error ?? 'CLI binary not found',
+                version: null,
+                binaryPath: null,
+                measuredAt,
+              }
+        } catch (detectErr) {
+          probe = {
+            ok: false,
+            state: 'OFFLINE',
+            source: 'byoa.detect()',
+            detail: String(detectErr?.message ?? detectErr).slice(0, 200),
+            version: null,
+            binaryPath: null,
+            measuredAt,
+          }
+        }
+      } else {
+        probe = {
+          ok: false,
+          state: regAdapter ? 'OFFLINE' : 'UNSUPPORTED',
+          source: 'adapter-registry',
+          detail: String(error?.message ?? error).slice(0, 200),
+          measuredAt: new Date().toISOString(),
+        }
+      }
+    }
+
+    out.push({
+      ...base,
+      disabled,
+      disabledReason: disabled ? disabledMeta?.reason ?? base.disabledReason ?? null : null,
+      disabledAt: disabled ? disabledMeta?.at ?? base.disabledAt ?? null : null,
+      probe,
+      availability: probe,
+      version: probe?.version ?? base.version ?? null,
+      binaryPath: probe?.binaryPath ?? base.binaryPath ?? null,
+    })
+  }
+
+  return out
+}
 
 /**
  * @param {object} o
@@ -11,9 +124,11 @@ import { HTTP_STATUS_BY_CODE, supervisorPrincipal } from './command-plane/host-m
  * @param {object} o.engine BridgeEngine của host (single writer).
  * @param {object|null} o.commandPlane Command plane mounted trên store/engine.
  * @param {string} o.instanceId Identity của host instance (evidence/surface).
+ * @param {Function|null} [o.surfaceExtras] Optional async callback returning extra command surface fields.
+ * @param {Function|null} [o.getDshApprovals] Optional callback returning pending DSH approval interactions.
  * @returns {(ctx: { method: string, pathname: string, query: URLSearchParams, body: object, sameOrigin?: boolean }) => Promise<{ status: number, body: object }>} Route handler.
  */
-export function createBridgeHandler({ store, engine, commandPlane, instanceId, surfaceExtras = null }) {
+export function createBridgeHandler({ store, engine, commandPlane, instanceId, surfaceExtras = null, getDshApprovals = null }) {
   return async function handle({ method, pathname, query, body }) {
     const json = (code, obj) => ({ status: code, body: obj })
     if (method === 'OPTIONS') return json(204, { ok: true })
@@ -67,7 +182,15 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       const headSeq = store.eventSeq
       const usedEvents = replayValid ? eventsUpto(events, replaySeq) : events
       const projection = buildOrchestrationProjection(usedEvents, { generatedAt: new Date().toISOString() })
-      const views = buildOrchestrationViews(projection, usedEvents, { uptoSeq: replayValid ? replaySeq : null })
+      const dshApprovals = !replayValid && typeof getDshApprovals === 'function'
+        ? await getDshApprovals()
+        : (!replayValid && typeof engine?.getDshApprovals === 'function' ? await engine.getDshApprovals() : [])
+      const fullAccess = !replayValid ? (engine?.fullAccess ?? deriveFullAccessState(usedEvents)) : null
+      const views = buildOrchestrationViews(projection, usedEvents, {
+        uptoSeq: replayValid ? replaySeq : null,
+        dshApprovals,
+        fullAccess,
+      })
       return json(200, {
         ok: true,
         live: !replayValid,
@@ -82,6 +205,64 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         // cùng builder nên replay tại seq=N là tập con đúng của live (C04).
         graphV2: buildGraphV2(usedEvents),
       })
+    }
+    const diffMatch = method === 'GET' ? /^\/tasks\/([^/]+)\/diff$/.exec(pathname) : null
+    if (diffMatch) {
+      const taskId = decodeURIComponent(diffMatch[1])
+      if (typeof engine?.diffTask !== 'function') {
+        return json(501, { ok: false, code: 'NOT_IMPLEMENTED', error: 'engine.diffTask is not implemented in this deployment' })
+      }
+      const task = store.getTask(taskId)
+      if (!task) return json(404, { ok: false, code: 'NOT_FOUND', error: `task not found: ${taskId}` })
+      try {
+        const diff = await engine.diffTask(taskId)
+        if (!diff) return json(404, { ok: false, code: 'NOT_FOUND', error: `diff unavailable for task ${taskId}` })
+        if (diff.ok === false) {
+          const status = diff.code === 'NOT_FOUND' ? 404 : diff.code === 'UNSUPPORTED' ? 501 : 409
+          return json(status, diff)
+        }
+        return json(200, { ok: true, taskId, ...(typeof diff === 'object' ? diff : { diff }) })
+      } catch (error) {
+        if (error?.code === 'NOT_FOUND' || error?.status === 404) return json(404, { ok: false, code: 'NOT_FOUND', error: String(error.message ?? error) })
+        if (error?.code === 'UNSUPPORTED' || error?.code === 'NOT_IMPLEMENTED') return json(501, { ok: false, code: error.code, error: String(error.message ?? error) })
+        return json(409, { ok: false, code: error?.code ?? 'DIFF_FAILED', error: String(error?.message ?? error) })
+      }
+    }
+    const cpMatch = method === 'GET' ? /^\/tasks\/([^/]+)\/checkpoints$/.exec(pathname) : null
+    if (cpMatch) {
+      const taskId = decodeURIComponent(cpMatch[1])
+      if (typeof engine?.listTaskCheckpoints !== 'function') {
+        return json(501, { ok: false, code: 'NOT_IMPLEMENTED', error: 'engine.listTaskCheckpoints is not implemented in this deployment' })
+      }
+      const task = store.getTask(taskId)
+      if (!task) return json(404, { ok: false, code: 'NOT_FOUND', error: `task not found: ${taskId}` })
+      try {
+        const out = await engine.listTaskCheckpoints(taskId)
+        if (Array.isArray(out)) return json(200, { ok: true, taskId, checkpoints: out })
+        if (out?.ok === false) {
+          const status = out.code === 'NOT_FOUND' ? 404 : out.code === 'UNSUPPORTED' ? 501 : 409
+          return json(status, out)
+        }
+        return json(200, { ok: true, taskId, checkpoints: out?.checkpoints ?? [], ...(typeof out === 'object' ? out : {}) })
+      } catch (error) {
+        if (error?.code === 'NOT_FOUND' || error?.status === 404) return json(404, { ok: false, code: 'NOT_FOUND', error: String(error.message ?? error) })
+        return json(409, { ok: false, code: error?.code ?? 'CHECKPOINTS_FAILED', error: String(error?.message ?? error) })
+      }
+    }
+    if (method === 'GET' && pathname === '/adapters') {
+      const events = store.eventsSince(0, 200000)
+      const adapters = await listAdaptersWithProbes(engine, events)
+      return json(200, { ok: true, adapters })
+    }
+    if (method === 'GET' && pathname === '/permissions/dock') {
+      const events = store.eventsSince(0, 200000)
+      const dshApprovals = typeof getDshApprovals === 'function'
+        ? await getDshApprovals()
+        : (typeof engine?.getDshApprovals === 'function' ? await engine.getDshApprovals() : [])
+      const auditEvents = typeof engine?.getAuditEvents === 'function' ? await engine.getAuditEvents() : []
+      const fullAccess = engine?.fullAccess ?? deriveFullAccessState(events)
+      const dock = buildUnifiedPermissionDock({ bridgeEvents: events, dshApprovals, fullAccess, auditEvents })
+      return json(200, { ok: true, ...dock })
     }
     if (method === 'POST' && pathname.startsWith('/tasks/') && pathname.endsWith('/verify')) {
       // Kích verify thủ công (driver dùng cho kịch bản đặc biệt) — không vượt quyền gì.
@@ -133,6 +314,9 @@ function redactTask(task) {
     hub: task.hub
       ? { ...task.hub, status: undefined, verifyEvidence: task.hub.verifyEvidence ?? null }
       : null,
+    workspace: task.workspace ?? null,
+    checkpoints: Array.isArray(task.checkpoints) ? task.checkpoints : null,
+    merge: task.merge ?? null,
     artifact: task.artifact
       ? {
           source: task.artifact.source,

@@ -20,6 +20,9 @@
 // SÁNH ĐỒNG THUẬN trên cùng input, KHÔNG PHẢI hai reviewer độc lập theo nghĩa
 // thời gian/không gian. Ghi rõ trong bảng so sánh.
 
+import { NimClient } from './nim-client.js'
+import { BLOCKERS } from './reviewer.js'
+
 export const LLM_REVIEWER_ID = 'nim-llm-reviewer-v1'
 
 export const LLM_VERDICTS = ['APPROVE', 'REJECT', 'INCONCLUSIVE']
@@ -185,5 +188,174 @@ export function compareReviewers(deterministicVerdict, llmVerdict, { caseName })
     llmOutOfScope: llmVerdict?.out_of_scope_changes ?? [],
     llmMissingEvidence: llmVerdict?.missing_evidence ?? [],
     llmFailClosed: llmVerdict?.failClosed === true,
+  }
+}
+
+function resolveTaskModel(task) {
+  return task?.model ?? task?.spec?.model ?? task?.dispatcher?.model ?? task?.byoa?.model ?? null
+}
+
+function resolveReviewerModel(llmReviewer) {
+  return llmReviewer?.model ?? llmReviewer?.modelIdentity?.model ?? null
+}
+
+function normalizeLlmRawOutput(raw) {
+  if (typeof raw === 'string') return parseLlmReviewVerdict(raw)
+  if (raw && typeof raw === 'object') {
+    if (typeof raw.message?.content === 'string') return parseLlmReviewVerdict(raw.message.content)
+    if (typeof raw.rawText === 'string') return parseLlmReviewVerdict(raw.rawText)
+    if (raw.failClosed === true && LLM_VERDICTS.includes(raw.verdict)) return raw
+    if (LLM_VERDICTS.includes(raw.verdict)) return parseLlmReviewVerdict(JSON.stringify(raw))
+  }
+  return parseLlmReviewVerdict(raw == null ? '' : JSON.stringify(raw))
+}
+
+async function invokeWithTimeout(fn, timeoutMs) {
+  let timer = null
+  try {
+    return await Promise.race([
+      Promise.resolve().then(fn),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`LLM reviewer timed out after ${timeoutMs}ms`)), timeoutMs)
+        timer.unref?.()
+      }),
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+/**
+ * Run layer-2 LLM review after deterministic review has approved.
+ * Fail-closed: missing judge, model independence violation, timeout, error, or
+ * unparseable output returns `verdict: 'rejected'` with structured blockers.
+ * @param {object} params
+ * @param {object} params.task Task record being verified.
+ * @param {object} [params.spec] Task spec.
+ * @param {object} [params.verify] Independent disk verification results.
+ * @param {object} [params.artifact] Captured diff artifact.
+ * @param {object|Function|null} [params.llmReviewer] Injected reviewer (`{ chat }`, `{ review }`, or function).
+ * @param {Record<string, string>} [params.env] Environment variables used for NIM fallback.
+ * @param {number} [params.timeoutMs] Invocation timeout in milliseconds.
+ * @returns {Promise<object>} Normalized reviewer verdict compatible with `parseReviewerVerdict`.
+ */
+export async function runLayer2LlmReview({
+  task,
+  spec,
+  verify,
+  artifact,
+  llmReviewer = null,
+  env = process.env,
+  timeoutMs = 30_000,
+} = {}) {
+  const reviewedAt = new Date().toISOString()
+  const taskModel = resolveTaskModel(task)
+  let reviewer = llmReviewer
+  if (!reviewer && env?.NENE_KEY_NVIDIA) {
+    reviewer = new NimClient({
+      apiKey: env.NENE_KEY_NVIDIA,
+      model: env.AXIO_REVIEWER_MODEL ?? 'z-ai/glm-5.3-flash',
+      baseUrl: env.NENE_BASE_URL ?? undefined,
+    })
+  }
+  const reviewerModel = resolveReviewerModel(reviewer)
+  const failClosed = (code, detail, extraChecks = {}) => ({
+    reviewer: LLM_REVIEWER_ID,
+    verdict: 'rejected',
+    blockers: [{ code, detail }],
+    checks: { llmInvoked: false, ...extraChecks, taskModel, reviewerModel },
+    reviewedAt,
+    inputs: { source: 'disk-evidence-only', workerClaimsRead: false },
+  })
+
+  if (!reviewer) {
+    return failClosed(BLOCKERS.LLM_REVIEW_ERROR, 'deterministic+llm mode requires llmReviewer or NENE_KEY_NVIDIA')
+  }
+
+  if (
+    typeof taskModel === 'string' && taskModel.trim() !== ''
+    && typeof reviewerModel === 'string' && reviewerModel.trim() !== ''
+    && taskModel.trim().toLowerCase() === reviewerModel.trim().toLowerCase()
+  ) {
+    return failClosed(
+      BLOCKERS.MODEL_INDEPENDENCE_VIOLATION,
+      `model independence check failed: task model "${taskModel}" equals reviewer model "${reviewerModel}"`,
+      { modelIndependent: false },
+    )
+  }
+
+  const modelIndependent = (taskModel && reviewerModel) ? true : null
+  const evidence = buildReviewEvidence({
+    objective: task?.title ?? spec?.description ?? '',
+    criteria: spec?.writes ?? [],
+    artifact,
+    verify,
+    permission: task?.permission ?? null,
+    spec,
+  })
+  const messages = buildReviewMessages(evidence)
+  const effectiveTimeout = Number.isFinite(reviewer?.timeoutMs) && reviewer.timeoutMs > 0 ? reviewer.timeoutMs : timeoutMs
+
+  let rawResult
+  try {
+    rawResult = await invokeWithTimeout(async () => {
+      if (typeof reviewer.chat === 'function') {
+        return await reviewWithNim(reviewer, evidence)
+      }
+      if (typeof reviewer.review === 'function') {
+        return await reviewer.review(evidence, { messages, taskId: task?.taskId ?? null })
+      }
+      if (typeof reviewer === 'function') {
+        return await reviewer(evidence, { messages, taskId: task?.taskId ?? null })
+      }
+      throw new Error('llmReviewer must expose chat(), review(), or be callable')
+    }, effectiveTimeout)
+  } catch (error) {
+    return failClosed(
+      BLOCKERS.LLM_REVIEW_ERROR,
+      `LLM review failed: ${String(error?.message ?? error).slice(0, 300)}`,
+      { llmInvoked: true, modelIndependent },
+    )
+  }
+
+  const parsed = normalizeLlmRawOutput(rawResult)
+  if (parsed.failClosed === true) {
+    return {
+      reviewer: LLM_REVIEWER_ID,
+      verdict: 'rejected',
+      blockers: [{ code: BLOCKERS.VERDICT_UNPARSEABLE, detail: parsed.reasons?.[0] ?? 'LLM verdict unparseable' }],
+      checks: { llmInvoked: true, modelIndependent, taskModel, reviewerModel, llmVerdict: parsed.verdict },
+      reviewedAt: new Date().toISOString(),
+      inputs: { source: 'disk-evidence-only', workerClaimsRead: false },
+    }
+  }
+
+  if (parsed.verdict === 'APPROVE') {
+    return {
+      reviewer: LLM_REVIEWER_ID,
+      verdict: 'approved',
+      blockers: [],
+      checks: { llmInvoked: true, modelIndependent, taskModel, reviewerModel, llmVerdict: 'APPROVE', reasons: parsed.reasons },
+      reviewedAt: new Date().toISOString(),
+      inputs: { source: 'disk-evidence-only', workerClaimsRead: false },
+    }
+  }
+
+  const blockers = []
+  for (const outPath of parsed.out_of_scope_changes ?? []) {
+    blockers.push({ code: BLOCKERS.DIFF_OUT_OF_SCOPE, detail: outPath })
+  }
+  const detailParts = [...(parsed.reasons ?? []), ...(parsed.missing_evidence ?? [])]
+  blockers.push({
+    code: BLOCKERS.LLM_REVIEW_REJECTED,
+    detail: detailParts.join('; ') || `LLM reviewer returned ${parsed.verdict}`,
+  })
+  return {
+    reviewer: LLM_REVIEWER_ID,
+    verdict: 'rejected',
+    blockers,
+    checks: { llmInvoked: true, modelIndependent, taskModel, reviewerModel, llmVerdict: parsed.verdict },
+    reviewedAt: new Date().toISOString(),
+    inputs: { source: 'disk-evidence-only', workerClaimsRead: false },
   }
 }

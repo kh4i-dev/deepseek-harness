@@ -4,13 +4,15 @@
  * `argv` or `signal` field: a stop command may only name a runtime-issued handle id.
  */
 import { CommandCode } from './codes.js'
+import { BYOA_EXECUTORS } from '../contract.js'
 
 const REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9:_-]{7,127}$/
 const TASK_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 const HANDLE_ID = /^[a-z][a-z0-9_-]*(?::[A-Za-z0-9._-]{2,})$/
-const EXECUTORS = new Set(['dsh-agent-loop', 'hub-orchestrator'])
+const SAFE_GIT_REF = /^[A-Za-z0-9._:/-]+$/
+const EXECUTORS = new Set(['dsh-agent-loop', 'hub-orchestrator', ...BYOA_EXECUTORS])
 // G2: adapter id trùng executor id mà engine route — Apps Center điều hành.
-const ADAPTERS = new Set(['dsh-agent-loop', 'hub-orchestrator', 'axio-dispatcher'])
+const ADAPTERS = new Set(['dsh-agent-loop', 'hub-orchestrator', 'axio-dispatcher', ...BYOA_EXECUTORS])
 
 const COMMON = ['requestId']
 
@@ -19,11 +21,16 @@ const SPECS = Object.freeze({
   'task.reassign': { allowed: [...COMMON, 'taskId', 'expectedFence', 'executor', 'ttlMs', 'reason'], required: ['taskId', 'expectedFence'] },
   'task.resume': { allowed: [...COMMON, 'taskId', 'expectedFence', 'ttlMs', 'reason'], required: ['taskId', 'expectedFence'] },
   'task.cancel': { allowed: [...COMMON, 'taskId', 'reason'], required: ['taskId'] },
+  'task.checkpoint': { allowed: [...COMMON, 'taskId', 'expectedFence', 'message'], required: ['taskId'] },
+  'task.rollback': { allowed: [...COMMON, 'taskId', 'expectedFence', 'toCheckpoint', 'sha'], required: ['taskId', 'expectedFence'] },
+  'task.merge': { allowed: [...COMMON, 'taskId', 'expectedFence', 'targetBranch'], required: ['taskId'] },
+  'task.pr': { allowed: [...COMMON, 'taskId', 'title', 'body', 'base'], required: ['taskId'] },
   'dispatch.pause': { allowed: [...COMMON, 'expectedSeq', 'reason'], required: [] },
   'dispatch.resume': { allowed: [...COMMON, 'expectedSeq', 'reason'], required: [] },
   'worker.stop': { allowed: [...COMMON, 'taskId', 'handleId', 'expectedFence', 'expectedStateVersion', 'reason'], required: ['taskId', 'expectedFence'] },
   'desktop.release': { allowed: [...COMMON, 'handleId', 'reason'], required: ['handleId'] },
   'runtime.emergencyStop': { allowed: [...COMMON, 'confirm', 'timeoutMs', 'reason'], required: ['confirm', 'reason'] },
+  'sandbox.toggleFullAccess': { allowed: [...COMMON, 'enabled', 'reason'], required: ['enabled', 'reason'] },
   'adapter.describe': { allowed: [...COMMON], required: [] },
   'adapter.test': { allowed: [...COMMON, 'adapterId'], required: ['adapterId'] },
   'adapter.disable': { allowed: [...COMMON, 'adapterId', 'reason'], required: ['adapterId'] },
@@ -80,6 +87,15 @@ function readInteger(raw, field, { min, max }) {
   const value = raw[field]
   if (!Number.isInteger(value) || value < min || value > max) return { ok: false, reason: `${field} must be an integer in [${min}, ${max}]` }
   return { ok: true, value }
+}
+
+function readSafeRef(raw, field, { min = 1, max = 200 } = {}) {
+  const str = readString(raw, field, { min, max })
+  if (!str.ok) return str
+  if (str.value.startsWith('-') || str.value.includes('..') || !SAFE_GIT_REF.test(str.value)) {
+    return { ok: false, reason: `${field} must be a valid git ref or SHA without leading '-' or '..'` }
+  }
+  return str
 }
 
 /** Validate and normalise one command payload without performing any effect.
@@ -145,6 +161,50 @@ export function validateCommand(command, raw) {
     const timeout = readInteger(raw, 'timeoutMs', { min: 1000, max: 60000 })
     if (!timeout.ok) return invalid(timeout.reason)
     payload.timeoutMs = timeout.value
+  }
+  if (raw.message !== undefined) {
+    const msg = readString(raw, 'message', { min: 1, max: 500 })
+    if (!msg.ok) return invalid(msg.reason)
+    payload.message = msg.value
+  }
+  if (raw.toCheckpoint !== undefined) {
+    if (typeof raw.toCheckpoint === 'number') {
+      const turn = readInteger(raw, 'toCheckpoint', { min: 0, max: Number.MAX_SAFE_INTEGER })
+      if (!turn.ok) return invalid(turn.reason)
+      payload.toCheckpoint = turn.value
+    } else {
+      const ref = readSafeRef(raw, 'toCheckpoint', { min: 1, max: 200 })
+      if (!ref.ok) return invalid(ref.reason)
+      payload.toCheckpoint = ref.value
+    }
+  }
+  if (raw.sha !== undefined) {
+    const sha = readSafeRef(raw, 'sha', { min: 4, max: 200 })
+    if (!sha.ok) return invalid(sha.reason)
+    payload.sha = sha.value
+  }
+  if (raw.targetBranch !== undefined) {
+    const branch = readSafeRef(raw, 'targetBranch', { min: 1, max: 200 })
+    if (!branch.ok) return invalid(branch.reason)
+    payload.targetBranch = branch.value
+  }
+  if (raw.title !== undefined) {
+    const title = readString(raw, 'title', { min: 1, max: 200 })
+    if (!title.ok) return invalid(title.reason)
+    payload.title = title.value
+  }
+  if (raw.body !== undefined) {
+    if (typeof raw.body !== 'string' || raw.body.length > 8000) return invalid('body must be a string up to 8000 characters')
+    payload.body = raw.body
+  }
+  if (raw.base !== undefined) {
+    const base = readSafeRef(raw, 'base', { min: 1, max: 200 })
+    if (!base.ok) return invalid(base.reason)
+    payload.base = base.value
+  }
+  if (raw.enabled !== undefined) {
+    if (typeof raw.enabled !== 'boolean') return invalid('enabled must be a boolean')
+    payload.enabled = raw.enabled
   }
   if (raw.reason !== undefined) {
     const reason = readString(raw, 'reason', { min: 1, max: 200 })

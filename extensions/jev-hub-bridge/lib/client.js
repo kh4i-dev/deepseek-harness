@@ -61,20 +61,20 @@
       // reading surface, so its smallest step is 12px: 10px body text was the
       // clearest complaint about the first render.
       const TYPE = { title: 20, heading: 16, body: 13, meta: 12, micro: 12 }
-      const STATUS_ORDER = ['accepted', 'running', 'interrupted', 'recovering', 'verifying', 'done', 'blocked', 'failed', 'cancelled']
+      const STATUS_ORDER = ['accepted', 'running', 'interrupted', 'recovering', 'verifying', 'done', 'merge_conflict', 'blocked', 'failed', 'cancelled']
       const STATUS_LABEL = {
         accepted: 'Accepted', running: 'Running', interrupted: 'Interrupted', recovering: 'Recovering',
-        verifying: 'Verifying', done: 'Done', blocked: 'Blocked', failed: 'Rejected', cancelled: 'Cancelled',
+        verifying: 'Verifying', done: 'Done', merge_conflict: 'Merge conflict', blocked: 'Blocked', failed: 'Rejected', cancelled: 'Cancelled',
       }
       const DOT = {
         accepted: 'idle', running: 'ongoing', interrupted: 'error', recovering: 'warning',
-        verifying: 'ongoing', done: 'done', blocked: 'error', failed: 'error', cancelled: 'idle',
+        verifying: 'ongoing', done: 'done', merge_conflict: 'error', blocked: 'error', failed: 'error', cancelled: 'idle',
       }
       // Tone is a design-system value, not a color: the stylesheet owns the
       // mark/ink pair for every tone so no view can invent a color again.
       const STATUS_TONE = {
         done: 'ok', running: 'accent', verifying: 'accent', interrupted: 'warn',
-        recovering: 'warn', blocked: 'bad', failed: 'bad', accepted: 'muted', cancelled: 'muted',
+        recovering: 'warn', merge_conflict: 'bad', blocked: 'bad', failed: 'bad', accepted: 'muted', cancelled: 'muted',
       }
       const VERDICT_LABEL = { verified: 'VERIFIED', rejected: 'REJECTED', blocked: 'BLOCKED' }
       const VERDICT_TONE = { verified: 'ok', rejected: 'bad', blocked: 'warn' }
@@ -89,6 +89,10 @@
         'hub-orchestrator': 'Hub orchestrator',
         'dsh-agent-loop': 'DSH agent-loop',
         'axio-dispatcher': 'Universal dispatcher',
+        'claude-code': 'Claude Code CLI',
+        codex: 'Codex CLI',
+        opencode: 'OpenCode CLI',
+        'gemini-cli': 'Gemini CLI',
         dispatcher: 'Dispatcher',
       }
       // Short executor name shown in the card head; adapter/runtime is surfaced
@@ -97,6 +101,10 @@
         'hub-orchestrator': 'Hub orchestrator',
         'dsh-agent-loop': 'DSH loop',
         'axio-dispatcher': 'Dispatcher',
+        'claude-code': 'Claude Code',
+        codex: 'Codex',
+        opencode: 'OpenCode',
+        'gemini-cli': 'Gemini CLI',
       }
       // Availability derived by orchestration-views — single source of truth (§2 rule).
       const AVAILABILITY_LABEL = { UNSUPPORTED: 'UNSUPPORTED', UNKNOWN: 'UNKNOWN', OFFLINE: 'OFFLINE', HEALTHY: 'HEALTHY' }
@@ -1938,7 +1946,145 @@ button[data-axio-graphv2-task] { cursor: pointer; }
           h(TaskCommandRow, { task, commands, stoppable, onCommand, busy }))
       }
 
-      function TaskDetail({ task, replaySeq, onClose }) {
+      /** Worktree diff, checkpoints, rollback, merge, and PR controls for a task. */
+      function TaskWorktreeSection({ task, replaySeq, commands, onCommand, busy }) {
+        const [diffState, setDiffState] = useState(null)
+        const [checkpointsState, setCheckpointsState] = useState(null)
+        const [prOpen, setPrOpen] = useState(false)
+        const [prTitle, setPrTitle] = useState('')
+        const [prBase, setPrBase] = useState('')
+        const taskId = task?.taskId ?? null
+
+        useEffect(() => {
+          if (!taskId || replaySeq != null || typeof fetch !== 'function') return undefined
+          let cancelled = false
+          fetch(`/axio-bridge/tasks/${encodeURIComponent(taskId)}/diff`, { cache: 'no-store', credentials: 'same-origin' })
+            .then((r) => r.json().catch(() => null).then((body) => ({ ok: r.ok, status: r.status, body })))
+            .then((res) => { if (!cancelled) setDiffState(res) })
+            .catch(() => { if (!cancelled) setDiffState({ ok: false, status: 0, body: null }) })
+          fetch(`/axio-bridge/tasks/${encodeURIComponent(taskId)}/checkpoints`, { cache: 'no-store', credentials: 'same-origin' })
+            .then((r) => r.json().catch(() => null).then((body) => ({ ok: r.ok, status: r.status, body })))
+            .then((res) => { if (!cancelled) setCheckpointsState(res) })
+            .catch(() => { if (!cancelled) setCheckpointsState({ ok: false, status: 0, body: null }) })
+          return () => { cancelled = true }
+        }, [taskId, replaySeq, task?.status, task?.checkpoints?.length])
+
+        if (!task) return null
+        const ws = task.workspace ?? task.detail?.workspace ?? null
+        const merge = task.merge ?? task.detail?.merge ?? null
+        const checkpoints = Array.isArray(checkpointsState?.body?.checkpoints)
+          ? checkpointsState.body.checkpoints
+          : (Array.isArray(task.checkpoints) ? task.checkpoints : (task.detail?.checkpoints ?? []))
+        const diffBody = diffState?.body ?? null
+        const diffFiles = Array.isArray(diffBody?.files) ? diffBody.files : []
+        const hasBranch = Boolean(ws?.branch || diffBody?.branch)
+        const fence = Math.max(1, Number(task.attempts?.count ?? 1))
+        const canRollback = commands?.has?.('task.rollback') === true && replaySeq == null
+        const canMerge = commands?.has?.('task.merge') === true && hasBranch && replaySeq == null
+        const canPr = commands?.has?.('task.pr') === true && hasBranch && replaySeq == null
+
+        return h('div', { className: 'ax-inspector-section', 'data-axio-detail-worktree': 'true' },
+          h('h4', null, 'Worktree & Git'),
+          h(KeyVal, {
+            rows: [
+              ws ? { key: 'workspace', value: `${ws.mode ?? UNKNOWN} · ${ws.status ?? UNKNOWN}${ws.branch ? ` · ${ws.branch}` : ''}` } : null,
+              merge ? {
+                key: 'merge',
+                tone: merge.status === 'merged' ? 'ok' : merge.status === 'merge_conflict' ? 'bad' : undefined,
+                value: merge.status === 'merge_conflict'
+                  ? `conflict (${(merge.conflicts ?? []).join(', ') || UNKNOWN})`
+                  : `${merge.status ?? UNKNOWN}${merge.sha ? ` (${String(merge.sha).slice(0, 8)})` : ''}`,
+              } : null,
+            ],
+          }),
+          diffBody?.ok
+            ? h('details', { className: 'ax-details ds-mt-2', 'data-axio-worktree-diff': taskId, open: Boolean(diffBody.patch) },
+              h('summary', null, `Worktree diff (${diffFiles.length} file${diffFiles.length === 1 ? '' : 's'}${diffBody.branch ? ` · ${diffBody.branch}` : ''})`),
+              diffBody.stat ? h('div', { className: 'ax-row-meta ds-mt-1' }, diffBody.stat) : null,
+              diffFiles.length > 0
+                ? h('div', { className: 'ax-list ds-mt-2' }, diffFiles.map((f, i) => h('div', { key: f.path ?? i, className: 'ax-row' },
+                  h('div', { className: 'ax-row-head' },
+                    h('span', { className: 'ax-row-title' }, `${f.status ?? '?'} ${f.path ?? UNKNOWN}`),
+                    h('span', { className: 'ax-row-meta' }, `+${f.additions ?? 0} / -${f.deletions ?? 0}`)))))
+                : null,
+              typeof diffBody.patch === 'string' && diffBody.patch.length > 0
+                ? h('pre', { className: 'ax-diff ds-mt-2', 'data-axio-worktree-patch': 'true' }, diffBody.patch.slice(0, 8000))
+                : h('div', { className: 'ax-row-meta ds-mt-1' }, 'No worktree patch changes.'))
+            : null,
+          h('div', { className: 'ds-mt-2', 'data-axio-checkpoints': taskId },
+            h('div', { className: 'ax-row-meta' }, `Checkpoints (${checkpoints.length})`),
+            checkpoints.length > 0
+              ? h('div', { className: 'ax-list ds-mt-1' }, checkpoints.map((cp, i) => h('div', { key: cp.ref ?? cp.sha ?? i, className: 'ax-row', 'data-axio-checkpoint-row': String(cp.turn ?? i) },
+                h('div', { className: 'ax-row-head' },
+                  h('span', { className: 'ax-row-title' }, `Turn ${cp.turn ?? '?'} · ${String(cp.sha ?? UNKNOWN).slice(0, 8)}`),
+                  h(AxButton, {
+                    label: 'Rollback',
+                    size: 'sm',
+                    disabled: busy || !canRollback,
+                    title: 'Reset task worktree to this checkpoint',
+                    onClick: () => onCommand?.('task.rollback', { taskId, expectedFence: fence, toCheckpoint: cp.turn, sha: cp.sha }),
+                    attributes: { 'data-axio-task-cmd': `${taskId}:task.rollback` },
+                  })),
+                cp.message ? h('div', { className: 'ax-row-meta' }, cp.message) : null,
+                (cp.timestamp || cp.at) ? h('div', { className: 'ax-row-meta' }, cp.timestamp ?? cp.at) : null)))
+              : h('div', { className: 'ax-row-meta' }, 'No checkpoints recorded.')),
+          h('div', { className: 'ax-row-actions ds-flex ds-gap-2 ds-mt-2' },
+            h(AxButton, {
+              label: 'Merge',
+              variant: 'primary',
+              size: 'sm',
+              disabled: busy || !canMerge,
+              title: hasBranch ? 'Merge task worktree branch into base branch (--no-ff)' : 'No worktree branch to merge',
+              onClick: () => onCommand?.('task.merge', { taskId, expectedFence: fence }),
+              attributes: { 'data-axio-task-cmd': `${taskId}:task.merge` },
+            }),
+            h(AxButton, {
+              label: 'Create PR',
+              variant: 'outline',
+              size: 'sm',
+              disabled: busy || !canPr,
+              title: hasBranch ? 'Create a pull request from this task branch' : 'No worktree branch for PR',
+              onClick: () => {
+                setPrTitle(task.name ?? task.taskId)
+                setPrBase(ws?.baseRef && ws.baseRef !== 'HEAD' ? ws.baseRef : '')
+                setPrOpen((open) => !open)
+              },
+              attributes: { 'data-axio-task-cmd': `${taskId}:task.pr` },
+            })),
+          prOpen
+            ? h('div', { className: 'ax-row ds-mt-2', 'data-axio-pr-form': taskId },
+              h('input', {
+                type: 'text',
+                className: 'ds-input ds-input-sm',
+                'aria-label': 'Pull request title',
+                placeholder: 'Pull request title',
+                value: prTitle,
+                onChange: (e) => setPrTitle(e.target.value),
+              }),
+              h('input', {
+                type: 'text',
+                className: 'ds-input ds-input-sm ds-mt-1',
+                'aria-label': 'Base branch (optional)',
+                placeholder: 'Base branch (optional)',
+                value: prBase,
+                onChange: (e) => setPrBase(e.target.value),
+              }),
+              h('div', { className: 'ds-flex ds-gap-2 ds-mt-2' },
+                h(AxButton, {
+                  label: 'Submit PR',
+                  variant: 'primary',
+                  size: 'sm',
+                  disabled: busy || !prTitle.trim(),
+                  onClick: () => {
+                    onCommand?.('task.pr', { taskId, title: prTitle.trim(), ...(prBase.trim() ? { base: prBase.trim() } : {}) })
+                    setPrOpen(false)
+                  },
+                }),
+                h(AxButton, { label: 'Cancel', variant: 'ghost', size: 'sm', onClick: () => setPrOpen(false) })))
+            : null)
+      }
+
+      function TaskDetail({ task, replaySeq, onClose, commands, onCommand, busy }) {
         if (!task) return null
         const d = task.detail ?? {}
         const verify = d.verify ?? {}
@@ -2075,6 +2221,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                   ? h('pre', { 'data-axio-diff-text': 'true', className: 'ax-diff' }, f.diffText + (f.truncated ? '\n… (truncated at 4000 chars)' : ''))
                   : h('div', { className: 'ax-row-meta' }, 'diff content: ', h(Unknown, { what: 'diffText in the event' })))))
               : h('div', { className: 'ax-row-meta' }, 'artifact: ', h(Unknown, { what: 'artifact.diff event' }))),
+          h(TaskWorktreeSection, { task, replaySeq, commands, onCommand, busy }),
           // SIDE EFFECTS
           (d.sideEffects ?? []).length > 0
             ? h('div', { className: 'ax-inspector-section' },
@@ -2868,7 +3015,108 @@ button[data-axio-graphv2-task] { cursor: pointer; }
           h(KeyVal, { rows }))
       }
 
+      /** Unified Permission Dock: DSH approvals + Bridge permission/CLI grants + Full Access toggle. */
+      function PermissionDockPanel({ data, commands, onCommand, busy }) {
+        const [liveDock, setLiveDock] = useState(null)
+        const [confirmOpen, setConfirmOpen] = useState(false)
+        const [reasonInput, setReasonInput] = useState('')
+        const headSeq = data?.headSeq ?? null
+
+        useEffect(() => {
+          if (typeof fetch !== 'function') return undefined
+          let cancelled = false
+          fetch('/axio-bridge/permissions/dock', { cache: 'no-store', credentials: 'same-origin' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((body) => { if (!cancelled && body?.ok === true) setLiveDock(body) })
+            .catch(() => undefined)
+          return () => { cancelled = true }
+        }, [headSeq])
+
+        const dock = liveDock ?? data?.views?.permissionDock ?? { fullAccess: { enabled: false }, items: [], summary: { total: 0, pending: 0, blocked: 0, fullAccessEnabled: false } }
+        const fullAccess = dock.fullAccess ?? { enabled: false }
+        const isFullAccess = fullAccess.enabled === true
+        const canToggle = commands?.has?.('sandbox.toggleFullAccess') === true
+        const items = Array.isArray(dock.items) ? dock.items : []
+
+        return h('div', { className: 'ax-inspector-section', 'data-axio-permission-dock': 'true' },
+          h(SectionHead, {
+            title: 'Permission dock',
+            caption: `${items.length} item${items.length === 1 ? '' : 's'} · full access ${isFullAccess ? 'ON' : 'OFF'}`,
+          }),
+          h('div', { className: 'ax-row ds-mb-3', 'data-axio-full-access-card': 'true' },
+            h('div', { className: 'ax-row-head' },
+              h('span', { className: 'ax-row-title' }, 'Sandbox Full Access'),
+              h('span', { className: 'ax-avail-badge', 'data-tone': isFullAccess ? 'warn' : 'ok', 'data-axio-full-access-state': isFullAccess ? 'on' : 'off' },
+                isFullAccess ? 'ON — FULL ACCESS' : 'OFF — RESTRICTED')),
+            h(KeyVal, {
+              rows: [
+                { key: 'mode', value: isFullAccess ? 'full-access (unconfined)' : 'restricted (OS containment default)' },
+                fullAccess.reason ? { key: 'audit reason', value: fullAccess.reason } : null,
+                fullAccess.by ? { key: 'by', value: fullAccess.by } : null,
+                (fullAccess.updatedAt || fullAccess.at) ? { key: 'updated', value: fullAccess.updatedAt ?? fullAccess.at } : null,
+              ],
+            }),
+            h('div', { className: 'ax-row-actions ds-flex ds-gap-2 ds-mt-2' },
+              h(AxButton, {
+                label: isFullAccess ? 'Disable Full Access' : 'Enable Full Access',
+                variant: isFullAccess ? 'outline' : 'primary',
+                size: 'sm',
+                disabled: busy || !canToggle,
+                title: canToggle
+                  ? 'Toggle sandbox full-access mode with an audited reason'
+                  : 'sandbox.toggleFullAccess command unavailable on current plane surface',
+                onClick: () => { setReasonInput(''); setConfirmOpen((open) => !open) },
+                attributes: { 'data-axio-full-access-toggle': 'true' },
+              })),
+            confirmOpen
+              ? h('div', { className: 'ds-mt-2', 'data-axio-full-access-confirm': 'true' },
+                h('div', { className: 'ax-row-meta ds-mb-1' },
+                  isFullAccess
+                    ? 'Confirm returning sandbox execution to restricted mode.'
+                    : 'Confirm enabling Full Access. An audited reason is required.'),
+                h('input', {
+                  type: 'text',
+                  className: 'ds-input ds-input-sm',
+                  'aria-label': 'Reason for toggling full access',
+                  placeholder: 'Reason for toggling full access…',
+                  value: reasonInput,
+                  onChange: (e) => setReasonInput(e.target.value),
+                  'data-axio-full-access-reason': 'true',
+                }),
+                h('div', { className: 'ds-flex ds-gap-2 ds-mt-2' },
+                  h(AxButton, {
+                    label: isFullAccess ? 'Confirm Disable' : 'Confirm Enable',
+                    variant: 'primary',
+                    size: 'sm',
+                    disabled: busy || !reasonInput.trim(),
+                    onClick: () => {
+                      onCommand?.('sandbox.toggleFullAccess', { enabled: !isFullAccess, reason: reasonInput.trim() })
+                      setConfirmOpen(false)
+                      setReasonInput('')
+                    },
+                    attributes: { 'data-axio-full-access-submit': 'true' },
+                  }),
+                  h(AxButton, {
+                    label: 'Cancel',
+                    variant: 'ghost',
+                    size: 'sm',
+                    onClick: () => { setConfirmOpen(false); setReasonInput('') },
+                  })))
+              : null),
+          items.length > 0
+            ? h('div', { className: 'ax-list' }, items.map((item) => h('div', { key: item.id, className: 'ax-row', 'data-axio-permission-item': item.id, 'data-axio-permission-source': item.source },
+              h('div', { className: 'ax-row-head' },
+                h('span', { className: 'ax-row-title' }, item.title ?? item.id),
+                h('span', { className: 'ds-flex ds-gap-2 ds-items-center' },
+                  h('span', { className: 'ax-fact-chip' }, item.source ?? UNKNOWN),
+                  h('span', { className: 'ax-chip', 'data-tone': item.status === 'blocked' ? 'bad' : item.status === 'pending' || item.status === 'active' ? 'warn' : 'ok' }, item.status ?? UNKNOWN))),
+              h('div', { className: 'ax-row-meta' }, `${item.kind ?? UNKNOWN}${item.detail?.summary ? ` · ${item.detail.summary}` : ''}`),
+              item.createdAt ? h('div', { className: 'ax-row-meta' }, item.createdAt) : null)))
+            : h('p', { className: 'ax-row-meta' }, 'No pending permission items.'))
+      }
+
       function AppsView({ data, commands, onCommand, busy, writer, onOpen, onClose }) {
+        const [liveAdapters, setLiveAdapters] = useState(null)
         const apps = data?.views?.apps ?? null
         const sys = apps?.system ?? null
         const dispatchState = sys?.dispatchState ?? null
@@ -2878,9 +3126,34 @@ button[data-axio-graphv2-task] { cursor: pointer; }
         // journal): pausing is idempotent and journalled, so an operator can
         // always close admission; resume only exists once a pause is known.
         const disabled = busy || !commands.has(`dispatch.${action}`)
-        const executors = apps?.executors ?? []
+        useEffect(() => {
+          if (typeof fetch !== 'function') return undefined
+          let cancelled = false
+          fetch('/axio-bridge/adapters', { cache: 'no-store', credentials: 'same-origin' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((body) => { if (!cancelled && body?.ok === true && Array.isArray(body.adapters)) setLiveAdapters(body.adapters) })
+            .catch(() => undefined)
+          return () => { cancelled = true }
+        }, [data?.headSeq])
+        const baseExecutors = apps?.executors ?? []
+        const executors = useMemo(() => {
+          if (!Array.isArray(liveAdapters) || liveAdapters.length === 0) return baseExecutors
+          const byId = new Map(baseExecutors.map((ex) => [ex.id, ex]))
+          return liveAdapters.map((adapter) => {
+            const viewEx = byId.get(adapter.id) ?? {}
+            return {
+              ...viewEx,
+              ...adapter,
+              app: viewEx.app ?? adapter.description ?? adapter.binaryPath ?? null,
+              ownershipCount: viewEx.ownershipCount ?? 0,
+              health: viewEx.health ?? { state: adapter.probe?.state === 'HEALTHY' ? 'ok' : adapter.probe?.state === 'OFFLINE' ? 'degraded' : UNKNOWN, basis: adapter.probe?.detail ?? null },
+              availability: adapter.probe ?? adapter.availability ?? viewEx.availability ?? null,
+              declared: viewEx.declared ?? adapter.budget ?? null,
+            }
+          })
+        }, [baseExecutors, liveAdapters])
         return h('div', { 'data-axio-view': 'apps' },
-          h(SectionHead, { title: 'Executors', caption: `${executors.length} executor · source: ${apps?.source ?? UNKNOWN}` }),
+          h(SectionHead, { title: 'Executors', caption: `${executors.length} executor · source: ${liveAdapters ? '/axio-bridge/adapters + views' : (apps?.source ?? UNKNOWN)}` }),
           executors.length > 0
             ? h('div', { className: 'ax-list' }, executors.map((ex) => h(ExecutorCard, { key: ex.id, ex, onOpen, commands, onCommand, busy })))
             : h(EmptyState, { what: 'No executors registered', hint: 'The list comes from the catalog plus the journal; no executor has appeared yet.' }),
@@ -2900,7 +3173,8 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               ? h('span', { className: 'ax-row-meta' }, 'admission state: ',
                 h(Unknown, { what: 'dispatchState (no pause/resume event yet)' }))
               : null),
-            h(DiagnosticsBox, { sys, writer }))
+            h(DiagnosticsBox, { sys, writer })),
+          h(PermissionDockPanel, { data, commands, onCommand, busy })
         )
       }
       /* ────────────────────────────────────────────────────────────────────────
@@ -3392,7 +3666,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                 graphViewMode === 'overview'
                   ? h(GraphV2View, { graphV2: data?.graphV2 ?? null, onCreateGoal: () => setTab('work'), onOpenNode: (id) => setInspectorTarget({ kind: 'task', id }), detailTask })
                   : h(GraphView, { data, onCreateGoal: () => setTab('work'), onOpenNode: (id) => setInspectorTarget({ kind: 'task', id }), detailTask, replaySeq: null })) : null,
-              tab === 'review' ? h(ReviewWorkspace, { data, onCreateGoal: () => setTab('work'), onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask }) : null,
+              tab === 'review' ? h(ReviewWorkspace, { data, onCreateGoal: () => setTab('work'), onOpen: (target) => setInspectorTarget((prev) => prev?.kind === target.kind && prev.id === target.id ? null : target), detailTask, commands, onCommand: runCommand, busy }) : null,
               tab === 'agents'
                 ? h('div', null,
                     h(AgentsView, { data, onCreateGoal: () => setTab('work') }),
@@ -3409,7 +3683,7 @@ button[data-axio-graphv2-task] { cursor: pointer; }
               inspectorTarget == null
                 ? h(InspectorOverview, { data, commands, busy, onCommand: runCommand, onOpen: (target) => setInspectorTarget(target) })
                 : inspectorTarget.kind === 'task' && detailTaskObj
-                  ? h(TaskDetail, { task: detailTaskObj, replaySeq: null, onClose: () => setInspectorTarget(null) })
+                  ? h(TaskDetail, { task: detailTaskObj, replaySeq: null, onClose: () => setInspectorTarget(null), commands, onCommand: runCommand, busy })
                   : inspectorTarget.kind === 'goal'
                     ? (() => { const g = goals.find((x) => x.goalId === inspectorTarget.id); return g ? h(GoalSummary, { goal: g, onClose: () => setInspectorTarget(null) }) : h(InspectorOverview, { data, commands, busy, onCommand: runCommand, onOpen: (t) => setInspectorTarget(t) }) })()
                     : inspectorTarget.kind === 'executor'
@@ -3499,12 +3773,13 @@ button[data-axio-graphv2-task] { cursor: pointer; }
             h('h3', null, 'Recent goals'),
             recent.length === 0
               ? h('p', { className: 'ax-row-meta' }, 'No goals yet. Open the Work tab to create the first one.')
-              : h('div', { className: 'ax-list' }, recent.map(renderRecentGoal)))
+              : h('div', { className: 'ax-list' }, recent.map(renderRecentGoal))),
+          h(PermissionDockPanel, { data, commands, onCommand, busy })
         )
       }
 
       /** Review workspace: verdicts and evidence across every goal, at a glance. */
-      function ReviewWorkspace({ data, onOpen, detailTask, onCreateGoal }) {
+      function ReviewWorkspace({ data, onOpen, detailTask, onCreateGoal, commands, onCommand, busy }) {
         const goals = data?.views?.board?.goals ?? []
         const decided = goals.filter((goal) => goal.verdict)
         return h('div', { 'data-axio-view': 'review', 'data-axio-review': 'true' },
@@ -3527,16 +3802,23 @@ button[data-axio-graphv2-task] { cursor: pointer; }
                   ? h('span', { 'data-axio-review-verdict': goal.verdict, className: 'ax-chip ax-chip--verdict', 'data-tone': VERDICT_TONE[goal.verdict] ?? 'muted' }, VERDICT_LABEL[goal.verdict] ?? goal.verdict)
                   : h('span', { className: 'ax-row-meta' }, 'no verdict yet')),
               h('div', { className: 'ax-row-meta' }, goal.goalId),
-              (goal.tasks ?? []).map((task) => h('button', {
-                type: 'button', key: task.taskId, 'data-axio-review-task': task.taskId,
-                onClick: () => onOpen({ kind: 'task', id: task.taskId }),
-                className: 'ax-review-task',
-              },
-                h(StatusChip, { status: task.status }),
-                h('span', { className: 'ds-ml-2' }, task.name ?? task.taskId),
-                h('span', { className: 'ax-row-meta ds-ml-auto' },
-                  `verify: ${task.verify?.source ?? UNKNOWN} → ${task.verify?.passed === true ? 'PASS' : task.verify?.passed === false ? 'FAIL' : UNKNOWN}`
-                  + (task.review?.verdict ? ` · review: ${task.review.verdict}` : ''))))))))
+              (goal.tasks ?? []).map((task) => h('div', { key: task.taskId },
+                h('button', {
+                  type: 'button', 'data-axio-review-task': task.taskId,
+                  onClick: () => onOpen({ kind: 'task', id: task.taskId }),
+                  className: 'ax-review-task',
+                },
+                  h(StatusChip, { status: task.status }),
+                  h('span', { className: 'ds-ml-2' }, task.name ?? task.taskId),
+                  task.workspace?.branch ? h('span', { className: 'ax-fact-chip ds-ml-2' }, task.workspace.branch) : null,
+                  (task.checkpoints ?? []).length > 0 ? h('span', { className: 'ax-fact-chip' }, `cp:${task.checkpoints.length}`) : null,
+                  task.merge?.status ? h('span', { className: 'ax-fact-chip', 'data-tone': task.merge.status === 'merged' ? 'ok' : 'bad' }, task.merge.status) : null,
+                  h('span', { className: 'ax-row-meta ds-ml-auto' },
+                    `verify: ${task.verify?.source ?? UNKNOWN} → ${task.verify?.passed === true ? 'PASS' : task.verify?.passed === false ? 'FAIL' : UNKNOWN}`
+                    + (task.review?.verdict ? ` · review: ${task.review.verdict}` : ''))),
+                detailTask === task.taskId
+                  ? h(TaskWorktreeSection, { task, replaySeq: null, commands, onCommand, busy })
+                  : null))))))
       }
 
       /** Compact sidebar status: what the workspace is doing, nothing more. */

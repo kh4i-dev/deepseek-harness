@@ -82,11 +82,16 @@ export function createCommandPlane(options = {}) {
       case 'task.reassign': return handleReassign(ctx, payload)
       case 'task.resume': return handleResume(ctx, payload)
       case 'task.cancel': return handleCancel(ctx, payload)
+      case 'task.checkpoint': return handleCheckpoint(ctx, payload)
+      case 'task.rollback': return handleRollback(ctx, payload)
+      case 'task.merge': return handleMerge(ctx, payload)
+      case 'task.pr': return handleCreatePullRequest(ctx, payload)
       case 'dispatch.pause': return handlePause(ctx, payload)
       case 'dispatch.resume': return handleResumeDispatch(ctx, payload)
       case 'worker.stop': return handleWorkerStop(ctx, payload)
       case 'desktop.release': return handleDesktopRelease(ctx, payload)
       case 'runtime.emergencyStop': return handleEmergencyStop(ctx, payload)
+      case 'sandbox.toggleFullAccess': return handleToggleFullAccess(ctx, payload)
       case 'adapter.describe': return handleAdapterDescribe(ctx)
       case 'adapter.test': return handleAdapterTest(ctx, payload)
       case 'adapter.disable': return handleAdapterToggle(ctx, payload, true)
@@ -192,6 +197,23 @@ async function loadTask(ctx, taskId) {
 function requireEngine(ctx, method, command) {
   if (!hasFunction(ctx.engine, method)) return fail(CommandCode.UNSUPPORTED, `${command} needs engine.${method}, which this deployment does not expose; nothing was dispatched`)
   return null
+}
+
+async function verifyTaskFence(ctx, task, expectedFence, { requireRunning = false } = {}) {
+  const leaseRecord = await ctx.leases.get(task.taskId)
+  const engineAttempt = Number(task.attempts ?? 0)
+  if (leaseRecord?.lease) {
+    return ctx.leaseManager.verify({ taskId: task.taskId, fence: expectedFence })
+  }
+  const statusOk = !requireRunning || task.status === 'running'
+  if (statusOk && Number.isInteger(expectedFence) && engineAttempt >= 1 && expectedFence === engineAttempt) {
+    return { ok: true, lease: null, engineAuthority: { taskId: task.taskId, attempt: engineAttempt } }
+  }
+  return fail(
+    CommandCode.STALE_FENCE,
+    `task ${task.taskId} holds no command-plane lease and expectedFence ${expectedFence} does not match the engine dispatch attempt ${engineAttempt}`,
+    { attempt: engineAttempt, status: task.status },
+  )
 }
 
 async function handleAssign(ctx, payload) {
@@ -308,6 +330,177 @@ async function handleCancel(ctx, payload) {
   return ok({ taskId: task.taskId, status: task.status, evidence: out.evidence })
 }
 
+async function handleCheckpoint(ctx, payload) {
+  const blocked = requireEngine(ctx, 'checkpointTask', 'task.checkpoint')
+  if (blocked) return blocked
+  const loaded = await loadTask(ctx, payload.taskId)
+  if (!loaded.ok) return loaded.result
+  const task = loaded.task
+  let verified = null
+  if (payload.expectedFence !== undefined) {
+    verified = await verifyTaskFence(ctx, task, payload.expectedFence)
+    if (!verified.ok) return verified
+  }
+  let out
+  try {
+    out = await ctx.engine.checkpointTask(task.taskId, {
+      message: payload.message ?? undefined,
+      requestId: payload.requestId,
+      fence: verified?.lease?.fence ?? verified?.engineAuthority?.attempt ?? null,
+    })
+  } catch (error) {
+    return fail(CommandCode.BLOCKED, error?.message ?? 'checkpoint failed', { engineErrorCode: error?.code ?? null })
+  }
+  if (!out || out.ok !== true) {
+    return fail(CommandCode.BLOCKED, out?.reason ?? out?.error ?? out?.message ?? 'checkpoint failed', { engine: out ?? null })
+  }
+  return ok({
+    taskId: task.taskId,
+    sha: out.sha ?? out.checkpoint?.sha ?? null,
+    ref: out.ref ?? out.checkpoint?.ref ?? null,
+    turn: out.turn ?? out.checkpoint?.turn ?? null,
+    changed: out.changed ?? null,
+    checkpoint: out.checkpoint ?? out,
+  })
+}
+
+async function handleRollback(ctx, payload) {
+  const blocked = requireEngine(ctx, 'rollbackTask', 'task.rollback')
+  if (blocked) return blocked
+  if (payload.toCheckpoint === undefined && payload.sha === undefined) {
+    return fail(CommandCode.INVALID_COMMAND, 'task.rollback requires either toCheckpoint or sha')
+  }
+  const loaded = await loadTask(ctx, payload.taskId)
+  if (!loaded.ok) return loaded.result
+  const task = loaded.task
+  const verified = await verifyTaskFence(ctx, task, payload.expectedFence)
+  if (!verified.ok) return verified
+  const fence = verified.lease?.fence ?? verified.engineAuthority?.attempt ?? null
+  let out
+  try {
+    out = await ctx.engine.rollbackTask(task.taskId, {
+      toCheckpoint: payload.toCheckpoint,
+      sha: payload.sha,
+      requestId: payload.requestId,
+      fence,
+    })
+  } catch (error) {
+    return fail(CommandCode.BLOCKED, error?.message ?? 'rollback failed', { engineErrorCode: error?.code ?? null })
+  }
+  if (!out || out.ok !== true) {
+    return fail(CommandCode.BLOCKED, out?.reason ?? out?.error ?? out?.message ?? 'rollback failed', { engine: out ?? null })
+  }
+  return ok({
+    taskId: task.taskId,
+    fence,
+    sha: out.sha ?? null,
+    toCheckpoint: payload.toCheckpoint ?? null,
+    rollback: out,
+  })
+}
+
+async function handleMerge(ctx, payload) {
+  const blocked = requireEngine(ctx, 'mergeTask', 'task.merge')
+  if (blocked) return blocked
+  const loaded = await loadTask(ctx, payload.taskId)
+  if (!loaded.ok) return loaded.result
+  const task = loaded.task
+  let verified = null
+  if (payload.expectedFence !== undefined) {
+    verified = await verifyTaskFence(ctx, task, payload.expectedFence)
+    if (!verified.ok) return verified
+  }
+  let out
+  try {
+    out = await ctx.engine.mergeTask(task.taskId, {
+      targetBranch: payload.targetBranch,
+      requestId: payload.requestId,
+      fence: verified?.lease?.fence ?? verified?.engineAuthority?.attempt ?? null,
+    })
+  } catch (error) {
+    if (error?.code === 'MERGE_CONFLICT') {
+      return fail(CommandCode.CONFLICT, error.message, {
+        mergeCode: 'MERGE_CONFLICT',
+        conflicts: error.detail?.conflicts ?? error.conflicts ?? [],
+      })
+    }
+    return fail(CommandCode.BLOCKED, error?.message ?? 'merge failed', { engineErrorCode: error?.code ?? null })
+  }
+  if (out?.code === 'MERGE_CONFLICT') {
+    return fail(CommandCode.CONFLICT, out.reason ?? `merge conflict while merging task ${task.taskId}`, {
+      mergeCode: 'MERGE_CONFLICT',
+      conflicts: out.conflicts ?? [],
+      branch: out.branch ?? null,
+      targetBranch: out.targetBranch ?? null,
+      engine: out,
+    })
+  }
+  if (!out || out.ok !== true) {
+    return fail(CommandCode.BLOCKED, out?.reason ?? out?.error ?? out?.message ?? 'merge failed', { engine: out ?? null })
+  }
+  return ok({
+    taskId: task.taskId,
+    sha: out.sha ?? null,
+    branch: out.branch ?? null,
+    targetBranch: out.targetBranch ?? null,
+    merge: out,
+  })
+}
+
+async function handleCreatePullRequest(ctx, payload) {
+  const blocked = requireEngine(ctx, 'createTaskPullRequest', 'task.pr')
+  if (blocked) return blocked
+  const loaded = await loadTask(ctx, payload.taskId)
+  if (!loaded.ok) return loaded.result
+  const task = loaded.task
+  let out
+  try {
+    out = await ctx.engine.createTaskPullRequest(task.taskId, {
+      title: payload.title,
+      body: payload.body,
+      base: payload.base,
+      requestId: payload.requestId,
+    })
+  } catch (error) {
+    return fail(CommandCode.BLOCKED, error?.message ?? 'pull request creation failed', { engineErrorCode: error?.code ?? null })
+  }
+  if (!out || out.ok !== true) {
+    return fail(CommandCode.BLOCKED, out?.reason ?? out?.error ?? out?.message ?? 'pull request creation failed', { engine: out ?? null })
+  }
+  return ok({
+    taskId: task.taskId,
+    url: out.url ?? null,
+    branch: out.branch ?? null,
+    base: out.base ?? null,
+    title: out.title ?? null,
+    pr: out,
+  })
+}
+
+async function handleToggleFullAccess(ctx, payload) {
+  const blocked = requireEngine(ctx, 'setFullAccessMode', 'sandbox.toggleFullAccess')
+  if (blocked) return blocked
+  let out
+  try {
+    out = await ctx.engine.setFullAccessMode({
+      enabled: payload.enabled,
+      reason: payload.reason,
+      requestId: payload.requestId,
+      by: ctx.principal?.id ?? 'supervisor',
+    })
+  } catch (error) {
+    return fail(CommandCode.BLOCKED, error?.message ?? 'failed to toggle full access mode', { engineErrorCode: error?.code ?? null })
+  }
+  if (!out || out.ok === false) {
+    return fail(CommandCode.BLOCKED, out?.reason ?? out?.error ?? 'failed to toggle full access mode', { engine: out ?? null })
+  }
+  return ok({
+    enabled: out.enabled ?? payload.enabled,
+    reason: payload.reason,
+    evidence: out.evidence ?? out,
+  })
+}
+
 async function handleAdapterDescribe(ctx) {
   if (!hasFunction(ctx.adapterRegistry, 'describe')) return fail(CommandCode.UNSUPPORTED, 'adapter.describe needs an engine adapter registry')
   const adapters = ctx.adapterRegistry.describe()
@@ -369,17 +562,8 @@ async function handleWorkerStop(ctx, payload) {
   const loaded = await loadTask(ctx, payload.taskId)
   if (!loaded.ok) return loaded.result
   const task = loaded.task
-  const leaseRecord = await ctx.leases.get(payload.taskId)
-  const engineAttempt = Number(task.attempts ?? 0)
-  let verified
-  if (leaseRecord?.lease) {
-    verified = await ctx.leaseManager.verify({ taskId: payload.taskId, fence: payload.expectedFence })
-    if (!verified.ok) return verified
-  } else if (task.status === 'running' && Number.isInteger(payload.expectedFence) && engineAttempt >= 1 && payload.expectedFence === engineAttempt) {
-    verified = { ok: true, lease: null, engineAuthority: { taskId: payload.taskId, attempt: engineAttempt } }
-  } else {
-    return fail(CommandCode.STALE_FENCE, `task ${payload.taskId} holds no command-plane lease and expectedFence ${payload.expectedFence} does not match the engine dispatch attempt ${engineAttempt}`, { attempt: engineAttempt, status: task.status })
-  }
+  const verified = await verifyTaskFence(ctx, task, payload.expectedFence, { requireRunning: true })
+  if (!verified.ok) return verified
   if (!hasFunction(ctx.runtime, 'handles')) return fail(CommandCode.UNSUPPORTED, 'worker.stop needs runtime.handles, which this deployment does not expose; no process was signalled')
   const handles = await ctx.runtime.handles(payload.taskId)
   if (!Array.isArray(handles)) return fail(CommandCode.BLOCKED, 'runtime did not return the handles it owns for this task')
