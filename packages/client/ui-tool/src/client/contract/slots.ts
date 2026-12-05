@@ -2,7 +2,7 @@
 import type {
   FactoryComponentPropsOf, HostObservable, InjectFace, PropsLocale, PropsRenderFactories,
   PropsRenderSlots, PropsRuntime, ScopeStandardProps, SessionIdOf,
-} from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
   OpenFileOptions, PreparingToolCall, StartedToolCall,
@@ -14,12 +14,11 @@ import type { AskUserQuestionAnswerItem, AskUserQuestionItem } from '@deepseek-a
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { ToolFileInjected } from '../tool/file-menu.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /**
-     * Key by wire name, including custom tools. Use `key: '<tool name>'`; a typo never renders.
-     * Occupied keys replace the view; unclaimed keys use the generic row. Owner
-     * phase data includes `name` and lazy `args`; preparing arguments may be incomplete.
+     * Key by wire name, including custom tools; a typo never renders. Unclaimed keys use the generic row.
+     * Use `key: '<tool name>'` to replace the view; phase data has `name` and lazy, possibly partial `args`.
      */
     'tool.call.toolview': {
       kind: 'keyed'
@@ -151,7 +150,7 @@ export type ToolHostInfoInjected = {
 /** Owner data plus slot-injected disclosure, without the standard kit supplied by the Factory itself. */
 export type ToolTreeOwnerProps = Omit<PropsRuntime<'conversation.chat.node', 'tool-call'>, keyof ScopeStandardProps<'session'>>
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotFactoryMap {
     /** One Tool call-tree implementation shared by Chat and Tool Activity. */
     'tool.call.tree': {
