@@ -13,6 +13,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { TeamTaskId } from './types.ts'
 import type {
   CreateTeamTaskRequest,
+  TeamDispatchSnapshot,
+  TeamGateSnapshot,
   TeamTaskSnapshot,
   TeamTaskView,
   UpdateTeamTaskRequest,
@@ -116,6 +118,123 @@ export class TeamTaskBoard {
    * @returns the committed next task revision.
    */
   async update(
+    caller: Agent,
+    root: Agent,
+    request: UpdateTeamTaskRequest,
+    signal?: AbortSignal,
+  ): Promise<TeamTaskView> {
+    if (request.action === 'settle_attempt') return this.settleAttempt(caller, root, request, signal)
+    if (request.action === 'gate_create') return this.createGate(caller, root, request, signal)
+    if (request.action === 'gate_resolve') return this.resolveGate(caller, root, request, signal)
+    return this.updateTask(caller, root, request, signal)
+  }
+
+  /**
+   * Settle one dispatch attempt: mark it succeeded or failed and optionally
+   * reopen the task for re-dispatch on failure.
+   */
+  private async settleAttempt(
+    caller: Agent, root: Agent, request: UpdateTeamTaskRequest, signal?: AbortSignal,
+  ): Promise<TeamTaskView> {
+    return this.journal.transact(root.id, async () => {
+      signal?.throwIfAborted()
+      const state = this.state(root)
+      if (request.dispatchId === undefined || request.dispatchStatus === undefined) {
+        throw new TeamError('settle_attempt requires dispatch_id and dispatch_status', 'TEAM_INVALID_ARGUMENT')
+      }
+      const dispatch = state.dispatches.find(d => d.id === request.dispatchId)
+      if (dispatch === undefined) throw new TeamError(`dispatch "${request.dispatchId}" not found`, 'TEAM_TASK_NOT_FOUND')
+      if (dispatch.status !== 'dispatched') throw new TeamError(`dispatch "${dispatch.id}" is already ${dispatch.status}`, 'TEAM_TASK_BLOCKED')
+      const callerName = this.ctx.subagents.namesOf(caller).self
+      const settledDispatch: TeamDispatchSnapshot = {
+        ...dispatch,
+        status: request.dispatchStatus,
+        ...callerName === caller.id ? {} : { ownerName: callerName },
+      }
+      this.ctx.subagents.rootOf(caller)
+      await this.journal.appendDispatchAndFlush(root, settledDispatch)
+      if (request.dispatchStatus === 'failed') {
+        const task = state.tasks.find(t => t.id === dispatch.taskId)
+        if (task !== undefined && task.status === 'in_progress') {
+          const reopened: TeamTaskSnapshot = { ...task, status: 'pending', revision: task.revision + 1 }
+          await this.journal.appendAndFlush(root, reopened)
+          return projectTaskView(state, reopened)
+        }
+      }
+      const settledTask = state.tasks.find(t => t.id === dispatch.taskId)
+      if (settledTask === undefined) throw new TeamError(`task "${dispatch.taskId}" not found`, 'TEAM_TASK_NOT_FOUND')
+      return projectTaskView(state, settledTask)
+    })
+  }
+
+  /** Create a decision gate that blocks a task until the Lead resolves it. */
+  private async createGate(
+    caller: Agent, root: Agent, request: UpdateTeamTaskRequest, signal?: AbortSignal,
+  ): Promise<TeamTaskView> {
+    return this.journal.transact(root.id, async () => {
+      signal?.throwIfAborted()
+      const state = this.state(root)
+      if (!state.enabled) throw new TeamError('enable Agent Teams first', 'TEAM_DISABLED')
+      if (request.gateQuestion === undefined || request.gateOptions === undefined) {
+        throw new TeamError('gate_create requires gate_question and gate_options', 'TEAM_INVALID_ARGUMENT')
+      }
+      if (request.taskId === undefined && request.expectedRevision === undefined) {
+        throw new TeamError('gate_create requires task_id', 'TEAM_INVALID_ARGUMENT')
+      }
+      const taskId = request.taskId
+      const task = state.tasks.find(t => t.id === taskId)
+      if (task === undefined) throw new TeamError(`team task "${taskId}" not found`, 'TEAM_TASK_NOT_FOUND')
+      const gateId = brandString<import('./types.ts').TeamGateId>(`gate-${state.nextGateNumber}`)
+      const gate: TeamGateSnapshot = {
+        id: gateId,
+        taskId,
+        question: requiredText(request.gateQuestion, 'gate_question', 2000),
+        options: request.gateOptions.map(o => requiredText(o, 'gate_option', 200)),
+        status: 'open',
+      }
+      this.ctx.subagents.rootOf(caller)
+      await this.journal.appendGateAndFlush(root, gate)
+      return projectTaskView(state, task)
+    })
+  }
+
+  /**
+   * Resolve one open decision gate. First resolution wins; a repeat of the
+   * same value is a success, a different value is a conflict.
+   */
+  private async resolveGate(
+    caller: Agent, root: Agent, request: UpdateTeamTaskRequest, signal?: AbortSignal,
+  ): Promise<TeamTaskView> {
+    return this.journal.transact(root.id, async () => {
+      signal?.throwIfAborted()
+      const state = this.state(root)
+      if (!state.enabled) throw new TeamError('enable Agent Teams first', 'TEAM_DISABLED')
+      if (request.gateResolution === undefined) {
+        throw new TeamError('gate_resolve requires gate_resolution', 'TEAM_INVALID_ARGUMENT')
+      }
+      const gates = state.gates.filter(g => g.status === 'open' && g.taskId === request.taskId)
+      if (gates.length === 0) throw new TeamError(`no open gate for task "${request.taskId}"`, 'TEAM_TASK_NOT_FOUND')
+      const gate = gates[0]
+      if (gate === undefined) throw new TeamError(`no open gate for task "${request.taskId}"`, 'TEAM_TASK_NOT_FOUND')
+      if (gate.resolution !== undefined) {
+        if (gate.resolution === request.gateResolution) return projectTaskView(state, this.gateTask(state, gate))
+        throw new TeamError(`gate "${gate.id}" already resolved with "${gate.resolution}"`, 'TEAM_GATE_ANSWER_CONFLICT')
+      }
+      const resolvedGate: TeamGateSnapshot = { ...gate, resolution: request.gateResolution, status: 'resolved' }
+      this.ctx.subagents.rootOf(caller)
+      await this.journal.appendGateAndFlush(root, resolvedGate)
+      return projectTaskView(state, this.gateTask(state, gate))
+    })
+  }
+
+  /** Resolve the task a gate belongs to, failing loud when the gate references a missing task. */
+  private gateTask(state: TeamState, gate: TeamGateSnapshot): TeamTaskView {
+    const task = state.tasks.find(t => t.id === gate.taskId)
+    if (task === undefined) throw new TeamError(`task "${gate.taskId}" not found`, 'TEAM_TASK_NOT_FOUND')
+    return projectTaskView(state, task)
+  }
+
+  private async updateTask(
     caller: Agent,
     root: Agent,
     request: UpdateTeamTaskRequest,

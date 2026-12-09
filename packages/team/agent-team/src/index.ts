@@ -20,7 +20,7 @@ import type {
 } from './types.ts'
 
 export type * from './types.ts'
-export { TeamId, TeamMessageId, TeamTaskId } from './types.ts'
+export { TeamId, TeamMessageId, TeamTaskId, TeamDispatchId, TeamGateId } from './types.ts'
 export { TeamError } from './error.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -49,11 +49,13 @@ export class TeamService extends TypertRemoteService {
   static Config: z<Config> = z.object({
     maxTasks: z.number().step(1).min(1).default(DEFAULT_MAX_TASKS),
     defaultEnabled: z.boolean().default(false),
+    durabilityMode: z.union(['sync', 'async', 'exit']).default('sync'),
   })
 
   private projection!: ProjectionHandle<TeamProjectionState>
   private readonly maxTasks: number
   private readonly defaultEnabled: boolean
+  private readonly durabilityMode: 'sync' | 'async' | 'exit'
   private journal!: TeamJournal
   private tasks!: TeamTaskBoard
 
@@ -69,13 +71,19 @@ export class TeamService extends TypertRemoteService {
     }
     this.maxTasks = positiveLimit('maxTasks', config.maxTasks ?? DEFAULT_MAX_TASKS)
     this.defaultEnabled = config.defaultEnabled ?? false
+    this.durabilityMode = config.durabilityMode ?? 'sync'
   }
 
   protected async [Service.init](): Promise<void> {
     const ctx = this.ctx
     this.projection = await ctx.sessionProjections.register(teamProjectionDefinition)
-    this.journal = new TeamJournal(ctx, this.projection)
+    this.journal = new TeamJournal(ctx, this.projection, this.durabilityMode)
     this.tasks = new TeamTaskBoard(ctx, this.journal, this.maxTasks)
+    if (this.durabilityMode !== 'sync') {
+      // Teardown drains pending async flushes before the plugin's services die;
+      // the effect's dispose runs during fiber disposal.
+      ctx.effect(() => Promise.resolve((): Promise<void> => this.journal.drainFlushes()), 'agent-team: drain pending journal flushes')
+    }
     if (this.defaultEnabled) {
       ctx.on('agent/created', async ({ agent, source, signal }) => {
         // Child activation ownership is registered after agent/created settles.

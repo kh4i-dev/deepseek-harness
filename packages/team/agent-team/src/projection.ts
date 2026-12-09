@@ -5,6 +5,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionEvent, SessionEventMap, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import type {
+  TeamDispatchSnapshot,
+  TeamGateSnapshot,
   TeamId,
   TeamProjection,
   TeamTaskSnapshot,
@@ -37,6 +39,41 @@ const teamTaskSnapshotSchema = z.object({
   message: 'task ownerName requires ownerId',
 }) as z.ZodType<TeamTaskSnapshot>
 
+const numericDispatchIdPattern = /^dispatch-(\d+)$/u
+const teamDispatchIdSchema = z.string().min(1).refine((value) => {
+  const match = numericDispatchIdPattern.exec(value)
+  return match === null || Number.isSafeInteger(Number(match[1]))
+}, { message: 'numeric dispatch id suffix must be a safe integer' }).transform(value => brandString<import('./types.ts').TeamDispatchId>(value))
+
+const teamDispatchSnapshotSchema = z.object({
+  id: teamDispatchIdSchema,
+  taskId: teamTaskIdSchema,
+  status: z.enum(['dispatched', 'succeeded', 'failed']),
+  ownerId: sessionIdSchema,
+  ownerName: z.string().min(1).optional(),
+}).strict() as z.ZodType<TeamDispatchSnapshot>
+
+const teamGateSnapshotSchema = z.object({
+  id: z.string().min(1).transform(value => brandString<import('./types.ts').TeamGateId>(value)),
+  taskId: teamTaskIdSchema,
+  question: z.string().min(1),
+  options: z.array(z.string().min(1)),
+  resolution: z.string().min(1).optional(),
+  status: z.enum(['open', 'resolved']),
+}).strict() as z.ZodType<TeamGateSnapshot>
+
+const teamDispatchEventSchema = z.object({
+  version: z.literal(1),
+  teamId: teamIdSchema,
+  dispatch: teamDispatchSnapshotSchema,
+}).strict() as z.ZodType<SessionEventMap['team/dispatch']>
+
+const teamGateEventSchema = z.object({
+  version: z.literal(1),
+  teamId: teamIdSchema,
+  gate: teamGateSnapshotSchema,
+}).strict() as z.ZodType<SessionEventMap['team/gate']>
+
 const teamEventSelectorSchema = z.object({
   version: nonNegativeSafeInteger,
   teamId: teamIdSchema,
@@ -58,6 +95,12 @@ export interface TeamState {
   readonly id: TeamId
   readonly tasks: readonly TeamTaskSnapshot[]
   readonly nextTaskNumber: number
+  /** Dispatch attempts keyed by dispatch id; latest snapshot per attempt. */
+  readonly dispatches: readonly TeamDispatchSnapshot[]
+  readonly nextDispatchNumber: number
+  /** Decision gates keyed by gate id; latest snapshot per gate. */
+  readonly gates: readonly TeamGateSnapshot[]
+  readonly nextGateNumber: number
 }
 
 /**
@@ -72,6 +115,10 @@ export function emptyTeamState(rootId: SessionId, inheritedEventCount = 0): Team
     id: brandString<TeamId>(rootId),
     tasks: [],
     nextTaskNumber: 1,
+    dispatches: [],
+    nextDispatchNumber: 1,
+    gates: [],
+    nextGateNumber: 1,
   }
 }
 
@@ -89,11 +136,15 @@ const teamProjectionEntrySchema = z.object({
   id: teamIdSchema,
   tasks: z.array(teamTaskSnapshotSchema),
   nextTaskNumber: positiveSafeInteger,
+  dispatches: z.array(teamDispatchSnapshotSchema).default([]),
+  nextDispatchNumber: positiveSafeInteger.default(1),
+  gates: z.array(teamGateSnapshotSchema).default([]),
+  nextGateNumber: positiveSafeInteger.default(1),
   failure: z.string().optional(),
-}).strict() as z.ZodType<TeamProjectionState>
+}).strict() as unknown as z.ZodType<TeamProjectionState>
 
 /** Decode one persisted Team value and retain the schema failure as its cause. */
-function parsePersisted<T>(type: 'team/task' | 'team/mode', schema: z.ZodType<T>, value: unknown): T {
+function parsePersisted<T>(type: 'team/task' | 'team/mode' | 'team/dispatch' | 'team/gate', schema: z.ZodType<T>, value: unknown): T {
   try {
     return schema.parse(value)
   } catch (error: unknown) {
@@ -107,7 +158,20 @@ function applyProjectionEvent(state: TeamProjectionState, event: SessionEvent): 
       if (event.seq < state.inheritedEventCount) return state
       return { ...state, ...parsePersisted(event.type, teamModeSchema, event.data) }
     }
-    if (state.failure !== undefined || event.type !== 'team/task') return state
+    if (state.failure !== undefined) return state
+    if (event.type === 'team/dispatch') {
+      const selector = parsePersisted(event.type, teamEventSelectorSchema, event.data)
+      if (selector.teamId !== state.id) return state
+      if (selector.version !== 1) throw new Error(`unsupported dispatch version ${String(selector.version)}`)
+      return applyDispatch(state, parsePersisted(event.type, teamDispatchEventSchema, event.data).dispatch)
+    }
+    if (event.type === 'team/gate') {
+      const selector = parsePersisted(event.type, teamEventSelectorSchema, event.data)
+      if (selector.teamId !== state.id) return state
+      if (selector.version !== 1) throw new Error(`unsupported gate version ${String(selector.version)}`)
+      return applyGate(state, parsePersisted(event.type, teamGateEventSchema, event.data).gate)
+    }
+    if (event.type !== 'team/task') return state
     const selector = parsePersisted(event.type, teamEventSelectorSchema, event.data)
     if (selector.teamId !== state.id) return state
     if (selector.version !== 2) {
@@ -118,6 +182,24 @@ function applyProjectionEvent(state: TeamProjectionState, event: SessionEvent): 
     /* v8 ignore next -- the owned Team transition throws Error instances. */
     return { ...state, failure: state.failure ?? (error instanceof Error ? error.message : String(error)) }
   }
+}
+
+function applyDispatch(state: TeamProjectionState, dispatch: TeamDispatchSnapshot): TeamProjectionState {
+  const index = state.dispatches.findIndex(candidate => candidate.id === dispatch.id)
+  const nextDispatchNumber = Math.max(
+    state.nextDispatchNumber,
+    (Number(numericDispatchIdPattern.exec(dispatch.id)?.[1]) || 0) + 1,
+  )
+  return { ...state, dispatches: replaceAt(state.dispatches, index, dispatch), nextDispatchNumber }
+}
+
+function applyGate(state: TeamProjectionState, gate: TeamGateSnapshot): TeamProjectionState {
+  const index = state.gates.findIndex(candidate => candidate.id === gate.id)
+  const nextGateNumber = Math.max(
+    state.nextGateNumber,
+    (Number(/^gate-(\d+)$/.exec(gate.id)?.[1]) || 0) + 1,
+  )
+  return { ...state, gates: replaceAt(state.gates, index, gate), nextGateNumber }
 }
 
 function replaceAt<T>(items: readonly T[], index: number, item: T): T[] {
@@ -206,7 +288,7 @@ export function teamProjectionView(state: TeamProjectionState): TeamProjection {
  */
 export const teamProjectionDefinition = {
   key: 'agentTeam',
-  stateVersion: 7,
+  stateVersion: 8,
   stateSchema: teamProjectionEntrySchema,
   init: (header, inheritedEventCount: SessionLogOffset) => emptyTeamState(header.id, inheritedEventCount),
   apply: applyProjectionEvent,

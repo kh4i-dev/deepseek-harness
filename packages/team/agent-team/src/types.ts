@@ -28,6 +28,30 @@ export function TeamTaskId(id: string): TeamTaskId {
   return id as TeamTaskId
 }
 
+/** Stable identifier for one dispatch attempt of a Team task. */
+export type TeamDispatchId = Branded<'TeamDispatchId'>
+
+/**
+ * Brand a dispatch attempt id.
+ * @param id - Team-local dispatch identity.
+ * @returns the same string branded as a Team dispatch identity.
+ */
+export function TeamDispatchId(id: string): TeamDispatchId {
+  return id as TeamDispatchId
+}
+
+/** Stable identifier for one decision gate in a Team. */
+export type TeamGateId = Branded<'TeamGateId'>
+
+/**
+ * Brand a decision gate id.
+ * @param id - Team-local gate identity.
+ * @returns the same string branded as a Team gate identity.
+ */
+export function TeamGateId(id: string): TeamGateId {
+  return id as TeamGateId
+}
+
 /** Stable identifier for one durable peer message. */
 export type TeamMessageId = Branded<'TeamMessageId'>
 
@@ -72,6 +96,41 @@ export interface TeamTaskSnapshot {
   readonly ownerName?: string
   readonly blockedBy: TeamTaskId[]
   readonly writeScopes: string[]
+}
+
+/** Lifecycle of one dispatch attempt. */
+export type TeamDispatchStatus = 'dispatched' | 'succeeded' | 'failed'
+
+/**
+ * One execution attempt of a Team task on a live Agent. Separates the
+ * work item (task) from each try so stale results cannot settle the
+ * wrong attempt and retries address a specific dispatch.
+ */
+export interface TeamDispatchSnapshot {
+  readonly id: TeamDispatchId
+  readonly taskId: TeamTaskId
+  readonly status: TeamDispatchStatus
+  /** Live Agent identity that received this dispatch attempt. */
+  readonly ownerId: SessionId
+  /** Agent path captured at dispatch; absent on unnamed dispatches. */
+  readonly ownerName?: string
+}
+
+/** Lifecycle of one decision gate. */
+export type TeamGateStatus = 'open' | 'resolved'
+
+/**
+ * A blocking question owned by the Team Lead that holds one task
+ * until resolved. First resolution wins; a repeat of the same value
+ * is a success, a different value is a conflict.
+ */
+export interface TeamGateSnapshot {
+  readonly id: TeamGateId
+  readonly taskId: TeamTaskId
+  readonly question: string
+  readonly options: string[]
+  readonly resolution?: string
+  readonly status: TeamGateStatus
 }
 
 /** Runtime-enriched task view returned to tools and hosts. */
@@ -132,12 +191,20 @@ declare module '@deepseek-ai/dsh-llm' {
   }
 }
 
+/** Durability mode for Team journal writes. */
+export type DurabilityMode = 'sync' | 'async' | 'exit'
+
 /** Team-service defaults and deployment limits. */
 export interface Config {
   /** Enable new roots without a saved selection before their first step; defaults to false. Resumes retain saved mode. */
   readonly defaultEnabled?: boolean
   /** Maximum non-deleted tasks retained by one Team. */
   readonly maxTasks?: number
+  /**
+   * Durability mode for journal writes. `sync` flushes after every write
+   * (default); `async` flushes without blocking; `exit` only at teardown.
+   */
+  readonly durabilityMode?: DurabilityMode
 }
 
 /** Input for creating one shared task. */
@@ -158,6 +225,9 @@ export type TeamTaskAction =
   | 'reopen'
   | 'reassign'
   | 'delete'
+  | 'settle_attempt'
+  | 'gate_create'
+  | 'gate_resolve'
 
 /** Compare-and-set mutation of one shared task. */
 export interface UpdateTeamTaskRequest {
@@ -169,6 +239,13 @@ export interface UpdateTeamTaskRequest {
   readonly blockedBy?: readonly TeamTaskId[]
   readonly writeScopes?: readonly string[]
   readonly owner?: SessionId
+  /** Dispatch fields for `settle_attempt`. */
+  readonly dispatchId?: TeamDispatchId
+  readonly dispatchStatus?: 'succeeded' | 'failed'
+  /** Gate fields for `gate_create` / `gate_resolve`. */
+  readonly gateQuestion?: string
+  readonly gateOptions?: readonly string[]
+  readonly gateResolution?: string
 }
 
 declare module '@deepseek-ai/dsh-session/types' {
@@ -179,6 +256,10 @@ declare module '@deepseek-ai/dsh-session/types' {
     'team/member': { version: 2; teamId: TeamId; member: TeamMemberSnapshot }
     /** Whole shared-task value, stored only in the Team Lead Session. */
     'team/task': { version: 2; teamId: TeamId; task: TeamTaskSnapshot }
+    /** One dispatch attempt lifecycle, stored only in the Team Lead Session. */
+    'team/dispatch': { version: 1; teamId: TeamId; dispatch: TeamDispatchSnapshot }
+    /** One decision gate lifecycle, stored only in the Team Lead Session. */
+    'team/gate': { version: 1; teamId: TeamId; gate: TeamGateSnapshot }
     /** Historical mailbox enqueue; new sends use the target Agent inbox. */
     'team/message/queued': { version: 2; teamId: TeamId; message: TeamMessageSnapshot }
     /** Historical acknowledgement that the target Session recorded a queued message. */
