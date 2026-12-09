@@ -20,7 +20,7 @@ import { turnBoundaryProjectionDefinition } from './projection.ts'
 
 export * from './runtime-types.ts'
 export * from './types.ts'
-export { AgentModel, modelSelectionProjectionDefinition, installModelSelection } from './model-selection.ts'
+export { AgentModel, applyConfiguredModelSelection, modelSelectionProjectionDefinition, installModelSelection } from './model-selection.ts'
 export type { ModelSelectionProjectionState } from './model-selection.ts'
 export type * from './projection.ts'
 export * from './consumed-work.ts'

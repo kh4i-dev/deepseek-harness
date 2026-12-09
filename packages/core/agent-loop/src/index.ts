@@ -19,10 +19,9 @@ import type {
   CreateAgentOptions,
   ResumeAgentOptions,
   SessionStartSource,
-  ModelSelection,
   ModelSelectionProjectionState,
 } from '@deepseek-ai/dsh-agent'
-import { modelSelectionProjectionDefinition } from '@deepseek-ai/dsh-agent'
+import { applyConfiguredModelSelection, modelSelectionProjectionDefinition } from '@deepseek-ai/dsh-agent'
 import { errorChain, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { interruptedTurnClosers, SessionLogOffset, SessionPreparation } from '@deepseek-ai/dsh-session'
 import type { Session, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
@@ -371,14 +370,11 @@ export class AgentLoop extends Service implements AgentFactory {
   private applyConfiguredRoute(agent: Agent, options: AgentOptions): void {
     const { provider, model, reasoningEffort } = options
     if (!provider || !model) return
-    const previous = agent.model.current()
-    const selection: ModelSelection = { provider, model, ...reasoningEffort === undefined ? {} : { reasoningEffort } }
-    if (selection.reasoningEffort === undefined && previous !== undefined
-      && previous.provider === selection.provider && previous.model === selection.model
-      && previous.reasoningEffort !== undefined) {
-      selection.reasoningEffort = previous.reasoningEffort
-    }
-    agent.model.select(selection)
+    applyConfiguredModelSelection(agent, {
+      provider,
+      model,
+      ...reasoningEffort === undefined ? {} : { reasoningEffort },
+    })
   }
 
   /** Report a contained declarative-start failure to identity-bound consumers. */

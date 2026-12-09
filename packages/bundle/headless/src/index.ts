@@ -16,7 +16,7 @@ import z from '@deepseek-ai/schemastery'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Agent, AgentOptions } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
-import { installModelSelection } from '@deepseek-ai/dsh-agent'
+import { applyConfiguredModelSelection, installModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-fs'
 import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -341,17 +341,9 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
   // that DOES configure one has to join it here first
   // (@deepseek-ai/dsh-agent-preset-registry README, "Composing a child agent").
   const setup = (agentCtx: Context, agent: Agent): void => {
-    // A resumed Session continues with this run's configured model.
-    if (config.sessionId !== undefined) {
-      const previous = agent.model.current()
-      const configured = { ...selection }
-      if (configured.reasoningEffort === undefined && previous !== undefined
-        && previous.provider === configured.provider && previous.model === configured.model
-        && previous.reasoningEffort !== undefined) {
-        configured.reasoningEffort = previous.reasoningEffort
-      }
-      agent.model.select(configured)
-    }
+    // The configured route seeds the model selection; a recorded failover or
+    // UI route in the resumed Session survives instead of being overwritten.
+    applyConfiguredModelSelection(agent, selection)
     installModelSelection(agentCtx)
   }
   const sessionId = brandString<SessionId>(config.sessionId ?? `session-${randomUUID()}`)

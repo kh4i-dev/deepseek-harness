@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/llm/llm-failover/README.md
+/:
+  en: 0e2bcffdee44a16d
+  zh: 86cc9418afcd704e
+/deepseek-ai-dsh-llm-failover:
+  en: 0ec0c15a36ebf9ec
+  zh: fd5ade583924d96e
+/deepseek-ai-dsh-llm-failover/summary:
+  en: d5841333d4d8ae08
+  zh: b82b655c2d4d3fce
+/deepseek-ai-dsh-llm-failover/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: d152484eb41ac6b4
+/deepseek-ai-dsh-llm-failover/use-this-package:
+  en: e8d47b9b094eea91
+  zh: 02f38938637cb7ed
+/deepseek-ai-dsh-llm-failover/use-this-package/when-to-choose-it:
+  en: 694803ff417c830b
+  zh: 724a00b479ea7a8c
+/deepseek-ai-dsh-llm-failover/use-this-package/minimal-configuration:
+  en: 9bcd2401258b66c8
+  zh: bd39e88a84382799
+/deepseek-ai-dsh-llm-failover/understand-the-implementation:
+  en: b6313389955681a1
+  zh: 77ddc9fe40119bb7
+/deepseek-ai-dsh-llm-failover/understand-the-implementation/source-map:
+  en: ae69b7b6a6816e7d
+  zh: 540b3f21b8d4d8ad
+/deepseek-ai-dsh-llm-failover/understand-the-implementation/chain-resolution:
+  en: ba5a76a83a29447e
+  zh: 6a39be2f9a42be72
+/deepseek-ai-dsh-llm-failover/further-exploration:
+  en: 3add2c12677a8e70
+  zh: a5816b77d2f4d122
+/deepseek-ai-dsh-llm-failover/model-experience:
+  en: 215e7ba838619b7b
+  zh: 215e7ba838619b7b
+/deepseek-ai-dsh-llm-failover/model-experience/model-route-failover:
+  en: a2f6de2e372d0c82
+  zh: a2f6de2e372d0c82
+/deepseek-ai-dsh-llm-failover/model-experience/model-route-failover/what-the-model-sees:
+  en: 1ff0faed352b2a87
+  zh: e6ba1bbe62a201e9
+/deepseek-ai-dsh-llm-failover/model-experience/model-route-failover/token-effect:
+  en: 9791dc3d0f6df845
+  zh: 991bab0c7231b58f
+/deepseek-ai-dsh-llm-failover/model-experience/model-route-failover/kv-cache-effect:
+  en: b6c8840638abd8c6
+  zh: aa857377f2294bc9
+/deepseek-ai-dsh-llm-failover/known-limitations-and-deferred-work:
+  en: a8188ae0afc3a02b
+  zh: 16d8e64bc2242436
+/deepseek-ai-dsh-llm-failover/known-limitations-and-deferred-work/dev-note:
+  en: d954af8b384ccc48
+  zh: d954af8b384ccc48

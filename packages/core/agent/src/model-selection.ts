@@ -3,7 +3,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { Model, AgentOptions, PreStepDecision } from './runtime-types.ts'
-import type { ModelSelection } from './types.ts'
+import type { Agent, ModelSelection } from './types.ts'
 import { boundContextSummary, createUserMessage, type ContextFormed } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm/types'
@@ -115,9 +115,13 @@ export class AgentModel implements Model {
     this.session.append('model/selection', toSelection(selection.provider, selection.model, selection.reasoningEffort))
   }
 
-  private recordedSelection(): ModelSelection | null {
+  recorded(): Readonly<ModelSelection> | null {
     const state = this.readState()
     return state.pending ?? state.lastUsed
+  }
+
+  private recordedSelection(): ModelSelection | null {
+    return this.recorded()
   }
 }
 
@@ -145,6 +149,46 @@ function modelSwitchNotice(previous: ModelSelection, selected: ModelSelection) {
       summary: boundContextSummary(`${from} → ${to}`),
     },
   })
+}
+
+/**
+ * Apply one configured route's explicit effort to the Agent's model selection
+ * when the Session records that same route. The recorded route is read from
+ * committed events (the projection fold is lazy, so a setup-time projection
+ * read may still see unseeded state): a failover or UI choice recorded in the
+ * Session survives resume and restore, and the live options fallback serves an
+ * unrecorded session, so this helper records nothing on such a session.
+ * @param agent - the Agent whose model selection is configured.
+ * @param configured - the complete configured selection.
+ * @returns whether a selection update was recorded.
+ */
+export function applyConfiguredModelSelection(agent: Agent, configured: Readonly<ModelSelection>): boolean {
+  const { provider, model, reasoningEffort } = configured
+  if (provider === '' || model === '') return false
+  let lastSelection: { seq: number; route: ModelSelection } | undefined
+  let lastHeader: { seq: number; route: ModelSelection } | undefined
+  for (const event of agent.session.snapshotEvents()) {
+    if (event.type === 'model/selection') {
+      lastSelection = { seq: event.seq, route: event.data }
+    } else if (event.type === 'request/header') {
+      lastHeader = { seq: event.seq, route: event.data.header.config }
+    }
+  }
+  let recordedRoute: ModelSelection | undefined
+  if (lastSelection !== undefined && (lastHeader === undefined || lastSelection.seq > lastHeader.seq)) {
+    recordedRoute = lastSelection.route
+  } else if (lastHeader !== undefined) {
+    recordedRoute = lastHeader.route
+  }
+  if (recordedRoute === undefined
+    || recordedRoute.provider !== provider || recordedRoute.model !== model) return false
+  if (reasoningEffort === undefined) return false
+  const previous = agent.model.current()
+  const selection: ModelSelection = { provider, model, reasoningEffort }
+  if (previous !== undefined && previous.provider === selection.provider
+    && previous.model === selection.model && previous.reasoningEffort === selection.reasoningEffort) return false
+  agent.model.select(selection)
+  return true
 }
 
 /**

@@ -69,6 +69,15 @@ export interface Model {
    * @param selection - complete provider, model, and optional explicit effort.
    */
   select(selection: Readonly<ModelSelection>): void
+
+  /**
+   * The Session's recorded selection without the Agent's live options fallback:
+   * the pending choice when one is recorded, else the last used route, else
+   * nothing. Composition and config code reads this to respect an in-flight
+   * failover or UI choice instead of re-recording a configured route over it.
+   * @returns a detached recorded selection, or null when the Session records none.
+   */
+  recorded(): Readonly<ModelSelection> | null
 }
 
 /** Agent-owned access to pending work; concrete storage belongs to the driver. */
@@ -146,7 +155,7 @@ export type PreStepDecision =
   }
 
 /** Action returned by a listener that owns model-request recovery. */
-export type RequestErrorAction = { kind: 'retry' } | undefined
+export type RequestErrorAction = { kind: 'retry'; selection?: ModelSelection } | undefined
 
 /** Why a session lifecycle began; seeded creates are `startup`, while persisted loads are `resume`. */
 export type SessionStartSource = 'startup' | 'resume' | 'clear' | 'compact'

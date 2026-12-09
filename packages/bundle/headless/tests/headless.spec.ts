@@ -908,12 +908,11 @@ describe('headless runner', () => {
     await test.ctx.fiber.dispose()
   })
 
-  it.each(['test-model', 'other-model'])('restores explicit effort only for the declared route (%s)', async (savedModel) => {
+  it.each(['test-model', 'other-model'])('keeps the recorded selection across resume (%s)', async (savedModel) => {
     const test = await bench({
       afterPrompt(session, message, agent) {
         expect(agent.model.current()).toEqual({
-          provider: 'test-provider', model: 'test-model',
-          ...savedModel === 'test-model' ? { reasoningEffort: 'high' } : {},
+          provider: 'test-provider', model: savedModel, reasoningEffort: 'high',
         })
         appendTurn(session, 1, message, 'resumed answer', true)
       },

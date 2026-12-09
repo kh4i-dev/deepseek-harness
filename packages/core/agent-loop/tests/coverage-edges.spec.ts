@@ -298,6 +298,29 @@ describe('request-error action edges', () => {
     const end = agent.session.snapshotEvents().findLast(e => e.type === 'turn/end')
     expect(end?.type === 'turn/end' && end.data.reason.kind).toBe('aborted')
   })
+
+  it('a retry action with a selection moves the retry onto the new route', async () => {
+    const { LlmError } = await import('@deepseek-ai/dsh-llm')
+    const adapter = new MockAdapter([
+      () => { throw new LlmError('primary down', 'SERVER') },
+      textResponse('fallback ok'),
+    ])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('retry-new-route'), { provider: 'mock', model: 'primary' })
+    ctx.on('agent/request-error', async ({ agent: subject }) => {
+      subject.model.select({ provider: 'mock', model: 'fallback' })
+      return { kind: 'retry', selection: { provider: 'mock', model: 'fallback' } }
+    })
+
+    send(agent, 'go')
+    await agent.whenIdle()
+
+    expect(adapter.requests).toHaveLength(2)
+    expect(adapter.requests[1].provider).toBe('mock')
+    expect(adapter.requests[1].model).toBe('fallback')
+    const end = agent.session.snapshotEvents().findLast(e => e.type === 'turn/end')
+    expect(end?.type === 'turn/end' && end.data.reason.kind).toBe('completed')
+  })
 })
 
 describe('stream failure edges', () => {
