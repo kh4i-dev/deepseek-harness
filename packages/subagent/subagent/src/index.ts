@@ -76,6 +76,7 @@ import type { SubagentDescendantListEntry } from './list-children.ts'
 import { subagentIdentityProjectionDefinition, subagentTimingProjectionDefinition } from './projection.ts'
 import { subagentCatalogProjectionDefinition } from './catalog.ts'
 import { ROOT_AGENT_NAME } from './names.ts'
+import { sweepOrphanWorktrees } from './worktree.ts'
 
 export type {} from './catalog.ts'
 export type {} from './projection.ts'
@@ -100,6 +101,7 @@ export type {
   ResolvedSubagentStartRequest,
   SubagentStopReason,
   SubagentStopReasonMap,
+  WorktreeIsolation,
 } from './types.ts'
 export {
   foldSubagentDescriptor,
@@ -114,6 +116,7 @@ export type {
 } from './descriptor.ts'
 export { STRUCTURED_OUTPUT_TOOL } from './structured.ts'
 export { SubagentError, type SubagentErrorCode } from './error.ts'
+export { createActivationWorktree, sweepOrphanWorktrees, type WorktreeResource } from './worktree.ts'
 export { assertSubagentMaxDepth, delegationDepthOf } from './depth.ts'
 export {
   appendDelegatedPolicyOverrides,
@@ -221,6 +224,21 @@ export class SubagentRuntime extends TypertRemoteService {
     await ctx.sessionProjections.register(subagentTimingProjectionDefinition)
     const identityProjection = await ctx.sessionProjections.register(subagentIdentityProjectionDefinition)
     if (ctx.fiber.uid === null) return
+    // Boot hygiene: settle worktree activations a crashed process left behind.
+    // The sweep is synchronous and small (one readdir plus a few git calls per
+    // orphan), so awaiting it here cannot delay startup meaningfully.
+    const sweepSignal = new AbortController()
+    ctx.effect(() => () => sweepSignal.abort(new Error('subagents sweep cancelled on disposal')), 'subagents.sweepSignal()')
+    try {
+      const cleaned = sweepOrphanWorktrees(sweepSignal.signal)
+      if (cleaned > 0) {
+        this.ctx.logger.warn(`subagents: cleaned ${cleaned} orphaned worktree activation(s) left by a crashed process`)
+      }
+    } catch (error: unknown) {
+      // Best-effort hygiene: an unreadable temp directory or an aborted sweep
+      // must not fail the boot; the next boot sweeps again.
+      this.ctx.logger.warn(`subagents: orphan worktree sweep skipped: ${error instanceof Error ? error.message : String(error)}`)
+    }
     ctx.inject(['agents'], (childCtx: Context) => {
       const manager = new SubagentManager(childCtx, {
         identityOf: session => identityProjection.stateOf(session).identity,
@@ -667,6 +685,7 @@ export class SubagentRuntime extends TypertRemoteService {
       { when: request.agentOptions !== undefined, cap: 'agentOptions' },
       { when: request.outputSchema !== undefined, cap: 'outputSchema' },
       { when: request.maxDepth !== undefined, cap: 'depthLimit' },
+      { when: request.isolation === 'worktree', cap: 'worktreeIsolation' },
     ]
     for (const { when, cap } of needs) {
       if (when && !provider.capabilities[cap]) {
