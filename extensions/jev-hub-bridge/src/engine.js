@@ -2018,7 +2018,13 @@ export class BridgeEngine {
     if (reqMode === 'worktree' && !isGit) {
       return { ok: false, status: 422, code: 'NOT_A_GIT_REPO', error: 'worktree mode requires a Git repository (enable initGit or pick a Git repo)' }
     }
-    const nextMode = reqMode === 'shared' ? 'shared' : reqMode === 'worktree' ? 'worktree' : (isGit ? 'worktree' : 'shared')
+    // R2: 'auto' (UI goal không khai mode) KHÔNG được đè mode launcher — nếu
+    // đè, mỗi goal vào workspace non-git hạ toàn bộ engine về shared và tắt
+    // worktree isolation của các goal sau (đã tái hiện runtime: boot worktree
+    // → goal non-git → dispatch shared). 'auto' kế thừa mode hiện hành;
+    // non-git + worktree hiện hành → allocator fail-loud NOT_A_GIT cho task
+    // đó thay vì âm thầm shared.
+    const nextMode = reqMode === 'shared' ? 'shared' : reqMode === 'worktree' ? 'worktree' : this.workspaceMode
 
     this.dirs = { ...this.dirs, dshWork: resolved }
     this.policy = resolvePolicyConfig({ dirs: this.dirs, scratchRoot: this._scratchRoot })

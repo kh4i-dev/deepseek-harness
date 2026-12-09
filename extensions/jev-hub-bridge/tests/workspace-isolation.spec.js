@@ -95,6 +95,48 @@ describe('worktree-mode dispatch (P2)', () => {
     }
   })
 
+  it('R2 negative: an auto-workspace goal on a non-git dir is blocked fail-loud and never downgrades the engine mode', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-wt-'))
+    const repo = path.join(home, 'repo')
+    fs.mkdirSync(repo, { recursive: true })
+    git(repo, ['init'])
+    git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example', 'commit', '--allow-empty', '-m', 'init'])
+    const nonGit = path.join(home, 'plain')
+    fs.mkdirSync(nonGit, { recursive: true })
+
+    const dirs = { workRoot: path.join(home, 'work'), dshWork: repo }
+    const store = seedStore(path.join(home, 'bridge'), 't1')
+    const engine = new BridgeEngine({
+      store,
+      dshExecutor: { isAlive: () => false, dispose() {} },
+      dispatcherExecutor: { available: true, async execute() { return { ok: true, stoppedBy: 'final', usedTokens: 1, turns: 1, toolCalls: 0, receipts: [] } } },
+      dirs,
+      workspaceMode: 'worktree',
+      log: () => {},
+      maxWorkers: 1,
+    })
+    try {
+      // UI goal trỏ workspace non-git KHÔNG khai mode ('auto'): mode launcher
+      // phải được giữ — trước vá, setProject hạ engine về shared âm thầm.
+      const set = engine.setProject({ dir: nonGit })
+      expect(set.ok).toBe(true)
+      expect(engine.workspaceMode).toBe('worktree')
+
+      // Dispatch task trên workspace non-git ở mode worktree → allocator
+      // fail-loud NOT_A_GIT → task blocked có lý do, không âm thầm chạy shared.
+      const task = store.getTask('t1')
+      await engine.dispatchTask(task)
+      const blocked = store.getTask('t1')
+      expect(['blocked', 'failed']).toContain(blocked.status)
+      expect(String(blocked.statusReason ?? '') + JSON.stringify(blocked.workspaceError ?? {})).toContain('WORKSPACE_NOT_GIT')
+      expect(engine.workspaceMode).toBe('worktree')
+    } finally {
+      await engine.stop?.()
+      store.close?.()
+      fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 })
+    }
+  })
+
   it('R1: a failed task retains its worktree with a label until GC releases it', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-wt-'))
     const repo = path.join(home, 'repo')
