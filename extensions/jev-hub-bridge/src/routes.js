@@ -1,17 +1,82 @@
 // routes.js — Bridge route handler, MỘT NGUỒN cho loopback server (driver,
 // Bearer token) và same-origin webServer route (UI, Peer cookie). Test dùng
 // CÙNG factory này qua createBridgeHttpServer — route thật, không bản sao.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { buildOrchestrationProjection } from './projection.js'
 import { buildOrchestrationViews, buildGraphV2, eventsUpto, UNKNOWN } from './orchestration-views.js'
 import { HTTP_STATUS_BY_CODE, supervisorPrincipal } from './command-plane/host-mount.js'
 import { ADAPTER_IDS, UnknownAdapterError, adapterDisabledState, describeAdapter, probeAdapter } from './adapter-registry.js'
 import { buildUnifiedPermissionDock, deriveFullAccessState } from './permission-dock.js'
+import { planGoalWithModel } from './goal-planner.js'
+import { NimClient } from './nim-client.js'
+import { isGitRepository } from './workspace-allocator.js'
+
+function resolvePlannerNim(engine, requestedModel) {
+  const baseNim = engine?.dispatcher?.nim ?? null
+  if (!baseNim) return null
+  const modelId = typeof requestedModel === 'string' ? requestedModel.trim() : ''
+  if (!modelId || modelId === baseNim.model) return baseNim
+  return new NimClient({
+    apiKey: baseNim.apiKey,
+    baseUrl: baseNim.baseUrl,
+    model: modelId,
+    timeoutMs: baseNim.timeoutMs,
+    maxRetries: baseNim.maxRetries,
+    maxConcurrent: baseNim.maxConcurrent,
+    circuitThreshold: baseNim.circuitThreshold,
+  })
+}
+
+/**
+ * Same-origin SSE stream handler for `/axio-bridge/stream?since=<seq>`.
+ * Emits initial catch-up events, live journal events via `store.onEvent`, and keeps alive every 15s.
+ */
+export function handleSseStream({ req, res, query, store }) {
+  const sinceRaw = query?.get?.('since') ?? req?.headers?.['last-event-id'] ?? '0'
+  const since = Math.max(0, Number.isFinite(Number(sinceRaw)) ? Number(sinceRaw) : 0)
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-transform',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no',
+  })
+  const initPayload = {
+    headSeq: store.eventSeq,
+    events: store.eventsSince(since, 5000),
+  }
+  res.write(`id: ${store.eventSeq}\nevent: init\ndata: ${JSON.stringify(initPayload)}\n\n`)
+  const off = store.onEvent((ev) => {
+    if (res.writableEnded || res.destroyed) return
+    try {
+      res.write(`id: ${ev.seq}\nevent: journal\ndata: ${JSON.stringify(ev)}\n\n`)
+    } catch { /* socket closed concurrently */ }
+  })
+  const heartbeat = setInterval(() => {
+    if (res.writableEnded || res.destroyed) return
+    try { res.write(': ping\n\n') } catch { /* socket closed concurrently */ }
+  }, 15_000)
+  heartbeat.unref?.()
+  let closed = false
+  const cleanup = () => {
+    if (closed) return
+    closed = true
+    clearInterval(heartbeat)
+    try { off?.() } catch { /* ignore */ }
+  }
+  req?.on?.('close', cleanup)
+  res?.on?.('close', cleanup)
+  return cleanup
+}
 
 const BYOA_META = {
   'claude-code': { kind: 'byoa-cli', displayName: 'Claude Code', description: 'Claude Code CLI (BYOA subprocess adapter)' },
   codex: { kind: 'byoa-cli', displayName: 'Codex CLI', description: 'OpenAI Codex CLI (BYOA subprocess adapter)' },
   opencode: { kind: 'byoa-cli', displayName: 'OpenCode CLI', description: 'OpenCode CLI (BYOA subprocess adapter)' },
   'gemini-cli': { kind: 'byoa-cli', displayName: 'Gemini CLI', description: 'Gemini CLI (BYOA subprocess adapter)' },
+  antigravity: { kind: 'byoa-cli', displayName: 'Antigravity (agy)', description: 'Google Antigravity CLI (BYOA subprocess adapter)' },
 }
 
 async function listAdaptersWithProbes(engine, events) {
@@ -126,28 +191,170 @@ async function listAdaptersWithProbes(engine, events) {
  * @param {Function|null} [o.getDshApprovals] Optional callback returning pending DSH approval interactions.
  * @returns {(ctx: { method: string, pathname: string, query: URLSearchParams, body: object, sameOrigin?: boolean }) => Promise<{ status: number, body: object }>} Route handler.
  */
-export function createBridgeHandler({ store, engine, commandPlane, instanceId, surfaceExtras = null, getDshApprovals = null }) {
+function probeDirectoryGit(dirPath) {
+  const isGit = isGitRepository(dirPath)
+  let branch = null
+  if (isGit) {
+    try {
+      const out = execFileSync('git', ['-C', dirPath, 'rev-parse', '--abbrev-ref', 'HEAD'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      }).trim()
+      branch = out && out !== 'HEAD' ? out : null
+    } catch {
+      branch = null
+    }
+  }
+  return { isGit, branch }
+}
+
+function listFsRoots() {
+  if (process.platform !== 'win32') return ['/']
+  const roots = []
+  for (let code = 67; code <= 90; code += 1) {
+    const drive = `${String.fromCharCode(code)}:\\`
+    try {
+      if (fs.existsSync(drive)) roots.push(drive)
+    } catch { /* unavailable drive */ }
+  }
+  return roots
+}
+
+const BROWSE_SKIP = new Set(['.git', 'node_modules', '$RECYCLE.BIN', 'System Volume Information'])
+
+function buildProjectsPayload(engine, listHostWorkspaces) {
+  const active = typeof engine?.getProjectInfo === 'function'
+    ? engine.getProjectInfo()
+    : {
+        path: path.resolve(engine?.dirs?.dshWork ?? process.cwd()),
+        name: path.basename(engine?.dirs?.dshWork ?? process.cwd()),
+        ...probeDirectoryGit(engine?.dirs?.dshWork ?? process.cwd()),
+        workspaceMode: engine?.workspaceMode ?? 'shared',
+        maxWorkers: engine?.maxWorkers ?? 2,
+      }
+  const activeNorm = path.resolve(active.path).toLowerCase()
+  const rawList = typeof listHostWorkspaces === 'function' ? listHostWorkspaces() : []
+  const seen = new Set()
+  const workspaces = []
+  const pushEntry = (entry) => {
+    if (!entry?.path) return
+    const resolved = path.resolve(entry.path)
+    const key = resolved.toLowerCase()
+    if (seen.has(key)) return
+    seen.add(key)
+    const exists = fs.existsSync(resolved)
+    const git = exists ? probeDirectoryGit(resolved) : { isGit: false, branch: null }
+    workspaces.push({
+      id: entry.id ?? null,
+      title: entry.title || path.basename(resolved) || resolved,
+      path: resolved,
+      exists,
+      isGit: git.isGit,
+      branch: git.branch,
+      active: key === activeNorm,
+    })
+  }
+  pushEntry({ id: null, title: active.name, path: active.path })
+  for (const w of rawList) pushEntry(w)
+  for (const g of engine?.store?.state?.goals ?? []) {
+    if (typeof g?.projectDir === 'string' && g.projectDir.trim() && fs.existsSync(g.projectDir)) {
+      pushEntry({ id: null, path: g.projectDir })
+    }
+  }
+  return { ok: true, active, workspaces, cwd: process.cwd() }
+}
+
+function syncRequestedProjectDir(engine, body) {
+  const rawDir = typeof body?.cwd === 'string' && body.cwd.trim()
+    ? body.cwd.trim()
+    : (typeof body?.projectDir === 'string' && body.projectDir.trim() ? body.projectDir.trim() : null)
+  if (!rawDir || typeof engine?.setProject !== 'function') return { ok: true }
+  const current = engine?.getProjectInfo?.()?.path
+  if (current && path.resolve(current).toLowerCase() === path.resolve(rawDir).toLowerCase()) {
+    return { ok: true }
+  }
+  const hasRunning = Array.isArray(engine?.store?.state?.tasks)
+    && engine.store.state.tasks.some((t) => t.status === 'running' || t.status === 'verifying')
+  if (hasRunning) return { ok: true }
+  return engine.setProject({ dir: rawDir, workspaceMode: body?.workspaceMode ?? 'auto' })
+}
+
+export function createBridgeHandler({ store, engine, commandPlane, instanceId, surfaceExtras = null, getDshApprovals = null, listHostWorkspaces = null, registerHostWorkspace = null, listHostLlmCatalog = null }) {
   return async function handle({ method, pathname, query, body }) {
     const json = (code, obj) => ({ status: code, body: obj })
     if (method === 'OPTIONS') return json(204, { ok: true })
     if (method === 'GET' && pathname === '/health') {
       return json(200, { ok: true, bridge: 'jev-hub-bridge', instanceId, pid: process.pid, startedAt: store.state.startedAt, eventSeq: store.eventSeq })
     }
+    if (method === 'POST' && pathname === '/plan') {
+      if (typeof body.text !== 'string' || body.text.trim() === '') return json(400, { ok: false, error: 'thiếu text' })
+      const syncRes = syncRequestedProjectDir(engine, body)
+      if (!syncRes.ok) return json(syncRes.status ?? 422, { ok: false, code: syncRes.code, error: syncRes.error })
+      const planned = await planGoalWithModel({
+        text: body.text,
+        workDir: engine?.dirs?.dshWork ?? null,
+        nim: resolvePlannerNim(engine, body.plannerModel),
+        availableModels: Array.isArray(body.models) ? body.models : [],
+        maxParts: Number.isInteger(body.maxParts) && body.maxParts > 0 ? body.maxParts : 6,
+      })
+      if (!planned.ok) {
+        const status = planned.code === 'PLANNER_UNAVAILABLE' ? 503 : 422
+        return json(status, { ok: false, code: planned.code, error: planned.error })
+      }
+      return json(200, {
+        ok: true,
+        plan: {
+          text: body.text.trim(),
+          parts: planned.parts,
+          plannerModel: planned.plannerModel,
+          usedTokens: planned.usedTokens,
+        },
+      })
+    }
     if (method === 'POST' && pathname === '/goal') {
       if (typeof body.text !== 'string' || body.text.trim() === '') return json(400, { ok: false, error: 'thiếu text' })
-      if (!Array.isArray(body.parts) || body.parts.length === 0) return json(400, { ok: false, error: 'thiếu parts (nghiệp vụ task — routing contract quyết executor)' })
+      const syncRes = syncRequestedProjectDir(engine, body)
+      if (!syncRes.ok) return json(syncRes.status ?? 422, { ok: false, code: syncRes.code, error: syncRes.error })
+      let parts = body.parts
+      let plannedMeta = null
+      if ((!Array.isArray(parts) || parts.length === 0) && body.autoPlan === true) {
+        const planned = await planGoalWithModel({
+          text: body.text,
+          workDir: engine?.dirs?.dshWork ?? null,
+          nim: resolvePlannerNim(engine, body.plannerModel),
+          availableModels: Array.isArray(body.models) ? body.models : [],
+          maxParts: Number.isInteger(body.maxParts) && body.maxParts > 0 ? body.maxParts : 6,
+        })
+        if (!planned.ok) {
+          const status = planned.code === 'PLANNER_UNAVAILABLE' ? 503 : 422
+          return json(status, { ok: false, code: planned.code, error: planned.error })
+        }
+        parts = planned.parts
+        plannedMeta = { plannedBy: 'ai-auto-planner', plannerModel: planned.plannerModel, parts }
+      }
+      if (!Array.isArray(parts) || parts.length === 0) return json(400, { ok: false, error: 'thiếu parts (nghiệp vụ task — routing contract quyết executor)' })
       if (body.goalId !== undefined && (typeof body.goalId !== 'string' || !body.goalId.trim())) return json(422, { ok: false, code: 'invalid-goal', error: 'goalId must be a nonempty string' })
       if (body.goalId !== undefined && store.getGoal(body.goalId)) {
         // IDEMPOTENCY ADMISSION: cùng goalId đã nhận ⇒ KHÔNG dispatch lại (GATE 1.5 mục 1).
         return json(409, { ok: false, error: 'goalId đã tồn tại — idempotency admission, không dispatch lại', goalId: String(body.goalId) })
       }
       let admitted
-      try { admitted = engine.acceptGoal({ text: body.text, parts: body.parts, goalId: body.goalId }) } catch (error) {
+      try {
+        admitted = engine.acceptGoal({
+          text: body.text,
+          parts,
+          goalId: body.goalId,
+          projectDir: typeof body.cwd === 'string' && body.cwd.trim() ? body.cwd.trim() : (typeof body.projectDir === 'string' && body.projectDir.trim() ? body.projectDir.trim() : (engine?.dirs?.dshWork ?? null)),
+          sessionId: typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : null,
+          plannerModel: typeof body.plannerModel === 'string' && body.plannerModel.trim() ? body.plannerModel.trim() : (plannedMeta?.plannerModel ?? null),
+        })
+      } catch (error) {
         if (error?.code === 'invalid-goal') return json(422, { ok: false, code: error.code, error: error.message })
         throw error
       }
       const { goal, tasks, duplicate } = admitted
-      return json(202, { ok: true, goalId: goal.goalId, duplicate: duplicate === true, tasks: tasks.map((t) => ({ taskId: t.taskId, executor: t.executor, idempotencyKey: t.idempotencyKey, status: t.status })) })
+      return json(202, { ok: true, goalId: goal.goalId, projectDir: goal.projectDir ?? null, sessionId: goal.sessionId ?? null, duplicate: duplicate === true, ...(plannedMeta ?? {}), tasks: tasks.map((t) => ({ taskId: t.taskId, executor: t.executor, idempotencyKey: t.idempotencyKey, status: t.status })) })
     }
     if (method === 'GET' && pathname === '/projection') {
       return json(200, {
@@ -247,10 +454,155 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         return json(409, { ok: false, code: error?.code ?? 'CHECKPOINTS_FAILED', error: String(error?.message ?? error) })
       }
     }
+    const discardMatch = method === 'POST' ? /^\/tasks\/([^/]+)\/discard$/.exec(pathname) : null
+    if (discardMatch) {
+      const taskId = decodeURIComponent(discardMatch[1])
+      if (typeof engine?.discardTask !== 'function') {
+        return json(501, { ok: false, code: 'NOT_IMPLEMENTED', error: 'engine.discardTask is not implemented in this deployment' })
+      }
+      try {
+        return json(200, engine.discardTask(taskId, { reason: typeof body?.reason === 'string' && body.reason.trim() ? body.reason.trim() : 'discarded by operator' }))
+      } catch (error) {
+        if (error?.code === 'NOT_FOUND' || error?.status === 404) return json(404, { ok: false, code: 'NOT_FOUND', error: String(error.message ?? error) })
+        return json(409, { ok: false, code: error?.code ?? 'DISCARD_FAILED', error: String(error?.message ?? error) })
+      }
+    }
     if (method === 'GET' && pathname === '/adapters') {
       const events = store.eventsSince(0, 200000)
       const adapters = await listAdaptersWithProbes(engine, events)
       return json(200, { ok: true, adapters })
+    }
+    if (method === 'GET' && pathname === '/models') {
+      const events = store.eventsSince(0, 200000)
+      const adapters = await listAdaptersWithProbes(engine, events)
+      const baseNim = engine?.dispatcher?.nim ?? null
+      const nimConfigured = Boolean(baseNim)
+      const defaultModel = baseNim?.model ?? null
+      const hostCatalog = typeof listHostLlmCatalog === 'function'
+        ? await listHostLlmCatalog()
+        : { groups: [], failures: [] }
+      const groups = Array.isArray(hostCatalog?.groups) ? hostCatalog.groups.map((g) => ({
+        id: g.id,
+        name: g.name ?? g.id,
+        models: Array.isArray(g.models) ? [...g.models] : [],
+      })) : []
+      const failures = Array.isArray(hostCatalog?.failures) ? [...hostCatalog.failures] : []
+      const models = []
+      const seenIds = new Set()
+      for (const group of groups) {
+        for (const m of group.models) {
+          if (!m?.id || seenIds.has(m.id)) continue
+          seenIds.add(m.id)
+          models.push({
+            id: m.id,
+            name: m.name ?? m.id,
+            providerId: group.id,
+            providerName: group.name ?? group.id,
+            role: m.description ?? m.badge ?? group.name ?? group.id,
+            available: true,
+            isDefault: defaultModel === m.id,
+          })
+        }
+      }
+      if (defaultModel && !seenIds.has(defaultModel)) {
+        seenIds.add(defaultModel)
+        const fallbackEntry = {
+          id: defaultModel,
+          name: defaultModel,
+          providerId: 'dispatcher',
+          providerName: 'Dispatcher Default',
+          role: 'Configured Dispatcher',
+          available: nimConfigured,
+          isDefault: true,
+        }
+        models.unshift(fallbackEntry)
+        groups.unshift({
+          id: 'dispatcher',
+          name: 'Dispatcher Default',
+          models: [{ id: defaultModel, name: defaultModel, description: 'Configured Dispatcher' }],
+        })
+      }
+      const byoaAgents = adapters
+        .filter((a) => a.kind === 'byoa-cli' || BYOA_META[a.id])
+        .map((a) => ({
+          id: a.id,
+          displayName: a.displayName ?? a.id,
+          available: a.probe?.ok === true && !a.disabled,
+          state: a.disabled ? 'DISABLED' : (a.probe?.state ?? 'UNKNOWN'),
+          detail: a.probe?.detail ?? null,
+        }))
+      return json(200, {
+        ok: true,
+        groups,
+        failures,
+        models,
+        nimConfigured,
+        defaultModel: defaultModel ?? models[0]?.id ?? null,
+        nimModels: models,
+        byoaAgents,
+        runtime: {
+          workspaceMode: engine?.workspaceMode ?? 'shared',
+          maxWorkers: engine?.maxWorkers ?? 2,
+          reviewerMode: engine?.reviewerMode ?? 'deterministic',
+          sidecar: Boolean(engine?.store?.sidecar),
+        },
+        project: typeof engine?.getProjectInfo === 'function' ? engine.getProjectInfo() : null,
+      })
+    }
+    if (method === 'GET' && pathname === '/projects') {
+      return json(200, buildProjectsPayload(engine, listHostWorkspaces))
+    }
+    if (method === 'POST' && pathname === '/projects/select') {
+      if (typeof engine?.setProject !== 'function') {
+        return json(501, { ok: false, code: 'NOT_IMPLEMENTED', error: 'engine.setProject is not implemented' })
+      }
+      const res = engine.setProject({
+        dir: body.path,
+        createDir: body.createDir === true,
+        initGit: body.initGit === true,
+        workspaceMode: body.workspaceMode ?? 'auto',
+      })
+      if (!res.ok) return json(res.status ?? 422, { ok: false, code: res.code, error: res.error })
+      if (typeof registerHostWorkspace === 'function') {
+        await registerHostWorkspace(res.project.path, res.project.name)
+      }
+      return json(200, buildProjectsPayload(engine, listHostWorkspaces))
+    }
+    if (method === 'GET' && pathname === '/fs/browse') {
+      const requested = query.get('path')
+      const target = requested && requested.trim()
+        ? path.resolve(requested.trim())
+        : path.resolve(engine?.dirs?.dshWork ?? os.homedir())
+      if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
+        return json(404, { ok: false, code: 'NOT_FOUND', error: `directory not found: ${target}`, roots: listFsRoots() })
+      }
+      const parentRaw = path.dirname(target)
+      const parent = parentRaw !== target ? parentRaw : null
+      let entries = []
+      try {
+        entries = fs.readdirSync(target, { withFileTypes: true })
+          .filter((e) => e.isDirectory() && !BROWSE_SKIP.has(e.name) && !e.name.startsWith('$'))
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .slice(0, 120)
+          .map((e) => {
+            const full = path.join(target, e.name)
+            return {
+              name: e.name,
+              path: full,
+              isGit: fs.existsSync(path.join(full, '.git')),
+            }
+          })
+      } catch (error) {
+        return json(403, { ok: false, code: 'UNREADABLE', error: String(error?.message ?? error), current: target, parent, roots: listFsRoots(), dirs: [] })
+      }
+      return json(200, {
+        ok: true,
+        current: target,
+        parent,
+        isGit: isGitRepository(target),
+        roots: listFsRoots(),
+        dirs: entries,
+      })
     }
     if (method === 'GET' && pathname === '/permissions/dock') {
       const events = store.eventsSince(0, 200000)
@@ -272,6 +624,35 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         throw error
       }
       return json(200, { ok: true, status: task.status, verdict: task.verdict })
+    }
+    if (method === 'POST' && pathname === '/worktrees/gc') {
+      // R1: dọn các retained worktree (task blocked/failed/rejected) khi operator xác nhận.
+      const released = engine.gcRetainedWorktrees()
+      return json(200, { ok: true, released })
+    }
+    if (method === 'GET' && pathname === '/swarm/messages') {
+      const goalId = query.get('goalId') ?? ''
+      if (!goalId.trim()) return json(400, { ok: false, error: 'thiếu goalId' })
+      const since = Number(query.get('since') ?? 0)
+      const to = query.get('to')
+      const out = engine?.swarm?.read?.({ goalId, sinceSeq: since, to }) ?? { ok: true, goalId, headSeq: store.eventSeq, messages: [] }
+      return json(200, out)
+    }
+    if (method === 'POST' && pathname === '/swarm/message') {
+      if (!engine?.swarm) return json(501, { ok: false, error: 'swarm board unavailable' })
+      try {
+        const res = engine.swarm.post({
+          goalId: body.goalId,
+          taskId: body.taskId ?? null,
+          from: body.from ?? 'operator',
+          to: body.to ?? 'all',
+          topic: body.topic ?? 'contract',
+          body: body.body,
+        })
+        return json(201, res)
+      } catch (error) {
+        return json(422, { ok: false, error: String(error?.message ?? error) })
+      }
     }
     if (method === 'GET' && pathname === '/command/surface') {
       // Surface = những gì plane này thực sự hỗ trợ; UI enable nút theo đây.

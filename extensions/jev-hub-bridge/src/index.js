@@ -51,7 +51,8 @@ import { createBridgeHttpServer } from './http-server.js'
 import { resolveBridgeToken } from './bridge-auth.js'
 import { resolveScratchRoot, resolveDshIsolation, isolationEvidence } from './isolation.js'
 import { resolvePolicyConfig } from './policy.js'
-import { createBridgeHandler } from './routes.js'
+import { resolveWorkspaceMode } from './workspace-allocator.js'
+import { createBridgeHandler, handleSseStream } from './routes.js'
 import { createCommandPlane, createBridgeStorePorts, createBridgeEnginePorts, createAdmissionPort, createBridgeRuntimePort, createHandoffPorts, createRolePolicy } from './command-plane/index.js'
 
 export const name = 'jev-hub-bridge'
@@ -117,6 +118,28 @@ export function apply(ctx) {
   }
   log('boot', instanceId, 'home=', axioHome, sidecarRuntime ? `sidecar=127.0.0.1:${sidecarRuntime.port}` : 'sidecar=off')
 
+  // P2 phase-2: single-instance guard — một lock với PID còn sống nghĩa là
+  // bridge khác đang sở hữu home này; refuse boot thay vì đua dispatch trên
+  // hai instance (đã gặp: instance zombie chạy mode=shared/dirs mặc định).
+  const instanceLockPath = path.join(axioHome, 'bridge-instance.lock')
+  try {
+    const existingLock = fs.existsSync(instanceLockPath)
+      ? JSON.parse(fs.readFileSync(instanceLockPath, 'utf8'))
+      : null
+    if (existingLock?.pid && existingLock.pid !== process.pid) {
+      let alive = true
+      try { process.kill(existingLock.pid, 0) } catch { alive = false }
+      if (alive) {
+        throw new Error(`bridge home already owned by a live bridge instance pid=${existingLock.pid} bootedAt=${existingLock.bootAt ?? 'unknown'}; refuse to start`)
+      }
+    }
+    fs.writeFileSync(instanceLockPath, `${JSON.stringify({ pid: process.pid, bootAt: new Date().toISOString() })}\n`)
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('bridge home already owned')) throw error
+    // Lock hỏng/không đọc được không được chặn boot: journal vẫn có writer lock riêng.
+    log('instance lock skipped:', error?.message ?? String(error))
+  }
+
   // ISOLATION (GATE 2.1 P0 — fail-closed): scratch root + DSH home resolve MỘT lần
   // ở boot. Task B sẽ bị blocked có cấu trúc ở dispatch nếu isolation không hợp lệ.
   const scratchResolved = resolveScratchRoot({ env })
@@ -151,7 +174,23 @@ export function apply(ctx) {
     env,
     log,
   })
-  engine = new BridgeEngine({ store, dshExecutor, dispatcherExecutor, dirs, log, isolation: isolationEvidence(isolation), scratchRoot, maxWorkers: Number(env.AXIO_MAX_WORKERS ?? 2) })
+  engine = new BridgeEngine({
+    store,
+    dshExecutor,
+    dispatcherExecutor,
+    dirs,
+    log,
+    isolation: isolationEvidence(isolation),
+    scratchRoot,
+    env,
+    // P2: truyền workspace mode tường minh thay vì dựa vào env fallback của
+    // Engine — launcher đã resolve mode (worktree/shared) và log nó.
+    workspaceMode: resolveWorkspaceMode({ env }),
+    maxWorkers: Number(env.AXIO_MAX_WORKERS ?? 2),
+    retainWorktree: env.AXIO_RETAIN_WORKTREE !== '0',
+    autoCheckpoint: env.AXIO_AUTO_CHECKPOINT !== '0',
+  })
+  log('workspaceMode=', engine.workspaceMode, 'dshWork=', dirs.dshWork, 'workRoot=', dirs.workRoot, `pid=${process.pid} engine=${engine.engineTag}`)
 
   // P4 E02: bridge journal events broadcast qua Cordis event system — plugin
   // Observability tiêu thụ như derived telemetry (không tạo state owner thứ hai).
@@ -286,7 +325,11 @@ export function apply(ctx) {
     const method = req.method ?? 'GET'
     const url = new URL(req.url ?? '/', 'http://same-origin.invalid')
     const sub = url.pathname.startsWith('/axio-bridge/') ? url.pathname.slice('/axio-bridge'.length) : url.pathname
-    const writePath = method === 'POST' && (sub === '/goal' || sub === '/command')
+    if (method === 'GET' && sub === '/stream') {
+      handleSseStream({ req, res, query: url.searchParams, store })
+      return
+    }
+    const writePath = method === 'POST' && (sub === '/goal' || sub === '/command' || sub === '/plan' || sub === '/swarm/message' || sub === '/projects/select')
     if (method !== 'GET' && method !== 'HEAD' && !writePath) {
       res.writeHead(405, { allow: 'GET, HEAD, POST', 'cache-control': 'no-store' })
       res.end()
@@ -307,7 +350,63 @@ export function apply(ctx) {
     res.end(method === 'HEAD' ? undefined : payload)
   }
 
-  const handle = createBridgeHandler({ store, engine, commandPlane, instanceId, surfaceExtras })
+  const listHostLlmCatalog = async () => {
+    try {
+      const llm = ctx.get('llm')
+      if (!llm || typeof llm.listProviders !== 'function' || typeof llm.listModels !== 'function') {
+        return { groups: [], failures: [] }
+      }
+      const providers = llm.listProviders()
+      const settled = await Promise.all(providers.map(async (provider) => {
+        try {
+          const models = await llm.listModels(provider.id)
+          const entries = (Array.isArray(models) ? models : []).map((m) => ({
+            id: m.id,
+            name: m.name ?? m.id,
+            ...(m.description !== undefined ? { description: m.description } : {}),
+            ...(m.badge !== undefined ? { badge: m.badge } : {}),
+          }))
+          return { kind: 'group', group: { id: provider.id, name: provider.name ?? provider.id, models: entries } }
+        } catch (error) {
+          return {
+            kind: 'failure',
+            failure: { id: provider.id, name: provider.name ?? provider.id, message: error instanceof Error ? error.message : String(error) },
+          }
+        }
+      }))
+      return {
+        groups: settled.filter((r) => r.kind === 'group' && r.group.models.length > 0).map((r) => r.group),
+        failures: settled.filter((r) => r.kind === 'failure').map((r) => r.failure),
+      }
+    } catch {
+      return { groups: [], failures: [] }
+    }
+  }
+
+  const listHostWorkspaces = () => {
+    try {
+      const reg = ctx.get('workspaceRegistry')
+      const items = typeof reg?.list === 'function' ? reg.list() : []
+      return items.map((w) => ({ id: w.id, title: w.title, path: w.path }))
+    } catch {
+      return []
+    }
+  }
+  const registerHostWorkspace = async (dirPath, title) => {
+    try {
+      const reg = ctx.get('workspaceRegistry')
+      if (typeof reg?.create !== 'function') return null
+      const norm = String(dirPath).toLowerCase()
+      const existing = (typeof reg.list === 'function' ? reg.list() : []).find((w) => String(w.path).toLowerCase() === norm)
+      if (existing) return { id: existing.id, title: existing.title, path: existing.path }
+      const created = await reg.create(dirPath, title)
+      return created ? { id: created.id, title: created.title, path: created.path } : null
+    } catch {
+      return null
+    }
+  }
+
+  const handle = createBridgeHandler({ store, engine, commandPlane, instanceId, surfaceExtras, listHostWorkspaces, registerHostWorkspace, listHostLlmCatalog })
 
   // Mount server NGAY. ctx.effect(fn) gọi fn NGAY để LẤY disposer (hợp đồng
   // cordis — observed 15/11: disposer chạy ngay nếu viết nhầm () => {cleanup};

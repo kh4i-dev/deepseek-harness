@@ -25,6 +25,7 @@ export const BLOCKERS = {
   LLM_REVIEW_ERROR: 'llm-review-error', // layer-2 LLM review error/timeout/unavailable — fail-closed
   LLM_REVIEW_REJECTED: 'llm-review-rejected', // layer-2 LLM reviewer rejected or inconclusive
   MODEL_INDEPENDENCE_VIOLATION: 'model-independence-violation', // task model equals reviewer model
+  PLANNED_SHA_MISMATCH: 'planned-sha-mismatch', // đĩa không khớp planned sha256 (reconcile ambiguous) — P1 fail-closed
 }
 
 /**
@@ -49,6 +50,18 @@ export function reviewTaskBDiff({ task, spec, verify, artifact }) {
   const workspace = artifact?.workspace
   if (workspace?.complete !== true) blockers.push({ code: 'inventory-incomplete', detail: workspace?.reason ?? 'before/after workspace inventory unavailable; external effects UNKNOWN' })
   else for (const change of workspace.outOfScope ?? []) blockers.push({ code: BLOCKERS.DIFF_OUT_OF_SCOPE, detail: `${change.kind}: ${change.path}` })
+
+  // (P1 fail-closed) đĩa không khớp planned sha256 của một side effect nào:
+  // verify và diff có thể nhìn ổn, nhưng planned-vs-disk lệch nghĩa là không
+  // chứng minh được write nào đã xảy ra theo hợp đồng — chặn trước khi chấm.
+  for (const effect of task?.sideEffects ?? []) {
+    if (effect.reconcileState === 'ambiguous') {
+      blockers.push({
+        code: BLOCKERS.PLANNED_SHA_MISMATCH,
+        detail: `${effect.path}: expected ${String(effect.expectedSha256 ?? '').slice(0, 12)} differs from disk (reconcile state ambiguous)`,
+      })
+    }
+  }
 
   // (c) verification evidence hợp lệ — verify node chạy thật + mọi check ok.
   const verifyOk = verify?.passed === true
