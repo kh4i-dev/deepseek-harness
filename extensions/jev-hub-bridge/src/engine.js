@@ -942,6 +942,21 @@ export class BridgeEngine {
     task.lease = { owner: this.store.state.instanceId, pid: process.pid, acquiredAt: Date.now(), expiresAt: Date.now() + 120000 }
     this.store.upsertTask(task)
 
+    // R3 Dispatch Ledger (single choke-point): Task ≠ Dispatch — mỗi attempt
+    // mở một dispatch record durable; executor nhận (dispatchId, baseRev) và
+    // kết quả CHỈ được nghiệm thu qua settleAttempt cùng dispatchId. Kết quả
+    // stale/giả bị chặn fail-closed (stale-rejected), không ghi đè đĩa.
+    const dispatchId = `disp-${task.taskId}-${task.attempts}`
+    task.dispatchRecord = {
+      dispatchId, attemptNo: task.attempts, baseRev: task.revision,
+      executorKind: task.executor, status: 'open', openedAt: new Date().toISOString(),
+    }
+    this.ev('team/dispatch', {
+      goalId: task.goalId, taskId: task.taskId,
+      payload: { version: 1, teamId: task.goalId, dispatchId, taskId: task.taskId, attemptNo: task.attempts, baseRev: task.revision ?? 0, executorKind: task.executor, status: 'open' },
+    })
+    this.store.upsertTask(task)
+
     if (task.executor === 'dsh-agent-loop') {
       this.dispatchDsh(task)
     } else if (task.executor === 'axio-dispatcher') {
@@ -1100,6 +1115,36 @@ export class BridgeEngine {
   }
 
   /** Shared post-spawn path for sync (legacy) and async (native) spawns. */
+  /**
+   * R3: cửa nghiệm thu duy nhất của một dispatch. Kết quả chỉ được settle khi
+   * dispatchId khớp dispatch đang mở; lệch/cũ/giả → stale-rejected fail-closed
+   * (chỉ ghi event, KHÔNG chạm đĩa/state của dispatch hiện hành).
+   * @param {object} task - task đang chạy.
+   * @param {string|undefined} dispatchId - dispatchId mà executor trả về.
+   * @param {object} outcome - kết quả attempt (stoppedBy/kind).
+   * @returns true khi settle hợp lệ.
+   */
+  settleAttempt(task, dispatchId, outcome = {}) {
+    const record = task?.dispatchRecord
+    if (!record || record.status !== 'open' || record.dispatchId !== dispatchId) {
+      this.ev('team/dispatch', {
+        goalId: task?.goalId, taskId: task?.taskId,
+        payload: { version: 1, teamId: task?.goalId ?? null, dispatchId: dispatchId ?? null, taskId: task?.taskId ?? null, status: 'stale-rejected', reason: record ? `current=${record.dispatchId} status=${record.status}` : 'unknown dispatch' },
+      })
+      if (task) this.store.upsertTask(task)
+      return false
+    }
+    record.status = 'settled'
+    record.settledAt = new Date().toISOString()
+    record.outcome = outcome.stoppedBy ?? outcome.kind ?? 'done'
+    this.ev('team/dispatch', {
+      goalId: task.goalId, taskId: task.taskId,
+      payload: { version: 1, teamId: task.goalId, dispatchId, taskId: task.taskId, status: 'settled', outcome: record.outcome },
+    })
+    this.store.upsertTask(task)
+    return true
+  }
+
   #attachSpawnedRun(task, run) {
     task.dsh = { ...(task.dsh ?? {}), attempt: task.attempts, pid: run.pid, spawnCount: (task.dsh?.spawnCount ?? 0) + 1, exitCode: null, outPath: run.outPath, errPath: run.errPath }
     // G1.2/G1.3: trace loop ownership ĐỐI XỨNG với đường dispatcher — mỗi attempt
@@ -1155,7 +1200,7 @@ export class BridgeEngine {
     this.store.upsertTask(task)
     let run
     try {
-      run = await this.dispatcher.execute(task, { runId, cwd: workDir, policy: taskPolicy, swarm: this.swarm })
+      run = await this.dispatcher.execute(task, { runId, cwd: workDir, policy: taskPolicy, swarm: this.swarm, dispatch: task.dispatchRecord ? { dispatchId: task.dispatchRecord.dispatchId, baseRev: task.dispatchRecord.baseRev } : undefined })
     } catch (error) {
       task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: 'executor-error' }
       this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
@@ -1164,6 +1209,8 @@ export class BridgeEngine {
       return
     }
     if (this.stopped) return
+    // R3: nghiệm thu dispatch của attempt này tại cửa duy nhất trước khi verify.
+    this.settleAttempt(task, task.dispatchRecord?.dispatchId, { stoppedBy: run.stoppedBy })
     task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: run.stoppedBy }
     // Event ĐÓNG vòng — cặp open/close trong canonical events là trace G1-A01;
     // fold lấy event cuối làm bản ghi owner hiện hành (rebuild giữ được trace).
@@ -1456,6 +1503,9 @@ export class BridgeEngine {
       task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: loopStoppedBy, exitCode: exit.code ?? null, signal: exit.signal ?? null, sessionId: native.sessionId ?? null }
       this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
     }
+    // R3: nghiệm thu dispatch của attempt dsh tại cửa duy nhất (exit 0 = settle;
+    // crash/killed vẫn settle với outcome tương ứng để ledger đóng nhất quán).
+    this.settleAttempt(task, task.dispatchRecord?.dispatchId, { stoppedBy: loopStoppedBy })
     if (exit.code === 0 && !exit.killed) {
       // Xong bình thường — ack journal theo đĩa rồi sang verifying.
       this.setTask(task, 'verifying', 'worker exit 0')
