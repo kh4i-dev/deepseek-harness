@@ -75,7 +75,7 @@ describe('R3 dispatch ledger (default-on)', () => {
       expect(opened).toHaveLength(1)
       expect(settled).toHaveLength(1)
       expect(opened[0].payload.dispatchId).toBe(`disp-${task.taskId}-1`)
-      expect(opened[0].payload.baseRev).toBe(task.revision)
+      expect(opened[0].payload.baseRev).toBe(task.revision ?? 0)
       expect(opened[0].payload.executorKind).toBe('axio-dispatcher')
       expect(settled[0].payload.dispatchId).toBe(opened[0].payload.dispatchId)
       // Executor nhận (dispatchId, baseRev) — hợp đồng R3.
