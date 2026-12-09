@@ -1,0 +1,23 @@
+# Opt-in Agent Teams orchestration for any base-backed profile, without
+# touching extensions/jev-hub-bridge. Mounts the GĐ2 dispatch ledger, decision
+# gate (first-resolution-wins), and the durable Team journal on top of the
+# normal single-agent loop, so a model can dispatch and settle shared tasks
+# with `team/dispatch`, `team/gate`, and `settle_attempt` events.
+#
+# Boot with:
+#   dsh --profile headless --patch scripts/patches/team-orchestrator.patch.yml -- "task"
+#
+# durabilityMode controls the Team journal flush eagerness: `sync` (default
+# here) blocks each dispatch/gate append until the log is durable; `async`
+# tracks pending flushes and drains them at teardown; `exit` never waits.
+# SIGKILL in `async`/`exit` can still lose the tail of the log — the boot-time
+# orphan-worktree sweep in dsh-subagent covers the worktree half of that race.
+- insert:
+    - id: tool-agent-team
+      name: '@deepseek-ai/dsh-tool-agent-team'
+    - id: agent-team
+      name: '@deepseek-ai/dsh-agent-team'
+      config:
+        defaultEnabled: true
+        durabilityMode: sync
+        maxTasks: 64

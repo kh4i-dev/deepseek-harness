@@ -38,6 +38,9 @@ __pycache__/
 python/**/.pytest_cache/
 apps/web/dist/
 apps/cli/docs/
+.axio-worktrees/
+worktrees/
+*.worktree-lock
 .artifacts/
 .dsh-build/
 .dsh-report/
