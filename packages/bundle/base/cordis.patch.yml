@@ -99,6 +99,19 @@
     - id: llm-retry
       name: '@deepseek-ai/dsh-llm-retry'
 
+    - id: llm-failover
+      name: '@deepseek-ai/dsh-llm-failover'
+      config:
+        codes: ['QUOTA', 'SERVER', 'TIMEOUT', 'RATE_LIMIT']
+        routes:
+          - from: { provider: deepseek-official, model: deepseek-chat }
+            to:
+              - { provider: deepseek-official, model: deepseek-reasoner }
+          - from: { provider: nvidia-nim, model: z-ai/glm-5.3-flash }
+            to:
+              - { provider: nvidia-nim, model: nvidia/nemotron-3.5-lightning-30b-a3b }
+              - { provider: nvidia-nim, model: minimaxai/minimax-m3.1-flash }
+
     # Live Config forms persist through the active profile patch.
 
     # Live configuration forms persist through the launcher's profile.
