@@ -1,3 +1,4 @@
+import { AntigravityAdapter } from './adapters/antigravity.js'
 import { ClaudeCodeAdapter } from './adapters/claude-code.js'
 import { CodexAdapter } from './adapters/codex.js'
 import { GeminiCliAdapter } from './adapters/gemini-cli.js'
@@ -8,6 +9,7 @@ const DEFAULT_ADAPTERS = [
   ['codex', CodexAdapter],
   ['opencode', OpenCodeAdapter],
   ['gemini-cli', GeminiCliAdapter],
+  ['antigravity', AntigravityAdapter],
 ]
 
 /**
@@ -124,7 +126,7 @@ export class ExecutorRegistry {
 }
 
 /**
- * Create an ExecutorRegistry pre-populated with all 4 built-in BYOA CLI adapters.
+ * Create an ExecutorRegistry pre-populated with all 5 built-in BYOA CLI adapters.
  * @param {Record<string, object>} [overrides] - Optional per-id constructor options or custom adapter instances.
  * @returns {ExecutorRegistry}
  */

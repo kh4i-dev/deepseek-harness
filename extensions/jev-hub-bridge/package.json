@@ -25,7 +25,13 @@
     "README.md"
   ],
   "scripts": {
-    "test": "node --test --test-concurrency=1"
+    "build:client": "node scripts/build-client.mjs",
+    "test": "node --test --test-concurrency=1",
+    "test:ui-qa": "node scripts/qa-ui-e2e.mjs"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "@dagrejs/dagre": "^3.1.4",
+    "@xyflow/react": "^13.0.3"
+  }
 }

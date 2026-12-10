@@ -18,6 +18,11 @@ export interface BridgeJournalEvent {
   readonly payload?: Record<string, unknown>
 }
 
+/**
+ * Tail one bridge events JSONL file and dispatch each appended event to `onEvent`.
+ * Polling fast-forwards to the current head at `start()`, so only events appended
+ * after this poller starts are dispatched.
+ */
 export class BridgeJournalPoller {
   private timer: ReturnType<typeof setInterval> | undefined
   private lastSeq = -1
@@ -38,6 +43,7 @@ export class BridgeJournalPoller {
     this.timer = setInterval(() => this.poll(), this.intervalMs)
   }
 
+  /** Stop polling and release the timer; dispatched events do not rewind on restart. */
   stop(): void {
     this.stopped = true
     if (this.timer !== undefined) { clearInterval(this.timer); this.timer = undefined }

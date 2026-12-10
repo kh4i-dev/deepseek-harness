@@ -1,4 +1,4 @@
-# TypeScript SDK snapshot patch for automatic DSH SDK failure notices.
+# TypeScript SDK snapshot patch for automatic Axioren SDK failure notices.
 
 - id: skill-filesystem
   name: '@deepseek-ai/dsh-skill-filesystem'

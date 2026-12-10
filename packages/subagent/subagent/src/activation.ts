@@ -10,6 +10,7 @@ import type { AssistantOutputFold } from './assistant-output.ts'
 import { epochStopReason } from './lifecycle.ts'
 import { SubagentError } from './error.ts'
 import type { StructuredAttachment } from './structured.ts'
+import type { WorktreeResource } from './worktree.ts'
 import type { SubagentResult, SubagentRun, SubagentRunId } from './types.ts'
 
 /** Process-local capacity shared by every member of a subagent tree. */
@@ -75,6 +76,8 @@ interface ActivationBase {
    * and closes before its child lock is released.
    */
   readonly maintenance: boolean
+  /** Git worktree created for this start; removed at disposal when the child left it clean. */
+  readonly worktree: WorktreeResource | undefined
 }
 
 /** Resources retained only for the selected execution kind. */

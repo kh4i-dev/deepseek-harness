@@ -15,6 +15,7 @@ import path from 'node:path'
 import { BridgeStore, foldEvents, readEventsFile } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
 import { DispatcherExecutor } from '../src/axio-dispatcher.js'
+import { NimClient } from '../src/nim-client.js'
 import { resolvePolicyConfig } from '../src/policy.js'
 
 function fixture({ callModel, withDispatcher = true }) {
@@ -244,4 +245,121 @@ test('E6 — G1.4 cancel seam: executor.requestCancel tới đúng loop owner; t
   assert.equal(run?.payload?.stoppedBy, 'cancelled')
   assert.equal(run?.payload?.receipts?.length, 0, 'tool_call phát ra bị bỏ — không receipt')
   assert.equal(f.dispatcherExecutor.requestCancel(task.taskId).requested, false, 'cancel muộn khi không còn vòng ⇒ từ chối trung thực')
+})
+
+test('E7 — per-task spec.dispatcher.model chọn đúng NimClient cho từng task và cache theo model', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-dispatcher-model-'))
+  const workDir = path.join(root, 'work')
+  fs.mkdirSync(workDir, { recursive: true })
+  const policy = resolvePolicyConfig({ dirs: { workRoot: root, dshWork: workDir }, scratchRoot: root })
+  const defaultNim = new NimClient({ apiKey: 'test-only-dummy', model: 'nvidia/nemotron-3.5-lightning-30b-a3b' })
+  const executor = new DispatcherExecutor({ policy, workDir, nim: defaultNim })
+
+  const sentModels = []
+  const origFetch = globalThis.fetch
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body)
+    sentModels.push(body.model)
+    return {
+      ok: true,
+      status: 200,
+      async text() {
+        return JSON.stringify({
+          id: 'cmpl-1',
+          model: body.model,
+          choices: [{ message: { content: 'done' }, finish_reason: 'stop' }],
+          usage: { total_tokens: 15 },
+        })
+      },
+    }
+  }
+  try {
+    const r1 = await executor.execute({
+      taskId: 't-override',
+      title: 'override',
+      spec: { dispatcher: { model: 'minimaxai/minimax-m3.1-flash' }, description: 'probe' },
+      budget: {},
+    }, { cwd: workDir })
+    const r2 = await executor.execute({
+      taskId: 't-override-cached',
+      title: 'override2',
+      spec: { dispatcher: { model: 'minimaxai/minimax-m3.1-flash' }, description: 'probe' },
+      budget: {},
+    }, { cwd: workDir })
+    const r3 = await executor.execute({
+      taskId: 't-default',
+      title: 'default',
+      spec: { description: 'probe' },
+      budget: {},
+    }, { cwd: workDir })
+
+    assert.equal(r1.ok, true)
+    assert.equal(r1.model, 'minimaxai/minimax-m3.1-flash')
+    assert.equal(r2.model, 'minimaxai/minimax-m3.1-flash')
+    assert.equal(r3.model, 'nvidia/nemotron-3.5-lightning-30b-a3b')
+    assert.deepEqual(sentModels, [
+      'minimaxai/minimax-m3.1-flash',
+      'minimaxai/minimax-m3.1-flash',
+      'nvidia/nemotron-3.5-lightning-30b-a3b',
+    ])
+    assert.equal(executor._nimByModel.size, 1, 'cached one client instance per non-default model')
+  } finally {
+    globalThis.fetch = origFetch
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('E8 — automatic model failover switches to fallbackModels on timeout/error and posts swarm failover topic', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-dispatcher-failover-'))
+  const workDir = path.join(root, 'work')
+  fs.mkdirSync(workDir, { recursive: true })
+  const policy = resolvePolicyConfig({ dirs: { workRoot: root, dshWork: workDir }, scratchRoot: root })
+  const calls = []
+  const swarmPosts = []
+  const executor = new DispatcherExecutor({
+    policy,
+    workDir,
+    callModel: async ({ model }) => {
+      calls.push(model)
+      if (model === 'model-timeout') {
+        return { httpStatus: 0, id: null, message: {}, usage: null, elapsedMs: 50, error: 'timeout 50ms — NIM không trả lời' }
+      }
+      return {
+        httpStatus: 200,
+        id: 'cmpl-fallback',
+        model,
+        message: { content: 'recovered on fallback model' },
+        finishReason: 'stop',
+        usage: { total_tokens: 42 },
+      }
+    },
+  })
+
+  try {
+    const res = await executor.execute({
+      taskId: 't-failover',
+      title: 'failover task',
+      spec: {
+        dispatcher: {
+          model: 'model-timeout',
+          fallbackModels: ['model-fallback-b'],
+          callTimeoutMs: 50,
+        },
+        description: 'test automatic failover',
+      },
+      budget: {},
+    }, {
+      cwd: workDir,
+      swarm: { post: (entry) => swarmPosts.push(entry) },
+    })
+
+    assert.equal(res.ok, true)
+    assert.equal(res.model, 'model-fallback-b')
+    assert.deepEqual(calls, ['model-timeout', 'model-fallback-b'])
+    assert.equal(swarmPosts.length, 1)
+    assert.equal(swarmPosts[0].topic, 'failover')
+    assert.match(swarmPosts[0].body, /model-timeout.*model-fallback-b/)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
 })

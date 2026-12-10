@@ -12,8 +12,8 @@
   en: af17f03561e5372b
   zh: 91a1b9f6c7a51025
 /deepseek-ai-dsh-client-ui-sidebar/table-of-contents:
-  en: d152484eb41ac6b4
-  zh: 09388d293f9be9cb
+  en: b3f9ba61cc285821
+  zh: 6ebb796c3ea6ae38
 /deepseek-ai-dsh-client-ui-sidebar/use-this-package:
   en: bbd3b8e6b9d87124
   zh: 9d387d1925599c13
@@ -42,8 +42,11 @@
   en: 6eefc5c45abe8a8f
   zh: 20b651e48a0ea903
 /deepseek-ai-dsh-client-ui-sidebar/further-exploration:
-  en: 5083bbf74e47bb67
-  zh: 0236e569178756a2
+  en: bef31b9937676b5c
+  zh: 84f003571a21f3d0
+/deepseek-ai-dsh-client-ui-sidebar/navigation-contributions:
+  en: b5547313ee72cf22
+  zh: 9d5490efcd9a3328
 /deepseek-ai-dsh-client-ui-sidebar/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a
@@ -54,8 +57,5 @@
   en: f31345fa08c77f91
   zh: e2639d597353207f
 /deepseek-ai-dsh-client-ui-sidebar/known-limitations-and-deferred-work/dev-note:
-  en: 9f74526be05bcfa8
-  zh: 97afef8ee00266e3
-/deepseek-ai-dsh-client-ui-sidebar/navigation-contributions:
-  en: 4db1bb7a601b9821
-  zh: b4d0f8ee9faa2f65
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

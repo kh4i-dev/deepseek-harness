@@ -1,7 +1,6 @@
 # AXIOREN Observability — Phase 0 KEEP / ADAPT / IMPLEMENT table
 
-Generated from the Phase 0 audit of the DSH codebase. This table captures every
-disposition decision before the formal implementation plan is written.
+Generated from the Phase 0 audit of the DSH codebase. This table captures every disposition decision before the formal implementation plan is written.
 
 ## Source materials consulted
 

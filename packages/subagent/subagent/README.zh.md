@@ -64,6 +64,10 @@ kind: "package-reference"
 
 `rootOf(agent)` 通过托管本地 Agent 已有的 Activation 解析树根，并校验子级和树根的确切存活实例。中间创建者退出不改变该树根；同 id 替代实例不能继承成员身份。普通存活 Agent 返回自身，非托管的委派 Agent 会被拒绝。查询不会激活 Session。
 
+### Worktree 隔离
+
+以 `isolation: 'worktree'` 启动时，子级运行在解析目录所在仓库的新建 git worktree 中，而不是该目录本身。管理器在以仓库当前 HEAD 为起点的专用分支 `axio-worker-<name>-<timestamp>` 上创建 worktree，通过 `ctx.workingDirectory.set` 把子级指向该目录，并在 activation 上登记一次性清理。清理时，若子级未留下工作区改动、也未在分支上产生提交，则删除该 worktree 与分支；留下任一改动则两者都保留，供后续检查。解析目录不在 git 仓库内时以 `WORKTREE_NOT_GIT` 拒绝启动，创建失败以 `WORKTREE_UNAVAILABLE` 拒绝。提供方通过 `capabilities.worktreeIsolation` 声明支持：进程内 spawn 与 fork 支持该选项，所有进程外后端在启动前拒绝该请求。
+
 <a id="agent-names"></a>
 ### Agent 名称
 
@@ -270,6 +274,7 @@ You are a delegated subagent: your permission scope was fixed when you were star
 - **驻留仅限进程内**——Activation inbox 与所有权图不会在两个 harness 进程之间协调；对单个持久化存储的并发访问需要持久化邮箱与跨进程租约协议。
 - **不回放已接受但未记录的消息**——崩溃可能丢失从未写入子会话日志、已被接受的提示词；丢失的消息不会自动回放。
 - **生命周期事件只供观察**——影响运行的 `subagent/end` 延续或决策接口仍需等待具体消费方。
+- **Worktree 隔离只在启动这一次生效**——干净子级的 worktree 在清理时被移除，该子级冷恢复时仍沿用持久化的目录值，而目录本身可能已不存在；继续该子级需要重新发起隔离启动或显式指定目录。
 
 <a id="dev-note"></a>
 ### 开发备注

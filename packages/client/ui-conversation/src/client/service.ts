@@ -33,6 +33,18 @@ import type {
 import type { InputSubmitMode } from './contract/composer-submission.ts'
 
 /**
+ * Optional composer submission interceptor registered by orchestration plugins.
+ * Returning a resolved `SubmitOutcome` handles submission in place of standard Direct prompting;
+ * returning `undefined` delegates normally to DSH's default session prompt.
+ */
+export type SubmitInterceptor = (payload: {
+  readonly sessionId: SessionId
+  readonly text: string
+  readonly mode: InputSubmitMode
+  readonly signal?: AbortSignal | undefined
+}) => Promise<SubmitOutcome | undefined>
+
+/**
  * The outward conversation face (`ctx.conversation`): the scope-addressed
  * verbs and the input registry other plugins may reach — and exactly what a
  * test fake must supply.
@@ -45,6 +57,12 @@ export interface IConversation {
    * cannot import makes a session's input inert with its own reason.
    */
   readonly blocks: ComposerBlocks
+  /**
+   * Register a composer submit interceptor for non-Direct modes (such as multi-agent orchestration).
+   * @param interceptor - handler invoked before standard session prompt admission.
+   * @returns disposer removing the interceptor.
+   */
+  registerSubmitInterceptor?(interceptor: SubmitInterceptor): () => void
   /**
    * Send a prompt into the caller scope's session (queued turn).
    * @param text - prompt text, sent verbatim as one text block.
@@ -161,6 +179,7 @@ export class ConversationController extends Service implements IConversation {
   /** Live upload state per draft that uploads when added: every file draft and every uploaded image draft. */
   readonly fileUploads: SnapshotStore<Record<string, DraftFileUpload>> = createSnapshotStore<Record<string, DraftFileUpload>>({})
   private readonly draftAttachments = new Map<DraftAttachmentId, ComposerAttachment>()
+  private readonly submitInterceptors = new Set<SubmitInterceptor>()
   private readonly fileUploadOperations = new Map<DraftAttachmentId, {
     readonly controller: AbortController
     readonly done: Promise<void>
@@ -236,6 +255,28 @@ export class ConversationController extends Service implements IConversation {
    * @param accept - called inside the Session's acceptance, before the echo renders, so the composer settles with it.
    * @returns the Host admission outcome; local attachment preparation failures reject.
    */
+  /**
+   * Register an interceptor invoked before standard Direct submission.
+   * @param interceptor - async handler returning a SubmitOutcome to handle submission, or undefined to continue.
+   * @returns disposer removing the interceptor.
+   */
+  registerSubmitInterceptor(interceptor: SubmitInterceptor): () => void {
+    this.submitInterceptors.add(interceptor)
+    return () => { this.submitInterceptors.delete(interceptor) }
+  }
+
+  /**
+   * Submit one composed draft to a session. Submit interceptors run first and may
+   * consume the submission; otherwise draft attachments are resolved and uploaded
+   * before the turn is handed to the session.
+   * @param session - the session receiving the submission.
+   * @param text - the composed text.
+   * @param attachmentIds - draft attachment ids to resolve and attach.
+   * @param mode - the composer submit mode driving the handoff.
+   * @param signal - cancellation for the in-progress submission.
+   * @param accept - called once the submission is accepted, to clear the composer.
+   * @returns the submit outcome, from an interceptor or the normal handoff.
+   */
   async sendSession(
     session: SessionFace,
     text: string,
@@ -244,6 +285,15 @@ export class ConversationController extends Service implements IConversation {
     signal?: AbortSignal,
     accept?: () => void,
   ): Promise<SubmitOutcome> {
+    if (this.submitInterceptors.size > 0 && attachmentIds.length === 0) {
+      for (const interceptor of this.submitInterceptors) {
+        const outcome = await interceptor({ sessionId: session.sessionId, text, mode, signal })
+        if (outcome !== undefined) {
+          if (outcome.kind === 'success') accept?.()
+          return outcome
+        }
+      }
+    }
     const attachments = this.resolveDraftAttachments(attachmentIds)
     if (attachments.length !== attachmentIds.length) {
       throw new Error('conversation.sendSession: one or more draft attachments are no longer available')

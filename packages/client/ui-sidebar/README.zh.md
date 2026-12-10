@@ -18,6 +18,7 @@ dsh Web 客户端的侧边栏让用户识别当前构建、启动新会话、将
 - [使用本包](#use-this-package)
 - [理解实现](#understand-the-implementation)
 - [进一步探索](#further-exploration)
+- [导航贡献](#navigation-contributions)
 - [模型体验](#model-experience)
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -115,6 +116,13 @@ root 作用域的 `sidebar.session.action` HOC slot 包裹新建会话按钮及�
 
 -----
 
+<a id="navigation-contributions"></a>
+## 导航贡献
+
+`navigation` 配置接受以 `panelId` 为键的 `NavigationContribution` 条目，可带 `label`、`order` 与 `hidden`。它改变已注册面板的呈现方式，包括在侧边栏之后加载的面板；隐藏启动项时，其主面板与后端服务仍保持注册。重复 id 会导致激活失败。省略的 id 保留各自的 label 与 order。
+
+-----
+
 <a id="model-experience"></a>
 ## 模型体验
 
@@ -145,9 +153,3 @@ root 作用域的 `sidebar.session.action` HOC slot 包裹新建会话按钮及�
 无。
 
 </details>
-
-<a id="navigation-contributions"></a>
-
-## 导航贡献
-
-`navigation` 配置接受以 `panelId` 为键的 `NavigationContribution`，可设置 `label`、`order` 和 `hidden`。它只修改已注册面板的展示，包括侧栏之后加载的面板；隐藏入口不会卸载主面板或后端服务。重复 id 会使激活失败。未列出的面板保留自身名称与顺序。

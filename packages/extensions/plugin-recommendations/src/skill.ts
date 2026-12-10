@@ -7,12 +7,12 @@ import type { BundleInfo } from '@deepseek-ai/dsh-plugin-manager/types'
 import { OFFICIAL_CONNECTOR_CATALOG, type OfficialBundleCatalogEntry } from '@deepseek-ai/dsh-official-bundles'
 
 /** Fixed opening of the skill's catalog entry: the product questions the shipped optional plugins answer. */
-const DESCRIPTION_OPENING = 'Check DSH’s plugins when the user asks how to do something in this app, whether it can, or says a capability is missing or should change: input, thinking or title display, session search, terminals, worktrees, desktop control, automation, access, approvals, badges or signatures, plugin sources'
+const DESCRIPTION_OPENING = 'Check Axioren’s plugins when the user asks how to do something in this app, whether it can, or says a capability is missing or should change: input, thinking or title display, session search, terminals, worktrees, desktop control, automation, access, approvals, badges or signatures, plugin sources'
 /**
- * Fixed closing of the skill's catalog entry. Naming all seven apps makes the entry 498 characters, within tool-skill's
+ * Fixed closing of the skill's catalog entry. Naming all seven apps makes the entry 496 characters, within tool-skill's
  * default `catalogDescriptionMaxLength` of 500, beyond which the catalog would cut these exclusions.
  */
-const DESCRIPTION_CLOSING = '. Not a request to develop DSH, even in its repo: load before reading files. Not for other tasks or quoted wishes.'
+const DESCRIPTION_CLOSING = '. Not to develop Axioren, even in its repo: load before reading files. Not for other tasks or quoted wishes.'
 
 /** Whether a card may change a listed bundle: its files are readable, its selection is writable, and it reports no error. */
 function usable(bundle: BundleInfo): boolean {

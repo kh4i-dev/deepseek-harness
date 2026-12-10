@@ -64,6 +64,10 @@ At capacity, creation or cold resume rejects with `ACTIVATION_LIMIT_REACHED` (br
 
 `rootOf(agent)` resolves a managed local Agent through its existing Activation and checks the exact live child and root instances. Intermediate creators can leave without changing that root; same-id replacements cannot inherit membership. Ordinary live Agents resolve to themselves, while unmanaged delegated Agents are rejected. The query does not activate Sessions.
 
+### Worktree isolation
+
+A start with `isolation: 'worktree'` runs the child in a fresh git worktree of the resolved repository instead of that directory. The manager creates the worktree on a dedicated `axio-worker-<name>-<timestamp>` branch that starts at the repository's current HEAD, points the child at it through `ctx.workingDirectory.set`, and registers one-shot cleanup with the activation. At disposal, a child that left no working-tree changes and no commits on the branch has its worktree removed and its branch deleted; a child that left either keeps both for later inspection. A resolved directory outside a git repository rejects with `WORKTREE_NOT_GIT`, and a failed creation with `WORKTREE_UNAVAILABLE`. Providers advertise support through `capabilities.worktreeIsolation`: in-process spawn and fork support it, and every out-of-process backend rejects the request before start.
+
 <a id="agent-names"></a>
 ### Agent names
 
@@ -270,6 +274,7 @@ These limits define when the seam is a poor fit or needs special operational car
 - **Process-local residency** — the Activation inbox and ownership graph do not coordinate two harness processes; concurrent access to one persistence store needs a durable mailbox and cross-process lease protocol.
 - **No replay of accepted-but-unlogged messages** — a crash can lose an accepted prompt that never reached the child's session log; the lost message is not replayed automatically.
 - **Lifecycle events are observe-only** — a run-affecting `subagent/end` continuation or decision API waits for a concrete consumer.
+- **Worktree isolation is start-scoped** — a clean child's worktree is removed at disposal, so cold-resuming that child keeps its persisted directory while the directory itself may no longer exist; continuation needs a fresh isolated start or an explicit directory.
 
 <a id="dev-note"></a>
 ### Dev Note

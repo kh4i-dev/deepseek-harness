@@ -71,14 +71,33 @@ export function dispatchStateOf(events) {
  */
 export function buildBoardView(projection, events, { uptoSeq = null } = {}) {
   const tasksById = new Map((projection.tasks ?? []).map((t) => [t.taskId, t]))
-  const goals = (projection.goals ?? []).map((g) => ({
-    goalId: g.goalId,
-    text: g.text ?? '',
-    verdict: g.verdict ?? null,
-    verdictAt: g.verdictAt ?? null,
-    createdAt: g.createdAt ?? null,
-    tasks: (g.tasks ?? []).map((id) => tasksById.get(id)).filter(Boolean).map((t) => boardTaskView(t, events, uptoSeq)),
-  }))
+  const goalMetaById = new Map()
+  for (const ev of eventsUpto(events, uptoSeq)) {
+    if (!ev?.goalId) continue
+    if (ev.type === 'axio.goal.accepted' || ev.type === 'axio.goal.admitted') {
+      const src = ev.type === 'axio.goal.admitted' ? (ev.payload?.goal ?? {}) : (ev.payload ?? {})
+      const prev = goalMetaById.get(ev.goalId) ?? {}
+      goalMetaById.set(ev.goalId, {
+        projectDir: src.projectDir ?? prev.projectDir ?? null,
+        sessionId: src.sessionId ?? prev.sessionId ?? null,
+        plannerModel: src.plannerModel ?? prev.plannerModel ?? null,
+      })
+    }
+  }
+  const goals = (projection.goals ?? []).map((g) => {
+    const meta = goalMetaById.get(g.goalId) ?? {}
+    return {
+      goalId: g.goalId,
+      text: g.text ?? '',
+      verdict: g.verdict ?? null,
+      verdictAt: g.verdictAt ?? null,
+      createdAt: g.createdAt ?? null,
+      projectDir: meta.projectDir ?? null,
+      sessionId: meta.sessionId ?? null,
+      plannerModel: meta.plannerModel ?? null,
+      tasks: (g.tasks ?? []).map((id) => tasksById.get(id)).filter(Boolean).map((t) => boardTaskView(t, events, uptoSeq)),
+    }
+  })
   const all = (projection.tasks ?? [])
   const byStatus = {}
   for (const t of all) byStatus[t.status] = (byStatus[t.status] ?? 0) + 1
@@ -527,6 +546,8 @@ export function buildAgentsView(events, { uptoSeq = null } = {}) {
       exchanges.push({ seq: e.seq, at: e.at, kind: 'reconcile', from: 'engine (reconcile)', to: e.taskId ?? UNKNOWN, taskId: e.taskId ?? null, goalId: e.goalId ?? null, summary: `write ${p.writeId ?? UNKNOWN} ${p.state ?? UNKNOWN}${p.state === 'written' ? ' (acknowledged from disk, not re-recorded)' : ''}`, writeState: p.state ?? null })
     } else if (e.type === 'axio.verdict.issued') {
       exchanges.push({ seq: e.seq, at: e.at, kind: 'verdict', from: 'engine (verdict)', to: 'caller', taskId: null, goalId: e.goalId ?? null, summary: `goal verdict: ${p.verdict ?? UNKNOWN}`, verdict: p.verdict ?? null })
+    } else if (e.type === 'axio.swarm.message') {
+      exchanges.push({ seq: e.seq, at: e.at, kind: 'swarm', from: p.from ?? UNKNOWN, to: p.to ?? 'all', topic: p.topic ?? 'contract', taskId: e.taskId ?? null, goalId: e.goalId ?? null, summary: `[${p.topic ?? 'contract'}] ${p.body ?? ''}` })
     }
   }
   return {

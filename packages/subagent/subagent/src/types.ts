@@ -131,11 +131,14 @@ export interface SubagentRunEndInfo extends SubagentRunInfo {
   readonly lastAssistantMessage?: readonly ContentBlock[]
 }
 
+/** Worktree isolation mode for one subagent activation. */
+export type WorktreeIsolation = 'none' | 'worktree'
+
 /**
  * Start-time options supported by a registered backend. The manager checks
  * every requested option before preparing a local child or starting an external
- * execution. depthLimit controls maxDepth; the remaining flag names match
- * SubagentStartRequest fields.
+ * execution. depthLimit controls maxDepth, worktreeIsolation controls
+ * isolation, and the remaining flag names match SubagentStartRequest fields.
  */
 export interface SubagentCapabilities {
   readonly agentOptions: boolean
@@ -143,6 +146,8 @@ export interface SubagentCapabilities {
   readonly agentPreset: boolean
   readonly outputSchema: boolean
   readonly depthLimit: boolean
+  /** Supports running the child in a fresh git worktree of the resolved repository. */
+  readonly worktreeIsolation: boolean
 }
 
 /**
@@ -196,6 +201,16 @@ export interface SubagentStartRequest {
    * start otherwise.
    */
   readonly maxDepth?: number
+  /**
+   * Worktree isolation for this activation. `'worktree'` runs the child in a
+   * fresh git worktree of the resolved repository: the manager creates the
+   * worktree on branch `axio-worker-<name>-<timestamp>`, points the child's
+   * working directory at it, and removes the worktree at disposal when the
+   * child left no changes there (a changed worktree keeps its branch for
+   * inspection). `'none'` and omission keep the resolved directory. Requires
+   * {@link SubagentCapabilities.worktreeIsolation}; rejected at start otherwise.
+   */
+  readonly isolation?: WorktreeIsolation
 }
 
 /** Provider-facing request with an absolute directory selected before startup. */
@@ -292,6 +307,9 @@ export interface SubagentResult {
   readonly diagnostic?: string
   /** Why the run ended. A non-`completed` reason means `output` may be partial. */
   readonly stopReason: SubagentStopReason
+  /** Team task dispatch this result settles; absent outside Agent Teams. */
+  readonly taskId?: string
+  readonly dispatchId?: string
 }
 
 /**

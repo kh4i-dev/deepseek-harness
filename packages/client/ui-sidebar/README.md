@@ -18,6 +18,7 @@ The dsh web client sidebar lets users recognize the active build, start a new se
 - [Use this package](#use-this-package)
 - [Understand the implementation](#understand-the-implementation)
 - [Further Exploration](#further-exploration)
+- [Navigation contributions](#navigation-contributions)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -113,6 +114,11 @@ These pages cover the surfaces that fill the shell's seats and the composition m
 - [ui-theme](../ui-theme/README.md) — the scrollbar token indirection the shell rebinds.
 - [Slot system standard](../../../.agents/notes/implemented/architecture/2026-07-22-slot-type-chain-implementation.md) — the composition model behind the seats.
 
+<a id="navigation-contributions"></a>
+## Navigation contributions
+
+The `navigation` configuration accepts `NavigationContribution` entries keyed by `panelId`, with optional `label`, `order`, and `hidden`. It changes the presentation of registered panels, including panels loaded after the sidebar; hiding a launcher keeps its main panel and backend services registered. Duplicate ids fail activation. Omitted ids preserve their own labels and order.
+
 -----
 
 <a id="model-experience"></a>
@@ -145,9 +151,3 @@ These limits define what the shell owns versus what its occupants own; they are 
 None.
 
 </details>
-
-<a id="navigation-contributions"></a>
-
-## Navigation contributions
-
-The `navigation` configuration accepts `NavigationContribution` entries keyed by `panelId`, with optional `label`, `order`, and `hidden`. It changes the presentation of registered panels, including panels loaded after the sidebar; hiding a launcher keeps its main panel and backend services registered. Duplicate ids fail activation. Omitted ids preserve their own labels and order.

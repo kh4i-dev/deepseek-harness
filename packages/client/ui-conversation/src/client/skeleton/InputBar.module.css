@@ -304,11 +304,13 @@
    Read-only; both gaps settled on 12 so the pill chips read as separate
    controls without drifting from the + control. */
 .tools {
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
 }
 
 .modes {
-  gap: 12px;
+  flex: none;
+  gap: 8px;
 }
 
 .trailing {

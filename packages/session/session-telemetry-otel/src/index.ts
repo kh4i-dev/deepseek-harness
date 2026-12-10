@@ -1,5 +1,5 @@
 /**
- * OpenTelemetry Service Provider for the DeepSeek Harness telemetry capability.
+ * OpenTelemetry Service Provider for the Axioren telemetry capability.
  *
  * Authorizes feedback-bounded capture and hands records to the Session-log
  * reporter, either one OTLP record per event or one per contiguous delivery

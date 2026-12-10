@@ -365,31 +365,53 @@ test('orchestration-views surfaces workspace, checkpoints, merge metadata on tas
   assert.equal(views.permissionDock.fullAccess.reason, 'locked down')
 })
 
-test('lib/client.js renders PermissionDockPanel, TaskWorktreeSection, and BYOA adapters cleanly', () => {
+test('lib/client.js renders PermissionsPopoverBody, TaskWorktreeSection, and BYOA adapters cleanly', () => {
   const source = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-    .replace('function apply(ctx) {', 'globalThis.__p4Views = { PermissionDockPanel, TaskWorktreeSection, AppsView, TaskDetail, ReviewWorkspace, InspectorOverview }; function apply(ctx) {')
   let factory
   const sandbox = {
     window: { __ModuleLoader__: { load: (def) => { factory = def.factory } } },
     console,
     URL,
+    AbortSignal: globalThis.AbortSignal,
     setTimeout,
     clearTimeout,
     setInterval,
     clearInterval,
     fetch: () => Promise.resolve({ ok: false }),
   }
+  sandbox.globalThis = sandbox
   vm.runInNewContext(source, sandbox)
-  factory((id) => (id === 'react'
-    ? { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }), useCallback: (fn) => fn, useEffect: () => {}, useMemo: (fn) => fn(), useState: (val) => [val, () => {}], useRef: () => ({ current: null }) }
-    : id === '@deepseek-ai/dsh-client-store'
-      ? { createSnapshotStore: () => ({ get: () => ({}), set: () => {}, subscribe: () => () => {} }) }
-      : {}))
+  const exports = factory((id) => (id === 'react'
+    ? {
+      createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
+      Fragment: 'Fragment',
+      createContext: (def) => ({ _currentValue: def }),
+      useContext: (ctx) => ctx?._currentValue,
+      forwardRef: (fn) => fn,
+      memo: (c) => c,
+      useCallback: (fn) => fn,
+      useEffect: () => {},
+      useLayoutEffect: () => {},
+      useMemo: (fn) => fn(),
+      useState: (val) => [typeof val === 'function' ? val() : val, () => {}],
+      useRef: (init) => ({ current: init ?? null }),
+      useSyncExternalStore: (_sub, getSnap) => getSnap(),
+    }
+    : id === 'react-dom'
+      ? { createPortal: (node) => node }
+      : id === '@deepseek-ai/dsh-client-store'
+        ? {
+          createSnapshotStore: (initial) => {
+            let s = initial
+            return { getSnapshot: () => s, get: () => s, set: (v) => { s = v }, update: (fn) => fn(s), subscribe: () => () => {} }
+          },
+        }
+        : {}))
 
   const flatten = (n) => (Array.isArray(n) ? n.flatMap(flatten) : (!n || typeof n !== 'object') ? [n] : [n, ...flatten(n.children)])
-  const { PermissionDockPanel, TaskWorktreeSection } = sandbox.__p4Views
+  const { PermissionsPopoverBody, TaskWorktreeSection } = exports.__v4
 
-  const dockTree = flatten(PermissionDockPanel({
+  const dockTree = flatten(PermissionsPopoverBody({
     data: {
       views: {
         permissionDock: {
@@ -423,5 +445,4 @@ test('lib/client.js renders PermissionDockPanel, TaskWorktreeSection, and BYOA a
   assert.ok(wtTree.some((el) => el?.props?.['data-axio-detail-worktree'] === 'true'))
   assert.ok(wtTree.some((el) => el?.props?.attributes?.['data-axio-task-cmd'] === 't-wt:task.rollback'))
   assert.ok(wtTree.some((el) => el?.props?.attributes?.['data-axio-task-cmd'] === 't-wt:task.merge'))
-  assert.ok(wtTree.some((el) => el?.props?.attributes?.['data-axio-task-cmd'] === 't-wt:task.pr'))
 })

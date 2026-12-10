@@ -362,7 +362,7 @@ test('V9d (apps) — catalog + điều budget executor TỰ khai + system facts 
   const projection = buildOrchestrationProjection(all, { generatedAt: 'X' })
   const views = buildOrchestrationViews(projection, all)
   const apps = views.apps
-  assert.equal(apps.executors.length, 6, 'catalog đóng: dsh + axio-dispatcher + 4 BYOA CLI adapters')
+  assert.equal(apps.executors.length, 7, 'catalog đóng: dsh + axio-dispatcher + 5 BYOA CLI adapters')
   const dsh = apps.executors.find((e) => e.id === 'dsh-agent-loop')
   const dispatcher = apps.executors.find((e) => e.id === 'axio-dispatcher')
   assert.equal(dsh.declared.runtimeEnforcement, 'BUDGET_ENFORCEMENT_UNSUPPORTED', 'điều executor khai — passthrough, không nâng cấp')

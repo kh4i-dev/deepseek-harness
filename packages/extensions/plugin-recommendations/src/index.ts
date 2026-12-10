@@ -99,7 +99,7 @@ export class PluginRecommendations extends TypertRemoteService {
       action: ACTION, details: detailsSchema,
       verbs: { enable: { global: true }, approve: { global: true } },
       openPhases: ['failed', 'unconfirmed'],
-      statusGuidance: 'Plugin cards: enabled means the plugin is on now, or after a DSH restart when application is restart-required; '
+      statusGuidance: 'Plugin cards: enabled means the plugin is on now, or after an Axioren restart when application is restart-required; '
         + 'already-enabled means it was on before; failed, or unconfirmed when a reload cut enabling off, can be retried from the card; '
         + 'dismissed means the user declined it, so do not offer it again in this conversation; enabling authorizes nothing beyond that plugin; '
         + 'an enabled connector works once the user connects their account from the card or its Plugins page.',

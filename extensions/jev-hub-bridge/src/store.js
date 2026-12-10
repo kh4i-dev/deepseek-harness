@@ -107,6 +107,12 @@ function applyEventToState(state, e) {
           effect.expectedSha256 = e.payload.newPlannedSha
           effect.reconcileState = 'replanned'
           effect.replannedFrom = e.payload.gateId ?? null
+          // R4c: đồng bộ hợp đồng ghi (spec.writes.content) theo mergedContent —
+          // replay từ log tái lập đúng spec.writes mà admission đã chốt.
+          if (typeof e.payload?.mergedContent === 'string' && task.spec) {
+            const sw = (task.spec.writes ?? []).find((x) => x.path === e.payload.path)
+            if (sw) sw.content = e.payload.mergedContent
+          }
         }
       }
       break

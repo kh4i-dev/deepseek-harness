@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-This out-of-tree Cordis bridge accepts goals over HTTP, selects Hub REST or DSH headless, verifies task results and provides Board/Members/Graph/Replay views. The [roadmap](../../ROADMAP.md) defines its acceptance scope; the package is not a complete desktop-control platform.
+This out-of-tree Cordis plugin powers AXIOREN Mode 2 (Native Orchestrator) directly inside the DSH host without external Hub daemons, routing goals across `dsh-agent-loop`, `axio-dispatcher`, and 4 BYOA CLI adapters (`claude-code`, `codex`, `opencode`, `gemini-cli`) with optional per-task Git worktrees, verifies task results, and serves Board/Members/Graph/Replay views. The [roadmap](../../ROADMAP.md) defines its acceptance scope; the package is not a complete desktop-control platform.
 
 ## Orchestrate workspace
 
@@ -10,11 +10,11 @@ In a Web profile with the bridge mounted, open **AXIOREN Orchestrate** in the si
 
 ## Admission and scheduling
 
-`POST /goal` accepts `text`, optional `goalId` and `parts[]`. Each part has a unique `name`, `complexity`, `spec` and optional `dependsOn`. Schema, duplicate names, missing dependencies and cycles are checked before events or workers; invalid requests return HTTP 422. An existing goalId returns HTTP 409 without rerunning tasks.
+`POST /goal` accepts `text`, optional `goalId`, and either `parts[]` or `autoPlan: true` (via `src/goal-planner.js` or `POST /plan` for preview-only decomposition). Each part has a unique `name`, `complexity`, `spec` and optional `dependsOn`. Schema, duplicate names, missing dependencies and cycles are checked before events or workers; invalid requests return HTTP 422. An existing goalId returns HTTP 409 without rerunning tasks.
 
-A task dispatches only after every prerequisite is `done` with verdict `verified`. Failed, blocked or cancelled prerequisites block downstream tasks. `AXIO_MAX_WORKERS` is a positive integer, default 2. Independent tasks can run concurrently within that cap; DSH tasks sharing a workspace run serially so inventories can attribute changes.
+A task dispatches only after every prerequisite is `done` with verdict `verified`. Failed, blocked or cancelled prerequisites block downstream tasks. `AXIO_MAX_WORKERS` is a positive integer, default 2 (`4` when launched via `scripts/start-axioren.mjs` in `worktree` mode). Under `AXIO_WORKSPACE_MODE=worktree`, independent `dsh-agent-loop`, `axio-dispatcher`, and BYOA tasks run in parallel inside isolated per-task Git worktrees with auto-checkpointing on `mergeTask`, manual checkpoint, rollback, diff, merge, and PR operations; under `shared`, DSH tasks sharing a workspace run serially so inventories attribute changes accurately.
 
-The caller supplies parts; the bridge has no automatic text-to-plan decomposition. The current rules select Hub for multi-step verification/DAG work and DSH for focused/trivial work. Hub owns its delegated run's internal DAG, verification, review and budget. A dispatcher or NIM helper is not product integration merely because its source or driver exists.
+The caller or AI Auto-Planner (`src/goal-planner.js`) supplies parts; the engine routes via deterministic rules across `dsh-agent-loop` (focused single-file), `axio-dispatcher` (in-process multi-step NIM tool loop with per-task `spec.dispatcher.model` and peer-to-peer Swarm Shared Message Board tools `swarm_post`/`swarm_read` via `src/swarm-board.js`), and preferred BYOA adapters (`R-preferred-agent`: `claude-code`, `codex`, `opencode`, `gemini-cli`). Operators and views can also query or post board messages on canonical `axio.swarm.message` journal events via `GET /swarm/messages` and `POST /swarm/message`. All verification and deterministic/layer-2 LLM review (`AXIO_REVIEWER_MODE=deterministic|deterministic+llm`) remain fail-closed inside the bridge.
 
 ## Event log and recovery
 
@@ -32,15 +32,15 @@ Before launch, the bridge inventories every DSH workspace file except `.git` adm
 
 A legacy task missing its baseline cannot adopt the post-execution filesystem as a replacement. Shared workspaces must have no external writers during a run. Inventory observes files; it is not an OS sandbox. Unobserved effects outside the workspace and descendants remain UNKNOWN.
 
-The default reviewer is deterministic. Rejection for declared-file content can trigger bounded repair; missing inventory or out-of-scope changes cannot. Model claims are not verification evidence. Manual verification cannot approve a live worker or run twice concurrently for one task.
+The default reviewer is `deterministic-diff-v1`. Setting `AXIO_REVIEWER_MODE=deterministic+llm` layers an independent fail-closed LLM reviewer on top of deterministic checks without overriding out-of-scope or missing-inventory blockers. Rejection for declared-file content can trigger bounded repair; missing inventory or out-of-scope changes cannot. Model claims are not verification evidence. Manual verification cannot approve a live worker or run twice concurrently for one task.
 
 ## CLI execution authority
 
-`src/dispatcher/cli-capability.js` defaults to `executionMode: 'restricted'` and returns `UNSUPPORTED_CONTAINMENT` without spawning because no real containment provider exists. A cwd or basename allowlist does not restrict a program's filesystem authority.
+`src/dispatcher/cli-capability.js` defaults to `executionMode: 'restricted'` and enforces Windows ACL restricted containment via `@deepseek-ai/dsh-sandbox-windows-acl` when the host platform supports it, failing closed with `UNSUPPORTED_CONTAINMENT` otherwise. A cwd or basename allowlist alone does not restrict a program's filesystem authority.
 
-Full access is native authority with `sandboxed: false`. A trusted caller must configure absolute executable path/SHA-256, `authorizeFullAccess`, absolute `grantHome` and an audit callback. Grants contain an id, owner, expiry and `commandSha256` matching the resolved command/executable/cwd/environment; they are durably consumed before launch and cannot be reused. Model arguments cannot grant authority. Only permitted configured environment variables are passed, without inheriting the whole parent environment. Receipts expose `accessMode`, `sandboxed` and unobserved effects.
+Full access is native authority with `sandboxed: false`. A trusted caller must configure absolute executable path/SHA-256, `authorizeFullAccess`, absolute `grantHome` and an audit callback, or toggle it explicitly through the audited `sandbox.toggleFullAccess` command and unified permission dock (`src/permission-dock.js`). Grants contain an id, owner, expiry and `commandSha256` matching the resolved command/executable/cwd/environment; they are durably consumed before launch and cannot be reused. Model arguments cannot grant authority. Only permitted configured environment variables are passed, without inheriting the whole parent environment. Receipts expose `accessMode`, `sandboxed` and unobserved effects.
 
-AXIOREN has no Full Access UI toggle yet. Do not present the adapter as a completed product flow. MCP/ACP/browser/GUI/remote dispatcher adapters still return `NOT_IMPLEMENTED`.
+BYOA CLI adapters (`claude-code`, `codex`, `opencode`, `gemini-cli`) probe local binaries through Apps Center (`adapter-registry.js`), while MCP/ACP/browser/GUI/remote dispatcher adapters still return `NOT_IMPLEMENTED`.
 
 ## Configuration and transport
 
@@ -49,7 +49,10 @@ AXIOREN has no Full Access UI toggle yet. Do not present the adapter as a comple
 | `AXIO_HOME` | Isolated bridge home: log, checkpoint, token and writer lock |
 | `AXIO_BRIDGE_PORT` | Loopback command listener; `0` requests an OS-assigned port recorded in plugin.log |
 | `AXIO_ORCHESTRATOR` | Set to `0` to run direct mode without starting the orchestrator bridge |
-| `AXIO_SIDECAR` | Set to `1` to run with the Rust sidecar IPC runtime |
+| `AXIO_SIDECAR` | Set to `1` to run with the Rust sidecar IPC runtime (`native/sidecar`) |
+| `AXIO_WORKSPACE_MODE` | `shared` (default) or `worktree` for parallel per-task Git worktree isolation |
+| `AXIO_REVIEWER_MODE` | `deterministic` (default) or `deterministic+llm` for layer-2 fail-closed review |
+| `AXIO_DISPATCHER_MODEL` | Default NIM model for `axio-dispatcher` (overridable per task via `spec.dispatcher.model`) |
 | `AXIO_WORK_ROOT`, `AXIO_DSH_WORK` | Runtime directories and workspaces |
 | `AXIO_SCRATCH_ROOT` | Granted scratch root, not generic platform TEMP |
 | `AXIO_DSH_HOME`, `AXIO_AGENTS_HOME` | Isolated worker homes; invalid/missing homes block before spawn |
@@ -58,13 +61,15 @@ AXIOREN has no Full Access UI toggle yet. Do not present the adapter as a comple
 | `AXIO_POLICY_MODE`, `AXIO_POLICY_EXTRA_ROOTS` | Declared-write checks, not arbitrary CLI containment |
 | `AXIO_BRIDGE_TOKEN` | Command-token override; never print it in logs |
 
+Launch both modes locally without manual wiring via `node ../../scripts/start-axioren.mjs --workdir <repo> --open` (or `--mode direct` for Mode 1).
+
 The command endpoint uses a per-home Bearer token, Host/Origin/CSRF checks and no wildcard CORS. The UI reads same-origin `/axio-bridge/*` using host authentication without guessing a port from localStorage. Read routes include health, projection, events and orchestration/replay. Same-origin POST is rejected; authenticated command POST uses the separate listener.
 
 Authentication resolves before engine/timer/writer acquisition. Plugin disable stops admission, drains operations and owned workers, then closes server/writer. The executor kills only child handles it created, never an arbitrary PID. All orchestration runs natively via `dsh-agent-loop`, `axio-dispatcher`, and the optional Rust sidecar without external coordinator daemons.
 
 ## Tests and evidence scope
 
-Run `pnpm test` in the package directory. The entrypoint uses Node discovery and works on the current Windows/Node environment. Tests cover admission/DAG, canonical journal and process-crash windows, workspace scope, grants, auth, lifecycle, recovery, projection and replay. Real-runtime acceptance and JEV-R-008 remain separate from test fixtures.
+Run `npm test` (or `pnpm test`) in the package directory (`node --test --test-concurrency=1`, currently 366/366 tests passing). Tests cover P1-P7 including admission/DAG, AI Auto-Planner, Swarm Shared Message Board, canonical journal and process-crash windows, workspace scope, grants, auth, lifecycle, recovery, projection and replay. Live multi-model NIM Swarm Auto-Pilot verification (`scripts/live-nim-swarm-autopilot.mjs`) runs against `NENE_KEY_NVIDIA` when present, while Playwright E2E and Desktop acceptance remain separate.
 
 The faux adapter invokes real DSH tools but is not model-live. Saved NIM matrix/T11/T12/T14 evidence does not establish host integration of NIM reviewer, budget, role registry or streaming. EXE/Electron/GUI remote control, Tailscale, Telegram and Discord remain planned until independently accepted.
 

@@ -19,6 +19,10 @@ import { teamProjectionDefinition } from '../src/projection.ts'
 import type { TeamMemberSnapshot } from '../src/index.ts'
 import { TestSessionQuery } from './test-session-query.ts'
 
+// Tests persistence JSONL thật: mỗi case phục hồi nhiều session — 5s mặc định
+// bị vượt khi chạy gộp suite trên máy tải cao (đã gặp) — nới 30s.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
 const SIGNAL = new AbortController().signal
 const PERSISTENCE_TEST_TIMEOUT_MS = 15_000
 const roots: string[] = []
@@ -219,7 +223,7 @@ for (const backend of backends) {
       expect(history.find(event => event.type === 'team/message/queued')).toMatchObject({ data: { message } })
       const checkpoint = second.ctx.sessionProjections.checkpoint(rootHandle.agent.session)
       const state = teamProjectionDefinition.stateSchema.parse(checkpoint['agentTeam']!.val)
-      expect(Object.keys(state).sort()).toEqual(['enabled', 'id', 'inheritedEventCount', 'nextTaskNumber', 'tasks'])
+      expect(Object.keys(state).sort()).toEqual(['dispatches', 'enabled', 'gates', 'id', 'inheritedEventCount', 'nextDispatchNumber', 'nextGateNumber', 'nextTaskNumber', 'tasks'])
       await expect(second.ctx.agentTeams.updateTask(rootHandle.agent, {
         taskId: task.id, expectedRevision: 1, action: 'claim',
       })).resolves.toMatchObject({ revision: 2, status: 'in_progress' })

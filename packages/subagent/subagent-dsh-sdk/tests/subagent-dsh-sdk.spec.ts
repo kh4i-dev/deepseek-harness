@@ -110,7 +110,7 @@ function text(blocks: readonly { type: string; text?: string }[]): string {
 }
 
 function expectedFailure(fields: string): string {
-  return `Subagent failure (provider: DSH SDK; ${fields})`
+  return `Subagent failure (provider: Axioren SDK; ${fields})`
 }
 
 /**
@@ -857,6 +857,7 @@ describe('dsh-subagent-dsh-sdk provider', () => {
       agentPreset: false,
       outputSchema: false,
       depthLimit: false,
+      worktreeIsolation: false,
     })
     await fiber.dispose()
     expect(ctx.subagents.getProvider('sdk-hmr')).toBeUndefined()

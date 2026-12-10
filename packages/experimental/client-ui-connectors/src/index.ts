@@ -430,7 +430,7 @@ async function release(change: Change, server: string, refs: readonly string[]):
 function switchRefusal(result: ChangeResult): string | undefined {
   switch (result.application) {
     case 'applied': return undefined
-    case 'restart-required': return 'the switch is saved and takes effect after DSH restarts'
+    case 'restart-required': return 'the switch is saved and takes effect after Axioren restarts'
     case 'overridden': return 'a home patch or command-line overlay decides whether this server is on'
     case 'failed':
     case 'cancelled': return result.error?.diagnostic ?? result.error?.code ?? 'the plugin manager did not apply the switch'

@@ -97,7 +97,7 @@ describe('discovery', () => {
     expect(nativePackageBuildAt(join(top.runtimeRoot, 'node_modules', 'plain'))).toBeUndefined()
     expect(nativePackageBuildAt(join(top.runtimeRoot, 'missing'))).toBeUndefined()
   })
-  it('ignores the declaration of a package outside DeepSeek Harness and never runs its build', async () => {
+  it('ignores the declaration of a package outside Axioren and never runs its build', async () => {
     const f = await runtime()
     const foreign = join(f.runtimeRoot, 'node_modules', 'foreign')
     await mkdir(foreign, { recursive: true })

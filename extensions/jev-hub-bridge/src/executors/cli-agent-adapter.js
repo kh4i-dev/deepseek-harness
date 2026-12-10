@@ -1,10 +1,11 @@
-import { execFile, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
 const MAX_TAIL_CHARS = 16384
 const DEFAULT_DETECT_TIMEOUT_MS = 5000
 const DEFAULT_CANCEL_GRACE_MS = 1000
+const winCommandCache = new Map()
 
 const FILE_WRITE_TOOLS = new Set([
   'write',
@@ -114,6 +115,82 @@ export function extractFileWriteFromTool(toolName, input, callId = null, raw = u
     action,
     callId,
     ...(raw !== undefined ? { raw } : {}),
+  }
+}
+
+/**
+ * Resolve Windows `.cmd`/`.bat` npm shims into direct `.exe`, Node JS entrypoint, or `cmd.exe` vector with `shell: false`.
+ * @param {string} executable
+ * @param {string[]} args
+ * @returns {{ executable: string, args: string[], resolvedPath: string | null }}
+ */
+function resolveWindowsCommand(executable, args) {
+  if (process.platform !== 'win32') return { executable, args, resolvedPath: null }
+  if (!executable || executable === process.execPath || /\.(exe|com)$/i.test(executable)) {
+    return { executable, args, resolvedPath: null }
+  }
+
+  const cacheKey = `${executable}::${process.env.PATH ?? ''}`
+  let entry = winCommandCache.get(cacheKey)
+  if (!entry) {
+    entry = computeWindowsShimTarget(executable)
+    winCommandCache.set(cacheKey, entry)
+  }
+
+  if (!entry) return { executable, args, resolvedPath: null }
+  return {
+    executable: entry.executable,
+    args: [...entry.prefixArgs, ...args],
+    resolvedPath: entry.resolvedPath,
+  }
+}
+
+function computeWindowsShimTarget(executable) {
+  let candidates = []
+  if (path.isAbsolute(executable) && fs.existsSync(executable)) {
+    candidates = [path.resolve(executable)]
+  } else {
+    try {
+      const out = execFileSync('where.exe', [executable], { encoding: 'utf8', windowsHide: true, timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] })
+      candidates = String(out).split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+    } catch {
+      return null
+    }
+  }
+  if (candidates.length === 0) return null
+
+  const directExe = candidates.find((c) => /\.(exe|com)$/i.test(c) && fs.existsSync(c))
+  if (directExe) {
+    return { executable: directExe, prefixArgs: [], resolvedPath: directExe }
+  }
+
+  const shimCmd = candidates.find((c) => /\.(cmd|bat)$/i.test(c) && fs.existsSync(c))
+  if (!shimCmd) return null
+
+  try {
+    const body = fs.readFileSync(shimCmd, 'utf8')
+    const baseDir = path.dirname(shimCmd)
+    // Match standard npm/pnpm shims like `"%dp0%\node_modules\pkg\bin\cli.exe"` or `"%_prog%" "%dp0%\cli.js"`
+    const matches = [...body.matchAll(/"%(?:~?dp0|basedir)%[\\/]+([^"]+)"/gi)]
+    for (const m of matches) {
+      const rel = m[1].replace(/\//g, '\\')
+      const candidateTarget = path.resolve(baseDir, rel)
+      if (!fs.existsSync(candidateTarget)) continue
+      if (/\.(exe|com)$/i.test(candidateTarget)) {
+        return { executable: candidateTarget, prefixArgs: [], resolvedPath: candidateTarget }
+      }
+      if (/\.(m|c)?js$/i.test(candidateTarget)) {
+        return { executable: process.execPath, prefixArgs: [candidateTarget], resolvedPath: shimCmd }
+      }
+    }
+  } catch {
+    // Fall back cleanly to cmd.exe if reading the shim fails
+  }
+
+  return {
+    executable: process.env.ComSpec || 'cmd.exe',
+    prefixArgs: ['/d', '/s', '/c', shimCmd],
+    resolvedPath: shimCmd,
   }
 }
 
@@ -252,17 +329,23 @@ export class CliAgentAdapter {
   /**
    * Resolve `[executable, args]` for child_process.spawn with `shell: false`.
    * @param {string[]} [extraArgs]
-   * @returns {{ executable: string, args: string[], scriptPath: string | null }}
+   * @returns {{ executable: string, args: string[], scriptPath: string | null, resolvedPath: string | null }}
    */
   resolveLaunch(extraArgs = []) {
     const [executable, ...cmdArgs] = this.command
+    const baseArgs = [...cmdArgs, ...this.baseArgs, ...extraArgs]
     const scriptPath = executable === process.execPath && cmdArgs[0] && /\.(m|c)?js$/i.test(cmdArgs[0])
       ? path.resolve(cmdArgs[0])
       : null
+    if (scriptPath) {
+      return { executable, args: baseArgs, scriptPath, resolvedPath: scriptPath }
+    }
+    const winResolved = resolveWindowsCommand(executable, baseArgs)
     return {
-      executable,
-      args: [...cmdArgs, ...this.baseArgs, ...extraArgs],
-      scriptPath,
+      executable: winResolved.executable,
+      args: winResolved.args,
+      scriptPath: null,
+      resolvedPath: winResolved.resolvedPath,
     }
   }
 
@@ -294,7 +377,7 @@ export class CliAgentAdapter {
    * @returns {Promise<{ id: string, available: boolean, version: string | null, binaryPath: string | null }>}
    */
   async detect() {
-    const { executable, args, scriptPath } = this.resolveLaunch(['--version'])
+    const { executable, args, scriptPath, resolvedPath } = this.resolveLaunch(['--version'])
     return await new Promise((resolve) => {
       let child
       let settled = false
@@ -311,7 +394,7 @@ export class CliAgentAdapter {
           return
         }
         const firstLine = (stdout || stderr).trim().split(/\r?\n/).map((s) => s.trim()).find(Boolean) ?? null
-        const binaryPath = scriptPath ?? await resolveExecutablePath(executable)
+        const binaryPath = resolvedPath ?? scriptPath ?? await resolveExecutablePath(executable)
         resolve({
           id: this.id,
           available: true,

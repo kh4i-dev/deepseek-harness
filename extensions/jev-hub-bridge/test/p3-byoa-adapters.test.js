@@ -8,6 +8,7 @@ import { ClaudeCodeAdapter } from '../src/executors/adapters/claude-code.js'
 import { CodexAdapter } from '../src/executors/adapters/codex.js'
 import { OpenCodeAdapter } from '../src/executors/adapters/opencode.js'
 import { GeminiCliAdapter } from '../src/executors/adapters/gemini-cli.js'
+import { AntigravityAdapter } from '../src/executors/adapters/antigravity.js'
 import { ExecutorRegistry, createDefaultRegistry } from '../src/executors/registry.js'
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-p3-byoa-'))
@@ -145,20 +146,33 @@ console.log(JSON.stringify({
 }))
 `)
 
-test('ExecutorRegistry registers 4 adapters, declares hardCap=false, and supports detectAll()', async () => {
+const fakeAntigravity = writeFakeCli('fake-agy.mjs', `
+const args = process.argv.slice(2)
+if (args.includes('--version')) {
+  console.log('agy 2.0.0')
+  process.exit(0)
+}
+console.log(JSON.stringify({ type: 'message', text: 'Antigravity patching app' }))
+console.log(JSON.stringify({ type: 'tool_use', tool: 'write_file', callId: 'ag_1', input: { file_path: 'src/ui.tsx' }, output: 'ok' }))
+console.log(JSON.stringify({ type: 'done', reason: 'completed', usage: { input_tokens: 80, output_tokens: 25, total_tokens: 105 } }))
+`)
+
+test('ExecutorRegistry registers 5 adapters, declares hardCap=false, and supports detectAll()', async () => {
   const registry = createDefaultRegistry({
     'claude-code': { binary: fakeClaude },
     codex: { command: [process.execPath, fakeCodex] },
     opencode: { binary: fakeOpenCode },
     'gemini-cli': { binary: 'nonexistent-gemini-binary-for-test-xyz' },
+    antigravity: { binary: fakeAntigravity },
   })
 
   assert.equal(registry.has('claude-code'), true)
   assert.equal(registry.has('codex'), true)
   assert.equal(registry.has('opencode'), true)
   assert.equal(registry.has('gemini-cli'), true)
+  assert.equal(registry.has('antigravity'), true)
   assert.equal(registry.has('unknown-agent'), false)
-  assert.equal(registry.list().length, 4)
+  assert.equal(registry.list().length, 5)
 
   for (const adapter of registry.list()) {
     const cap = registry.budgetCapability(adapter.id)
@@ -172,7 +186,7 @@ test('ExecutorRegistry registers 4 adapters, declares hardCap=false, and support
   assert.equal(unknownCap.usageSignal, false)
 
   const detected = await registry.detectAll()
-  assert.equal(detected.length, 4)
+  assert.equal(detected.length, 5)
   const byId = Object.fromEntries(detected.map((d) => [d.id, d]))
 
   assert.equal(byId['claude-code'].available, true)
@@ -189,6 +203,9 @@ test('ExecutorRegistry registers 4 adapters, declares hardCap=false, and support
   assert.equal(byId['gemini-cli'].available, false)
   assert.equal(byId['gemini-cli'].version, null)
   assert.equal(byId['gemini-cli'].binaryPath, null)
+
+  assert.equal(byId.antigravity.available, true)
+  assert.equal(byId.antigravity.version, 'agy 2.0.0')
 })
 
 test('claude-code adapter runs in cwd and normalizes message, tool, file-write, usage, done', async () => {
@@ -283,6 +300,23 @@ test('gemini-cli adapter parses stream-json events and filters echoed user promp
   assert.equal(events.some((e) => e.type === 'done' && e.text === 'Gemini completed'), true)
 })
 
+test('antigravity adapter detects agy CLI and normalizes message, tool, file-write, usage, done', async () => {
+  const workDir = fs.mkdtempSync(path.join(tempRoot, 'wt-agy-'))
+  const adapter = new AntigravityAdapter({ binary: fakeAntigravity })
+  const events = []
+
+  const det = await adapter.detect()
+  assert.equal(det.available, true)
+  assert.equal(det.version, 'agy 2.0.0')
+
+  const result = await adapter.start({ cwd: workDir, prompt: 'Update UI', onEvent: (e) => events.push(e) }).exitPromise
+  assert.equal(result.ok, true)
+  assert.equal(events.some((e) => e.type === 'message' && e.text === 'Antigravity patching app'), true)
+  assert.equal(events.some((e) => e.type === 'file-write' && e.path === 'src/ui.tsx' && e.action === 'write'), true)
+  assert.equal(events.some((e) => e.type === 'usage' && e.totalTokens === 105), true)
+  assert.equal(events.some((e) => e.type === 'done' && e.reason === 'completed'), true)
+})
+
 test('cancel() terminates running adapter process cleanly and marks cancelled=true', async () => {
   const workDir = fs.mkdtempSync(path.join(tempRoot, 'wt-cancel-'))
   const adapter = new ClaudeCodeAdapter({ binary: fakeClaude, cancelGraceMs: 200 })
@@ -356,4 +390,32 @@ test('line buffering reconstructs chunked JSON lines and rejects invalid cwd', a
 
   const reg = new ExecutorRegistry()
   assert.throws(() => reg.register({ id: 'bad' }), TypeError)
+})
+
+test('Windows .cmd npm shim resolves to Node entrypoint and runs cleanly with shell=false', { skip: process.platform !== 'win32' }, async () => {
+  const shimDir = fs.mkdtempSync(path.join(tempRoot, 'win-shim-'))
+  const workDir = fs.mkdtempSync(path.join(tempRoot, 'wt-shim-'))
+  const jsTarget = path.join(shimDir, 'shim-cli.mjs')
+  const cmdShim = path.join(shimDir, 'fake-shim.cmd')
+
+  fs.writeFileSync(jsTarget, `
+const args = process.argv.slice(2)
+if (args.includes('--version')) {
+  console.log('shim-cli 1.0.0')
+  process.exit(0)
+}
+console.log(JSON.stringify({ type: 'message', text: 'shim executed ok' }))
+console.log(JSON.stringify({ type: 'done', reason: 'completed' }))
+`, 'utf8')
+  fs.writeFileSync(cmdShim, `@ECHO off\r\n"%dp0%\\shim-cli.mjs" %*\r\n`, 'utf8')
+
+  const adapter = new AntigravityAdapter({ binary: cmdShim })
+  const det = await adapter.detect()
+  assert.equal(det.available, true)
+  assert.equal(det.version, 'shim-cli 1.0.0')
+
+  const events = []
+  const res = await adapter.start({ cwd: workDir, prompt: 'Run shim', onEvent: (e) => events.push(e) }).exitPromise
+  assert.equal(res.ok, true)
+  assert.equal(events.some((e) => e.type === 'message' && e.text === 'shim executed ok'), true)
 })

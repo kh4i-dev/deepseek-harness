@@ -43,6 +43,10 @@ export type SubagentErrorCode =
   | 'INVALID_DEPTH'
   /** An out-of-process child's working directory is relative or not enterable. */
   | 'INVALID_CWD'
+  /** Worktree isolation needs a git repository, but the isolation base is not inside one. */
+  | 'WORKTREE_NOT_GIT'
+  /** A git worktree for isolation could not be created. */
+  | 'WORKTREE_UNAVAILABLE'
   /** A local child cannot start because the working-directory service is absent. */
   | 'WORKING_DIRECTORY_UNAVAILABLE'
   /** The caller is not the exact live agent, or does not own the target in its subagent tree. */

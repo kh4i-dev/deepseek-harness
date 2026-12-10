@@ -32,12 +32,10 @@ function fakeParent(id = 'parent-1'): Agent {
 }
 
 const ALL_CAPS: SubagentCapabilities = {
-  agentOptions: true, agentPreset: true, outputSchema: true,
-  depthLimit: true,
+  agentOptions: true, agentPreset: true, outputSchema: true, depthLimit: true, worktreeIsolation: false,
 }
 const NO_CAPS: SubagentCapabilities = {
-  agentOptions: false, agentPreset: false, outputSchema: false,
-  depthLimit: false,
+  agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false, worktreeIsolation: false,
 }
 
 function baseRequest(overrides: Partial<SubagentStartRequest> = {}): SubagentStartRequest {

@@ -2068,6 +2068,7 @@ export class BridgeEngine {
         version: 1, teamId: task.goalId, taskId: task.taskId,
         dispatchId: task.dispatchRecord?.dispatchId ?? null, gateId: task.gate.gateId,
         path: w.path, supersedesPlannedSha, newPlannedSha, baseRev: task.dispatchRecord?.baseRev ?? 0,
+        mergedContent: plannedContent,
       }
       task.sideEffects = (task.sideEffects ?? []).some((effect) => effect.path === w.path)
         ? task.sideEffects.map((effect) => effect.path === w.path

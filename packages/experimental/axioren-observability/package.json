@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-axioren-observability",
   "description": "Optional observability extension that derives AI execution telemetry (trace spans, token/cost stats, errors, performance) from the canonical session journal.",
-  "version": "0.1.0",
+  "version": "0.2.3-alpha.3",
   "icon": "./icon.svg",
   "type": "module",
   "license": "MIT",

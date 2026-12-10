@@ -76,7 +76,7 @@ export class NimClient {
    * Gọi chat/completions. Trả { httpStatus, id, model, message, finishReason, usage, elapsedMs, attempts }.
    * Lỗi hệ thống (mọi attempt đều hỏng) ⇒ throw Error có `status`/`attempts`.
    */
-  async chat({ messages, tools, toolChoice, maxTokens = 1024, temperature = 0.2 }) {
+  async chat({ messages, tools, toolChoice, maxTokens = 1024, temperature = 0.2, timeoutMs = this.timeoutMs }) {
     if (this.circuitOpen) throw new NimCircuitOpenError(this.model, this.circuitThreshold)
     await this._acquire()
     try {
@@ -89,7 +89,7 @@ export class NimClient {
       for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
         const t0 = Date.now()
         try {
-          const res = await this._once(body)
+          const res = await this._once(body, timeoutMs)
           const elapsedMs = Date.now() - t0
           this.consecutiveErrors = 0
           this.usage.calls += 1
@@ -135,9 +135,9 @@ export class NimClient {
     }
   }
 
-  async _once(body) {
+  async _once(body, timeoutMs = this.timeoutMs) {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs)
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
       const res = await fetch(`${this.baseUrl}/chat/completions`, {
         method: 'POST',
@@ -156,7 +156,7 @@ export class NimClient {
       return { status: res.status, json }
     } catch (error) {
       if (error.name === 'AbortError') {
-        const err = new Error(`timeout ${this.timeoutMs}ms — NIM không trả lời`)
+        const err = new Error(`timeout ${timeoutMs}ms — NIM không trả lời`)
         err.status = 0
         err.timeout = true
         throw err
@@ -170,10 +170,10 @@ export class NimClient {
 }
 
 /** Model-call adapter cho dispatcher.runLoop — bọc NimClient.chat thành callModel. */
-export function nimCallModel(nim, { maxTokens, temperature } = {}) {
+export function nimCallModel(nim, { maxTokens, temperature, timeoutMs } = {}) {
   return async ({ messages, tools }) => {
     try {
-      const res = await nim.chat({ messages, tools, maxTokens, temperature })
+      const res = await nim.chat({ messages, tools, maxTokens, temperature, timeoutMs })
       return { httpStatus: res.httpStatus, id: res.id, model: res.model, message: res.message, usage: res.usage, elapsedMs: res.elapsedMs, finishReason: res.finishReason }
     } catch (error) {
       return { httpStatus: error.status ?? 0, id: null, message: {}, usage: null, elapsedMs: null, error: String(error.message).slice(0, 300) }

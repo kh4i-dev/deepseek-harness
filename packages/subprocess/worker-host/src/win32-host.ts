@@ -70,6 +70,7 @@ export class WorkerInputNotRunning extends HarnessError {
   }
 }
 
+/** Options for one Win32 worker host: identity, working environment, and the lifecycle journal sink policy. */
 export interface Win32ProcessWorkerHostOptions {
   readonly hostInstanceId: HostInstanceId
   readonly runtimeAdapterId: RuntimeAdapterId
@@ -242,7 +243,10 @@ export class Win32ProcessWorkerHost implements WorkerHost {
     return this.#registry.activeCount
   }
 
-  /** Drop terminal registry records; returns how many were pruned. */
+  /**
+   * Drop terminal registry records.
+   * @returns how many records were pruned.
+   */
   pruneTerminal(): number {
     return this.#registry.pruneTerminal()
   }
@@ -542,6 +546,8 @@ export class Win32ProcessWorkerHost implements WorkerHost {
   /**
    * G2: lease-checked access to the worker's structured stdio adapter (frame
    * events, stderr diagnostics). Undefined for inherit-stdio workers.
+   * @param command - the worker command whose lease is checked.
+   * @returns the structured stdio adapter, or undefined for inherit-stdio workers.
    */
   stdioAdapter(command: WorkerCommand): StructuredStdioAdapter | undefined {
     const current = this.#registry.get(command)

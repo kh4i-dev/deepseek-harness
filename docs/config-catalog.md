@@ -2718,6 +2718,36 @@ export interface Config extends ProtocolConfig, ModelListingConfig {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-deepseek-api-key -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-failover -->
+<a id="deepseek-aidsh-llm-failover"></a>
+
+## `@deepseek-ai/dsh-llm-failover`
+
+- `refs`: [`ModelSelection`](subsystems/core.md)
+- `source`: [`packages/llm/llm-failover/src/index.ts:31`](../packages/llm/llm-failover/src/index.ts)
+
+```ts config-catalog
+/**
+ * Failover policy: which routes may fail over and which failure codes admit it.
+ * Routes and codes are deployment choices, so both are required configuration.
+ */
+export interface Config {
+  /** Failing routes, each with its ordered fallback chain. */
+  readonly routes: readonly FailoverRoute[]
+  /** Failure codes that may switch the route; codes outside the set fail the turn unchanged. */
+  readonly codes: readonly string[]
+}
+
+/** One failing route and the ordered fallback routes it advances through. */
+export interface FailoverRoute {
+  /** Route that fails over; provider and model are matched exactly. */
+  readonly from: ModelSelection
+  /** Ordered fallback routes; the chain ends after the last entry. */
+  readonly to: readonly ModelSelection[]
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-failover -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-mock -->
 <a id="deepseek-aidsh-llm-mock"></a>
 
@@ -4307,7 +4337,7 @@ export interface Config extends SessionTitleLlmConfig {
 ```ts config-catalog
 /** Plugin config (all optional — the built-in facts resolve without defaults). */
 export interface Config {
-  /** DeepSeek Harness home directory exposed as `DSH_HOME`; defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** Axioren home directory exposed as `DSH_HOME`; defaults to `$DSH_HOME` or `~/.dsh`. */
   dshHome?: string
 }
 ```
@@ -4344,7 +4374,7 @@ export interface Config {
   providerName?: string
   /** Whether project and user roots are included around custom roots. */
   includeDefaultRoots?: boolean
-  /** DeepSeek Harness config root. Defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** Axioren config root. Defaults to `$DSH_HOME` or `~/.dsh`. */
   dshHome?: string
   /** Shared agent config root. Defaults to `$DSH_AGENTS_HOME` or `~/.agents`. */
   agentsHome?: string
@@ -4835,7 +4865,7 @@ export interface Config {
 ```ts config-catalog
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed DeepSeek Harness identity before the deployment persona (default true). */
+  /** Include the fixed Axioren identity before the deployment persona (default true). */
   includeHarnessIdentity?: boolean
   /** Include optional runtime-context snapshots in model history (default true); required context remains. */
   includeRuntimeContext?: boolean
@@ -6350,6 +6380,7 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@deepseek-ai/dsh-anonymous-user-id` | — | [`packages/identity/anonymous-user-id/src/index.ts`](../packages/identity/anonymous-user-id/src/index.ts) |
 | `@deepseek-ai/dsh-app-boot` | — | [`packages/boot/app-boot/src/index.ts`](../packages/boot/app-boot/src/index.ts) |
 | `@deepseek-ai/dsh-atomic-write` | — | [`packages/util/atomic-write/src/index.ts`](../packages/util/atomic-write/src/index.ts) |
+| `@deepseek-ai/dsh-axioren-observability` | — | [`packages/experimental/axioren-observability/src/index.ts`](../packages/experimental/axioren-observability/src/index.ts) |
 | `@deepseek-ai/dsh-base` | — | [`packages/bundle/base/src/index.ts`](../packages/bundle/base/src/index.ts) |
 | `@deepseek-ai/dsh-brand` | — | [`packages/util/brand/src/index.ts`](../packages/util/brand/src/index.ts) |
 | `@deepseek-ai/dsh-chunked-list` | — | [`packages/util/chunked-list/src/index.ts`](../packages/util/chunked-list/src/index.ts) |
@@ -6423,4 +6454,5 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@deepseek-ai/dsh-util-values` | — | [`packages/util/values/src/index.ts`](../packages/util/values/src/index.ts) |
 | `@deepseek-ai/dsh-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
 | `@deepseek-ai/dsh-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
+| `@deepseek-ai/dsh-worker-host` | — | [`packages/subprocess/worker-host/src/index.ts`](../packages/subprocess/worker-host/src/index.ts) |
 <!-- END GENERATED config-catalog:library -->

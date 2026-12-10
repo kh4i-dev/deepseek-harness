@@ -32,6 +32,11 @@ const BYOA_META = Object.freeze({
     displayName: 'Gemini CLI',
     description: 'Google Gemini CLI (BYOA external coding agent)',
   },
+  antigravity: {
+    kind: 'coding-cli',
+    displayName: 'Antigravity CLI',
+    description: 'Google Antigravity CLI (agy BYOA external coding agent)',
+  },
 })
 
 /** Danh mục adapter đóng — id khớp executor id mà routeGoal/dispatchTask dùng. */

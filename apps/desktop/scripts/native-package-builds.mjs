@@ -1,5 +1,5 @@
 /**
- * Build and verify native addons that runtime packages compile from shipped sources. A DeepSeek Harness package
+ * Build and verify native addons that runtime packages compile from shipped sources. A Axioren package
  * (`@deepseek-ai/dsh-*`) opts in with `package.json` `dsh.native`; packaging ignores the declaration in any other
  * package, so no third-party build script runs. `build` names a Node script, relative to the package root, that the
  * packager runs on the target operating system as `node <build> --arch <arch>`, on Windows inside the MSVC developer
@@ -60,7 +60,7 @@ function nativeDeclaration(name, value) {
  * Read the `dsh.native` declaration of one package directory.
  * @param {string} root - Package directory containing `package.json`.
  * @returns {{ name: string, root: string, build: string, addons: string[] } | undefined} The declaration, or undefined when
- *   the package declares none or is not a DeepSeek Harness package.
+ *   the package declares none or is not a Axioren package.
  */
 export function nativePackageBuildAt(root) {
   const manifestPath = join(root, 'package.json')

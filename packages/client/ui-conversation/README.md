@@ -26,6 +26,7 @@ Desktop product events use the optional [product analytics service](../product-a
 -----
 
 <a id="conversation-assembly"></a>
+
 The blank conversation shows localized guidance above the resident composer. A missing workspace or composer block replaces the general guidance with the actionable reason; model selection and submission use the existing controls.
 
 ## Conversation assembly

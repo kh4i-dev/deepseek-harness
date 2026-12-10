@@ -41,12 +41,14 @@ import type { SubagentCatalogEntry, SubagentIdentityProjection } from './project
 import type { SubagentRunId } from './types.ts'
 import type {
   ContinuableCreateRequest, ContinuableCreateSpec, SubagentInterruptAuthority, SubagentCapacity,
-  SubagentActivationSpec, SubagentActivation, SubagentMemberNames, SubagentStartRequest, SubagentRun,
+  SubagentActivationSpec, SubagentActivation, SubagentMemberNames, SubagentRun,
   SubagentSendMessageOptions, SubagentResult, SubagentRunInfo, ResolvedSubagentStartRequest,
 } from './types.ts'
 import { attachStructuredRuntime } from './structured.ts'
 import type { StructuredAttachment } from './structured.ts'
 import type { SubagentDelivery } from './control-types.ts'
+import { createActivationWorktree } from './worktree.ts'
+import type { WorktreeResource } from './worktree.ts'
 import { ActivationPool, ChildLock, activationAgent, captureLocalResult, foldLocalResult, observeLocalFailure, requireLocalActivation } from './activation.ts'
 import { AssistantOutputFold } from './assistant-output.ts'
 import type { Activation, ActivationResource, LocalActivation } from './activation.ts'
@@ -81,6 +83,8 @@ interface MaterializeBase {
   path: string | undefined
   signal: AbortSignal
   delivery?: 'parent' | 'caller' | undefined
+  /** Git worktree created for this start; cleaned up with the activation. */
+  worktree?: WorktreeResource | undefined
 }
 
 /** Creation inputs for a local residency or one external backend execution. */
@@ -372,72 +376,81 @@ export class SubagentManager {
         || spec.agentOptions?.reasoningEffort !== undefined) {
         await this.validateModelSelection(parent.ctx, initialModel, signal)
       }
-      const cwd = await this.resolveDirectory(spec, signal)
-      const prepared = await prepare({
-        sessionId: childId,
-        cwd,
-        parent,
-        signal,
-      })
-      signal.throwIfAborted()
-      this.assertAdmitting(parent)
-
-      const inheritedEventCount = SessionLogOffset(prepared.seed?.length ?? 0)
-      const seed = prepared.seed
+      const { cwd, worktree } = await this.resolveDirectory(spec, signal)
       let established!: Activation
-      const messageId = await this.locks.run(childId, async () => {
+      try {
+        const prepared = await prepare({
+          sessionId: childId,
+          cwd,
+          parent,
+          signal,
+        })
         signal.throwIfAborted()
         this.assertAdmitting(parent)
-        this.assertChildIdAvailable(childId)
-        if (spec.childId !== undefined) {
-          const persisted = await persistence?.stat(childId, { signal: signal })
+
+        const inheritedEventCount = SessionLogOffset(prepared.seed?.length ?? 0)
+        const seed = prepared.seed
+        const messageId = await this.locks.run(childId, async () => {
           signal.throwIfAborted()
           this.assertAdmitting(parent)
           this.assertChildIdAvailable(childId)
-          if (persisted !== undefined) {
-            throw new SubagentError(`subagent "${childId}" already exists`, 'DUPLICATE_CHILD')
-          }
-        }
-        const activation = await this.materialize({
-          kind: 'local',
-          childId,
-          provider: spec.provider,
-          ...ancestry,
-          path,
-          create: {
-            parent,
-            cwd,
-            seed,
-            meta: childSessionMeta(parent, childDepth, prepared.seed !== undefined, spec.agentPreset),
-            inheritedEventCount,
-            delegatedPolicies,
-            descriptor,
-            initialModel,
-          },
-          agentOptions,
-          composition: { agentPreset: spec.agentPreset },
-          signal,
-          delivery: spec.delivery,
-          outputSchema: spec.outputSchema,
-        })
-        established = activation
-        const child = requireLocalActivation(activation).handle.agent
-        const childHeader = child.session.header
-        const task = createAgentMessage(parent, agentAddress(this.pathOf(parent, ancestry.root), parent.id), spec.prompt)
-        return await this.submitMaterialized(
-          activation,
-          spec.delivery !== 'caller'
-            ? withResultDeliveryGuidance([...task.content])
-            : [...task.content],
-          { source: task.source, signal, delivery: 'queue', authorize: () => { this.assertAdmitting(parent) } },
-          ancestry.root,
-          () => {
+          if (spec.childId !== undefined) {
+            const persisted = await persistence?.stat(childId, { signal: signal })
+            signal.throwIfAborted()
             this.assertAdmitting(parent)
-            establishCatalogChild(parent.session, childHeader, descriptor, reservation.name)
-          },
-        )
-      })
-      return { ...this.receipt(established), childId, messageId }
+            this.assertChildIdAvailable(childId)
+            if (persisted !== undefined) {
+              throw new SubagentError(`subagent "${childId}" already exists`, 'DUPLICATE_CHILD')
+            }
+          }
+          const activation = await this.materialize({
+            kind: 'local',
+            childId,
+            provider: spec.provider,
+            ...ancestry,
+            path,
+            worktree,
+            create: {
+              parent,
+              cwd,
+              seed,
+              meta: childSessionMeta(parent, childDepth, prepared.seed !== undefined, spec.agentPreset),
+              inheritedEventCount,
+              delegatedPolicies,
+              descriptor,
+              initialModel,
+            },
+            agentOptions,
+            composition: { agentPreset: spec.agentPreset },
+            signal,
+            delivery: spec.delivery,
+            outputSchema: spec.outputSchema,
+          })
+          established = activation
+          const child = requireLocalActivation(activation).handle.agent
+          const childHeader = child.session.header
+          const task = createAgentMessage(parent, agentAddress(this.pathOf(parent, ancestry.root), parent.id), spec.prompt)
+          return await this.submitMaterialized(
+            activation,
+            spec.delivery !== 'caller'
+              ? withResultDeliveryGuidance([...task.content])
+              : [...task.content],
+            { source: task.source, signal, delivery: 'queue', authorize: () => { this.assertAdmitting(parent) } },
+            ancestry.root,
+            () => {
+              this.assertAdmitting(parent)
+              establishCatalogChild(parent.session, childHeader, descriptor, reservation.name)
+            },
+          )
+        })
+        return { ...this.receipt(established), childId, messageId }
+      } catch (error: unknown) {
+        // A materialized activation cleans the worktree through its own
+        // disposal; a start that failed before that point cleans it here.
+        // The one-shot resource makes the second call a shared no-op.
+        await this.releaseWorktree(worktree, childId)
+        throw error
+      }
     })
   }
 
@@ -479,17 +492,20 @@ export class SubagentManager {
     const parent = request.parent
     return this.trackStartup(ancestry.root, spec.signal, async (signal) => {
       let activation: Activation | undefined
+      let worktree: WorktreeResource | undefined
       try {
-        const cwd = await this.resolveDirectory(spec, signal)
+        const resolved = await this.resolveDirectory(spec, signal)
+        worktree = resolved.worktree
         activation = await this.materialize({
           kind: 'external',
           provider,
           ...ancestry,
           path,
+          worktree,
           signal,
           delivery,
           start: signal => start({
-            ...request, cwd, signal,
+            ...request, cwd: resolved.cwd, signal,
           }),
         })
         this.assertAdmitting(parent)
@@ -507,18 +523,49 @@ export class SubagentManager {
             this.ctx.logger.warn(`subagent "${activation.childId}" admission rollback failed: ${failureMessage(cleanupError)}`)
           }
         }
+        // A materialized activation cleaned the worktree through its disposal;
+        // a start that failed before that point cleans it here.
+        await this.releaseWorktree(worktree, spec.label)
         throw error
       }
     })
   }
 
-  /** Capture the explicit or inherited directory while the parent still owns startup. */
-  private async resolveDirectory(request: Pick<SubagentStartRequest, 'parent' | 'cwd'>, signal: AbortSignal): Promise<string> {
+  /**
+   * Capture the explicit or inherited directory while the parent still owns
+   * startup. With `isolation: 'worktree'`, the resolved directory only anchors
+   * the repository: the child enters a fresh git worktree of it on a dedicated
+   * branch, so its tool calls run there through the creation-time
+   * `workingDirectory.set`, and the worktree is cleaned up with the activation.
+   * @param request - directory source, isolation mode, and child name.
+   * @param signal - cancellation checked around directory and git work.
+   * @returns the child directory and the worktree resource when isolated.
+   */
+  private async resolveDirectory(
+    request: Pick<SubagentActivationSpec, 'parent' | 'cwd' | 'isolation' | 'name'>,
+    signal: AbortSignal,
+  ): Promise<{ cwd: string; worktree: WorktreeResource | undefined }> {
     const cwd = request.cwd !== undefined && isAbsolute(request.cwd)
       ? request.cwd
       : resolve(await this.ctx.workingDirectory.ensure(request.parent, signal), request.cwd ?? '.')
     signal.throwIfAborted()
-    return cwd
+    if (request.isolation !== 'worktree') return { cwd, worktree: undefined }
+    const worktree = createActivationWorktree({ base: cwd, name: request.name, signal })
+    return { cwd: worktree.path, worktree }
+  }
+
+  /**
+   * Contain worktree cleanup: the worktree lives in the system temp directory,
+   * so a failed removal leaves recoverable state and must not fail the start
+   * or the activation teardown that reports through {@link SubagentResult}.
+   */
+  private async releaseWorktree(worktree: WorktreeResource | undefined, subject: string): Promise<void> {
+    if (worktree === undefined) return
+    try {
+      await worktree.cleanup()
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`subagent "${subject}" worktree cleanup failed: ${failureMessage(error)}`)
+    }
   }
 
   /**
@@ -1091,6 +1138,7 @@ export class SubagentManager {
       closing: undefined,
       accepted: false,
       maintenance: inputs.kind === 'local' && inputs.maintenance === true,
+      worktree: inputs.worktree,
     }
     void activation.result.promise.catch(() => undefined)
     this.resident.set(childId, activation)
@@ -1155,6 +1203,7 @@ export class SubagentManager {
       try {
         await (activation.kind === 'local' ? activation.handle.dispose() : activation.run.dispose())
       } finally {
+        await this.releaseWorktree(activation.worktree, activation.childId)
         this.resident.delete(activation.childId)
         activation.releaseSlot()
         activation.result.reject(error)
@@ -1286,6 +1335,10 @@ export class SubagentManager {
         { cause: error },
       ))
     }
+    // The child handle is already released; remove the activation's worktree
+    // when the child left it clean. Cleanup runs on every path, including a
+    // failing one, so a rollback later in this disposal cannot double-clean.
+    await this.releaseWorktree(activation.worktree, childId)
 
     let failure: SubagentError | undefined
     if (failures.length === 1) {

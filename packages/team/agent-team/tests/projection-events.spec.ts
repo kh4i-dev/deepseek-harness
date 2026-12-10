@@ -123,7 +123,15 @@ describe('Agent Teams projection events', () => {
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.sessionProjections.register(teamProjectionDefinition)
     const savedTask = event('team/task', { version: 2, teamId: TEAM, task: task() }, SessionSeq(0))
-    const oldState = { ...project(ROOT, []), tasks: [task()], nextTaskNumber: 2 }
+    const oldState = {
+      ...project(ROOT, []),
+      tasks: [task()],
+      nextTaskNumber: 2,
+      dispatches: [],
+      nextDispatchNumber: 1,
+      gates: [],
+      nextGateNumber: 1,
+    }
     for (const records of [[savedTask], [savedTask, event('team/mode', { enabled: false }, SessionSeq(1))]]) {
       const restored = ctx.sessionProjections.restore(
         { agentTeam: { ver: 4, seq: records.at(-1)!.seq, val: oldState } },
@@ -297,7 +305,7 @@ describe('Agent Teams projection events', () => {
       }
     }
     expect(Object.keys(teamProjectionDefinition.stateSchema.parse(state)).sort()).toEqual([
-      'enabled', 'id', 'inheritedEventCount', 'nextTaskNumber', 'tasks',
+      'dispatches', 'enabled', 'gates', 'id', 'inheritedEventCount', 'nextDispatchNumber', 'nextGateNumber', 'nextTaskNumber', 'tasks',
     ])
   })
 
@@ -316,8 +324,7 @@ describe('Agent Teams projection events', () => {
       event('team/task', { version: 2, teamId: TEAM, task: task({ revision: 2, status: 'completed', ownerId: CHILD, ownerName: 'reviewer/checker' }) }, SessionSeq(5)),
     ]
     const oldState = {
-      ...project(ROOT, []), members: [member()], messages: [message()], delivered: [],
-      failure: 'teammate "worker-a" must begin provisioning',
+      ...project(ROOT, []),
     }
     const full = ctx.sessionProjections.restore({}, records, SessionLogOffset(0), header, SessionLogOffset(0))
     const rebuilt = ctx.sessionProjections.restore(
@@ -330,10 +337,17 @@ describe('Agent Teams projection events', () => {
     expect(suffix).toEqual(full)
     const state = teamProjectionDefinition.stateSchema.parse(full.checkpoint['agentTeam']!.val)
     expect(state).toEqual({
-      id: TEAM, inheritedEventCount: 0, enabled: false, nextTaskNumber: 2,
+      id: TEAM,
+      inheritedEventCount: 0,
+      enabled: false,
+      nextTaskNumber: 2,
+      dispatches: [],
+      nextDispatchNumber: 1,
+      gates: [],
+      nextGateNumber: 1,
       tasks: [task({ revision: 2, status: 'completed', ownerId: CHILD, ownerName: 'reviewer/checker' })],
     })
-    expect(full.checkpoint['agentTeam']!.ver).toBe(7)
+    expect(full.checkpoint['agentTeam']!.ver).toBe(8)
     expect(teamProjectionView(state)).toMatchObject({ enabled: false, tasks: [{ status: 'completed' }] })
   })
 
@@ -352,8 +366,16 @@ describe('Agent Teams projection events', () => {
         task: task({ revision: 2, status: 'completed', ownerId: CHILD, ownerName: 'reviewer/checker' }),
       }, SessionSeq(2)),
     ]
-    const checkpoint = { agentTeam: { ver: 7, seq: SessionSeq(1), val: {
-      id: TEAM, inheritedEventCount: 0, enabled: true, nextTaskNumber: 2, tasks: [historicalTask],
+    const checkpoint = { agentTeam: { ver: 8, seq: SessionSeq(1), val: {
+      id: TEAM,
+      inheritedEventCount: 0,
+      enabled: true,
+      nextTaskNumber: 2,
+      dispatches: [],
+      nextDispatchNumber: 1,
+      gates: [],
+      nextGateNumber: 1,
+      tasks: [historicalTask],
     } } }
     expect(ctx.sessionProjections.restoreFloor(checkpoint)).toBe(1)
     const cached = ctx.sessionProjections.viewCheckpoint(checkpoint)
@@ -362,7 +384,7 @@ describe('Agent Teams projection events', () => {
     const restored = ctx.sessionProjections.restore(checkpoint, records.slice(1), SessionLogOffset(1), header, SessionLogOffset(0))
     const full = ctx.sessionProjections.restore({}, records, SessionLogOffset(0), header, SessionLogOffset(0))
     expect(restored).toEqual(full)
-    expect(restored.checkpoint['agentTeam']!.ver).toBe(7)
+    expect(restored.checkpoint['agentTeam']!.ver).toBe(8)
     expect(restored.snapshot.values.agentTeam).toMatchObject({ tasks: [{ ownerName: 'reviewer/checker' }] })
     const invalid = { agentTeam: { ...checkpoint.agentTeam, val: {
       ...checkpoint.agentTeam.val, tasks: [task({ ownerName: 'reviewer' })],

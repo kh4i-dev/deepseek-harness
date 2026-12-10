@@ -30,6 +30,16 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:approval/policy` | event | `26718e15e7e395bce9642dba5bbe09b3b1a4ce2213d20d566cd9207d7fc5fb78` | [`{ type: "approval/policy" }`](#persistence-type-sha256-26718e15e7e395bce9642dba5bbe09b3b1a4ce2213d20d566cd9207d7fc5fb78) |
 | `event:assistant/attempt` | event | `15d5dfdd822aa35e115afd74a8982825a493880457774e6850bc1520b50875e4` | [`{ type: "assistant/attempt" }`](#persistence-type-sha256-15d5dfdd822aa35e115afd74a8982825a493880457774e6850bc1520b50875e4) |
 | `event:assistant/message` | event | `1033093edd0db80ff410e00830b523405e00bb0c7684948e531ff65095799625` | [`{ type: "assistant/message" }`](#persistence-type-sha256-1033093edd0db80ff410e00830b523405e00bb0c7684948e531ff65095799625) |
+| `event:axioren/budget/threshold/reached` | event | `b24e196584aa26120472533f9551c627303d04e7ed546a9a189c3ac41a604579` | [`{ type: "axioren/budget/threshold/reached" }`](#persistence-type-sha256-b24e196584aa26120472533f9551c627303d04e7ed546a9a189c3ac41a604579) |
+| `event:axioren/model/request/completed` | event | `51a90562043218b1157ebdd0e880eda2844cdeb35c7bc25055134dde78809a42` | [`{ type: "axioren/model/request/completed" }`](#persistence-type-sha256-51a90562043218b1157ebdd0e880eda2844cdeb35c7bc25055134dde78809a42) |
+| `event:axioren/model/request/failed` | event | `5f391588e57550ea4e438c71daecfb728ef38f1ec98989e6f9fe69a9a479dd41` | [`{ type: "axioren/model/request/failed" }`](#persistence-type-sha256-5f391588e57550ea4e438c71daecfb728ef38f1ec98989e6f9fe69a9a479dd41) |
+| `event:axioren/model/request/started` | event | `e6160992da085ca086c92294005777c59a8083abbb8d31bc370ecb199d7c4f3e` | [`{ type: "axioren/model/request/started" }`](#persistence-type-sha256-e6160992da085ca086c92294005777c59a8083abbb8d31bc370ecb199d7c4f3e) |
+| `event:axioren/task/blocked` | event | `3ca6fa1324ffd3981d05f5360b2d416ce641795ea49db27278fbea47aad411ad` | [`{ type: "axioren/task/blocked" }`](#persistence-type-sha256-3ca6fa1324ffd3981d05f5360b2d416ce641795ea49db27278fbea47aad411ad) |
+| `event:axioren/task/completed` | event | `cd8303463e5d933ed85eac8ee82c6b541e15a5f9771133ce763c2286eee3b623` | [`{ type: "axioren/task/completed" }`](#persistence-type-sha256-cd8303463e5d933ed85eac8ee82c6b541e15a5f9771133ce763c2286eee3b623) |
+| `event:axioren/task/dispatched` | event | `5931a5449da1166b38796596863e7a4399a200dab762977d69332fd686f89386` | [`{ type: "axioren/task/dispatched" }`](#persistence-type-sha256-5931a5449da1166b38796596863e7a4399a200dab762977d69332fd686f89386) |
+| `event:axioren/tool/call/completed` | event | `1d40ff9454a6db1b285d11337fefbfbd6dfbf0af6781d28027dc82434d19ebeb` | [`{ type: "axioren/tool/call/completed" }`](#persistence-type-sha256-1d40ff9454a6db1b285d11337fefbfbd6dfbf0af6781d28027dc82434d19ebeb) |
+| `event:axioren/tool/call/failed` | event | `ced21c76ff11554bc280325a04686bbd0b0d97266f2d89e366549cf7c839655d` | [`{ type: "axioren/tool/call/failed" }`](#persistence-type-sha256-ced21c76ff11554bc280325a04686bbd0b0d97266f2d89e366549cf7c839655d) |
+| `event:axioren/tool/call/started` | event | `4842bee250e91cf25df9ba5efb16c987099dcd65d83c0ace5c0f6bc7a96fa57e` | [`{ type: "axioren/tool/call/started" }`](#persistence-type-sha256-4842bee250e91cf25df9ba5efb16c987099dcd65d83c0ace5c0f6bc7a96fa57e) |
 | `event:command/done` | event | `15196447222782e773eb943c92b18316ce96b9af0f0cfddb6e57ba8274ecc5ff` | [`{ type: "command/done" }`](#persistence-type-sha256-15196447222782e773eb943c92b18316ce96b9af0f0cfddb6e57ba8274ecc5ff) |
 | `event:command/run` | event | `37184378c6439257d105c4e2022d80fc9c3a3f7c7f6ac661b00bc9f18d871006` | [`{ type: "command/run" }`](#persistence-type-sha256-37184378c6439257d105c4e2022d80fc9c3a3f7c7f6ac661b00bc9f18d871006) |
 | `event:compaction/end` | event | `b0127044ab31a702bddfd785d345f5abd7a70876746e895ce443afa3e60ddf2d` | [`{ type: "compaction/end" }`](#persistence-type-sha256-b0127044ab31a702bddfd785d345f5abd7a70876746e895ce443afa3e60ddf2d) |
@@ -336,6 +346,118 @@ Source: [`packages/core/session/src/types.ts:375`](../packages/core/session/src/
 Types: [TokenUsage](subsystems/llm-streaming.md)
 
 Source: [`packages/core/session/src/types.ts:361`](../packages/core/session/src/types.ts)
+
+### `axioren/*`
+
+<a id="axiorenbudgetthresholdreached--log-only"></a>
+
+#### `axioren/budget/threshold/reached` — log-only
+
+```ts persistence-catalog
+/** Budget threshold reached (token/step/goal count). */
+'axioren/budget/threshold/reached': AxiorenSpan
+```
+
+Source: [`packages/experimental/axioren-observability/src/types.ts:319`](../packages/experimental/axioren-observability/src/types.ts)
+
+<a id="axiorenmodelrequestcompleted--log-only"></a>
+
+#### `axioren/model/request/completed` — log-only
+
+```ts persistence-catalog
+/** Model request completed successfully with optional token usage. */
+'axioren/model/request/completed': AxiorenSpan
+```
+
+Source: [`packages/experimental/axioren-observability/src/types.ts:303`](../packages/experimental/axioren-observability/src/types.ts)
+
+<a id="axiorenmodelrequestfailed--log-only"></a>
+
+#### `axioren/model/request/failed` — log-only
+
+```ts persistence-catalog
+/** Model request failed with coded error and retryability flag. */
+'axioren/model/request/failed': AxiorenSpan
+```
+
+Source: [`packages/experimental/axioren-observability/src/types.ts:305`](../packages/experimental/axioren-observability/src/types.ts)
+
+<a id="axiorenmodelrequeststarted--log-only"></a>
+
+#### `axioren/model/request/started` — log-only
+
+```ts persistence-catalog
+/** Model request started: adapter dispatched to a provider endpoint. */
+'axioren/model/request/started': AxiorenSpan
+```
+
+Source: [`packages/experimental/axioren-observability/src/types.ts:301`](../packages/experimental/axioren-observability/src/types.ts)
+
+<a id="axiorentaskblocked--log-only"></a>
+
+#### `axioren/task/blocked` — log-only
+
+```ts persistence-catalog
+/** Task could not proceed due to a blocking condition. */
+'axioren/task/blocked': AxiorenSpan
+```
+
+Source: [`packages/experimental/axioren-observability/src/types.ts:317`](../packages/experimental/axioren-observability/src/types.ts)
+
+<a id="axiorentaskcompleted--log-only"></a>
+
+#### `axioren/task/completed` — log-only
+
+```ts persistence-catalog
+/** Task completed within its allotted time. */
+'axioren/task/completed': AxiorenSpan
+```
+
+Source: [`packages/experimental/axioren-observability/src/types.ts:315`](../packages/experimental/axioren-observability/src/types.ts)
+
+<a id="axiorentaskdispatched--log-only"></a>
+
+#### `axioren/task/dispatched` — log-only
+
+```ts persistence-catalog
+/** Task was dispatched to an agent/subagent for execution. */
+'axioren/task/dispatched': AxiorenSpan
+```
+
+Source: [`packages/experimental/axioren-observability/src/types.ts:313`](../packages/experimental/axioren-observability/src/types.ts)
+
+<a id="axiorentoolcallcompleted--log-only"></a>
+
+#### `axioren/tool/call/completed` — log-only
+
+```ts persistence-catalog
+/** Tool call completed successfully. */
+'axioren/tool/call/completed': AxiorenSpan
+```
+
+Source: [`packages/experimental/axioren-observability/src/types.ts:309`](../packages/experimental/axioren-observability/src/types.ts)
+
+<a id="axiorentoolcallfailed--log-only"></a>
+
+#### `axioren/tool/call/failed` — log-only
+
+```ts persistence-catalog
+/** Tool call failed with optional error details. */
+'axioren/tool/call/failed': AxiorenSpan
+```
+
+Source: [`packages/experimental/axioren-observability/src/types.ts:311`](../packages/experimental/axioren-observability/src/types.ts)
+
+<a id="axiorentoolcallstarted--log-only"></a>
+
+#### `axioren/tool/call/started` — log-only
+
+```ts persistence-catalog
+/** Tool call started: the loop issued one tool invocation. */
+'axioren/tool/call/started': AxiorenSpan
+```
+
+Source: [`packages/experimental/axioren-observability/src/types.ts:307`](../packages/experimental/axioren-observability/src/types.ts)
 
 ### `command/*`
 
@@ -1553,6 +1675,86 @@ SHA-256: `17aae616ef020b8b9f011ec398ec935450fb06d3e2a0722c456f63aeaf5ff728`
 
 `"at"`
 
+<a id="persistence-type-sha256-42768839ca4a65857f1902a7b9fb0f94fad486c1621cac6156e360c0da8362f5"></a>
+
+### `"axioren/budget/threshold/reached"`
+
+SHA-256: `42768839ca4a65857f1902a7b9fb0f94fad486c1621cac6156e360c0da8362f5`
+
+`"axioren/budget/threshold/reached"`
+
+<a id="persistence-type-sha256-e25e4948191494a81e57dddf64870463abcd5a9f405f825384558380fd181393"></a>
+
+### `"axioren/model/request/completed"`
+
+SHA-256: `e25e4948191494a81e57dddf64870463abcd5a9f405f825384558380fd181393`
+
+`"axioren/model/request/completed"`
+
+<a id="persistence-type-sha256-cdecde93b71e5440be31c1c570f3d3862084a36d763a0c261fd8c2c2aaae98a1"></a>
+
+### `"axioren/model/request/failed"`
+
+SHA-256: `cdecde93b71e5440be31c1c570f3d3862084a36d763a0c261fd8c2c2aaae98a1`
+
+`"axioren/model/request/failed"`
+
+<a id="persistence-type-sha256-5a4ae4e87c1c5ab46e2d8c0d79a7137784e35302bf76095f1f7451b556269295"></a>
+
+### `"axioren/model/request/started"`
+
+SHA-256: `5a4ae4e87c1c5ab46e2d8c0d79a7137784e35302bf76095f1f7451b556269295`
+
+`"axioren/model/request/started"`
+
+<a id="persistence-type-sha256-e772aa9120e33e6fe0db44f86a2b130d54fa4ba5133a14cfd4b7aee8e5d02614"></a>
+
+### `"axioren/task/blocked"`
+
+SHA-256: `e772aa9120e33e6fe0db44f86a2b130d54fa4ba5133a14cfd4b7aee8e5d02614`
+
+`"axioren/task/blocked"`
+
+<a id="persistence-type-sha256-6d681782b9587b2c4239986fc33a66b005230ccd0da116021cd6132547459b2f"></a>
+
+### `"axioren/task/completed"`
+
+SHA-256: `6d681782b9587b2c4239986fc33a66b005230ccd0da116021cd6132547459b2f`
+
+`"axioren/task/completed"`
+
+<a id="persistence-type-sha256-40ce175ccb60f0c3a929abb2f9fb45131ccfb63be8e1a088521587871f845a76"></a>
+
+### `"axioren/task/dispatched"`
+
+SHA-256: `40ce175ccb60f0c3a929abb2f9fb45131ccfb63be8e1a088521587871f845a76`
+
+`"axioren/task/dispatched"`
+
+<a id="persistence-type-sha256-063032c689526fadc693e971b4770024d2d13c48146d9458164b1417e697908c"></a>
+
+### `"axioren/tool/call/completed"`
+
+SHA-256: `063032c689526fadc693e971b4770024d2d13c48146d9458164b1417e697908c`
+
+`"axioren/tool/call/completed"`
+
+<a id="persistence-type-sha256-517d1589346841fb6d0d8dc5443d3aa806fc6bd455ec938cf43752dbdca76f8d"></a>
+
+### `"axioren/tool/call/failed"`
+
+SHA-256: `517d1589346841fb6d0d8dc5443d3aa806fc6bd455ec938cf43752dbdca76f8d`
+
+`"axioren/tool/call/failed"`
+
+<a id="persistence-type-sha256-0050797383e4e8a7001ba05507581eb9433c2f286d1e85ca4cc66867af8ab161"></a>
+
+### `"axioren/tool/call/started"`
+
+SHA-256: `0050797383e4e8a7001ba05507581eb9433c2f286d1e85ca4cc66867af8ab161`
+
+`"axioren/tool/call/started"`
+
 <a id="persistence-type-sha256-1e346446e183ee76f48d7994c97ecb302bddc682abb60b8a10ea0bb26223a69c"></a>
 
 ### `"block"`
@@ -2270,6 +2472,14 @@ SHA-256: `3bc287e765d58dc3a22672a0495a6cfd561220dd38fbaecef80aa95b96caed79`
 SHA-256: `e8de0f457fed5b9ff94dc4950b59ef75fd8ba8af665cc7899485924a62653367`
 
 `"notice"`
+
+<a id="persistence-type-sha256-0652ec1eb6d381974214f7960eda1fb1229b11549ce3faf6f9588dbc04ae2fe7"></a>
+
+### `"ok"`
+
+SHA-256: `0652ec1eb6d381974214f7960eda1fb1229b11549ce3faf6f9588dbc04ae2fe7`
+
+`"ok"`
 
 <a id="persistence-type-sha256-d28765f87d6b6ab408e0b2f3e7e297791b004b806d8e302c49903ebae815feb2"></a>
 
@@ -3429,6 +3639,102 @@ SHA-256: `84bbfdce7d2eab5b0c53e72ff7406db856c8bfd621b965b72fd86598ba493bf7`
 
 Array of [`AssistantStreamRecord`](#persistence-type-sha256-33341aac09312300de5a178e6cc6f6544a4876f7f710cfea55eda473c8d329ef).
 
+<a id="persistence-type-sha256-1b02a00d9c51e5e10e3977bc8fc6096e1340f9b1f711d636311dddbdc36e3253"></a>
+
+<a id="persistence-type-axiorenspan"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsaxiorenspan"></a>
+
+### `AxiorenSpan`
+
+SHA-256: `1b02a00d9c51e5e10e3977bc8fc6096e1340f9b1f711d636311dddbdc36e3253`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:252`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `adapterId` | optional | `string` |
+| `attemptId` | optional | `string` |
+| `data` | required | [`AxiorenSpanData`](#persistence-type-sha256-1bc478f484673407402ef09eeef0044c4bd3d4f5883f593feff79193cc444e77) |
+| `duration` | optional | `number` |
+| `eventId` | required | `string` |
+| `executorId` | optional | `string` |
+| `goalId` | optional | `string` |
+| `modelId` | optional | `string` |
+| `parentSpanId` | optional | `string` |
+| `providerId` | optional | `string` |
+| `runId` | required | `string` |
+| `sequence` | required | `number` |
+| `sessionId` | required | `string` |
+| `spanId` | required | `string` |
+| `status` | required | [`SpanStatus`](#persistence-type-sha256-e7740f85d961ee43b0ee530efdc7913a348299626367e97bc7bbb653272359c4) |
+| `taskId` | optional | `string` |
+| `timestamp` | required | `number` |
+| `toolCallId` | optional | `string` |
+| `traceId` | required | `string` |
+
+<a id="persistence-type-sha256-1bc478f484673407402ef09eeef0044c4bd3d4f5883f593feff79193cc444e77"></a>
+
+<a id="persistence-type-axiorenspandata"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsaxiorenspandata"></a>
+
+### `AxiorenSpanData`
+
+SHA-256: `1bc478f484673407402ef09eeef0044c4bd3d4f5883f593feff79193cc444e77`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:232`](../packages/experimental/axioren-observability/src/types.ts)
+
+One of:
+
+- [`ModelRequestFailedData`](#persistence-type-sha256-a6e095ec5c8477d46313cd89bff7aefed144b065d0065670aee373e675fc5301)
+- [`ToolCallFailedData`](#persistence-type-sha256-82a50eb2e2f04e6f3cc038cd6b3570dd3f296448aa67741d6e2405dff8b396c8)
+- [`BudgetThresholdReachedData`](#persistence-type-sha256-467fdd0611a108f13376751110703f2df5a829a4022092e300b4c0b86b073c44)
+- [`TaskDispatchedData`](#persistence-type-sha256-1838a664af158fe8a1215bd0dfc29c48d891f2ad01dc18a4faf08d9f169b570a)
+- [`TaskCompletedData`](#persistence-type-sha256-9ec66ccbb3305e6930ef1c81e99931997e94f59fa1aca25417effd6d92a966b0)
+- [`SessionEventSpanData`](#persistence-type-sha256-268dbdb14c20e5a433cc4cb93872328bfa0735c2274e82d62a78127e66eeeec8)
+- [`BridgeEventSpanData`](#persistence-type-sha256-7f45126826f8de4bf33d1c5a31e436d8520e7fdd500f085d991f7d9050be0beb)
+- [`ModelRequestStartedData`](#persistence-type-sha256-ee0b4b45d281c17c608b0eaa60f65e655788f0c053e5188395751cb8f42b0018)
+- [`ModelRequestCompletedData`](#persistence-type-sha256-df8474062dc6922caedd1d73b4e6de892742918abcde92b6ab8d3c392e169e73)
+- [`TaskBlockedData`](#persistence-type-sha256-82df66c8e237e49dd4b8293fac93663f436d9975c070abe57b07a28af1cf424c)
+- [`ToolCallCompletedData`](#persistence-type-sha256-16594a6f80969dc60ad469ec59f2ea89aaba9bb5b76a14aa93930f146a6e4002)
+- [`ToolCallStartedData`](#persistence-type-sha256-738e6109e70b085c81f5d2cc36af94910ce24a19014bcd384accf3af3b0e5c0d)
+
+<a id="persistence-type-sha256-7f45126826f8de4bf33d1c5a31e436d8520e7fdd500f085d991f7d9050be0beb"></a>
+
+<a id="persistence-type-bridgeeventspandata"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsbridgeeventspandata"></a>
+
+### `BridgeEventSpanData`
+
+SHA-256: `7f45126826f8de4bf33d1c5a31e436d8520e7fdd500f085d991f7d9050be0beb`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:224`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `eventType` | required | `string` |
+| `fields` | optional | [`{}`](#persistence-type-sha256-ea0f5902eac5bcc08632e0f44cb6cebe311ec7fccf77fd7247ef102b60e776f8) |
+
+<a id="persistence-type-sha256-467fdd0611a108f13376751110703f2df5a829a4022092e300b4c0b86b073c44"></a>
+
+<a id="persistence-type-budgetthresholdreacheddata"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsbudgetthresholdreacheddata"></a>
+
+### `BudgetThresholdReachedData`
+
+SHA-256: `467fdd0611a108f13376751110703f2df5a829a4022092e300b4c0b86b073c44`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:203`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `current` | required | `number` |
+| `metric` | required | `string` |
+| `threshold` | required | `number` |
+
 <a id="persistence-type-sha256-ada310bf0bdb8fed51f3b56ea63f6ea6b18bbd587f04fccb63a14ab0b2a24e05"></a>
 
 <a id="persistence-type-commandsource"></a>
@@ -4572,6 +4878,68 @@ Sources: [`packages/llm/llm/src/message.ts:23`](../packages/llm/llm/src/message.
 | `provider` | required | `string` |
 | `replayState` | optional | `unknown` (opaque) |
 
+<a id="persistence-type-sha256-df8474062dc6922caedd1d73b4e6de892742918abcde92b6ab8d3c392e169e73"></a>
+
+<a id="persistence-type-modelrequestcompleteddata"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsmodelrequestcompleteddata"></a>
+
+### `ModelRequestCompletedData`
+
+SHA-256: `df8474062dc6922caedd1d73b4e6de892742918abcde92b6ab8d3c392e169e73`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:134`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `model` | required | `string` |
+| `provider` | required | `string` |
+| `step` | required | `number` |
+| `turn` | required | `number` |
+| `usage` | optional | [`{ completionTokens, promptTokens }`](#persistence-type-sha256-2cb7f67a672aa9fd4a07ad0a3ca55d691b34fbe58ef4eda85bdfe03ea3da1bb0) |
+
+<a id="persistence-type-sha256-a6e095ec5c8477d46313cd89bff7aefed144b065d0065670aee373e675fc5301"></a>
+
+<a id="persistence-type-modelrequestfaileddata"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsmodelrequestfaileddata"></a>
+
+### `ModelRequestFailedData`
+
+SHA-256: `a6e095ec5c8477d46313cd89bff7aefed144b065d0065670aee373e675fc5301`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:144`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `code` | required | `string` |
+| `message` | required | `string` |
+| `model` | required | `string` |
+| `provider` | required | `string` |
+| `retryable` | required | `boolean` |
+| `step` | required | `number` |
+| `turn` | required | `number` |
+
+<a id="persistence-type-sha256-ee0b4b45d281c17c608b0eaa60f65e655788f0c053e5188395751cb8f42b0018"></a>
+
+<a id="persistence-type-modelrequeststarteddata"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsmodelrequeststarteddata"></a>
+
+### `ModelRequestStartedData`
+
+SHA-256: `ee0b4b45d281c17c608b0eaa60f65e655788f0c053e5188395751cb8f42b0018`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:124`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `model` | required | `string` |
+| `provider` | required | `string` |
+| `step` | required | `number` |
+| `timeoutMillis` | optional | `number` |
+| `turn` | required | `number` |
+
 <a id="persistence-type-sha256-f09e5e7acf5ff5ccd193ff2eeec015fa2ff7c29d98bc465f8c3302058d47e29b"></a>
 
 <a id="persistence-type-modelselection"></a>
@@ -4877,6 +5245,24 @@ Sources: [`packages/schedule/schedule/src/types.ts:206`](../packages/schedule/sc
 | `operation` | required | `"delete"` |
 | `version` | required | `1` |
 
+<a id="persistence-type-sha256-268dbdb14c20e5a433cc4cb93872328bfa0735c2274e82d62a78127e66eeeec8"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestssessioneventspandata"></a>
+
+<a id="persistence-type-sessioneventspandata"></a>
+
+### `SessionEventSpanData`
+
+SHA-256: `268dbdb14c20e5a433cc4cb93872328bfa0735c2274e82d62a78127e66eeeec8`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:211`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `eventType` | required | `string` |
+| `step` | required | `number` |
+| `turn` | required | `number` |
+
 <a id="persistence-type-sha256-5bd0c9671b79261f42e5a47a308f7e5c7e15926a80e4a6e137a8bc66e70db09c"></a>
 
 <a id="persistence-type-packagescoresessionsrctypestssessionheader"></a>
@@ -5063,6 +5449,24 @@ Sources: [`packages/skill/skill/src/index.ts:149`](../packages/skill/skill/src/i
 | `kind` | required | `"skill-invocation"` |
 | `name` | required | `string` |
 
+<a id="persistence-type-sha256-e7740f85d961ee43b0ee530efdc7913a348299626367e97bc7bbb653272359c4"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsspanstatus"></a>
+
+<a id="persistence-type-spanstatus"></a>
+
+### `SpanStatus`
+
+SHA-256: `e7740f85d961ee43b0ee530efdc7913a348299626367e97bc7bbb653272359c4`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:119`](../packages/experimental/axioren-observability/src/types.ts)
+
+One of:
+
+- `"aborted"`
+- `"error"`
+- `"ok"`
+
 <a id="persistence-type-sha256-47e9095591ae36e7c39ee62553097772f2bfa16304536a72dbbc3f691f605180"></a>
 
 <a id="persistence-type-packagesllmllmsrctypestsstreamchunk"></a>
@@ -5224,6 +5628,59 @@ One of:
 SHA-256: `8decd4949d9ee4adccbe0b436abac75d5bf1a9bced2fd142866bdc5ff122833d`
 
 Array of [`SystemPromptSectionState`](#persistence-type-sha256-5b7abd24d8a133e7d43f7d8a5824e841233f57ddd2288d9923d3443ffa245e16).
+
+<a id="persistence-type-sha256-82df66c8e237e49dd4b8293fac93663f436d9975c070abe57b07a28af1cf424c"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypeststaskblockeddata"></a>
+
+<a id="persistence-type-taskblockeddata"></a>
+
+### `TaskBlockedData`
+
+SHA-256: `82df66c8e237e49dd4b8293fac93663f436d9975c070abe57b07a28af1cf424c`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:197`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `reason` | required | `string` |
+| `taskId` | required | `string` |
+
+<a id="persistence-type-sha256-9ec66ccbb3305e6930ef1c81e99931997e94f59fa1aca25417effd6d92a966b0"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypeststaskcompleteddata"></a>
+
+<a id="persistence-type-taskcompleteddata"></a>
+
+### `TaskCompletedData`
+
+SHA-256: `9ec66ccbb3305e6930ef1c81e99931997e94f59fa1aca25417effd6d92a966b0`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:191`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `durationMillis` | required | `number` |
+| `taskId` | required | `string` |
+
+<a id="persistence-type-sha256-1838a664af158fe8a1215bd0dfc29c48d891f2ad01dc18a4faf08d9f169b570a"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypeststaskdispatcheddata"></a>
+
+<a id="persistence-type-taskdispatcheddata"></a>
+
+### `TaskDispatchedData`
+
+SHA-256: `1838a664af158fe8a1215bd0dfc29c48d891f2ad01dc18a4faf08d9f169b570a`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:183`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `description` | required | `string` |
+| `goalId` | required | `string` |
+| `kind` | required | `string` |
+| `taskId` | required | `string` |
 
 <a id="persistence-type-sha256-dfce5db4aa42b7ebe0bb79eca92553587287e18c06b9eba85cbfb9d332e26acd"></a>
 
@@ -5447,6 +5904,64 @@ Sources: [`packages/llm/llm/src/types.ts:112`](../packages/llm/llm/src/types.ts)
 | `id` | required | `string` |
 | `name` | required | `string` |
 | `type` | required | `"tool-call"` |
+
+<a id="persistence-type-sha256-16594a6f80969dc60ad469ec59f2ea89aaba9bb5b76a14aa93930f146a6e4002"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypeststoolcallcompleteddata"></a>
+
+<a id="persistence-type-toolcallcompleteddata"></a>
+
+### `ToolCallCompletedData`
+
+SHA-256: `16594a6f80969dc60ad469ec59f2ea89aaba9bb5b76a14aa93930f146a6e4002`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:165`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `step` | required | `number` |
+| `success` | required | `true` |
+| `toolName` | required | `string` |
+| `turn` | required | `number` |
+
+<a id="persistence-type-sha256-82a50eb2e2f04e6f3cc038cd6b3570dd3f296448aa67741d6e2405dff8b396c8"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypeststoolcallfaileddata"></a>
+
+<a id="persistence-type-toolcallfaileddata"></a>
+
+### `ToolCallFailedData`
+
+SHA-256: `82a50eb2e2f04e6f3cc038cd6b3570dd3f296448aa67741d6e2405dff8b396c8`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:173`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `code` | optional | `string` |
+| `message` | optional | `string` |
+| `step` | required | `number` |
+| `success` | required | `false` |
+| `toolName` | required | `string` |
+| `turn` | required | `number` |
+
+<a id="persistence-type-sha256-738e6109e70b085c81f5d2cc36af94910ce24a19014bcd384accf3af3b0e5c0d"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypeststoolcallstarteddata"></a>
+
+<a id="persistence-type-toolcallstarteddata"></a>
+
+### `ToolCallStartedData`
+
+SHA-256: `738e6109e70b085c81f5d2cc36af94910ce24a19014bcd384accf3af3b0e5c0d`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:158`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `step` | required | `number` |
+| `toolName` | required | `string` |
+| `turn` | required | `number` |
 
 <a id="persistence-type-sha256-d9c462b9f62fdd3efc76a44b9524dc8781f6b91cd9c7e584b17d971defafebab"></a>
 
@@ -5786,13 +6301,21 @@ Array of `number`.
 
 <a id="persistence-type-actioncardid"></a>
 
+<a id="persistence-type-adapterid"></a>
+
 <a id="persistence-type-approvalrequestid"></a>
 
 <a id="persistence-type-attachmentid"></a>
 
+<a id="persistence-type-attemptid"></a>
+
 <a id="persistence-type-commandid"></a>
 
 <a id="persistence-type-compactionid"></a>
+
+<a id="persistence-type-eventid"></a>
+
+<a id="persistence-type-executorid"></a>
 
 <a id="persistence-type-goalid"></a>
 
@@ -5802,6 +6325,8 @@ Array of `number`.
 
 <a id="persistence-type-messageid"></a>
 
+<a id="persistence-type-modelid"></a>
+
 <a id="persistence-type-packagesapisession-controllersrctypestssessionrequestid"></a>
 
 <a id="persistence-type-packagesattachmentattachmentsrcbrandtsattachmentid"></a>
@@ -5809,6 +6334,28 @@ Array of `number`.
 <a id="persistence-type-packagescompactioncompactionsrcbrandtscompactionid"></a>
 
 <a id="persistence-type-packagescoresessionsrctypestssessionid"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsadapterid"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsattemptid"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestseventid"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsexecutorid"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsgoalid"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsmodelid"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsproviderid"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsrunid"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypestsspanid"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypeststaskid"></a>
+
+<a id="persistence-type-packagesexperimentalaxioren-observabilitysrctypeststraceid"></a>
 
 <a id="persistence-type-packagesexperimentalwebhooksrcbrandtswebhookdeliveryid"></a>
 
@@ -5850,11 +6397,15 @@ Array of `number`.
 
 <a id="persistence-type-packagesworkflowworkflowsrctypestsworkflowrunid"></a>
 
+<a id="persistence-type-providerid"></a>
+
 <a id="persistence-type-providerrequestid"></a>
 
 <a id="persistence-type-reasoningeffortid"></a>
 
 <a id="persistence-type-retryid"></a>
+
+<a id="persistence-type-runid"></a>
 
 <a id="persistence-type-scheduleid"></a>
 
@@ -5864,6 +6415,10 @@ Array of `number`.
 
 <a id="persistence-type-sessiontitleproviderid"></a>
 
+<a id="persistence-type-spanid"></a>
+
+<a id="persistence-type-taskid"></a>
+
 <a id="persistence-type-teamid"></a>
 
 <a id="persistence-type-teammessageid"></a>
@@ -5871,6 +6426,8 @@ Array of `number`.
 <a id="persistence-type-teamtaskid"></a>
 
 <a id="persistence-type-toolcallid"></a>
+
+<a id="persistence-type-traceid"></a>
 
 <a id="persistence-type-webhookdeliveryid"></a>
 
@@ -5884,7 +6441,7 @@ Array of `number`.
 
 SHA-256: `4cd48f3e5108bd6ebedf7301c3638839b8b2b9db8dbd493974177fbdeb91a01b`
 
-Sources: [`packages/api/session-controller/src/types.ts:385`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/action-cards/src/types.ts:12`](../packages/interaction/action-cards/src/types.ts) · [`packages/interaction/commands/src/brand.ts:22`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:17`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:9`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:14`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/team/agent-team/src/types.ts:20`](../packages/team/agent-team/src/types.ts) · [`packages/team/agent-team/src/types.ts:32`](../packages/team/agent-team/src/types.ts) · [`packages/team/agent-team/src/types.ts:8`](../packages/team/agent-team/src/types.ts) · [`packages/workflow/workflow/src/types.ts:14`](../packages/workflow/workflow/src/types.ts)
+Sources: [`packages/api/session-controller/src/types.ts:385`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/axioren-observability/src/types.ts:15`](../packages/experimental/axioren-observability/src/types.ts) · [`packages/experimental/axioren-observability/src/types.ts:17`](../packages/experimental/axioren-observability/src/types.ts) · [`packages/experimental/axioren-observability/src/types.ts:19`](../packages/experimental/axioren-observability/src/types.ts) · [`packages/experimental/axioren-observability/src/types.ts:21`](../packages/experimental/axioren-observability/src/types.ts) · [`packages/experimental/axioren-observability/src/types.ts:23`](../packages/experimental/axioren-observability/src/types.ts) · [`packages/experimental/axioren-observability/src/types.ts:25`](../packages/experimental/axioren-observability/src/types.ts) · [`packages/experimental/axioren-observability/src/types.ts:27`](../packages/experimental/axioren-observability/src/types.ts) · [`packages/experimental/axioren-observability/src/types.ts:29`](../packages/experimental/axioren-observability/src/types.ts) · [`packages/experimental/axioren-observability/src/types.ts:31`](../packages/experimental/axioren-observability/src/types.ts) · [`packages/experimental/axioren-observability/src/types.ts:33`](../packages/experimental/axioren-observability/src/types.ts) · [`packages/experimental/axioren-observability/src/types.ts:35`](../packages/experimental/axioren-observability/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/action-cards/src/types.ts:12`](../packages/interaction/action-cards/src/types.ts) · [`packages/interaction/commands/src/brand.ts:22`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:17`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:9`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:14`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/team/agent-team/src/types.ts:20`](../packages/team/agent-team/src/types.ts) · [`packages/team/agent-team/src/types.ts:32`](../packages/team/agent-team/src/types.ts) · [`packages/team/agent-team/src/types.ts:8`](../packages/team/agent-team/src/types.ts) · [`packages/workflow/workflow/src/types.ts:14`](../packages/workflow/workflow/src/types.ts)
 
 `string`
 
@@ -6026,6 +6583,18 @@ One of:
 - `"completed"`
 - `"failed"`
 - `"killed"`
+
+<a id="persistence-type-sha256-cba971821b47a89e86724ad0fa1cd12ea6f4b632e953fbeaedcb0a8dbe1e7b24"></a>
+
+### `union (3 variants)`
+
+SHA-256: `cba971821b47a89e86724ad0fa1cd12ea6f4b632e953fbeaedcb0a8dbe1e7b24`
+
+One of:
+
+- `boolean`
+- `number`
+- `string`
 
 <a id="persistence-type-sha256-fd0d91a1f9dd2efb8959bdf5e07f8f0a98b1cdfa38ce8d4732ebde0b44c3abd4"></a>
 
@@ -6466,6 +7035,19 @@ Sources: [`packages/compaction/compaction/src/types.ts:24`](../packages/compacti
 | `compactionId` | required | `string` |
 | `sourceCommandId` | optional | `string` |
 | `turn` | required | [`OptionalSessionSeq`](#persistence-type-sha256-3bd652ebfa8726b3ce3937a4f1bd2759e02f86b3a08a20f9e41a8513656fbc5f) |
+
+<a id="persistence-type-sha256-2cb7f67a672aa9fd4a07ad0a3ca55d691b34fbe58ef4eda85bdfe03ea3da1bb0"></a>
+
+### `{ completionTokens, promptTokens }`
+
+SHA-256: `2cb7f67a672aa9fd4a07ad0a3ca55d691b34fbe58ef4eda85bdfe03ea3da1bb0`
+
+Sources: [`packages/experimental/axioren-observability/src/types.ts:140`](../packages/experimental/axioren-observability/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `completionTokens` | required | `number` |
+| `promptTokens` | required | `number` |
 
 <a id="persistence-type-sha256-792eb6cb1f6bed8331e25d90ebd3b84a5c2c3f0f346ac5f64c4fb1d077eb463b"></a>
 
@@ -8830,6 +9412,166 @@ SHA-256: `1033093edd0db80ff410e00830b523405e00bb0c7684948e531ff65095799625`
 | `time` | required | `number` |
 | `type` | required | `"assistant/message"` |
 
+<a id="persistence-type-sha256-b24e196584aa26120472533f9551c627303d04e7ed546a9a189c3ac41a604579"></a>
+
+<a id="persistence-type-eventaxiorenbudgetthresholdreached"></a>
+
+### `{ type: "axioren/budget/threshold/reached" }`
+
+SHA-256: `b24e196584aa26120472533f9551c627303d04e7ed546a9a189c3ac41a604579`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`AxiorenSpan`](#persistence-type-sha256-1b02a00d9c51e5e10e3977bc8fc6096e1340f9b1f711d636311dddbdc36e3253) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"axioren/budget/threshold/reached"` |
+
+<a id="persistence-type-sha256-51a90562043218b1157ebdd0e880eda2844cdeb35c7bc25055134dde78809a42"></a>
+
+<a id="persistence-type-eventaxiorenmodelrequestcompleted"></a>
+
+### `{ type: "axioren/model/request/completed" }`
+
+SHA-256: `51a90562043218b1157ebdd0e880eda2844cdeb35c7bc25055134dde78809a42`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`AxiorenSpan`](#persistence-type-sha256-1b02a00d9c51e5e10e3977bc8fc6096e1340f9b1f711d636311dddbdc36e3253) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"axioren/model/request/completed"` |
+
+<a id="persistence-type-sha256-5f391588e57550ea4e438c71daecfb728ef38f1ec98989e6f9fe69a9a479dd41"></a>
+
+<a id="persistence-type-eventaxiorenmodelrequestfailed"></a>
+
+### `{ type: "axioren/model/request/failed" }`
+
+SHA-256: `5f391588e57550ea4e438c71daecfb728ef38f1ec98989e6f9fe69a9a479dd41`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`AxiorenSpan`](#persistence-type-sha256-1b02a00d9c51e5e10e3977bc8fc6096e1340f9b1f711d636311dddbdc36e3253) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"axioren/model/request/failed"` |
+
+<a id="persistence-type-sha256-e6160992da085ca086c92294005777c59a8083abbb8d31bc370ecb199d7c4f3e"></a>
+
+<a id="persistence-type-eventaxiorenmodelrequeststarted"></a>
+
+### `{ type: "axioren/model/request/started" }`
+
+SHA-256: `e6160992da085ca086c92294005777c59a8083abbb8d31bc370ecb199d7c4f3e`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`AxiorenSpan`](#persistence-type-sha256-1b02a00d9c51e5e10e3977bc8fc6096e1340f9b1f711d636311dddbdc36e3253) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"axioren/model/request/started"` |
+
+<a id="persistence-type-sha256-3ca6fa1324ffd3981d05f5360b2d416ce641795ea49db27278fbea47aad411ad"></a>
+
+<a id="persistence-type-eventaxiorentaskblocked"></a>
+
+### `{ type: "axioren/task/blocked" }`
+
+SHA-256: `3ca6fa1324ffd3981d05f5360b2d416ce641795ea49db27278fbea47aad411ad`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`AxiorenSpan`](#persistence-type-sha256-1b02a00d9c51e5e10e3977bc8fc6096e1340f9b1f711d636311dddbdc36e3253) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"axioren/task/blocked"` |
+
+<a id="persistence-type-sha256-cd8303463e5d933ed85eac8ee82c6b541e15a5f9771133ce763c2286eee3b623"></a>
+
+<a id="persistence-type-eventaxiorentaskcompleted"></a>
+
+### `{ type: "axioren/task/completed" }`
+
+SHA-256: `cd8303463e5d933ed85eac8ee82c6b541e15a5f9771133ce763c2286eee3b623`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`AxiorenSpan`](#persistence-type-sha256-1b02a00d9c51e5e10e3977bc8fc6096e1340f9b1f711d636311dddbdc36e3253) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"axioren/task/completed"` |
+
+<a id="persistence-type-sha256-5931a5449da1166b38796596863e7a4399a200dab762977d69332fd686f89386"></a>
+
+<a id="persistence-type-eventaxiorentaskdispatched"></a>
+
+### `{ type: "axioren/task/dispatched" }`
+
+SHA-256: `5931a5449da1166b38796596863e7a4399a200dab762977d69332fd686f89386`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`AxiorenSpan`](#persistence-type-sha256-1b02a00d9c51e5e10e3977bc8fc6096e1340f9b1f711d636311dddbdc36e3253) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"axioren/task/dispatched"` |
+
+<a id="persistence-type-sha256-1d40ff9454a6db1b285d11337fefbfbd6dfbf0af6781d28027dc82434d19ebeb"></a>
+
+<a id="persistence-type-eventaxiorentoolcallcompleted"></a>
+
+### `{ type: "axioren/tool/call/completed" }`
+
+SHA-256: `1d40ff9454a6db1b285d11337fefbfbd6dfbf0af6781d28027dc82434d19ebeb`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`AxiorenSpan`](#persistence-type-sha256-1b02a00d9c51e5e10e3977bc8fc6096e1340f9b1f711d636311dddbdc36e3253) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"axioren/tool/call/completed"` |
+
+<a id="persistence-type-sha256-ced21c76ff11554bc280325a04686bbd0b0d97266f2d89e366549cf7c839655d"></a>
+
+<a id="persistence-type-eventaxiorentoolcallfailed"></a>
+
+### `{ type: "axioren/tool/call/failed" }`
+
+SHA-256: `ced21c76ff11554bc280325a04686bbd0b0d97266f2d89e366549cf7c839655d`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`AxiorenSpan`](#persistence-type-sha256-1b02a00d9c51e5e10e3977bc8fc6096e1340f9b1f711d636311dddbdc36e3253) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"axioren/tool/call/failed"` |
+
+<a id="persistence-type-sha256-4842bee250e91cf25df9ba5efb16c987099dcd65d83c0ace5c0f6bc7a96fa57e"></a>
+
+<a id="persistence-type-eventaxiorentoolcallstarted"></a>
+
+### `{ type: "axioren/tool/call/started" }`
+
+SHA-256: `4842bee250e91cf25df9ba5efb16c987099dcd65d83c0ace5c0f6bc7a96fa57e`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`AxiorenSpan`](#persistence-type-sha256-1b02a00d9c51e5e10e3977bc8fc6096e1340f9b1f711d636311dddbdc36e3253) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"axioren/tool/call/started"` |
+
 <a id="persistence-type-sha256-d4b739491689cc6bb13d07ffac1a32239875abda364c0d5edd8f74faf5e9c00d"></a>
 
 ### `{ type: "block-end" }`
@@ -9948,3 +10690,13 @@ SHA-256: `0aa62ab51b36c0e64b134bd03ba8725d758744180a1a447da49beaad194f219f`
 | Property | Presence | Type |
 |---|---|---|
 | [`string`] | index signature | `unknown` (opaque) |
+
+<a id="persistence-type-sha256-ea0f5902eac5bcc08632e0f44cb6cebe311ec7fccf77fd7247ef102b60e776f8"></a>
+
+### `{}`
+
+SHA-256: `ea0f5902eac5bcc08632e0f44cb6cebe311ec7fccf77fd7247ef102b60e776f8`
+
+| Property | Presence | Type |
+|---|---|---|
+| [`string`] | index signature | [`union (3 variants)`](#persistence-type-sha256-cba971821b47a89e86724ad0fa1cd12ea6f4b632e953fbeaedcb0a8dbe1e7b24) |

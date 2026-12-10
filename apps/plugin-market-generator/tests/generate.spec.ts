@@ -166,7 +166,7 @@ it('lists every bundle version from the registry document that is neither deprec
     'dsh-missing: dsh-missing: registry answered HTTP 404',
   ])
   expect(warnings).toEqual(expect.arrayContaining([
-    'dsh-a: dsh-a@1.3.0 skipped: DSH range "workspace:>=1" is not a valid SemVer range',
+    'dsh-a: dsh-a@1.3.0 skipped: Axioren range "workspace:>=1" is not a valid SemVer range',
     'dsh-a@2.0.0-rc.1: locale file locale/x_y.json ignored: its name is not a language id',
     'plain-lib: no published version that is neither deprecated nor private declares dsh.bundle',
     'dsh-private: no published version that is neither deprecated nor private declares dsh.bundle',

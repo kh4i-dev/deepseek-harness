@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-此外部 Cordis 桥接器通过 HTTP 接收目标，选择 Hub REST 或 DSH headless，验证任务结果并提供 Board/Members/Graph/Replay 视图。[路线图](../../ROADMAP.md) 定义验收范围；此包不是完整的桌面控制平台。
+此独立 Cordis 插件直接在 DSH host 进程内驱动 AXIOREN Mode 2（Native Orchestrator），无需外部 Hub daemon，通过路由在 `dsh-agent-loop`、`axio-dispatcher` 与 4 个 BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）之间调度任务，支持每任务隔离的 Git worktree 并发执行、结果验证及 Board/Members/Graph/Replay 视图。[路线图](../../ROADMAP.md) 定义验收范围；此包不是完整的桌面控制平台。
 
 ## 编排工作区
 
@@ -12,9 +12,9 @@
 
 `POST /goal` 接收 `text`、可选 `goalId` 和 `parts[]`。每个 part 有唯一 `name`、`complexity`、`spec` 和可选 `dependsOn`。在事件或进程之前验证定义、重复名称、缺失依赖和循环；无效请求返回 HTTP 422。已有 goalId 返回 HTTP 409，不重新执行任务。
 
-所有前置任务必须为 `done` 且 verdict 为 `verified`，任务才能调度。失败、阻止或取消的前置任务会阻止下游。`AXIO_MAX_WORKERS` 是正整数，默认 2。独立任务可以在此上限内并行；共用工作区的 DSH 任务串行执行，确保清单能够归属变更。
+所有前置任务必须为 `done` 且 verdict 为 `verified`，任务才能调度。失败、阻止或取消的前置任务会阻止下游。`AXIO_MAX_WORKERS` 是正整数，默认 2（通过 `scripts/start-axioren.mjs` 在 `worktree` 模式下默认为 4）。在 `AXIO_WORKSPACE_MODE=worktree` 下，独立的 `dsh-agent-loop`、`axio-dispatcher` 与 BYOA 任务可在每任务隔离的 Git worktree 中并发执行，并支持 checkpoint、rollback、diff、merge 与 PR；共用工作区的 DSH 任务串行执行，确保清单能够归属变更。
 
-调用方提供 parts；桥接器不自动将文本拆解为计划。当前规则将多步骤验证/DAG 工作交给 Hub，将 focused/trivial 工作交给 DSH。Hub 拥有委托运行内部的 DAG、验证、审查和预算。仅有 dispatcher 或 NIM helper 源码或驱动，不代表产品集成完成。
+调用方提供 parts；引擎通过确定性规则路由至 `dsh-agent-loop`（聚焦单文件）、`axio-dispatcher`（进程内多步骤 NIM 工具循环，支持按任务覆盖 `spec.dispatcher.model`）与首选 BYOA 适配器（`R-preferred-agent`：`claude-code`、`codex`、`opencode`、`gemini-cli`）。所有验证与确定性/二层 LLM 审查（`AXIO_REVIEWER_MODE=deterministic|deterministic+llm`）均在桥接器内 fail-closed 执行。
 
 ## 事件日志与恢复
 
@@ -32,15 +32,15 @@
 
 缺少基线的旧任务不能以执行后的文件系统替换原始基线。运行期间，共享工作区不得有外部写入者。清单只观察文件，不是 OS 沙箱。工作区之外及后代进程的未观察副作用保持 UNKNOWN。
 
-默认 reviewer 是确定性实现。已声明文件内容错误可触发有上限的修复；缺失清单或范围外变更不能。模型声明不是验证证据。手动验证不能批准仍存活的工作进程，也不能对同一任务并发执行两次。
+默认 reviewer 是 `deterministic-diff-v1`。设置 `AXIO_REVIEWER_MODE=deterministic+llm` 时会在确定性检查之上叠加 fail-closed LLM 二层审查，但不会覆盖范围外变更或缺少清单阻塞。已声明文件内容错误可触发有上限的修复；缺失清单或范围外变更不能。模型声明不是验证证据。手动验证不能批准仍存活的工作进程，也不能对同一任务并发执行两次。
 
 ## CLI 执行权限
 
-`src/dispatcher/cli-capability.js` 默认采用 `executionMode: 'restricted'`，返回 `UNSUPPORTED_CONTAINMENT` 且不启动进程，因为不存在真正的隔离提供者。cwd 或 basename 白名单不能限制程序的文件系统权限。
+`src/dispatcher/cli-capability.js` 默认采用 `executionMode: 'restricted'`，在宿主机支持时通过 `@deepseek-ai/dsh-sandbox-windows-acl` 启用 Windows ACL 受限隔离，否则以 `UNSUPPORTED_CONTAINMENT` fail-closed。cwd 或 basename 白名单不能限制程序的文件系统权限。
 
-完整访问是原生权限，`sandboxed: false`。可信调用方必须配置可执行文件绝对路径/SHA-256、`authorizeFullAccess`、绝对 `grantHome` 和审计回调。授权包含 id、owner、expiry 和匹配已解析 command/executable/cwd/environment 的 `commandSha256`；启动前持久化消耗授权，不能重用。模型参数不能授予权限。仅传递允许的已配置环境变量，不继承完整父进程环境。Receipt 显示 `accessMode`、`sandboxed` 和未观察的副作用。
+完整访问是原生权限，`sandboxed: false`。可信调用方必须配置可执行文件绝对路径/SHA-256、`authorizeFullAccess`、绝对 `grantHome` 和审计回调，或通过带审计事件的 `sandbox.toggleFullAccess` 命令与统一权限面板（`src/permission-dock.js`）显式切换。授权包含 id、owner、expiry 和匹配已解析 command/executable/cwd/environment 的 `commandSha256`；启动前持久化消耗授权，不能重用。模型参数不能授予权限。仅传递允许的已配置环境变量，不继承完整父进程环境。Receipt 显示 `accessMode`、`sandboxed` 和未观察的副作用。
 
-AXIOREN 尚无 Full Access UI 开关。不要将 adapter 描述为已完成的产品流程。MCP/ACP/browser/GUI/remote dispatcher adapters 仍返回 `NOT_IMPLEMENTED`。
+BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通过 Apps Center（`adapter-registry.js`）探测本地二进制，而 MCP/ACP/browser/GUI/remote dispatcher adapters 仍返回 `NOT_IMPLEMENTED`。
 
 ## 配置与传输
 
@@ -49,7 +49,10 @@ AXIOREN 尚无 Full Access UI 开关。不要将 adapter 描述为已完成的�
 | `AXIO_HOME` | 隔离的 bridge home：日志、检查点、token 和写锁 |
 | `AXIO_BRIDGE_PORT` | Loopback 命令监听器；`0` 请求 OS 分配端口，并记入 plugin.log |
 | `AXIO_ORCHESTRATOR` | 设为 `0` 时以直连模式运行，不启动编排桥接引擎 |
-| `AXIO_SIDECAR` | 设为 `1` 时启用 Rust sidecar IPC 运行时 |
+| `AXIO_SIDECAR` | 设为 `1` 时启用 Rust sidecar IPC 运行时（`native/sidecar`） |
+| `AXIO_WORKSPACE_MODE` | `shared`（默认）或 `worktree`（每任务 Git worktree 并发隔离） |
+| `AXIO_REVIEWER_MODE` | `deterministic`（默认）或 `deterministic+llm`（二层 fail-closed LLM 审查） |
+| `AXIO_DISPATCHER_MODEL` | `axio-dispatcher` 默认 NIM 模型（可通过 `spec.dispatcher.model` 按任务覆盖） |
 | `AXIO_WORK_ROOT`, `AXIO_DSH_WORK` | 运行目录和工作区 |
 | `AXIO_SCRATCH_ROOT` | 授予的 scratch 根目录，不是通用平台 TEMP |
 | `AXIO_DSH_HOME`, `AXIO_AGENTS_HOME` | 隔离的 worker homes；无效或缺失时在启动前阻止 |
@@ -57,6 +60,8 @@ AXIOREN 尚无 Full Access UI 开关。不要将 adapter 描述为已完成的�
 | `AXIO_MAX_WORKERS` | 正整数 worker 上限，默认 2 |
 | `AXIO_POLICY_MODE`, `AXIO_POLICY_EXTRA_ROOTS` | 已声明写入检查，不是任意 CLI 隔离 |
 | `AXIO_BRIDGE_TOKEN` | 命令 token 覆盖值；不得打印到日志 |
+
+本地可通过 `node ../../scripts/start-axioren.mjs --workdir <repo> --open`（或 `--mode direct` 启动 Mode 1）直接拉起双模式运行。
 
 命令 endpoint 使用每个 home 独立的 Bearer token、Host/Origin/CSRF 检查，且不提供 wildcard CORS。UI 通过 host authentication 读取 same-origin `/axio-bridge/*`，不从 localStorage 猜测端口。读取路由包括 health、projection、events 和 orchestration/replay。Same-origin POST 被拒绝；已认证的命令 POST 使用独立监听器。
 

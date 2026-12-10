@@ -61,6 +61,7 @@ export function bindSubagentActivation(
     closing: undefined,
     accepted: false,
     maintenance: false,
+    worktree: undefined,
   }
   resident.set(child.id, activation)
   child.ctx.effect(() => () => {

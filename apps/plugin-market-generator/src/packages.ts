@@ -75,7 +75,7 @@ export function isPrivate(manifest: Manifest | undefined): boolean {
 
 /** Whether installation reads `range` as a SemVer range; an empty range and other `workspace:` ranges never match. */
 const valid = (range: string): boolean => range !== '' && !range.startsWith('workspace:') && semver.validRange(range) !== null
-const invalidRange = (range: string): Error => new Error(`DSH range ${JSON.stringify(range)} is not a valid SemVer range`)
+const invalidRange = (range: string): Error => new Error(`Axioren range ${JSON.stringify(range)} is not a valid SemVer range`)
 
 /** Most `||` alternatives the conjunction of DSH peer ranges may produce; a version needing more is not listed. */
 const MAX_RANGE_ALTERNATIVES = 256
@@ -103,12 +103,12 @@ export function dshRange(manifest: Manifest): string | undefined | Error {
     const alternatives = new semver.Range(range, { includePrerelease: true }).set
       .map(set => set.map(comparator => comparator.value).filter(Boolean))
     if (combinations.length * alternatives.length > MAX_RANGE_ALTERNATIVES) {
-      return new Error(`DSH peer ranges combine into more than ${MAX_RANGE_ALTERNATIVES} alternatives`)
+      return new Error(`Axioren peer ranges combine into more than ${MAX_RANGE_ALTERNATIVES} alternatives`)
     }
     combinations = combinations.flatMap(prefix => alternatives.map(alternative => [...new Set([...prefix, ...alternative])]))
       .filter(combination => semver.minVersion(new semver.Range(combination.join(' ') || '*', { includePrerelease: true })) !== null)
   }
-  if (combinations.length === 0) return new Error(`no DSH version satisfies ${used.length === 1 ? 'the DSH range' : 'every DSH peer range'}: ${used.join(', ')}`)
+  if (combinations.length === 0) return new Error(`no Axioren version satisfies ${used.length === 1 ? 'the Axioren range' : 'every Axioren peer range'}: ${used.join(', ')}`)
   const written = [...new Set(combinations.map(combination => combination.join(' ') || '*'))]
   if (written.includes('*')) return undefined
   return used.length === 1 ? used[0] : written.join(' || ')

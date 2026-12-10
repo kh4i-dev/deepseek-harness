@@ -190,6 +190,7 @@ export interface PromptAssembly extends PromptPresentation {
 
 const SECTION_ORDERS = {
   HARNESS_IDENTITY: -1000,
+  HARNESS_INTERACTION: -900,
   DEPLOYMENT_PERSONA_PREFIX: 0,
   PLAN_POLICY: 500,
   TEAM_POLICY: 600,
@@ -314,7 +315,7 @@ function compareToolNames(a: ToolSchema, b: ToolSchema): number {
 
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed DeepSeek Harness identity before the deployment persona (default true). */
+  /** Include the fixed Axioren identity before the deployment persona (default true). */
   includeHarnessIdentity?: boolean
   /** Include optional runtime-context snapshots in model history (default true); required context remains. */
   includeRuntimeContext?: boolean
@@ -516,7 +517,12 @@ export class SystemPrompt extends Service {
       this.section({
         name: 'harness:identity',
         order: this.getSectionOrder('HARNESS_IDENTITY'),
-        text: 'You are an AI agent powered by DeepSeek Harness.',
+        text: 'You are an AI agent powered by Axioren.',
+      })
+      this.section({
+        name: 'harness:interaction',
+        order: this.getSectionOrder('HARNESS_INTERACTION'),
+        text: 'Reply in the language the user writes in. When a message is ambiguous, ask one short clarifying question instead of guessing what the user wants.',
       })
     }
     this.section({
