@@ -132,18 +132,19 @@ test('P2: retainWorktree + autoCheckpoint + diffTask + manual checkpoint + rollb
   assert.equal(fs.existsSync(wtDir), true, 'retained worktree exists after done')
   assert.equal(task.workspace.status, 'allocated')
 
-  // Auto-checkpoint recorded checkpoint #1 and emitted event.
-  assert.equal(task.checkpoints.length, 1)
+  // R7 checkpoint-per-step: pipeline chốt checkpoint tại mỗi node hoàn tất
+  // (dispatcher attempt settle → verify → review) — full pass cho 3 checkpoint.
+  assert.equal(task.checkpoints.length, 3)
   const listed1 = engine.listTaskCheckpoints(task.taskId)
-  assert.equal(listed1.length, 1)
+  assert.equal(listed1.length, 3)
   assert.equal(listed1[0].turn, 1)
 
-  // Manual checkpoint #2 after modifying feature.txt in worktree.
+  // Manual checkpoint #4 after modifying feature.txt in worktree.
   fs.writeFileSync(path.join(wtDir, 'feature.txt'), 'v2 content\n', 'utf8')
   const cp2 = engine.checkpointTask(task.taskId, { message: 'manual v2' })
   assert.equal(cp2.ok, true)
-  assert.equal(cp2.turn, 2)
-  assert.equal(engine.listTaskCheckpoints(task.taskId).length, 2)
+  assert.equal(cp2.turn, 4)
+  assert.equal(engine.listTaskCheckpoints(task.taskId).length, 4)
 
   // diffTask shows the diff between baseRef and task branch.
   const diff = engine.diffTask(task.taskId)
@@ -166,7 +167,8 @@ test('P2: retainWorktree + autoCheckpoint + diffTask + manual checkpoint + rollb
   assert.equal(fs.readFileSync(path.join(repo, 'feature.txt'), 'utf8'), 'v1 content\n')
 
   const events = readEventsFile(store.eventsPath)
-  assert.equal(events.filter((e) => e.type === 'axio.task.checkpoint' && e.taskId === task.taskId).length, 2)
+  // R7 checkpoint-per-step: 3 auto (attempt/verify/review) + 1 manual 'manual v2'.
+  assert.equal(events.filter((e) => e.type === 'axio.task.checkpoint' && e.taskId === task.taskId).length, 4)
   assert.equal(events.filter((e) => e.type === 'axio.task.rollback' && e.taskId === task.taskId).length, 1)
   assert.equal(events.filter((e) => e.type === 'axio.task.merged' && e.taskId === task.taskId).length, 1)
 })

@@ -64,9 +64,16 @@ export class BridgeEngine {
   }) {
     if (!Number.isInteger(maxWorkers) || maxWorkers < 1) throw new AdmissionError('maxWorkers must be a positive integer')
     this.maxWorkers = maxWorkers
+    // R7: hai latch runtime bên dưới KHÔNG phải nguồn chân truth — journal là
+    // nguồn duy nhất. `operations` chỉ theo dõi promise đang bay để stop() drain;
+    // `activeByoaHandles` giữ handle process con sống (chết theo process, boot
+    // reconcile tái lập trạng thái task từ events.jsonl qua recovery chain).
     this.operations = new Set()
-    this.verifyingTasks = new Set()
     this.activeByoaHandles = new Map()
+    // R7 checkpoint-per-step: mốc journal lúc boot — claim durable có seq > bootSeq
+    // là claim của process NÀY (chặn re-entry); seq <= bootSeq là stale từ process
+    // cũ (cho phép recovery chạy lại node).
+    this.bootSeq = store.state.eventSeq ?? 0
     this.scheduling = false
     this.stopped = false
     this.store = store
@@ -1748,10 +1755,15 @@ export class BridgeEngine {
    * (spec.maxReviewerRepairs, mặc định 1) — hết ngân sách ⇒ failed (fail-closed).
    */
   async verifyTask(task) {
-    if (this.stopped || this.verifyingTasks.has(task.taskId) || this.workerUnsettled(task)) {
+    // R7: re-entry guard đọc claim durable (axio.task.verify.started) thay vì Set
+    // in-proc — started sau bootSeq của process này = verify đang bay (409 fail-
+    // closed); started từ process cũ = stale, recovery được phép chạy lại node.
+    const inFlight = task.verifyInFlight ?? null
+    if (this.stopped || this.workerUnsettled(task) || (inFlight && inFlight.seq > this.bootSeq)) {
       const error = new Error('worker is live, unsettled or verification already active'); error.code = 'worker-not-settled'; error.status = 409; throw error
     }
-    this.verifyingTasks.add(task.taskId)
+    this.ev('axio.task.verify.started', { goalId: task.goalId, taskId: task.taskId, payload: { attempt: task.attempts ?? null } })
+    let verifyCompleted = false
     try {
     this.setTask(task, 'verifying', 'chay verify plan (bridge, code)')
     // TEST WINDOW (R1 runtime): giữ verify đầu tiên của process này trong một
@@ -1823,9 +1835,13 @@ export class BridgeEngine {
     task.verify.ranAt = new Date().toISOString()
     task.verify.source = 'bridge-node'
     this.ev('axio.task.verify', { goalId: task.goalId, taskId: task.taskId, payload: { source: 'bridge-node', passed, results } })
+    verifyCompleted = true
     // DIFF THẬT (GATE 2 điều kiện 2) capture TRƯỚC review — reviewer chấm trên
     // diff thật, không chấm trên thiếu hụt (fail-closed khi không có diff).
     await this.captureArtifactDiff(task)
+    // R7 checkpoint-per-step: node verify hoàn tất — chốt git+journal checkpoint
+    // để replay/resume roll-forward từ đây, không re-run node thành công.
+    this.#maybeAutoCheckpoint(task, `auto-checkpoint verify attempt ${task.attempts ?? '?'}`)
     if (this.stopped) return
 
     // INDEPENDENT REVIEWER (G2.1 P1 + P5): deterministic first; when
@@ -1867,6 +1883,9 @@ export class BridgeEngine {
       goalId: task.goalId, taskId: task.taskId,
       payload: { reviewer: review.reviewer, verdict: review.verdict, blockers: review.blockers, checks: review.checks, repairs: task.review.repairs, maxRepairs },
     })
+    // R7 checkpoint-per-step: node review chốt verdict — checkpoint trước khi
+    // bước vào merge/release/done để rollback được về đúng trạng thái đã chấm.
+    this.#maybeAutoCheckpoint(task, `auto-checkpoint review ${review.verdict} attempt ${task.attempts ?? '?'}`)
 
     if (passed && review.verdict === 'approved') {
       task.verdict = 'verified'
@@ -1908,7 +1927,15 @@ export class BridgeEngine {
     task.verdict = 'rejected'
     this.setTask(task, 'failed', `reviewer REJECT (${review.blockers.map((b) => b.code).join(',') || 'không rõ'}) — hết ngân sách repair (${task.review.repairs}/${maxRepairs}), fail-closed`)
     this.finishTask(task)
-    } finally { this.verifyingTasks.delete(task.taskId) }
+    } finally {
+      // R7: verify chết giữa chừng trong process này (exception/stop trước khi
+      // kịp emit axio.task.verify) → xóa claim durable để attempt kế tiếp không
+      // bị chặn vĩnh viễn. Đường hoàn tất bình thường đã clear qua fold của
+      // axio.task.verify — không emit trùng.
+      if (!verifyCompleted) {
+        this.ev('axio.task.verify.abandoned', { goalId: task.goalId, taskId: task.taskId, payload: { reason: 'verify interrupted before completion' } })
+      }
+    }
   }
 
   /**

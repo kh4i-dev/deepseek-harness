@@ -280,8 +280,22 @@ function applyEventToState(state, e) {
       if (w && p.state === 'written') { w.acknowledgedAt = w.acknowledgedAt ?? e.at; w.reconciledFrom = p.reconciledFrom ?? e.at }
       break
     }
+    case 'axio.task.verify.started': {
+      // R7 checkpoint-per-step: verify là 1 node của pipeline — started mở claim
+      // durable (in-flight); replay/resume đọc từ journal, không từ Set in-proc.
+      if (task) task.verifyInFlight = { seq: e.seq, at: e.at }
+      break
+    }
+    case 'axio.task.verify.abandoned': {
+      // R7: verify chết giữa chừng trong cùng process (exception/stop) — xóa claim
+      // để attempt kế tiếp không bị chặn vĩnh viễn; sau crash thì bootSeq mới
+      // tự làm started cũ thành stale (xem guard verifyTask).
+      if (task) task.verifyInFlight = null
+      break
+    }
     case 'axio.task.verify': {
       if (task) {
+        task.verifyInFlight = null
         task.verify = { checks: task.verify.checks, passed: p.passed ?? null, results: p.results ?? [], ranAt: e.at, source: p.source ?? null }
         if ('tokensUsed' in p && typeof p.tokensUsed === 'number') { task.budget.usedTokens = p.tokensUsed; task.budget.tokensUnknown = false }
         // GATE 2: verify evidence của Hub (verification/review) đi kèm event — fold lại.
