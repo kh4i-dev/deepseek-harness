@@ -12,6 +12,7 @@ export const DISPATCHER_SECTION_ORDERS = {
   WRITE_CONTRACT: -50,
   SWARM_POLICY: 0,
   OUTPUT_CONTRACT: 50,
+  ARCHITECT_PLAN: 75,
 }
 
 /** Ước lượng thô chars/token cho tiếng Việt + code (thiên về an toàn: 4). */
@@ -24,7 +25,7 @@ export const PROMPT_CHARS_PER_TOKEN = 4
  * @param {object|null} input.swarm - swarm board (null ⇒ không section swarm).
  * @returns {{sections: Array<{name: string, order: number, text: string}>, repairLines: string[]}}
  */
-export function buildDispatcherSections({ task, swarm }) {
+export function buildDispatcherSections({ task, swarm, architectPlan = null }) {
   const contractWrites = task.spec?.writes ?? []
   const fallbackChecks = contractWrites.length === 0
     ? (task.spec?.verifyChecks ?? []).filter((c) => typeof c?.path === 'string' && c.path.trim())
@@ -81,6 +82,11 @@ export function buildDispatcherSections({ task, swarm }) {
         'Hãy hoàn thành bằng fs_write rồi kết thúc bằng câu trả lời không còn tool_call. KHÔNG ghi ra ngoài workspace.',
       ].join('\n'),
     },
+    ...(typeof architectPlan === 'string' && architectPlan.trim() !== '' ? [{
+      name: 'ARCHITECT_PLAN',
+      order: DISPATCHER_SECTION_ORDERS.ARCHITECT_PLAN,
+      text: `ARCHITECT PLAN (bắt buộc đi theo đúng kế hoạch này):\n${architectPlan}`,
+    }] : []),
   ]
   return { sections, repairLines }
 }

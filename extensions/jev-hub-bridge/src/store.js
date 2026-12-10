@@ -440,6 +440,12 @@ function applyEventToState(state, e) {
       if (goal) { goal.verdict = p.verdict ?? goal.verdict; goal.verdictAt = e.at }
       break
     }
+    case 'axio.task.architect.plan': {
+      // R9 Architect/Editor: plan của architect phase fold vào task — replay giữ
+      // được kế hoạch đã dẫn dắt editor run.
+      if (task) task.architect = { model: p.model ?? null, plan: p.plan ?? '', at: e.at }
+      break
+    }
     case 'axio.run.eval': {
       // R8 eval per-run: eval tổng hợp của run fold vào goal — replay tái lập
       // đúng số liệu mà không cần đọc lại toàn bộ event để đếm.

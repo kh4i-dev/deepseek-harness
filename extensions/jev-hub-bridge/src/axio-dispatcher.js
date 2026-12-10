@@ -369,7 +369,44 @@ export class DispatcherExecutor {
 
     // R8: system prompt ghép từ các section có order cố định (nguyên tắc 3.3) +
     // token budget fail-loud — run vượt budget chết sớm, không đốt token.
-    const { sections, repairLines } = buildDispatcherSections({ task, swarm })
+    // R9 Architect/Editor: spec.dispatcher.architect=true → một model call THUẦN
+    // (không tools — architect không ghi được gì) lập kế hoạch trước; plan đi vào
+    // section ARCHITECT_PLAN của editor run. Fail-closed: plan lỗi/không có ⇒ run
+    // chết sớm stoppedBy='architect-plan-failed', KHÔNG fallback im lặng sang
+    // editor-only. Zero loop surgery: chỉ prompt composition + 1 call trước loop.
+    let architectPlan = null
+    if (task.spec?.dispatcher?.architect === true) {
+      const baseSections = buildDispatcherSections({ task, swarm })
+      const writeContractSection = baseSections.sections.find((s) => s.name === 'WRITE_CONTRACT')
+      const architectModelId = modelOrder[0] ?? primaryModel
+      const architectCall = await invokeModel(this.callModel ? null : this.#nimClientForModel(architectModelId), architectModelId, {
+        messages: [
+          { role: 'system', content: 'Bạn là ARCHITECT của AXIOREN: chỉ phân tích và lập kế hoạch triển khai cho task. KHÔNG viết code, KHÔNG dùng tool. Trả về kế hoạch ngắn gọn: các bước theo thứ tự, rủi ro, tiêu chí hoàn thành.' },
+          { role: 'user', content: `${task.spec?.description ?? task.title ?? 'task'}\n\n${writeContractSection?.text ?? ''}` },
+        ],
+      })
+      recordUsage(architectCall)
+      const rawContent = architectCall?.message?.content
+      const planText = typeof rawContent === 'string' && rawContent.trim() !== ''
+        ? rawContent
+        : (Array.isArray(rawContent) ? rawContent.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('\n').trim() : '')
+      if (architectCall?.error || planText === '') {
+        this.log?.(`axio-dispatcher: architect plan failed for ${task.taskId}: ${String(architectCall?.error ?? 'empty plan')}`)
+        return {
+          ok: false,
+          runId,
+          stoppedBy: 'architect-plan-failed',
+          usedTokens: usageKnown ? usedTokens : null,
+          turns: 0,
+          toolCalls: 0,
+          receipts: [],
+          error: `architect plan failed: ${String(architectCall?.error ?? 'empty plan')}`,
+        }
+      }
+      architectPlan = planText
+      returnedModel = typeof architectCall?.model === 'string' && architectCall.model.trim() !== '' ? architectCall.model : returnedModel
+    }
+    const { sections, repairLines } = buildDispatcherSections({ task, swarm, architectPlan })
     const systemPrompt = joinSections(sections)
     const budget = checkPromptTokenBudget(sections, this.promptTokenBudget)
     if (budget.ok !== true) {
@@ -394,23 +431,28 @@ export class DispatcherExecutor {
     try {
       this.activeRuns.set(task.taskId, execution)
       const run = await execution.start({ callModel, messages, maxTurns: task.spec?.dispatcher?.maxTurns ?? 6, runId, attemptId: task.attempts })
+      // R9: plan của architect đi kèm run result — engine emit event durable.
+      // (execute() trả object literal riêng nên plan phải bọc riêng để spread.)
+      const architectOut = architectPlan !== null
+        ? { architectPlan, architectModel: modelOrder[0] ?? primaryModel }
+        : {}
       const receipts = run.turns.flatMap((t) => t.receipts)
       const toolCalls = receipts.length
       const finalText = typeof run.finalMessage?.content === 'string' ? run.finalMessage.content : null
       if (budgetStopped) {
-        return { ok: false, runId: run.loopId, model: returnedModel, stoppedBy: 'budget', usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: `token budget ${tokenBudget}: no further model calls admitted` }
+        return { ok: false, runId: run.loopId, model: returnedModel, stoppedBy: 'budget', ...architectOut, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: `token budget ${tokenBudget}: no further model calls admitted` }
       }
       if (run.stoppedBy === 'cancelled') {
         // G1.4: cancel KHÔNG phải success — engine phải thấy ok:false + stoppedBy
         // 'cancelled' để kết thúc task blocked cancelled-by-operator (không verify
         // trên artifact dang dở, không repair, không tự retry).
-        return { ok: false, runId: run.loopId, model: returnedModel, stoppedBy: 'cancelled', usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: null }
+        return { ok: false, runId: run.loopId, model: returnedModel, stoppedBy: 'cancelled', ...architectOut, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: null }
       }
       if (run.stoppedBy === 'model-call-error') {
         const firstError = run.turns.find((t) => t.m1_api_accepted?.error)?.m1_api_accepted?.error ?? 'model call error'
-        return { ok: false, runId: run.loopId, model: returnedModel, stoppedBy: run.stoppedBy, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: String(firstError).slice(0, 300) }
+        return { ok: false, runId: run.loopId, model: returnedModel, stoppedBy: run.stoppedBy, ...architectOut, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: String(firstError).slice(0, 300) }
       }
-      return { ok: true, runId: run.loopId, model: returnedModel, stoppedBy: run.stoppedBy, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: null }
+      return { ok: true, runId: run.loopId, model: returnedModel, stoppedBy: run.stoppedBy, ...architectOut, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: null }
     } catch (error) {
       return { ok: false, runId: execution.loopId, stoppedBy: 'executor-error', usedTokens: usageKnown ? usedTokens : null, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: String(error?.message ?? error).slice(0, 300) }
     } finally {

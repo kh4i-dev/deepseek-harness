@@ -1290,6 +1290,15 @@ export class BridgeEngine {
         error: run.error,
       },
     })
+    // R9 Architect/Editor: plan của phase architect (nếu bật) là bằng chứng
+    // durable — replay/inspect đọc được "editor đã đi theo kế hoạch nào".
+    if (typeof run.architectPlan === 'string' && run.architectPlan.trim() !== '') {
+      task.architect = { model: run.architectModel ?? null, plan: run.architectPlan, at: new Date().toISOString() }
+      this.ev('axio.task.architect.plan', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: { model: task.architect.model, plan: run.architectPlan },
+      })
+    }
     this.store.upsertTask(task)
     if (run.ok !== true) {
       if (run.stoppedBy === 'cancelled') {
