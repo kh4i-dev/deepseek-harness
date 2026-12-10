@@ -2021,10 +2021,13 @@ export class BridgeEngine {
    * R4 Decision Gate: resolución đầu tiên cho một gate được chấp nhận
    * (first-resolution-wins) và mở lại task để dispatchTask chạy lại với
    * workspace đã dọn conflict; resolution thứ hai vào cùng gate bị từ chối.
-   * @param {object} options - gateId + resolution do operator/resolver cung cấp.
+   * R4b: operator/resolver cấp KÈM `writes` mới (nội dung hợp nhất theo
+   * resolution) qua admission — newPlannedSha tính từ hợp đồng merge mới này
+   * (KHÔNG đọc đĩa rồi gán ngược), replanned event đóng dấu thay đổi hợp đồng.
+   * @param {object} options - gateId, resolution và writes hợp nhất (tùy chọn).
    * @returns {object} { ok: true } hoặc { ok: false, status, code, error }.
    */
-  resolveGate({ gateId, resolution }) {
+  resolveGate({ gateId, resolution, writes: mergedWrites } = {}) {
     const task = (this.store.state.tasks ?? []).find((t) => t.gate?.gateId === gateId)
     if (!task) return { ok: false, status: 404, code: 'GATE_NOT_FOUND', error: `gate not found: ${gateId}` }
     if (task.gate.status !== 'open') {
@@ -2055,7 +2058,12 @@ export class BridgeEngine {
       if (!task.gate.paths?.includes(w.path)) continue
       const prev = (task.sideEffects ?? []).find((effect) => effect.path === w.path)
       const supersedesPlannedSha = prev?.expectedSha256 ?? null
-      const newPlannedSha = sha256(w.content ?? '')
+      // R4b chốt (a): newPlannedSha KHÓA từ hợp đồng merge mới (spec.writes do
+      // operator/resolver cấp qua admission — resolveGate ghi đè content theo
+      // resolution TRƯỚC khi tính sha); CẤM đọc đĩa rồi gán ngược làm planned.
+      const mergedContent = (mergedWrites ?? []).find((mw) => mw?.path === w.path)
+      const plannedContent = mergedContent && typeof mergedContent.content === 'string' ? mergedContent.content : (w.content ?? '')
+      const newPlannedSha = sha256(plannedContent)
       const replanPayload = {
         version: 1, teamId: task.goalId, taskId: task.taskId,
         dispatchId: task.dispatchRecord?.dispatchId ?? null, gateId: task.gate.gateId,
@@ -2065,7 +2073,7 @@ export class BridgeEngine {
         ? task.sideEffects.map((effect) => effect.path === w.path
           ? { ...effect, expectedSha256: newPlannedSha, reconcileState: 'replanned', replannedFrom: task.gate.gateId, replannedDispatchId: task.dispatchRecord?.dispatchId ?? null, replannedSupersedesSha: supersedesPlannedSha, replannedNewSha: newPlannedSha }
           : effect)
-        : [...(task.sideEffects ?? []), { writeId: writeIdOf(task, (task.sideEffects ?? []).length), path: w.path, content: w.content ?? '', expectedSha256: newPlannedSha, acknowledgedAt: null, reconciledFrom: null, reconcileState: 'replanned', replannedFrom: task.gate.gateId, replannedDispatchId: task.dispatchRecord?.dispatchId ?? null, replannedSupersedesSha: supersedesPlannedSha, replannedNewSha: newPlannedSha }]
+        : [...(task.sideEffects ?? []), { writeId: writeIdOf(task, (task.sideEffects ?? []).length), path: w.path, content: plannedContent, expectedSha256: newPlannedSha, acknowledgedAt: null, reconciledFrom: null, reconcileState: 'replanned', replannedFrom: task.gate.gateId, replannedDispatchId: task.dispatchRecord?.dispatchId ?? null, replannedSupersedesSha: supersedesPlannedSha, replannedNewSha: newPlannedSha }]
       task.replannedEvents = [...(task.replannedEvents ?? []), replanPayload]
       this.ev('axio.task.side_effect.replanned', {
         goalId: task.goalId, taskId: task.taskId,

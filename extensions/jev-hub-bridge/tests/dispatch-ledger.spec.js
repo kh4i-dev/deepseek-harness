@@ -221,12 +221,18 @@ describe('R3 dispatch ledger (default-on)', () => {
       expect(fs.readFileSync(path.join(repo, 'config.ts'), 'utf8')).toBe('timeout = 3000\n')
 
       // Negative: finalize/gate đã resolved → resolution thứ hai bị từ chối.
-      const first = engine.resolveGate({ gateId: taskB.gate.gateId, resolution: 'merge both fields' })
+      const first = engine.resolveGate({
+        gateId: taskB.gate.gateId, resolution: 'merge both fields',
+        writes: [{ path: 'config.ts', content: 'timeout_ms = 5000\nretries = 3\nbackoff = true\n' }],
+      })
       expect(first.ok).toBe(true)
       const second = engine.resolveGate({ gateId: taskB.gate.gateId, resolution: 'again' })
       expect(second.ok).toBe(false)
       expect(second.code).toBe('GATE_ALREADY_RESOLVED')
       expect(taskB.gate.resolution).toBe('merge both fields')
+      // R4b: replanned đóng dấu SHA mới theo hợp đồng merge (spec.writes mới).
+      expect(taskB.replannedEvents.length).toBeGreaterThanOrEqual(1)
+      expect(taskB.sideEffects.find((s) => s.path === 'config.ts').reconcileState).toBe('replanned')
     } finally {
       await engine.stop?.()
       store.close?.()

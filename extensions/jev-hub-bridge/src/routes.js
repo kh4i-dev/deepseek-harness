@@ -658,10 +658,11 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       // từ chối (409) mà không ghi đè quyết định đầu tiên.
       const gateId = typeof body.gateId === 'string' ? body.gateId : ''
       const resolution = typeof body.resolution === 'string' ? body.resolution : ''
+      const mergedWrites = Array.isArray(body.writes) ? body.writes : []
       if (!gateId.trim() || !resolution.trim()) return json(400, { ok: false, error: 'thiếu gateId/resolution' })
       let outcome
       try {
-        outcome = engine.resolveGate({ gateId, resolution })
+        outcome = engine.resolveGate({ gateId, resolution, writes: mergedWrites })
       } catch (error) {
         return json(error?.status ?? 500, { ok: false, code: error?.code ?? 'GATE_RESOLVE_FAILED', error: String(error?.message ?? error) })
       }
