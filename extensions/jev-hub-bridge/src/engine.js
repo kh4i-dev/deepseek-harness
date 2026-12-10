@@ -2003,18 +2003,50 @@ export class BridgeEngine {
   }
 
   /**
-   * Worktree GC (R1): release mọi retained worktree của task đã terminal khi
+   * Worktree GC (R1): release retained worktree của task đã terminal khi
    * operator xác nhận không cần debug nữa. Idempotent theo allocator.release.
-   * @returns số worktree đã dọn.
+   * R5 GC Guard: goal còn task đang chạy (hoặc gate đang mở) thì KHÔNG thu hồi
+   * worktree nào của goal đó — retained có thể là workspace của task được mở
+   * lại sau gate resolution; thu hồi lúc này là mất bằng chứng đang sống.
+   * @returns {number} số worktree đã dọn.
    */
   gcRetainedWorktrees() {
+    const activeGoalIds = new Set(
+      (this.store.state.tasks ?? [])
+        .filter((t) => ['accepted', 'running', 'verifying', 'recovering', 'interrupted'].includes(t.status) || t.gate?.status === 'open')
+        .map((t) => t.goalId),
+    )
     let released = 0
     for (const task of this.store.state.tasks ?? []) {
       if (!task?.workspace || task.workspace.status !== 'retained') continue
+      if (activeGoalIds.has(task.goalId)) {
+        this.ev('axio.task.workspace.gc_skipped', {
+          goalId: task.goalId,
+          taskId: task.taskId,
+          payload: { dir: task.workspace.dir, reason: 'goal still has active work or an open gate' },
+        })
+        continue
+      }
       this.releaseTaskWorkspace(task, 'gc')
       released++
     }
     return released
+  }
+
+  /**
+   * R5 GC Guard: số retained worktree đang bị giữ lại vì goal còn work active
+   * hoặc gate mở — operator dùng để đối chiếu released + skipped với tổng retained.
+   * @returns {number} số worktree bị guard giữ lại.
+   */
+  countGcSkippedWorktrees() {
+    const activeGoalIds = new Set(
+      (this.store.state.tasks ?? [])
+        .filter((t) => ['accepted', 'running', 'verifying', 'recovering', 'interrupted'].includes(t.status) || t.gate?.status === 'open')
+        .map((t) => t.goalId),
+    )
+    return (this.store.state.tasks ?? [])
+      .filter((t) => t?.workspace?.status === 'retained' && activeGoalIds.has(t.goalId))
+      .length
   }
 
   /**
@@ -2031,7 +2063,9 @@ export class BridgeEngine {
     const task = (this.store.state.tasks ?? []).find((t) => t.gate?.gateId === gateId)
     if (!task) return { ok: false, status: 404, code: 'GATE_NOT_FOUND', error: `gate not found: ${gateId}` }
     if (task.gate.status !== 'open') {
-      return { ok: false, status: 409, code: 'GATE_ALREADY_RESOLVED', error: `gate ${gateId} already resolved with "${task.gate.resolution ?? ''}" (first-resolution-wins)` }
+      // R5 stale fence: phản hồi kèm currentHeadSeq để caller trễ đối chiếu log
+      // và tự phát hiện request của nó đã stale thay vì retry mù.
+      return { ok: false, status: 409, code: 'GATE_ALREADY_RESOLVED', currentHeadSeq: this.store.state.eventSeq, error: `gate ${gateId} already resolved with "${task.gate.resolution ?? ''}" (first-resolution-wins)` }
     }
     task.gate.status = 'resolved'
     task.gate.resolution = resolution

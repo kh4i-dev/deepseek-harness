@@ -649,8 +649,9 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
     }
     if (method === 'POST' && pathname === '/worktrees/gc') {
       // R1: dọn các retained worktree (task blocked/failed/rejected) khi operator xác nhận.
+      // R5 GC Guard: goal còn work đang chạy/gate mở thì bỏ qua (skipped), không thu hồi.
       const released = engine.gcRetainedWorktrees()
-      return json(200, { ok: true, released })
+      return json(200, { ok: true, released, skipped: engine.countGcSkippedWorktrees() })
     }
     if (method === 'POST' && pathname === '/gates/resolve') {
       // R4 Decision Gate: first-resolution-wins — resolution hợp lệ mở lại task
@@ -671,7 +672,9 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       } catch (error) {
         return json(error?.status ?? 500, { ok: false, code: error?.code ?? 'GATE_RESOLVE_FAILED', error: String(error?.message ?? error) })
       }
-      if (outcome.ok === false) return json(outcome.status ?? 409, { ok: false, code: outcome.code, error: outcome.error })
+      if (outcome.ok === false) {
+        return json(outcome.status ?? 409, { ok: false, code: outcome.code, currentHeadSeq: outcome.currentHeadSeq ?? store.eventSeq, error: outcome.error })
+      }
       return json(200, { ok: true, gateId, resolution })
     }
     if (method === 'GET' && pathname === '/swarm/messages') {

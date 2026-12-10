@@ -229,10 +229,87 @@ describe('R3 dispatch ledger (default-on)', () => {
       const second = engine.resolveGate({ gateId: taskB.gate.gateId, resolution: 'again' })
       expect(second.ok).toBe(false)
       expect(second.code).toBe('GATE_ALREADY_RESOLVED')
+      // R5 stale fence: 409 kèm currentHeadSeq — caller trễ đối chiếu log được.
+      expect(second.currentHeadSeq).toBe(store.state.eventSeq)
       expect(taskB.gate.resolution).toBe('merge both fields')
       // R4b: replanned đóng dấu SHA mới theo hợp đồng merge (spec.writes mới).
       expect(taskB.replannedEvents.length).toBeGreaterThanOrEqual(1)
       expect(taskB.sideEffects.find((s) => s.path === 'config.ts').reconcileState).toBe('replanned')
+    } finally {
+      await engine.stop?.()
+      store.close?.()
+      fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 })
+    }
+  })
+
+  it('R5.3: GC guard skips retained worktrees of goals with active work; releases after goal settles', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-gc-'))
+    const repo = path.join(home, 'repo')
+    fs.mkdirSync(repo, { recursive: true })
+    git(repo, ['init'])
+    fs.writeFileSync(path.join(repo, 'config.ts'), 'timeout = 3000\n')
+    git(repo, ['add', '.'])
+    git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example', 'commit', '-m', 'seed config'])
+    const dirs = { workRoot: path.join(home, 'work'), dshWork: repo }
+
+    // 2 tasks cùng goal g1: A fail (retained), B còn accepted (goal đang active).
+    let store = new BridgeStore(path.join(home, 'bridge'))
+    store.load()
+    store.acquireWriter()
+    store.append('axio.goal.accepted', { goalId: 'g1', payload: { text: 'gc goal' } })
+    for (const [taskId, content] of [['t-a', 'A'], ['t-b', 'B']]) {
+      store.append('axio.task.planned', {
+        goalId: 'g1', taskId,
+        payload: { taskId, name: taskId, executor: 'axio-dispatcher', idempotencyKey: `axio:g1:${taskId}`, status: 'accepted',
+          spec: { description: taskId, dispatcher: 'axio-dispatcher', writes: [{ path: `f-${taskId}.txt`, content }] } },
+      })
+    }
+    store.close()
+    store = new BridgeStore(path.join(home, 'bridge'))
+    store.load()
+    store.acquireWriter()
+
+    const engine = new BridgeEngine({
+      store,
+      dshExecutor: { isAlive: () => false, dispose() {} },
+      dispatcherExecutor: {
+        available: true,
+        async execute(task, { cwd }) {
+          if (task.taskId === 't-a') return { ok: false, stoppedBy: 'error', usedTokens: 1, turns: 1, toolCalls: 0, receipts: [] }
+          for (const w of task.spec?.writes ?? []) fs.writeFileSync(path.join(cwd, w.path), w.content)
+          return { ok: true, stoppedBy: 'final', usedTokens: 5, turns: 1, toolCalls: 1, receipts: [] }
+        },
+      },
+      dirs,
+      workspaceMode: 'worktree',
+      log: () => {},
+      maxWorkers: 1,
+    })
+    try {
+      const taskA = store.getTask('t-a')
+      await engine.dispatchTask(taskA)
+      expect(taskA.status).toBe('blocked')
+      expect(taskA.workspace.status).toBe('retained')
+      const wtA = store.eventsSince(0).filter((e) => e.type === 'axio.task.workspace.allocated' && e.taskId === 't-a').at(-1)?.payload?.dir
+      expect(fs.existsSync(wtA)).toBe(true)
+
+      // Negative fail-closed: goal g1 còn t-b accepted (active) → GC KHÔNG thu hồi.
+      expect(engine.gcRetainedWorktrees()).toBe(0)
+      expect(engine.countGcSkippedWorktrees()).toBe(1)
+      const skippedEvents = store.eventsSince(0).filter((e) => e.type === 'axio.task.workspace.gc_skipped')
+      expect(skippedEvents.length).toBe(1)
+      expect(skippedEvents[0].taskId).toBe('t-a')
+      expect(fs.existsSync(wtA)).toBe(true)
+
+      // Goal chốt (t-b terminal qua verify thật) → GC thu hồi mọi retained của goal.
+      await vi.waitFor(() => {
+        expect(['done', 'blocked', 'failed']).toContain(store.getTask('t-b').status)
+      }, { timeout: 20_000 })
+      const retainedCount = ['t-a', 't-b'].filter((id) => store.getTask(id).workspace?.status === 'retained').length
+      expect(retainedCount).toBeGreaterThanOrEqual(1)
+      expect(engine.gcRetainedWorktrees()).toBe(retainedCount)
+      expect(engine.countGcSkippedWorktrees()).toBe(0)
+      expect(fs.existsSync(wtA)).toBe(false)
     } finally {
       await engine.stop?.()
       store.close?.()
