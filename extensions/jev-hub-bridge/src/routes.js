@@ -660,6 +660,11 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       const resolution = typeof body.resolution === 'string' ? body.resolution : ''
       const mergedWrites = Array.isArray(body.writes) ? body.writes : []
       if (!gateId.trim() || !resolution.trim()) return json(400, { ok: false, error: 'thiếu gateId/resolution' })
+      // R5 stale fence: writes injection ngoài gate.paths (khác đường gate bao
+      // phủ) bị chặn fail-closed — side effect không được mở rộng qua resolution.
+      if (mergedWrites.some((w) => !w || typeof w.path !== 'string' || !w.path.trim())) {
+        return json(400, { ok: false, code: 'INVALID_WRITES', error: 'mỗi write phải có path (chuỗi không rỗng)' })
+      }
       let outcome
       try {
         outcome = engine.resolveGate({ gateId, resolution, writes: mergedWrites })
