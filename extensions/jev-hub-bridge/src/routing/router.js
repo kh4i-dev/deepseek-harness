@@ -2,7 +2,7 @@
 // Single source of truth for executor catalog, deterministic rules, and route decisions.
 
 /** BYOA CLI executor identifiers supported by the bridge ExecutorRegistry. */
-export const BYOA_EXECUTORS = Object.freeze(['claude-code', 'codex', 'opencode', 'gemini-cli'])
+export const BYOA_EXECUTORS = Object.freeze(['claude-code', 'codex', 'opencode', 'gemini-cli', 'antigravity'])
 
 /** Executor catalog — mỗi executor một capability record (routing đọc, không hardcode model). */
 export const EXECUTORS = {
@@ -49,6 +49,14 @@ export const EXECUTORS = {
   'gemini-cli': {
     id: 'gemini-cli',
     title: 'Gemini CLI (BYOA external coding agent)',
+    toolSupport: ['single-file', 'multi-file', 'shell', 'fs-write', 'worktree', 'byoa'],
+    latency: 'medium',
+    contextCapacity: 'large',
+    costModel: 'external-cli',
+  },
+  antigravity: {
+    id: 'antigravity',
+    title: 'Antigravity CLI (agy BYOA external coding agent)',
     toolSupport: ['single-file', 'multi-file', 'shell', 'fs-write', 'worktree', 'byoa'],
     latency: 'medium',
     contextCapacity: 'large',
@@ -342,6 +350,12 @@ export function routeGoal(goal, env = {}) {
   for (const part of goal.parts ?? []) {
     const decision = decideRoute(part, env)
     const verifyChecks = part.verifyChecks ?? part.spec?.verifyChecks ?? []
+    // R4b: task ghi file mà planner không khai verify plan — thêm file-exists
+    // mặc định cho mỗi write để reviewer có bằng chứng verify (results=0 gây
+    // verify-evidence-invalid fail-closed oan).
+    const effectiveVerifyChecks = Array.isArray(verifyChecks) && verifyChecks.length > 0
+      ? verifyChecks
+      : (part.spec?.writes ?? []).filter((w) => w?.path).map((w) => ({ type: 'file-exists', path: w.path }))
     const taskId = `axio-${goal.goalId}-${part.name}`
     const task = {
       taskId,
@@ -360,7 +374,7 @@ export function routeGoal(goal, env = {}) {
       maxAttempts: part.maxAttempts ?? 2,
       sideEffects: [],
       budget: { tokenBudget: part.tokenBudget ?? null, usedTokens: null, tokensUnknown: true },
-      verify: { checks: verifyChecks, passed: null, ranAt: null, source: null },
+      verify: { checks: effectiveVerifyChecks, passed: null, ranAt: null, source: null },
       dsh: null,
       workspace: null,
       lease: null,

@@ -1870,6 +1870,16 @@ export class BridgeEngine {
 
     if (passed && review.verdict === 'approved') {
       task.verdict = 'verified'
+      // R4: task có gate resolved (conflict đã chốt) — merge worktree branch
+      // vào targetBranch trước khi release để hợp nhất diff theo resolution.
+      if (task.gate?.status === 'resolved' && task.workspace?.branch && this.workspaceMode === 'worktree') {
+        try {
+          const mergeRes = this.mergeTask(task.taskId, {})
+          this.ev('axio.task.merged', { goalId: task.goalId, taskId: task.taskId, payload: { branch: task.workspace.branch, target: mergeRes.targetBranch ?? null, merge: task.merge ?? null } })
+        } catch (error) {
+          this.log(`gate-resolved merge failed: ${String(error?.message ?? error)}`)
+        }
+      }
       if (!this.shouldRetainWorktree(task)) {
         this.releaseTaskWorkspace(task, 'verified')
       }
@@ -1918,9 +1928,11 @@ export class BridgeEngine {
     for (const w of writes) {
       const full = path.isAbsolute(w.path) ? w.path : path.join(workDir, w.path)
       let sizeBytes = null
+      let diskSha256 = null
+      try { diskSha256 = sha256(fs.readFileSync(full, 'utf8')) } catch { /* absent — verify đã ghi FAIL */ }
       try { sizeBytes = fs.statSync(full).size } catch { /* absent — verify đã ghi FAIL */ }
       const diff = sizeBytes == null ? { source: 'absent', text: null, truncated: false, reason: 'file không tồn tại trên đĩa' } : diffEvidence(await gitDiffForFile(full))
-      files.push({ path: w.path, sha256: w.expectedSha256, sizeBytes, diff })
+      files.push({ path: w.path, sha256: w.expectedSha256, diskSha256, sizeBytes, diff })
       this.ev('axio.task.artifact.diff', {
         goalId: task.goalId, taskId: task.taskId,
         // GATE 3 (JEV-R-006): diffText đi vào event (cắt 4000 ký tự như state capture)
@@ -1939,6 +1951,19 @@ export class BridgeEngine {
     for (const w of task.sideEffects) {
       if (w.acknowledgedAt) continue
       const found = inspectWrite({ path: w.path, expectedSha256: w.expectedSha256 }, workDir)
+      if (found.state === 'ambiguous' && w.reconcileState === 'replanned') {
+        // R4b: side effect đã replanned theo gate — planned sha cũ không còn là
+        // hợp đồng; đĩa khớp newPlannedSha ⇒ ack theo hợp đồng mới, giữ
+        // reconcileState='replanned' để reviewer đối chiếu qua replanned event.
+        const replanOk = w.replannedNewSha != null && found.hash === w.replannedNewSha
+        if (replanOk) {
+          w.acknowledgedAt = new Date().toISOString()
+          w.reconciledFrom = cause
+        } else {
+          w.reconcileState = 'ambiguous'
+        }
+        continue
+      }
       if (found.state === 'written') {
         w.acknowledgedAt = new Date().toISOString()
         w.reconciledFrom = cause
@@ -2017,6 +2042,37 @@ export class BridgeEngine {
     task.status = 'accepted'
     task.statusReason = `gate resolved: ${resolution}`
     task.gate.conflictCleared = true
+    // Resolution đi vào prompt worker (spec.description) để redispatch thực
+    // hiện đúng hợp nhất đã chốt; task.spec được persist qua upsertTask.
+    if (task.spec) {
+      task.spec = { ...task.spec, description: `${task.spec.description ?? ''}\n\nTEAM GATE RESOLUTION (bắt buộc thực hiện): ${resolution}` }
+    }
+    // R4b: hợp đồng side-effect thay đổi theo resolution — phát replanned event
+    // (payload tối thiểu Gemini chốt) cho mỗi write trùng path gate bao phủ.
+    // Thẩm quyền: chỉ khi gateId resolved này chứa path đó; store.js fold sự
+    // kiện để replay tái dựng; reviewer đọc replanned gỡ blocker planned cũ.
+    for (const w of task.spec?.writes ?? []) {
+      if (!task.gate.paths?.includes(w.path)) continue
+      const prev = (task.sideEffects ?? []).find((effect) => effect.path === w.path)
+      const supersedesPlannedSha = prev?.expectedSha256 ?? null
+      const newPlannedSha = sha256(w.content ?? '')
+      const replanPayload = {
+        version: 1, teamId: task.goalId, taskId: task.taskId,
+        dispatchId: task.dispatchRecord?.dispatchId ?? null, gateId: task.gate.gateId,
+        path: w.path, supersedesPlannedSha, newPlannedSha, baseRev: task.dispatchRecord?.baseRev ?? 0,
+      }
+      task.sideEffects = (task.sideEffects ?? []).some((effect) => effect.path === w.path)
+        ? task.sideEffects.map((effect) => effect.path === w.path
+          ? { ...effect, expectedSha256: newPlannedSha, reconcileState: 'replanned', replannedFrom: task.gate.gateId, replannedDispatchId: task.dispatchRecord?.dispatchId ?? null, replannedSupersedesSha: supersedesPlannedSha, replannedNewSha: newPlannedSha }
+          : effect)
+        : [...(task.sideEffects ?? []), { writeId: writeIdOf(task, (task.sideEffects ?? []).length), path: w.path, content: w.content ?? '', expectedSha256: newPlannedSha, acknowledgedAt: null, reconciledFrom: null, reconcileState: 'replanned', replannedFrom: task.gate.gateId, replannedDispatchId: task.dispatchRecord?.dispatchId ?? null, replannedSupersedesSha: supersedesPlannedSha, replannedNewSha: newPlannedSha }]
+      task.replannedEvents = [...(task.replannedEvents ?? []), replanPayload]
+      this.ev('axio.task.side_effect.replanned', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: replanPayload,
+      })
+    }
+    this.store.upsertTask(task)
     // Gate conflict chặn TRƯỚC loopOwner close — đóng owner cũ ở đây để
     // redispatch không bị chặn "loop owner chưa đóng".
     if (task.loopOwner?.open === true) {

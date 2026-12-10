@@ -98,6 +98,19 @@ function applyEventToState(state, e) {
       }
       break
     }
+    // R4b: replanned hợp đồng side-effect theo gate resolution — rebuild tái
+    // lập expectedSha256 mới; replay/resume tái dựng nguyên vẹn quyết định.
+    case 'axio.task.side_effect.replanned': {
+      if (task && Array.isArray(task.sideEffects)) {
+        const effect = task.sideEffects.find((s) => s.path === e.payload?.path)
+        if (effect && effect.expectedSha256 === e.payload?.supersedesPlannedSha) {
+          effect.expectedSha256 = e.payload.newPlannedSha
+          effect.reconcileState = 'replanned'
+          effect.replannedFrom = e.payload.gateId ?? null
+        }
+      }
+      break
+    }
     case 'axio.goal.admitted': {
       if (!p.goal || !Array.isArray(p.tasks)) throw journalError('incomplete goal admission')
       if (!state.goals.some(g => g.goalId === e.goalId)) {

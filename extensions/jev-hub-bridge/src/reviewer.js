@@ -54,11 +54,27 @@ export function reviewTaskBDiff({ task, spec, verify, artifact }) {
   // (P1 fail-closed) đĩa không khớp planned sha256 của một side effect nào:
   // verify và diff có thể nhìn ổn, nhưng planned-vs-disk lệch nghĩa là không
   // chứng minh được write nào đã xảy ra theo hợp đồng — chặn trước khi chấm.
+  // Ngoại lệ duy nhất (R4b, 3 chốt ĐỒNG THỜI): side effect có replanned event
+  // hợp lệ — (i) gateId trỏ gate đã resolved + khớp supersedesPlannedSha cũ;
+  // (ii) dispatchId khớp dispatch hiện hành; (iii) đĩa khớp newPlannedSha.
+  // Mọi case khác vẫn REJECTED.
+  const diskShaByPath = new Map((artifact?.files ?? []).map((f) => [f.path, f.diskSha256 ?? null]))
   for (const effect of task?.sideEffects ?? []) {
-    if (effect.reconcileState === 'ambiguous') {
+    if (effect.reconcileState !== 'ambiguous') continue
+    // R4b 3 chốt: replanned event phải (i) trỏ gate đã resolved + khớp SHA cũ
+    // mà nó ghi đè (effect.replannedSupersedesSha do engine ghi lúc phát),
+    // (ii) dispatchId khớp dispatch hiện hành, (iii) đĩa khớp newPlannedSha.
+    const replan = (task?.replannedEvents ?? []).find((r) =>
+      r.path === effect.path
+      && r.supersedesPlannedSha === effect.replannedSupersedesSha
+      && r.gateId === task.gate?.gateId
+      && task.gate?.status === 'resolved'
+      && r.dispatchId === effect.replannedDispatchId
+      && r.newPlannedSha === (diskShaByPath.get(effect.path) ?? null))
+    if (!replan) {
       blockers.push({
         code: BLOCKERS.PLANNED_SHA_MISMATCH,
-        detail: `${effect.path}: expected ${String(effect.expectedSha256 ?? '').slice(0, 12)} differs from disk (reconcile state ambiguous)`,
+        detail: `${effect.path}: expected ${String(effect.expectedSha256 ?? '').slice(0, 12)} differs from disk (reconcile state ambiguous; no valid replanned contract)`,
       })
     }
   }
