@@ -2075,6 +2075,10 @@ export class BridgeEngine {
           : effect)
         : [...(task.sideEffects ?? []), { writeId: writeIdOf(task, (task.sideEffects ?? []).length), path: w.path, content: plannedContent, expectedSha256: newPlannedSha, acknowledgedAt: null, reconciledFrom: null, reconcileState: 'replanned', replannedFrom: task.gate.gateId, replannedDispatchId: task.dispatchRecord?.dispatchId ?? null, replannedSupersedesSha: supersedesPlannedSha, replannedNewSha: newPlannedSha }]
       task.replannedEvents = [...(task.replannedEvents ?? []), replanPayload]
+      // R4c: đồng bộ hợp đồng ghi (spec.writes.content) theo plannedContent —
+      // prompt writeContract của attempt kế khớplanned, NIM không tự đoán.
+      const specWrite = (task.spec.writes ?? []).find((sw) => sw.path === w.path)
+      if (specWrite) specWrite.content = plannedContent
       this.ev('axio.task.side_effect.replanned', {
         goalId: task.goalId, taskId: task.taskId,
         payload: replanPayload,
