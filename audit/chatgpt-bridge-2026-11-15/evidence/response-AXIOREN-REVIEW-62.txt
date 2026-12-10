@@ -1,0 +1,223 @@
+AXIOREN-REVIEW-62 — Mode Direct · Dark Theme
+UX CONDITIONAL PASS
+
+Round 28/150 · Đánh giá từ screenshot
+
+Direct Light · REVIEW-61
+
+5.8/10
+
+Direct Dark · REVIEW-62
+
+4.8/10
+
+Kết luận: Dark Theme hiện kém Light Theme rõ rệt ở khả năng sử dụng. Lỗi nổi bật nhất là nút Mở Conversation có nền gần trắng nhưng chữ cũng gần trắng, khiến hành động chính gần như không đọc được.
+
+Đây là lỗi thị giác trực tiếp quan sát được trong ảnh, không chỉ là khác biệt về sở thích thiết kế.
+
+1. Chấm điểm
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+5.5
+
+	
+
+Header tốt, hành động chính mất nổi bật hữu ích
+
+
+
+
+Clarity
+
+	
+
+5.6
+
+	
+
+Phần mô tả Direct/Orchestrate tương đối rõ
+
+
+
+
+Information density
+
+	
+
+5.0
+
+	
+
+Không gian trống lớn, thiếu tương tác chính
+
+
+
+
+Navigation
+
+	
+
+5.2
+
+	
+
+Tab dễ thấy nhưng CTA gần như mất nhãn
+
+
+
+
+Dark Mode readability
+
+	
+
+3.5
+
+	
+
+Tương phản nút chính rất kém
+
+
+
+
+Accessibility qua ảnh
+
+	
+
+4.0
+
+	
+
+CTA có nguy cơ không đạt contrast AA
+
+2. Đánh giá trực tiếp
+
+1. Ấn tượng tổng thể
+
+Bố cục đơn giản, nhưng chưa đạt mức hoàn thiện cần có ở một developer tool. Sidebar bên trái ổn về hình khối; vùng nội dung chính lại giống một trang giới thiệu hơn là Direct Workspace.
+
+2. Dark so với Light
+
+Light (5.8/10) tốt hơn Dark (4.8/10) vì nút Mở Conversation có nền tối, chữ trắng và đọc được rõ ràng. Dark đang bị đảo màu không đúng ở CTA.
+
+3. Khả năng đọc và điều hướng
+
+Các tab Direct/Orchestrate, tiêu đề Direct và đoạn mô tả vẫn đọc được. Tuy nhiên, việc làm mờ các tab không được chọn và hiển thị hai nút Pause dispatch / Resume dispatch đồng thời khiến khu vực điều khiển thiếu rõ ràng.
+
+4. Accessibility
+
+Cần sửa khẩn cấp màu chữ nút CTA theo semantic color token. Với nền sáng phải dùng chữ tối đủ tương phản; nếu giữ chữ trắng thì nền nút phải đủ tối. Không nên dựa vào invert, CSS kế thừa hoặc màu text mặc định từ theme khác.
+
+Ngoài ra, cần kiểm tra focus-visible, hover, disabled states, contrast cho text phụ và thông báo trạng thái ở sidebar.
+
+5. So với Light Theme
+
+Hai theme gặp cùng vấn đề về trải nghiệm Direct chưa đi thẳng vào Conversation. Riêng Dark còn có lỗi contrast nghiêm trọng ở nút hành động chính, nên chưa thể coi là giao diện hoàn thiện.
+
+3. Chỉ thị sửa ưu tiên
+
+P0 — Fix CTA Dark Theme
+
+Sửa Mở Conversation với semantic tokens đầy đủ cho background, text, border, hover, focus và disabled. Đo contrast thực tế của computed styles, mục tiêu tối thiểu 4.5:1 với chữ thường.
+
+P1 — Conversation-first UX
+
+Điều hướng từ Direct đến chat thật bằng một hành động rõ ràng. Không dựng chat engine thứ hai, không thêm một trang onboarding khác. Sau khi mở chat cần có model, composer, tool activity và trạng thái thực.
+
+P1 — State-safe controls
+
+Kiểm tra lại Pause/Resume. Chỉ hiện hoặc kích hoạt hành động hợp lệ theo dispatchState; dữ liệu UNKNOWN phải được trình bày trung thực.
+
+4. Acceptance criteria
+
+Gate
+
+	
+
+Điều kiện PASS
+
+
+
+
+R62-A01
+
+	
+
+CTA Mở Conversation đạt contrast AA trong Dark/Light
+
+
+
+
+R62-A02
+
+	
+
+Hover, focus, disabled không làm biến mất nhãn
+
+
+
+
+R62-A03
+
+	
+
+Chỉ có hành động dispatch hợp lệ theo state
+
+
+
+
+R62-A04
+
+	
+
+Tab Direct và sidebar điều hướng được bằng bàn phím
+
+
+
+
+R62-A05
+
+	
+
+Click CTA mở đúng Conversation thực
+
+
+
+
+R62-A06
+
+	
+
+Playwright kiểm tra computed contrast, click-through và 0 console errors
+
+
+
+
+R62-A07
+
+	
+
+Screenshot Dark/Light trước–sau chứng minh lỗi được sửa
+
+5. Verdict và bước tiếp theo
+
+REVIEW-62: CONDITIONAL PASS cho bố cục, nhưng FAIL riêng Dark Theme CTA accessibility.
+
+Ưu tiên sửa lỗi tương phản nút chính ngay vì đây là một lỗi cụ thể, nhỏ và có thể đo được, không cần redesign toàn bộ.
+
+Sau đó chuyển sang REVIEW-63 theo kế hoạch. Đồng thời coding agent nên bổ sung một ảnh Conversation thực trong cả hai theme, thay vì tiếp tục chỉ chụp trang giới thiệu. Mục tiêu đánh giá là một ứng dụng AI agent hoạt động, không đơn thuần một landing page.

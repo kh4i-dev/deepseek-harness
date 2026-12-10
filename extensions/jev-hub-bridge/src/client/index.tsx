@@ -1,0 +1,377 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { ensureAxioStyles } from './styles.ts'
+import { commandApi, orchestration, useModelsCatalog, useStoreValue } from './state/swarm-store.ts'
+import { dispatchGoalFromSession, requestRightSubTab, sessionModeStore, setSessionOrchestrate, showToast } from './state/session-mode-store.ts'
+import { ActiveMissionStrip, HeaderMissionPill, HeaderModeSwitcher, OrchestratePlaceholder, OrchestrateToolbarControls } from './components/ComposerControls.tsx'
+import { RightSidebarGraphTab } from './components/RightSidebarTab.tsx'
+import { ProjectGraphStudio } from './components/ProjectGraphStudio.tsx'
+import { OrcaWorkspaceIde } from './components/OrcaWorkspaceIde.tsx'
+import { PermissionsPopoverBody, ProvidersPopoverBody, NodeInspectorPane, SwarmBoardPane, TaskWorktreeSection, WorktreesPane } from './components/SwarmAndWorktrees.tsx'
+import { AxButton, PortalPopover, TimeTravelScrubber, ToastBanner } from './components/Primitives.tsx'
+import { TopologyFlow, buildLiveRepoFlowGraph, buildMissionFlowGraph } from './components/TopologyFlow.tsx'
+import { RadialQuickMenu } from './components/RadialQuickMenu.tsx'
+import { AxCrystalIcon, OrchestrateIcon } from './components/Icons.tsx'
+
+export const __v4 = {
+  AxSidebarMark,
+  AxSidebarName,
+  AxElementMark,
+  AxElementWordmark,
+  OrchestrateToolbarControls,
+  ActiveMissionStrip,
+  HeaderMissionPill,
+  HeaderModeSwitcher,
+  OrchestratePlaceholder,
+  RightSidebarGraphTab,
+  ProjectGraphStudio,
+  OrcaWorkspaceIde,
+  WorkspaceStatusStrip,
+  TopologyFlow,
+  buildMissionFlowGraph,
+  buildLiveRepoFlowGraph,
+  TimeTravelScrubber,
+  SwarmBoardPane,
+  WorktreesPane,
+  NodeInspectorPane,
+  TaskWorktreeSection,
+  PermissionsPopoverBody,
+  ProvidersPopoverBody,
+  RadialQuickMenu,
+  sessionModeStore,
+  setSessionOrchestrate,
+}
+
+export const inject = ['slots', 'layout'] as const
+
+function AxSidebarMark() {
+  return (
+    <span className="ax-brand-hex" data-axio-sidebar-mark="true" aria-hidden="true">
+      <AxCrystalIcon size={24} />
+    </span>
+  )
+}
+
+function AxSidebarName() {
+  return (
+    <span className="ax-brand-word" data-axio-sidebar-name="true">
+      AXIOREN<sup className="ax-brand-idx">08</sup>
+    </span>
+  )
+}
+
+function AxElementMark() {
+  return (
+    <span className="ax-element-tile" data-axio-element-mark="true" aria-hidden="true">
+      <span className="ax-el-num">08</span>
+      <span className="ax-el-valence" />
+      <span className="ax-el-sym">Ax</span>
+      <span className="ax-el-mass">8.04</span>
+    </span>
+  )
+}
+
+function AxElementWordmark() {
+  return (
+    <span className="ax-element-wordmark" data-axio-element-wordmark="true">
+      <span className="ax-element-title">AXIOREN</span>
+    </span>
+  )
+}
+
+function SessionGraphHeaderAction({ openGraphTab, onNewSession, sessionId }: { openGraphTab?: (sid?: string) => void; onNewSession?: () => void; sessionId?: string }) {
+  return (
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <HeaderModeSwitcher sessionId={sessionId} onNewSession={onNewSession} openGraphTab={openGraphTab} />
+      <HeaderMissionPill sessionId={sessionId} openGraphTab={openGraphTab} />
+      <button
+        type="button"
+        className="ax-btn ax-btn-sm ax-btn-ghost"
+        title="Open AXIOREN Inspector (Topology Graph, Swarm Board & Worktree Diff)"
+        data-axio-open-graph="true"
+        onClick={() => openGraphTab?.(sessionId)}
+      >
+        Inspector
+      </button>
+    </div>
+  )
+}
+
+function WorkspaceStatusStrip({ wide = true, onOpenInspector }: { wide?: boolean; onOpenInspector?: () => void }) {
+  const snapshot = useStoreValue(orchestration, (s) => s)
+  const catalog = useModelsCatalog()
+  const [open, setOpen] = useState(false)
+  const [commands, setCommands] = useState<Set<string>>(() => new Set())
+  const [busy, setBusy] = useState(false)
+  const anchorRef = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    orchestration.start()
+    return () => orchestration.stop()
+  }, [])
+
+  useEffect(() => {
+    if (!open) return undefined
+    let active = true
+    void commandApi.surface().then((res) => {
+      if (active && res.available) setCommands(new Set(res.commands))
+    })
+    return () => { active = false }
+  }, [open, snapshot.headSeq])
+
+  const runCommand = useCallback(async (cmd: string, payload: Record<string, unknown>) => {
+    setBusy(true)
+    try {
+      await commandApi.send(cmd, payload)
+      await orchestration.refresh()
+    } finally {
+      setBusy(false)
+    }
+  }, [])
+
+  const goals = snapshot.data?.views?.board?.goals ?? []
+  const latestGoal = goals.at(-1) ?? null
+  const latestTasks = latestGoal?.tasks ?? []
+  const activeCount = latestTasks.filter((t) => t.status === 'running' || t.status === 'verifying').length
+  const latestBlockedCount = latestTasks.filter((t) => t.status === 'blocked' || t.status === 'failed' || t.status === 'merge_conflict').length
+  const summary = snapshot.data?.views?.board?.summary
+  const anyActive = (summary?.active ?? 0) > 0 || activeCount > 0
+  const state = snapshot.error
+    ? 'disconnected'
+    : !snapshot.ok
+      ? 'connecting'
+      : anyActive
+        ? `${Math.max(activeCount, summary?.active ?? 0)} active`
+        : latestBlockedCount > 0
+          ? `${latestBlockedCount} blocked`
+          : 'ready'
+  const dotKind = snapshot.error ? 'error' : anyActive ? 'ongoing' : latestBlockedCount > 0 ? 'warning' : 'done'
+
+  const byoa = catalog.byoaAgents ?? []
+  const readyCli = byoa.filter((a) => a.available).length
+  const taskCount = summary?.tasks ?? 0
+  const trailingText = catalog.loaded && byoa.length > 0 ? `${readyCli}/${byoa.length} CLI` : `${taskCount} tasks`
+
+  return (
+    <>
+      <button
+        ref={anchorRef}
+        type="button"
+        className="ax-status-strip"
+        data-axio-status-strip="true"
+        data-compact={wide === false ? 'true' : undefined}
+        data-active={open ? 'true' : undefined}
+        onClick={() => setOpen((v) => !v)}
+        aria-label={`AXIOREN Engines (${state})`}
+        title={`AXIOREN · ${state} · ${taskCount} total task${taskCount === 1 ? '' : 's'} (click for Providers & CLI Engines)`}
+      >
+        {wide === false ? (
+          <span className="ax-status-mini" data-axio-status-mini="true" aria-hidden="true">
+            <OrchestrateIcon size={14} />
+            <span className="ax-status-mini-dot" data-kind={dotKind} />
+          </span>
+        ) : (
+          <>
+            <span className="ax-dot" data-kind={dotKind} aria-hidden="true" />
+            <span className="ax-status-label">{`AXIOREN · ${state}`}</span>
+            <span className="ax-caption ax-status-count">{trailingText}</span>
+          </>
+        )}
+      </button>
+      <PortalPopover open={open} anchorRef={anchorRef} onClose={() => setOpen(false)} prefer="top-start" width={360}>
+        <div className="ax-pop-head">
+          <span className="ax-pop-title">Engines &amp; CLI Providers</span>
+          {onOpenInspector ? (
+            <AxButton
+              label="Open Inspector"
+              size="sm"
+              onClick={() => {
+                setOpen(false)
+                onOpenInspector()
+              }}
+            />
+          ) : null}
+        </div>
+        <ProvidersPopoverBody
+          catalog={catalog}
+          data={snapshot.data}
+          commands={commands}
+          onCommand={runCommand}
+          busy={busy}
+        />
+      </PortalPopover>
+    </>
+  )
+}
+
+interface CordisClientLike {
+  get(name: string): unknown
+  effect(fn: () => void | (() => void), label?: string): void
+  inject?(deps: readonly string[], fn: (scope: Record<string, unknown>) => void): void
+  logger?: { warn?(msg: string): void }
+  slots: {
+    inject(slotName: string, fn: () => (() => void) | void): void
+    register(opts: Record<string, unknown>, comp: unknown): () => void
+  }
+}
+
+export function apply(ctx: CordisClientLike): void {
+  ensureAxioStyles()
+  if (typeof document !== 'undefined') {
+    ctx.effect(() => {
+      const prevTitle = document.title
+      document.title = 'AXIOREN'
+      return () => {
+        if (document.title === 'AXIOREN' && prevTitle) document.title = prevTitle
+      }
+    }, 'jev-hub-bridge: document title')
+  }
+  const layout = ctx.get('layout') as { selectPanel(key: string | null): void } | undefined
+  if (layout === undefined) throw new Error('AXIOREN requires the layout service')
+
+  const openRightTab = (tabId: string) => {
+    try {
+      const sr = ctx.get('sidebarRight') as { openTab?(id: string): void } | undefined
+      if (sr && typeof sr.openTab === 'function') {
+        sr.openTab(tabId)
+      } else {
+        showToast('warn', `Open a session first to view "${tabId}" inspector`)
+      }
+    } catch (error) {
+      showToast('warn', `Open a session first to view "${tabId}" inspector`)
+      ctx.logger?.warn?.(`AXIOREN: could not open right tab ${tabId}: ${String(error)}`)
+    }
+  }
+
+  const openGraphTab = () => openRightTab('axio-graph')
+
+  const toggleStudioPanel = () => {
+    requestRightSubTab('swarm')
+    openGraphTab()
+  }
+
+  // Single Unified Composer 1B interceptor:
+  // When Orchestrate (Swarm) is active for this Session, pressing Enter / clicking DSH's single ↑ button
+  // dispatches the Swarm goal seamlessly instead of sending a Direct 1-agent chat turn.
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['conversation'], (scope) => {
+      const conv = scope.conversation as {
+        registerSubmitInterceptor?(
+          fn: (p: { sessionId: string; text: string }) => Promise<{ kind: 'success' | 'error'; text?: string } | undefined>,
+        ): () => void
+      } | undefined
+      if (!conv || typeof conv.registerSubmitInterceptor !== 'function') return
+      ctx.effect(() => conv.registerSubmitInterceptor!((async ({ sessionId, text }) => {
+        const snap = sessionModeStore.getSnapshot()
+        if (!snap.orchestrateBySession[sessionId]) return undefined
+        const res = await dispatchGoalFromSession({ sessionId, text, openGraphTab })
+        if (res.ok) return { kind: 'success' }
+        return { kind: 'error', text: res.error }
+      })), 'jev-hub-bridge: single-composer orchestrate interceptor')
+    })
+  }
+
+  // Sidebar footer engine & provider status trigger (Unified Single Shell)
+  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register(
+    { name: 'sidebar.footer.action', id: 'axio-workspace-status', order: 50, inject: () => ({ onOpenInspector: openGraphTab }) },
+    WorkspaceStatusStrip,
+  ))
+
+  // Unified Single Composer controls & ambient run progress
+  ctx.slots.inject('conversation.input.left', () => ctx.slots.register(
+    { name: 'conversation.input.left', id: 'axio-orchestrate-controls', order: 20, inject: () => ({ openGraphTab }) },
+    OrchestrateToolbarControls,
+  ))
+
+  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register(
+    { name: 'conversation.input.dock', id: 'axio-active-mission-strip', order: 10, inject: () => ({ openGraphTab }) },
+    ActiveMissionStrip,
+  ))
+
+  ctx.slots.inject('conversation.input.placeholder', () => ctx.slots.register(
+    {
+      name: 'conversation.input.placeholder',
+      id: 'axio-orchestrate-placeholder',
+      priority: 50,
+      select: (owner: { sessionId?: string } | undefined) => owner?.sessionId ?? null,
+    },
+    OrchestratePlaceholder,
+  ))
+
+  const triggerNewSession = () => {
+    try {
+      const uiWs = ctx.get('uiWorkspace') as { startSession?(id?: string): void; currentId?: string } | undefined
+      if (uiWs && typeof uiWs.startSession === 'function') {
+        uiWs.startSession(uiWs.currentId)
+        return
+      }
+    } catch { /* fallback below */ }
+    if (typeof document !== 'undefined') {
+      const buttons = Array.from(document.querySelectorAll('button'))
+      const newBtn = buttons.find((b) => /New Session/i.test(b.textContent ?? ''))
+      newBtn?.click()
+    }
+  }
+
+  ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
+    { name: 'conversation.session.header.actions', id: 'axio-header-graph', order: 20, inject: () => ({ openGraphTab, onNewSession: triggerNewSession }) },
+    SessionGraphHeaderAction,
+  ))
+
+  ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register(
+    { name: 'sidebar.brand.mark', id: 'axio-sidebar-mark', priority: -10 },
+    AxSidebarMark,
+  ))
+
+  ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register(
+    { name: 'sidebar.brand.name', id: 'axio-sidebar-name', priority: -10 },
+    AxSidebarName,
+  ))
+
+  ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register(
+    { name: 'conversation.hero.brand.mark', id: 'axio-element-mark', priority: -10 },
+    AxElementMark,
+  ))
+
+  ctx.slots.inject('conversation.hero.brand.name', () => ctx.slots.register(
+    { name: 'conversation.hero.brand.name', id: 'axio-element-name', priority: -10 },
+    AxElementWordmark,
+  ))
+
+  // App-wide Toast & Radial Quick-Action Menu overlays
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register(
+    { name: 'shell.overlay', id: 'axio-toast-banner' },
+    ToastBanner,
+  ))
+
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register(
+    { name: 'shell.overlay', id: 'axio-radial-menu', inject: () => ({ openRightTab, openGraphTab, toggleStudioPanel }) },
+    RadialQuickMenu,
+  ))
+
+  // Right Sidebar Docked Live Topology + Swarm + Worktrees Tab
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['sidebarRightTabs'], (scope) => {
+      const srt = scope.sidebarRightTabs as { register(def: Record<string, unknown>): () => void }
+      const sEffect = scope.effect as ((fn: () => () => void, label: string) => void) | undefined
+      const reg = () => srt.register({
+        id: 'axio-graph',
+        kind: 'axio-graph',
+        priority: 'extension',
+        title: () => 'AXIOREN Graph',
+        guide: [{
+          id: 'axio-graph',
+          order: 65,
+          title: () => 'AXIOREN Graph',
+          description: () => 'Live Leader-Worker DAG, Swarm Board & Worktree Diffs',
+        }],
+      })
+      if (typeof sEffect === 'function') sEffect(reg, 'jev-hub-bridge: sidebar-right graph tab')
+      else ctx.effect(reg, 'jev-hub-bridge: sidebar-right graph tab')
+    })
+  }
+
+  ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
+    { name: 'sidebar.right.pane.tab', key: 'axio-graph' },
+    RightSidebarGraphTab,
+  ))
+}

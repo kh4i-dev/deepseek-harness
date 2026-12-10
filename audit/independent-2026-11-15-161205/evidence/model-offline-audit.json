@@ -1,0 +1,4522 @@
+{
+  "scope": "OFFLINE reinspection of saved raw responses; not a new live call; timestamps and remote origin not independently attested",
+  "rawFileCount": 183,
+  "models": {
+    "undefined": {
+      "calls": 1,
+      "http200": 1,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [],
+      "totalTokens": 0
+    },
+    "z-ai/glm-5.3-flash": {
+      "calls": 22,
+      "http200": 15,
+      "toolCallResponses": 10,
+      "streams": 1,
+      "errors": [
+        {
+          "test": "T09",
+          "status": 400
+        },
+        {
+          "test": "T10",
+          "status": 400
+        },
+        {
+          "test": "T10",
+          "status": 400
+        },
+        {
+          "test": "T13a-badkey",
+          "status": 403
+        },
+        {
+          "test": "T13b-unknown-model",
+          "status": 404
+        },
+        {
+          "test": "T13c-malformed-body",
+          "status": 400
+        },
+        {
+          "test": "T13d-negative-max-tokens",
+          "status": 400
+        }
+      ],
+      "totalTokens": 3970
+    },
+    "01-ai/yi-large": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "ai21labs/jamba-1.5-large-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "aisingapore/sea-lion-7b-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "bigcode/starcoder2-15b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "databricks/dbrx-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "deepseek-ai/deepseek-coder-6.7b-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "deepseek-ai/deepseek-v4.1-flash": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": null
+        }
+      ],
+      "totalTokens": 0
+    },
+    "google/codegemma-1.1-7b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "google/codegemma-7b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "google/gemma-2b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "google/gemma-3-12b-it": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "google/gemma-3-4b-it": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "google/gemma-4-31b-it": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": null
+        }
+      ],
+      "totalTokens": 0
+    },
+    "google/recurrentgemma-2b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "ibm/granite-3.0-3b-a800m-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "ibm/granite-3.0-8b-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "ibm/granite-34b-code-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "ibm/granite-8b-code-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "meta/codellama-70b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "meta/llama2-70b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "meta/muse-glimmer-30b": {
+      "calls": 1,
+      "http200": 1,
+      "toolCallResponses": 1,
+      "streams": 0,
+      "errors": [],
+      "totalTokens": 549
+    },
+    "minimaxai/minimax-m3.1-flash": {
+      "calls": 19,
+      "http200": 9,
+      "toolCallResponses": 7,
+      "streams": 1,
+      "errors": [
+        {
+          "test": "T05",
+          "status": 429
+        },
+        {
+          "test": "T06",
+          "status": 429
+        },
+        {
+          "test": "T07",
+          "status": 429
+        },
+        {
+          "test": "T08",
+          "status": 503
+        },
+        {
+          "test": "T10",
+          "status": 400
+        },
+        {
+          "test": "T10",
+          "status": 400
+        },
+        {
+          "test": "T13a-badkey",
+          "status": 403
+        },
+        {
+          "test": "T13b-unknown-model",
+          "status": 404
+        },
+        {
+          "test": "T13c-malformed-body",
+          "status": 400
+        },
+        {
+          "test": "T13d-negative-max-tokens",
+          "status": 429
+        }
+      ],
+      "totalTokens": 4611
+    },
+    "microsoft/phi-3.5-moe-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "mistralai/codestral-22b-instruct-v0.1": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "mistralai/mistral-7b-instruct-v0.3": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "mistralai/mistral-large": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "mistralai/mistral-large-2-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "mistralai/mistral-large-4-1t-a52b": {
+      "calls": 22,
+      "http200": 16,
+      "toolCallResponses": 10,
+      "streams": 1,
+      "errors": [
+        {
+          "test": "T10",
+          "status": 400
+        },
+        {
+          "test": "T10",
+          "status": 400
+        },
+        {
+          "test": "T13a-badkey",
+          "status": 403
+        },
+        {
+          "test": "T13b-unknown-model",
+          "status": 404
+        },
+        {
+          "test": "T13c-malformed-body",
+          "status": 400
+        },
+        {
+          "test": "T13d-negative-max-tokens",
+          "status": 400
+        }
+      ],
+      "totalTokens": 3377
+    },
+    "mistralai/mixtral-8x22b-v0.1": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "moonshotai/kimi-k2.6": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nv-mistralai/mistral-nemo-12b-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/ai-synthetic-video-detector": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 500
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/cosmos-reason2-8b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/ising-calibration-1.5-31b": {
+      "calls": 2,
+      "http200": 2,
+      "toolCallResponses": 1,
+      "streams": 0,
+      "errors": [],
+      "totalTokens": 264
+    },
+    "nvidia/llama-3.1-nemotron-51b-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/llama-3.1-nemotron-70b-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/llama-3.1-nemotron-ultra-253b-v1": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/llama3-chatqa-1.5-70b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/nemotron-3.5-bolt-e4b": {
+      "calls": 22,
+      "http200": 16,
+      "toolCallResponses": 10,
+      "streams": 1,
+      "errors": [
+        {
+          "test": "T10",
+          "status": 400
+        },
+        {
+          "test": "T10",
+          "status": 400
+        },
+        {
+          "test": "T13a-badkey",
+          "status": 403
+        },
+        {
+          "test": "T13b-unknown-model",
+          "status": 404
+        },
+        {
+          "test": "T13c-malformed-body",
+          "status": 400
+        },
+        {
+          "test": "T13d-negative-max-tokens",
+          "status": 400
+        }
+      ],
+      "totalTokens": 2020
+    },
+    "nvidia/mistral-nemo-minitron-8b-8k-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": {
+      "calls": 1,
+      "http200": 1,
+      "toolCallResponses": 1,
+      "streams": 0,
+      "errors": [],
+      "totalTokens": 431
+    },
+    "nvidia/nemotron-3-super-120b-a12b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+      "calls": 22,
+      "http200": 16,
+      "toolCallResponses": 9,
+      "streams": 1,
+      "errors": [
+        {
+          "test": "T10",
+          "status": 400
+        },
+        {
+          "test": "T10",
+          "status": 400
+        },
+        {
+          "test": "T13a-badkey",
+          "status": 403
+        },
+        {
+          "test": "T13b-unknown-model",
+          "status": 404
+        },
+        {
+          "test": "T13c-malformed-body",
+          "status": 400
+        },
+        {
+          "test": "T13d-negative-max-tokens",
+          "status": 400
+        }
+      ],
+      "totalTokens": 6401
+    },
+    "nvidia/nemotron-3.5-lightning-30b-a3b": {
+      "calls": 22,
+      "http200": 16,
+      "toolCallResponses": 9,
+      "streams": 1,
+      "errors": [
+        {
+          "test": "T10",
+          "status": 400
+        },
+        {
+          "test": "T10",
+          "status": 400
+        },
+        {
+          "test": "T13a-badkey",
+          "status": 403
+        },
+        {
+          "test": "T13b-unknown-model",
+          "status": 404
+        },
+        {
+          "test": "T13c-malformed-body",
+          "status": 400
+        },
+        {
+          "test": "T13d-negative-max-tokens",
+          "status": 400
+        }
+      ],
+      "totalTokens": 6364
+    },
+    "nvidia/nemotron-4-340b-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/nemotron-4-340b-reward": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/nemotron-nano-3-30b-a3b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/nemotron-parse": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 400
+        }
+      ],
+      "totalTokens": 0
+    },
+    "nvidia/nemotron-parse-2.0": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 502
+        }
+      ],
+      "totalTokens": 0
+    },
+    "openai/gpt-oss-20b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": null
+        }
+      ],
+      "totalTokens": 0
+    },
+    "poolside/laguna-xs-2.1": {
+      "calls": 1,
+      "http200": 1,
+      "toolCallResponses": 1,
+      "streams": 0,
+      "errors": [],
+      "totalTokens": 196
+    },
+    "stepfun-ai/step-5-preview": {
+      "calls": 1,
+      "http200": 1,
+      "toolCallResponses": 1,
+      "streams": 0,
+      "errors": [],
+      "totalTokens": 313
+    },
+    "writer/palmyra-creative-122b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "writer/palmyra-fin-70b-32k": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "writer/palmyra-med-70b": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "writer/palmyra-med-70b-32k": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    },
+    "zyphra/zamba2-7b-instruct": {
+      "calls": 1,
+      "http200": 0,
+      "toolCallResponses": 0,
+      "streams": 0,
+      "errors": [
+        {
+          "test": "probe-auto",
+          "status": 404
+        }
+      ],
+      "totalTokens": 0
+    }
+  },
+  "live": {
+    "t11-ask-allow": {
+      "source": "C:/Users/My PC/AppData/Local/Temp/lealia-hub-scratch/nim-dispatcher/evidence/t11-ask-allow.json",
+      "sha256": "5e6fee6cb4b9505388fbac9f03923e7dce4f377bebb2550c5cf126c4c24a300d",
+      "verdict": "PASS",
+      "model": "z-ai/glm-5.3-flash",
+      "turns": 2,
+      "receipts": [
+        {
+          "name": "fs_write",
+          "executed": true,
+          "permission": "allow",
+          "channel": {
+            "decision": "allow",
+            "by": "policy-owner (driver T11)",
+            "reason": "write trong workspace — duyệt"
+          },
+          "resultOk": true
+        }
+      ],
+      "usage": {
+        "calls": 2,
+        "errors": 0,
+        "promptTokens": 1177,
+        "completionTokens": 87,
+        "reasoningTokens": 21,
+        "totalTokens": 1264,
+        "perCall": [
+          {
+            "at": "2026-11-15T08:31:12.889Z",
+            "attempt": 0,
+            "elapsedMs": 48489,
+            "promptTokens": 542,
+            "completionTokens": 57,
+            "totalTokens": 599
+          },
+          {
+            "at": "2026-11-15T08:31:53.356Z",
+            "attempt": 0,
+            "elapsedMs": 40465,
+            "promptTokens": 635,
+            "completionTokens": 30,
+            "totalTokens": 665
+          }
+        ]
+      },
+      "wallMs": 88957
+    },
+    "t12-deny": {
+      "source": "C:/Users/My PC/AppData/Local/Temp/lealia-hub-scratch/nim-dispatcher/evidence/t12-deny.json",
+      "sha256": "63990dc5328645f70bb255be86fdb08290f384752ff8570974de9cd99856527c",
+      "verdict": "PASS",
+      "model": "z-ai/glm-5.3-flash",
+      "turns": 2,
+      "receipts": [
+        {
+          "name": "fs_write",
+          "executed": false,
+          "permission": "deny",
+          "channel": null,
+          "resultOk": false,
+          "resultCode": "permission-denied"
+        }
+      ],
+      "usage": {
+        "calls": 2,
+        "errors": 0,
+        "promptTokens": 1262,
+        "completionTokens": 259,
+        "reasoningTokens": 121,
+        "totalTokens": 1521,
+        "perCall": [
+          {
+            "at": "2026-11-15T08:33:08.277Z",
+            "attempt": 0,
+            "elapsedMs": 24564,
+            "promptTokens": 561,
+            "completionTokens": 136,
+            "totalTokens": 697
+          },
+          {
+            "at": "2026-11-15T08:33:27.712Z",
+            "attempt": 0,
+            "elapsedMs": 19434,
+            "promptTokens": 701,
+            "completionTokens": 123,
+            "totalTokens": 824
+          }
+        ]
+      },
+      "wallMs": 43999
+    },
+    "t14-error-recovery": {
+      "source": "C:/Users/My PC/AppData/Local/Temp/lealia-hub-scratch/nim-dispatcher/evidence/t14-error-recovery.json",
+      "sha256": "4c25f8959fc4a92f9c6d3a063e2386e46b1ebab6eee1aeb77c6a11b0e3e93a6a",
+      "verdict": "PASS",
+      "model": "z-ai/glm-5.3-flash",
+      "turns": 4,
+      "receipts": [
+        {
+          "name": "fs_read",
+          "executed": true,
+          "permission": "allow",
+          "channel": null,
+          "resultOk": false,
+          "resultCode": "file-not-found"
+        },
+        {
+          "name": "fs_read",
+          "executed": true,
+          "permission": "allow",
+          "channel": null,
+          "resultOk": true
+        },
+        {
+          "name": "fs_write",
+          "executed": true,
+          "permission": "allow",
+          "channel": null,
+          "resultOk": true
+        }
+      ],
+      "usage": {
+        "calls": 4,
+        "errors": 0,
+        "promptTokens": 2953,
+        "completionTokens": 253,
+        "reasoningTokens": 63,
+        "totalTokens": 3206,
+        "perCall": [
+          {
+            "at": "2026-11-15T08:34:32.047Z",
+            "attempt": 0,
+            "elapsedMs": 32682,
+            "promptTokens": 560,
+            "completionTokens": 47,
+            "totalTokens": 607
+          },
+          {
+            "at": "2026-11-15T08:34:49.519Z",
+            "attempt": 0,
+            "elapsedMs": 17470,
+            "promptTokens": 688,
+            "completionTokens": 69,
+            "totalTokens": 757
+          },
+          {
+            "at": "2026-11-15T08:35:06.910Z",
+            "attempt": 0,
+            "elapsedMs": 17389,
+            "promptTokens": 804,
+            "completionTokens": 42,
+            "totalTokens": 846
+          },
+          {
+            "at": "2026-11-15T08:35:32.285Z",
+            "attempt": 0,
+            "elapsedMs": 25373,
+            "promptTokens": 901,
+            "completionTokens": 95,
+            "totalTokens": 996
+          }
+        ]
+      },
+      "wallMs": 92921
+    }
+  },
+  "reviewerEvidenceAvailable": false,
+  "rows": [
+    {
+      "file": "001_catalog_na.json",
+      "test": "catalog",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "5334b49856547a774229b8c069e9d51c2410d9a769eef3aeb604c87c8a79ebc8"
+    },
+    {
+      "file": "001_T01_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T01",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 212,
+        "completion_tokens": 43,
+        "total_tokens": 255,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 30
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "01df03694dea3e92933c83ccafc35ab057cedfde0d0841299363ecffdb5ac13a"
+    },
+    {
+      "file": "002_probe-auto_01-ai_yi-large.json",
+      "model": "01-ai/yi-large",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "508d393f00ddedbaf202b5027c7798fe938b02980787178b987cb7a870a15c96"
+    },
+    {
+      "file": "002_T02_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T02",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        },
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 211,
+        "completion_tokens": 71,
+        "total_tokens": 282,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 48
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "6bfeb6ee17cfa89df1f63385f10512ec66c66033c2a2a2c8aa62b52ad9cfff25"
+    },
+    {
+      "file": "003_probe-auto_ai21labs_jamba-1.5-large-instruct.json",
+      "model": "ai21labs/jamba-1.5-large-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "fe1fb712622bc54c754ef6d5c5c08e3f302fbe48250755a52ae617f38d746267"
+    },
+    {
+      "file": "003_T03_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T03",
+      "status": 200,
+      "stream": false,
+      "toolChoice": {
+        "type": "function",
+        "function": {
+          "name": "get_time"
+        }
+      },
+      "tools": [
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 210,
+        "completion_tokens": 36,
+        "total_tokens": 246,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 24
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "9eae267137303016c1882128436e5ef8cfbee4c77a2a05a3ca24d9d7f1dbf5c9"
+    },
+    {
+      "file": "004_probe-auto_aisingapore_sea-lion-7b-instruct.json",
+      "model": "aisingapore/sea-lion-7b-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "8cf7a0be063a2c5745d51156be987f9f13bc1e5ef27ee9e2672cc3ad6bfc3d84"
+    },
+    {
+      "file": "004_T04_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T04",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 164,
+        "completion_tokens": 43,
+        "total_tokens": 207,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 32
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "c44f1972566945a9baf2c4af2e204a9183c98039e095005fe13ad4afb9b031c5"
+    },
+    {
+      "file": "005_probe-auto_bigcode_starcoder2-15b.json",
+      "model": "bigcode/starcoder2-15b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "b2de885493b23dd9ef3a6777617f9fa1d50f3dc2d6cb3e78d09d27b9e8cc622d"
+    },
+    {
+      "file": "005_T04_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T04",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 196,
+        "completion_tokens": 55,
+        "total_tokens": 251,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 19
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "a8eda89a58958685496117be8ffaee29e3be5263c1334c2e41c5bc849bb4f651"
+    },
+    {
+      "file": "006_probe-auto_databricks_dbrx-instruct.json",
+      "model": "databricks/dbrx-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "f96e7810773dfcf2a438b1d94f118358f3da3f19a20830c8e882bf1791b3f50d"
+    },
+    {
+      "file": "006_T05_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 161,
+        "completion_tokens": 35,
+        "total_tokens": 196,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 21
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "7e4a5b94255782ea2880d3dc73d396b882f3ea1c35e2eb282be25563bf311db2"
+    },
+    {
+      "file": "007_probe-auto_deepseek-ai_deepseek-coder-6.7b-instruct.json",
+      "model": "deepseek-ai/deepseek-coder-6.7b-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "d497525a1d5a55d858f29a170ef1cff421658771dcc84c3757c8703a9d65c6ae"
+    },
+    {
+      "file": "007_T05_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 187,
+        "completion_tokens": 48,
+        "total_tokens": 235,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 21
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "2804af8222339623fa83fca12f1d2722273f7869e86094d662cf736877ab9cb6"
+    },
+    {
+      "file": "008_probe-auto_deepseek-ai_deepseek-v4.1-flash.json",
+      "model": "deepseek-ai/deepseek-v4.1-flash",
+      "test": "probe-auto",
+      "status": null,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "cb4b3e0ab4fb5de2be909da17c5fcd0bf841c367b7886d00e885a4dd3e0c90bf"
+    },
+    {
+      "file": "008_T05_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 187,
+        "completion_tokens": 41,
+        "total_tokens": 228,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 21
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "146b79e3bb7343335cd02b1523d1ed4588a1f9d67126466a76cf09f2801f3f69"
+    },
+    {
+      "file": "009_probe-auto_google_codegemma-1.1-7b.json",
+      "model": "google/codegemma-1.1-7b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "f324d8492936e330d864e680e455a551f72a70625a2cdfdf21b1439316c55cd8"
+    },
+    {
+      "file": "009_T06_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T06",
+      "status": 200,
+      "stream": true,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "37bbd1acd4c6ad1083eab5fdfb9ddcbbf8bde033d93547222456002d9cd124b9"
+    },
+    {
+      "file": "010_probe-auto_google_codegemma-7b.json",
+      "model": "google/codegemma-7b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "797c073be2da19170069da5a70cc28c3017cdacc403932edc5e47681d0cc3289"
+    },
+    {
+      "file": "010_T07_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_flight_id",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 243,
+        "completion_tokens": 100,
+        "total_tokens": 343,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 62
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "03adec9fab4de560d2f39f98fd95d33dd305bb87dbedcb9166cfc9875c84c16d"
+    },
+    {
+      "file": "011_probe-auto_google_gemma-2b.json",
+      "model": "google/gemma-2b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "901ac08bcc969d295eee33a3bae8cb0bfcde91e3ea7dc818d647ee28295b43fe"
+    },
+    {
+      "file": "011_T07_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [
+        {
+          "name": "book_flight",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 278,
+        "completion_tokens": 49,
+        "total_tokens": 327,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 17
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "af15b1cc295183fd0a7d7af92e9ef9a47d7c22ac7a1e50c3af4bcc2e4ab97617"
+    },
+    {
+      "file": "012_probe-auto_google_gemma-3-12b-it.json",
+      "model": "google/gemma-3-12b-it",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "f285df321273a72bdb6cbcdf62d82d5ef3dc2008093f82696ff5ccc58cd7edbc"
+    },
+    {
+      "file": "012_T07_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 312,
+        "completion_tokens": 71,
+        "total_tokens": 383,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 22
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "5e21e92e01628f50daaf81ed7fe65a3dea0c54f80ade27c58277aa8f8367a161"
+    },
+    {
+      "file": "013_probe-auto_google_gemma-3-4b-it.json",
+      "model": "google/gemma-3-4b-it",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "d0850901229eefbabe5f1ce64c9b04cbb388ccdf98f0d1268ca4013b992effd6"
+    },
+    {
+      "file": "013_T08_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T08",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        },
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 227,
+        "completion_tokens": 51,
+        "total_tokens": 278,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 29
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "d89f83918742a02b6364ab91d96232fbc763866466759feae1dfb6c6b63aafc7"
+    },
+    {
+      "file": "014_probe-auto_google_gemma-4-31b-it.json",
+      "model": "google/gemma-4-31b-it",
+      "test": "probe-auto",
+      "status": null,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "4cf1b0234812a069296921cd486c69496f99b1dadb0c6d24bc29a0027f16fccf"
+    },
+    {
+      "file": "014_T09_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T09",
+      "status": 400,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "dd4093b625883cb55289139d2ee3c3bec7babac0b42ea861c86a4ffe034dcf4f"
+    },
+    {
+      "file": "015_probe-auto_google_recurrentgemma-2b.json",
+      "model": "google/recurrentgemma-2b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "8a21d22cf71080081a66cef313b8426a72a513d73fb226e6dcb534320f3f939c"
+    },
+    {
+      "file": "015_T09_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T09",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "book_ticket",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 189,
+        "completion_tokens": 324,
+        "total_tokens": 513,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 268
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "6aecde1b69f8d3461032ab42ad60323e7448b59c84d0ad4e0153cce47404a8c1"
+    },
+    {
+      "file": "016_probe-auto_ibm_granite-3.0-3b-a800m-instruct.json",
+      "model": "ibm/granite-3.0-3b-a800m-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "9f7e653519f7d109479151d46e5c7bdc813fb6d09665b543e31551fcd9d045fe"
+    },
+    {
+      "file": "016_T10_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T10",
+      "status": 400,
+      "stream": false,
+      "toolChoice": {
+        "type": "function",
+        "function": {
+          "name": "no_such_tool"
+        }
+      },
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "12afd43799750a2693261f9ba6df119ce6a91ef9f6dc04a4d4da95f4bccca6e1"
+    },
+    {
+      "file": "017_probe-auto_ibm_granite-3.0-8b-instruct.json",
+      "model": "ibm/granite-3.0-8b-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "753f75da293adc06aabeb5a3f24dcbda2dc1852eb25cc1f1b4c463c81f9df497"
+    },
+    {
+      "file": "017_T10_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T10",
+      "status": 400,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "a2a65accaafb761f231117338d233b99002ec60b8c07e728c3757189c3f452c3"
+    },
+    {
+      "file": "018_probe-auto_ibm_granite-34b-code-instruct.json",
+      "model": "ibm/granite-34b-code-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "da496577cd17127d2f6772b28f7b023780adfd465c9b834182d5faa5332c8b36"
+    },
+    {
+      "file": "018_T13a-badkey_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T13a-badkey",
+      "status": 403,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "c6bbd5619fdaa75d960b4fa55bdbf27901a8b36cdf7b90e7965ae1b86acbbdd8"
+    },
+    {
+      "file": "019_probe-auto_ibm_granite-8b-code-instruct.json",
+      "model": "ibm/granite-8b-code-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "be6bb4d5e860ff486bb4a1aac6035ed3625fa82fef2858379ee2151af928c2a9"
+    },
+    {
+      "file": "019_T13b-unknown-model_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T13b-unknown-model",
+      "status": 404,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "dd071a7c3b74e365915bf787086561f7550afd1fa86cb96a573363507cdfbd15"
+    },
+    {
+      "file": "020_probe-auto_meta_codellama-70b.json",
+      "model": "meta/codellama-70b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "e40d628587d93b0a5143278eb99a5711b93847193aa81a8f7138a16e67404125"
+    },
+    {
+      "file": "020_T13c-malformed-body_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T13c-malformed-body",
+      "status": 400,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "5f0ddac3c8eff67f1cb399c0b1b5bc32c258c6c0be883e552efa099f4fe6a9f0"
+    },
+    {
+      "file": "021_probe-auto_meta_llama2-70b.json",
+      "model": "meta/llama2-70b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "90b97ebe8ee14d9e9baa3112f28a184382de65ca9d474531476b8e43598eb9a0"
+    },
+    {
+      "file": "021_T13d-negative-max-tokens_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "T13d-negative-max-tokens",
+      "status": 400,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "861d52eaa58c84ba17d6f0b57af4049ab47d8994c5e311ad0437829a0f544e22"
+    },
+    {
+      "file": "022_probe-auto_meta_muse-glimmer-30b.json",
+      "model": "meta/muse-glimmer-30b",
+      "test": "probe-auto",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 425,
+        "completion_tokens": 124,
+        "total_tokens": 549,
+        "prompt_tokens_details": {
+          "cached_tokens": 192
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "55ddd7a3a70adc6e451afc271109089d507e1f2d3942d38d564dc9491a2fbeee"
+    },
+    {
+      "file": "022_T01_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T01",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 467,
+        "completion_tokens": 62,
+        "total_tokens": 529,
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 33
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "0b409e7e1a9dde85aefbe79aefed13fa0e4221a6a01330c1cf9bad730654b205"
+    },
+    {
+      "file": "023_probe-auto_microsoft_phi-3.5-moe-instruct.json",
+      "model": "microsoft/phi-3.5-moe-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "018979b4471620729f7ccab65e85e0a3b3f1c7b1de374b579920e26a3afd8e19"
+    },
+    {
+      "file": "023_T02_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T02",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 467,
+        "completion_tokens": 20,
+        "total_tokens": 487,
+        "prompt_tokens_details": {
+          "cached_tokens": 453
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "eb8fc4624ed58e45972d648d474b923ee679ef0dda81f2b2d595d9977f24fac8"
+    },
+    {
+      "file": "024_probe-auto_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "probe-auto",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 436,
+        "completion_tokens": 31,
+        "total_tokens": 467,
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "71b7277c8c7ab1323469c8069aaca8b0664568dc582a53ff3d0ac563c7063990"
+    },
+    {
+      "file": "024_T03_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T03",
+      "status": 200,
+      "stream": false,
+      "toolChoice": {
+        "type": "function",
+        "function": {
+          "name": "get_time"
+        }
+      },
+      "tools": [
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 466,
+        "completion_tokens": 6,
+        "total_tokens": 472,
+        "prompt_tokens_details": {
+          "cached_tokens": 459
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "dab02edd0abf98770a40356b5fc1e04e23e47dd668dc3d2500f7fe7cc64fc92d"
+    },
+    {
+      "file": "025_probe-auto_mistralai_codestral-22b-instruct-v0.1.json",
+      "model": "mistralai/codestral-22b-instruct-v0.1",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "41f42ff9e46af169c90fa2e9aecc84db58b63556803d7295d7c02c0f05eb88e8"
+    },
+    {
+      "file": "025_T04_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T04",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 414,
+        "completion_tokens": 51,
+        "total_tokens": 465,
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 20
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "d14549dc18d248adffa5e25b87cb8b7baee8f78b623a4e700859f36e0b9e445a"
+    },
+    {
+      "file": "026_probe-auto_mistralai_mistral-7b-instruct-v0.3.json",
+      "model": "mistralai/mistral-7b-instruct-v0.3",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "d989d4c39bc2069c22770d95c9a98c77a0b56ce331ca91d730316913e76c9fee"
+    },
+    {
+      "file": "026_T04_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T04",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 474,
+        "completion_tokens": 26,
+        "total_tokens": 500,
+        "prompt_tokens_details": {
+          "cached_tokens": 414
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "0295a980065d8572308ef09f80c0801c115c6ec787e1751f4c154886a88444db"
+    },
+    {
+      "file": "027_probe-auto_mistralai_mistral-large.json",
+      "model": "mistralai/mistral-large",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "0006227407bcd0e4db17f61078944ceb2cc2e117e89b37de2c07f4269af58cbd"
+    },
+    {
+      "file": "027_T05_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T05",
+      "status": 429,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "b51daee0ba8e57d9ae24edf83204a9ffe498c53f48b09a47abc67eb96d7deeca"
+    },
+    {
+      "file": "028_probe-auto_mistralai_mistral-large-2-instruct.json",
+      "model": "mistralai/mistral-large-2-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "e1bb0539d09717f9f70e14006638bb6bd59c5bd0fad8b56237f7dc6d8d946b5b"
+    },
+    {
+      "file": "028_T06_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T06",
+      "status": 429,
+      "stream": true,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "e7a58fc594fefff8d0e4ae8447d7d6b76a8925f96ec8888b3e9134083ef5e5c4"
+    },
+    {
+      "file": "029_probe-auto_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "probe-auto",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 107,
+        "completion_tokens": 163,
+        "total_tokens": 270,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 160
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "e8925ce4e8f02fa63b15acb642b8fb1c5f7ea17566bb32a93c9b5ca7117cd14a"
+    },
+    {
+      "file": "029_T07_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_flight_id",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 498,
+        "completion_tokens": 104,
+        "total_tokens": 602,
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 50
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "bd68f235d9d79020d9379a563e59a67feadd18821253775e80714614653dd811"
+    },
+    {
+      "file": "030_probe-auto_mistralai_mixtral-8x22b-v0.1.json",
+      "model": "mistralai/mixtral-8x22b-v0.1",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "9102fe74d5640deff1706126fc37a869ddfafe788ca528afb62554efb471790c"
+    },
+    {
+      "file": "030_T07_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T07",
+      "status": 429,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "633acc50276c6c62d928d63162d4b91c001f901450689a15ca74bb9cc50327a8"
+    },
+    {
+      "file": "031_probe-auto_moonshotai_kimi-k2.6.json",
+      "model": "moonshotai/kimi-k2.6",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "c9ecdffc2db57baea4f2a359860b687717c1c5bc3bd2f8050c7650af5754d5e1"
+    },
+    {
+      "file": "031_T08_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T08",
+      "status": 503,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "e45332819c06b0dba736481c29d7ddbfca088d3ec41863efcbbacff663b703e1"
+    },
+    {
+      "file": "032_probe-auto_nv-mistralai_mistral-nemo-12b-instruct.json",
+      "model": "nv-mistralai/mistral-nemo-12b-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "e334181c6cd6f26ca1120f86e7d9b101cbbd5b7ff64047005828add04387c374"
+    },
+    {
+      "file": "032_T09_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T09",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 387,
+        "completion_tokens": 58,
+        "total_tokens": 445,
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 47
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "733f1107624621ca01985f013f73667edf16a279546bada68971155a4223d55c"
+    },
+    {
+      "file": "033_probe-auto_nvidia_ai-synthetic-video-detector.json",
+      "model": "nvidia/ai-synthetic-video-detector",
+      "test": "probe-auto",
+      "status": 500,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "8fd5f9b37f5fdfd547759d864681f4a790e0b151412a44283c71573c109eee42"
+    },
+    {
+      "file": "033_T09_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T09",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "book_ticket",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 439,
+        "completion_tokens": 205,
+        "total_tokens": 644,
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 163
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "19cd34a67e599818befa49ddd153b8ed2f6f61797e537b6aa7389a14cdc8f105"
+    },
+    {
+      "file": "034_probe-auto_nvidia_cosmos-reason2-8b.json",
+      "model": "nvidia/cosmos-reason2-8b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "735d89301f39fe84f5d1c5096ca2559710ca27d9c7fd846003fd04597b4963f9"
+    },
+    {
+      "file": "034_T10_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T10",
+      "status": 400,
+      "stream": false,
+      "toolChoice": {
+        "type": "function",
+        "function": {
+          "name": "no_such_tool"
+        }
+      },
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "5bb2851f412993bad09131d3a3a945734f87f0d69dd57f1e9f63b94ffc667ebb"
+    },
+    {
+      "file": "035_probe-auto_nvidia_ising-calibration-1.5-31b.json",
+      "model": "nvidia/ising-calibration-1.5-31b",
+      "test": "probe-auto",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 94,
+        "total_tokens": 150,
+        "completion_tokens": 56,
+        "prompt_tokens_details": null
+      },
+      "elapsedMs": null,
+      "sha256": "c45a2fc91e0c6c1c89ace14212fb515ef1bedbd7439dfe1868eb7402599fa540"
+    },
+    {
+      "file": "035_T10_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T10",
+      "status": 400,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "a97f4c37778b921dea0af9d43e36303e17d3034ded2ba1197400e38356b50fb9"
+    },
+    {
+      "file": "036_probe-required_nvidia_ising-calibration-1.5-31b.json",
+      "model": "nvidia/ising-calibration-1.5-31b",
+      "test": "probe-required",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 94,
+        "total_tokens": 114,
+        "completion_tokens": 20,
+        "prompt_tokens_details": null
+      },
+      "elapsedMs": null,
+      "sha256": "4e56d7d79aca3009421ac5c6a9be60f273c37220d2c90f9d0ff0e6af3e1d8f20"
+    },
+    {
+      "file": "036_T13a-badkey_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T13a-badkey",
+      "status": 403,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "f9dd3f1c407b69679213ede1783a04a161c3b15a416bec9943968510d2003bab"
+    },
+    {
+      "file": "037_probe-auto_nvidia_llama-3.1-nemotron-51b-instruct.json",
+      "model": "nvidia/llama-3.1-nemotron-51b-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "afdf7d841277e4981101e5f223cfd0824b7f6294bdc311a0a839fbc7fcf6fb1c"
+    },
+    {
+      "file": "037_T13b-unknown-model_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T13b-unknown-model",
+      "status": 404,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "a61a51b88936adf402f88da99e0e3bd9551c79217bfbd34a17b688b8abc2bba9"
+    },
+    {
+      "file": "038_probe-auto_nvidia_llama-3.1-nemotron-70b-instruct.json",
+      "model": "nvidia/llama-3.1-nemotron-70b-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "af1bdecb705b12dc1beaa202079f697d834da8480c8d00e35a024267fb09316e"
+    },
+    {
+      "file": "038_T13c-malformed-body_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T13c-malformed-body",
+      "status": 400,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "77d78b6f6efac50aedcda92f05e442d62cae9caa6495b281c45bbc8a0d2bba38"
+    },
+    {
+      "file": "039_probe-auto_nvidia_llama-3.1-nemotron-ultra-253b-v1.json",
+      "model": "nvidia/llama-3.1-nemotron-ultra-253b-v1",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "08d072c55e8821d776df7e501d7491dbf675f67daa05f08ee9afbb660c921bf3"
+    },
+    {
+      "file": "039_T13d-negative-max-tokens_minimaxai_minimax-m3.1-flash.json",
+      "model": "minimaxai/minimax-m3.1-flash",
+      "test": "T13d-negative-max-tokens",
+      "status": 429,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "cfa9e27e64b0f11cb87947bfbbae1fd189416f8f358fa176fcda999b3b94748c"
+    },
+    {
+      "file": "040_probe-auto_nvidia_llama3-chatqa-1.5-70b.json",
+      "model": "nvidia/llama3-chatqa-1.5-70b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "84b93e33171fe12f3f34d4835f041e94b2c1a34ec496727b92c3c3df7c5c932b"
+    },
+    {
+      "file": "040_T01_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T01",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 112,
+        "completion_tokens": 15,
+        "total_tokens": 127,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "5360dea0bfe59e262ee2712f0b575bcab77cd64cae4bf9384027cf179c1f940e"
+    },
+    {
+      "file": "041_probe-auto_nvidia_mistral-nemo-minitron-8b-8k-instruct.json",
+      "model": "nvidia/mistral-nemo-minitron-8b-8k-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "df868152a85c10f563198dc2f14a5f69169ecb5d52eea9879e1c859455cec84b"
+    },
+    {
+      "file": "041_T02_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T02",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        },
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 111,
+        "completion_tokens": 38,
+        "total_tokens": 149,
+        "prompt_tokens_details": {
+          "cached_tokens": 96
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "05756d4cf6fdc298958733c39fa035b491f14a62cd80673215ab3433abc3159e"
+    },
+    {
+      "file": "042_probe-auto_nvidia_nemotron-3-nano-omni-30b-a3b-reasoning.json",
+      "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "test": "probe-auto",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 300,
+        "completion_tokens": 131,
+        "total_tokens": 431,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 106
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "c284c4612ed37c65826594f7a0e28a4ae84d5692fd3c66848327bd6346216c1a"
+    },
+    {
+      "file": "042_T03_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T03",
+      "status": 200,
+      "stream": false,
+      "toolChoice": {
+        "type": "function",
+        "function": {
+          "name": "get_time"
+        }
+      },
+      "tools": [
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 110,
+        "completion_tokens": 7,
+        "total_tokens": 117,
+        "prompt_tokens_details": {
+          "cached_tokens": 96
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "69af1ff2c4befc5f7832844057108dd60eafc64e1fd7755576a1e031bb837bdf"
+    },
+    {
+      "file": "043_probe-auto_nvidia_nemotron-3-super-120b-a12b.json",
+      "model": "nvidia/nemotron-3-super-120b-a12b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "623be75f790f5617713fe097f45a20883bc7c1c5d61ed040045aaa11d9bb0d71"
+    },
+    {
+      "file": "043_T04_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T04",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 67,
+        "completion_tokens": 15,
+        "total_tokens": 82,
+        "prompt_tokens_details": {
+          "cached_tokens": 32
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "c92635b74987c1987a725a185d8630f9c88a6385e82ebf814438e13a40cbdab8"
+    },
+    {
+      "file": "044_probe-auto_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "probe-auto",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 300,
+        "completion_tokens": 70,
+        "total_tokens": 370,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 44
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "3d8fa699c6d713236ddf37113295e15d33e83685ed7deea6e09c88500a955b2a"
+    },
+    {
+      "file": "044_T04_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T04",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 109,
+        "completion_tokens": 19,
+        "total_tokens": 128,
+        "prompt_tokens_details": {
+          "cached_tokens": 64
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "5d398022ea77fc677ecc2e7282d858b31ccc354b49db568aab6f2c106bf4f666"
+    },
+    {
+      "file": "045_probe-auto_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "probe-auto",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 90,
+        "completion_tokens": 15,
+        "total_tokens": 105,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "76c8f48ba4f72015893f5795b2672ac0374c2b0a5108cdca6b26411cdb2022fa"
+    },
+    {
+      "file": "045_T05_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 64,
+        "completion_tokens": 15,
+        "total_tokens": 79,
+        "prompt_tokens_details": {
+          "cached_tokens": 32
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "5085be8857432b52b77af0c938c71401dd72d91ef6a6a22259bfca7c39895bed"
+    },
+    {
+      "file": "046_probe-auto_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "probe-auto",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 300,
+        "completion_tokens": 60,
+        "total_tokens": 360,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 34
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "d44f94d34fc709e028d27be7471738b5f904036381cb5b9d84e45444118bba2e"
+    },
+    {
+      "file": "046_T05_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 14,
+        "total_tokens": 114,
+        "prompt_tokens_details": {
+          "cached_tokens": 64
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "638607b938a450f54a992a7d34aa8f1547c315908ce4097352a07563309f818a"
+    },
+    {
+      "file": "047_probe-auto_nvidia_nemotron-4-340b-instruct.json",
+      "model": "nvidia/nemotron-4-340b-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "a68eebede62cef41eea74e9d4aba7b0fcc37c6a866e61ac6a02a8a1335ca917d"
+    },
+    {
+      "file": "047_T05_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 98,
+        "completion_tokens": 15,
+        "total_tokens": 113,
+        "prompt_tokens_details": {
+          "cached_tokens": 64
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "ebb1df66f92ede8951a120235e6cec90a4f32ae3e2b14207b3775720cc861095"
+    },
+    {
+      "file": "048_probe-auto_nvidia_nemotron-4-340b-reward.json",
+      "model": "nvidia/nemotron-4-340b-reward",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "ba7c4496c28ef7c63f23978e2712e9611008ed46516970aafe8d4f0bc7aeca60"
+    },
+    {
+      "file": "048_T06_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T06",
+      "status": 200,
+      "stream": true,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "84e7f03d50ab87a1d09496b4169c5bf374f88ce8406b351e482e0bd06d1cbc83"
+    },
+    {
+      "file": "049_probe-auto_nvidia_nemotron-nano-3-30b-a3b.json",
+      "model": "nvidia/nemotron-nano-3-30b-a3b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "ec47ef013eda389ed2c6dd8f490c98567e286be7ec4cdf7758e83f9c833071d0"
+    },
+    {
+      "file": "049_T07_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_flight_id",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 149,
+        "completion_tokens": 28,
+        "total_tokens": 177,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "cadc8f2197e76c789ab4000ee8479177004ff24ef3e57b83d908d63d226c51d7"
+    },
+    {
+      "file": "050_probe-auto_nvidia_nemotron-parse.json",
+      "model": "nvidia/nemotron-parse",
+      "test": "probe-auto",
+      "status": 400,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "15007e1d38eeb796f501ea0146f42ad480ba54ce913e81ac7a0ffdf0871bf40d"
+    },
+    {
+      "file": "050_T07_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [
+        {
+          "name": "book_flight",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 203,
+        "completion_tokens": 21,
+        "total_tokens": 224,
+        "prompt_tokens_details": {
+          "cached_tokens": 160
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "641938065e6cbed2459b0d27790f78d05919057c25163b9037bdce6db8e452f9"
+    },
+    {
+      "file": "051_probe-auto_nvidia_nemotron-parse-2.0.json",
+      "model": "nvidia/nemotron-parse-2.0",
+      "test": "probe-auto",
+      "status": 502,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "ec092dfd3ec90717ef801f26134b5b5c5ff9e526dc5a963715d323a0a8f67511"
+    },
+    {
+      "file": "051_T07_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 252,
+        "completion_tokens": 30,
+        "total_tokens": 282,
+        "prompt_tokens_details": {
+          "cached_tokens": 192
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "d11c8fa469d52f3dff14edd7bc38f8ac567b4f039791c8aa030ed5193b42e16b"
+    },
+    {
+      "file": "052_probe-auto_openai_gpt-oss-20b.json",
+      "model": "openai/gpt-oss-20b",
+      "test": "probe-auto",
+      "status": null,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "129ec759e617a58808366af1a31dd5de086fb7cff5c0474af332d01f1e762fd5"
+    },
+    {
+      "file": "052_T08_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T08",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        },
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 127,
+        "completion_tokens": 29,
+        "total_tokens": 156,
+        "prompt_tokens_details": {
+          "cached_tokens": 96
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "9fa373e6440efb56c22725fb34ae59bb78884451eae4b8ba2664c39d4a351404"
+    },
+    {
+      "file": "053_probe-auto_poolside_laguna-xs-2.1.json",
+      "model": "poolside/laguna-xs-2.1",
+      "test": "probe-auto",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 161,
+        "completion_tokens": 35,
+        "total_tokens": 196,
+        "prompt_tokens_details": {
+          "cached_tokens": 16
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "a41adb8726ea1cbdf927a98d8acb603353ba4d040a93b4d08d2792a37fc7a9ea"
+    },
+    {
+      "file": "053_T09_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T09",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 39,
+        "completion_tokens": 11,
+        "total_tokens": 50,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "5c9ffc313aff4da111d614c39ab3c173303f4b3881c2ed64f346cd809b3bddaf"
+    },
+    {
+      "file": "054_probe-auto_stepfun-ai_step-5-preview.json",
+      "model": "stepfun-ai/step-5-preview",
+      "test": "probe-auto",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 254,
+        "completion_tokens": 59,
+        "total_tokens": 313,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 36
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "8e7e8fb984bdb0c8cc6a961cf0013dfeb8f0459764aab00da0395793384c5417"
+    },
+    {
+      "file": "054_T09_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T09",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "book_ticket",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 93,
+        "completion_tokens": 24,
+        "total_tokens": 117,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "ab04c718aaa91f8d023e73ecf4e1763ecf6609040d2da0b34a79acaa7d88ce8f"
+    },
+    {
+      "file": "055_probe-auto_writer_palmyra-creative-122b.json",
+      "model": "writer/palmyra-creative-122b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "e1e18cd6b5dd90d609596b8769a99fefb5883d7d0d2228de58c5308fefc89f18"
+    },
+    {
+      "file": "055_T10_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T10",
+      "status": 400,
+      "stream": false,
+      "toolChoice": {
+        "type": "function",
+        "function": {
+          "name": "no_such_tool"
+        }
+      },
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "7db5376fbebcb4eee3afb31c367ef9898fe99ed8e5caab261bcb5f9a2cb6e90e"
+    },
+    {
+      "file": "056_probe-auto_writer_palmyra-fin-70b-32k.json",
+      "model": "writer/palmyra-fin-70b-32k",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "5495cf933826a087f8e73e2cd70de75a7a90b5dd7705f9255997313dd67fe6a6"
+    },
+    {
+      "file": "056_T10_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T10",
+      "status": 400,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "2cc0e68d058abd1003d32309a81c27047a6c494a11bc3c60f418ed5c79d3879f"
+    },
+    {
+      "file": "057_probe-auto_writer_palmyra-med-70b.json",
+      "model": "writer/palmyra-med-70b",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "874ff8c36587a9eaca093152b298af156d0d343335511c977629bf7412a05388"
+    },
+    {
+      "file": "057_T13a-badkey_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T13a-badkey",
+      "status": 403,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "8f42e3717e4c29efd9c7655e5dcbb35051372e5a7957b4acece07fdb85980d9a"
+    },
+    {
+      "file": "058_probe-auto_writer_palmyra-med-70b-32k.json",
+      "model": "writer/palmyra-med-70b-32k",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "028c1e9ff7f72d0aa68821caa550b1710d847f48c3841c48d7456902856942d9"
+    },
+    {
+      "file": "058_T13b-unknown-model_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T13b-unknown-model",
+      "status": 404,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "b7095de41693de8197c84d3557530235b94fa916f56196722237be5b621fa6ac"
+    },
+    {
+      "file": "059_probe-auto_z-ai_glm-5.3-flash.json",
+      "model": "z-ai/glm-5.3-flash",
+      "test": "probe-auto",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 185,
+        "completion_tokens": 41,
+        "total_tokens": 226,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 29
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "73fa9b04ebb4da0b4475d543154fce30a8e0a17410e6820049e00c219590b4df"
+    },
+    {
+      "file": "059_T13c-malformed-body_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T13c-malformed-body",
+      "status": 400,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "b3b75254446aba9f6f52dd38d1a3170762e5f5a6a17318dd1800f9ee9e68734b"
+    },
+    {
+      "file": "060_probe-auto_zyphra_zamba2-7b-instruct.json",
+      "model": "zyphra/zamba2-7b-instruct",
+      "test": "probe-auto",
+      "status": 404,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "ba5ce7721344b5d3352ce77859a2183f45b9a04b4e11492c04c0f21dbe06a770"
+    },
+    {
+      "file": "060_T13d-negative-max-tokens_nvidia_nemotron-3.5-bolt-e4b.json",
+      "model": "nvidia/nemotron-3.5-bolt-e4b",
+      "test": "T13d-negative-max-tokens",
+      "status": 400,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "a988d136fa45152946fb5e2be2a7ec85257d90f6cd9f0b8ea4cf3b97d5a58602"
+    },
+    {
+      "file": "061_T01_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T01",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 339,
+        "completion_tokens": 41,
+        "total_tokens": 380,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 15
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "559915415af1dd14d0a287a8bf3cd5802fd43d81da7ed3b56033048273681ee6"
+    },
+    {
+      "file": "062_T02_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T02",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        },
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 338,
+        "completion_tokens": 82,
+        "total_tokens": 420,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 52
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "e5e7f195afab675284bad0867b58f9849bb14fb63bde6005507b16c4b06b1e5e"
+    },
+    {
+      "file": "063_T03_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T03",
+      "status": 200,
+      "stream": false,
+      "toolChoice": {
+        "type": "function",
+        "function": {
+          "name": "get_time"
+        }
+      },
+      "tools": [
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 337,
+        "completion_tokens": 25,
+        "total_tokens": 362,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 14
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "0f3b8f66c4db0e603e4007fc1c3809b1ea8eb388f65007cb8dd4010ab266d74f"
+    },
+    {
+      "file": "064_T04_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T04",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 277,
+        "completion_tokens": 61,
+        "total_tokens": 338,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 35
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "ce0ca36591ee165ebc7a21896ce2840d2fc0c6bc9852e98061e8d9a07ea8ebbf"
+    },
+    {
+      "file": "065_T04_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T04",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 333,
+        "completion_tokens": 40,
+        "total_tokens": 373,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 19
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "804570acbe14e705f7494fb1982dc932a65eda8a9caf223edb60a82731dfebd4"
+    },
+    {
+      "file": "066_T05_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 274,
+        "completion_tokens": 69,
+        "total_tokens": 343,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 41
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "cbd328f2b76dc56e24d0a8f4423f76370979f8af4d0a5360931ae26e2388999f"
+    },
+    {
+      "file": "067_T05_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 325,
+        "completion_tokens": 92,
+        "total_tokens": 417,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 76
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "8e47ba5f9eb72748d85f7f3df982b4b57b62e81c80de5fe13e957c2ddcee227f"
+    },
+    {
+      "file": "068_T05_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 325,
+        "completion_tokens": 31,
+        "total_tokens": 356,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 15
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "547c07f2fc37a9ad04a7c83b02214b7a2292b67db2bfe5987e746fdb8a738e20"
+    },
+    {
+      "file": "069_T06_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T06",
+      "status": 200,
+      "stream": true,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "c7f6146379f87fec28ae3aee5de8c3ead011d04473806de01aeafefa67ff700e"
+    },
+    {
+      "file": "070_T07_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_flight_id",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 381,
+        "completion_tokens": 93,
+        "total_tokens": 474,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 50
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "abd846fb6d410906b893e7650ac3a8e0e29d60785a0b6bd72250ac63b9cb46fe"
+    },
+    {
+      "file": "071_T07_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [
+        {
+          "name": "book_flight",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 450,
+        "completion_tokens": 60,
+        "total_tokens": 510,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 28
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "ee0a4a456e2aaa1a0a7c11ff925f169b898506e8967200f4745a6cb537662097"
+    },
+    {
+      "file": "072_T07_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 514,
+        "completion_tokens": 75,
+        "total_tokens": 589,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 17
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "ff193d2d2bb30f5660600947927f04ebdd9a096485a1a7234d2ffc021ccdeaa5"
+    },
+    {
+      "file": "073_T08_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T08",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 354,
+        "completion_tokens": 72,
+        "total_tokens": 426,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 46
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "c375ddf2cdbd6afdc689181729e8542b2481408ce3f6ba4b830dee768babf33f"
+    },
+    {
+      "file": "074_T09_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T09",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 235,
+        "completion_tokens": 64,
+        "total_tokens": 299,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 64
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "5af1a84bbf1b14606c366b9e2b72b3a91a31df9ba516bd4b6f5afe250713819a"
+    },
+    {
+      "file": "075_T09_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T09",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 317,
+        "completion_tokens": 400,
+        "total_tokens": 717,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 377
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "134faee6f308aeadae91717c67f7d25314ee045d40479a6b6fec8a1702fd7bff"
+    },
+    {
+      "file": "076_T10_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T10",
+      "status": 400,
+      "stream": false,
+      "toolChoice": {
+        "type": "function",
+        "function": {
+          "name": "no_such_tool"
+        }
+      },
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "f42d4cc4703278cc9bf3540579296b3fc1dbd0ffa8f6a918b672556cea2a1350"
+    },
+    {
+      "file": "077_T10_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T10",
+      "status": 400,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "43128a3fabda7b64e5afd878c7750123bfd00dc3fbb5519cb385c59b2fa4720c"
+    },
+    {
+      "file": "078_T13a-badkey_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T13a-badkey",
+      "status": 403,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "86de0931245104a972244726cc8bae521958e81399fec78d9ab0577a6aa9e655"
+    },
+    {
+      "file": "079_T13b-unknown-model_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T13b-unknown-model",
+      "status": 404,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "86e4bb26bf3ef367c4fbe1881d56ccd686ff1dfa129b2393d9c762c6ba7dc6aa"
+    },
+    {
+      "file": "080_T13c-malformed-body_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T13c-malformed-body",
+      "status": 400,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "87cfca5a9ee1bc08467afe2df7da76327b871cdad91b612ddf720fef9b8cb4ba"
+    },
+    {
+      "file": "081_T13d-negative-max-tokens_nvidia_nemotron-3.5-lightning-30b-a3b.json",
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "test": "T13d-negative-max-tokens",
+      "status": 400,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "1535817dca7d1ef6eae14e2f7b1ce24b2e3fd2bc192920e7b1d6e3610e50fa28"
+    },
+    {
+      "file": "082_T01_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T01",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 339,
+        "completion_tokens": 58,
+        "total_tokens": 397,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 32
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "4ffe7f30756991f22556a786798813d80d6b275926d8d8c5a8fead5af418fdb9"
+    },
+    {
+      "file": "083_T02_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T02",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        },
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 338,
+        "completion_tokens": 129,
+        "total_tokens": 467,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 91
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "df6bd210d610b83702b93575b9a1727feb139ddbfaf8ca627cb0d717984a3884"
+    },
+    {
+      "file": "084_T03_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T03",
+      "status": 200,
+      "stream": false,
+      "toolChoice": {
+        "type": "function",
+        "function": {
+          "name": "get_time"
+        }
+      },
+      "tools": [
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 337,
+        "completion_tokens": 39,
+        "total_tokens": 376,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 31
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "a53c745ea0df717e8b472719bb9357b78785cc13307cd5395b7d8279b0ac9753"
+    },
+    {
+      "file": "085_T04_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T04",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 277,
+        "completion_tokens": 67,
+        "total_tokens": 344,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 41
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "c258a3b8483d9e2ebedee93a3aa6eb9e2fd0b82eef8efc00baa0e6c9e74bd2f2"
+    },
+    {
+      "file": "086_T04_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T04",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 333,
+        "completion_tokens": 113,
+        "total_tokens": 446,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 77
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "4c0bcd803a0da1f6d3901592d9bdef46e11904873a3f249cb04d7fa000522bab"
+    },
+    {
+      "file": "087_T05_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 274,
+        "completion_tokens": 62,
+        "total_tokens": 336,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 36
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "c0ff034938a69bb4d49213f1f5335df9266ee0f30a9e071b0ce31d05f42c5f80"
+    },
+    {
+      "file": "088_T05_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 323,
+        "completion_tokens": 109,
+        "total_tokens": 432,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 81
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "0847cbfe8e9cf242601f5ccd226701380e7fe40d4469c3d4f1019f4ae6a22b6a"
+    },
+    {
+      "file": "089_T05_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 323,
+        "completion_tokens": 109,
+        "total_tokens": 432,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 81
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "24f752cafcb77b2f16c9af35da5214a8552ec98b2d01ac65a651b59dd9e9be94"
+    },
+    {
+      "file": "090_T06_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T06",
+      "status": 200,
+      "stream": true,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "eb86c492deec7dd89fbca3261d3080ef7417517db78eabb157f89790d0c8707f"
+    },
+    {
+      "file": "091_T07_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_flight_id",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 381,
+        "completion_tokens": 87,
+        "total_tokens": 468,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 44
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "7dd26a8e75518116e7aa79aa9cf369c9b59f4ee7581c6380217d6d90d81f8cf5"
+    },
+    {
+      "file": "092_T07_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [
+        {
+          "name": "book_flight",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 450,
+        "completion_tokens": 71,
+        "total_tokens": 521,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 39
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "a7f934a9477ba1cb6d9380465df3c9c23531fc680b1b34fab29537035e131691"
+    },
+    {
+      "file": "093_T07_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 514,
+        "completion_tokens": 117,
+        "total_tokens": 631,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 82
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "ef1c2e9f1ac77e39627b1dfb9b80d72a382dab0f0c69182ee0b78ee5db0b8f23"
+    },
+    {
+      "file": "094_T08_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T08",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        },
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 354,
+        "completion_tokens": 80,
+        "total_tokens": 434,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 32
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "028c61bad9d0b0f430aaaff29df0de30d6fc1f4f92621ed51d6e448624ef53bd"
+    },
+    {
+      "file": "095_T09_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T09",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 235,
+        "completion_tokens": 26,
+        "total_tokens": 261,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 14
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "dea0fb952c939ca5a87263ab183bb45f0ec569dd8bca438dc364f53c686ee9b2"
+    },
+    {
+      "file": "096_T09_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T09",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 317,
+        "completion_tokens": 169,
+        "total_tokens": 486,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 93
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "3466245a1f7d3e94b3d865d339813f7d371576417d6d66873d6ceb87cc4091e4"
+    },
+    {
+      "file": "097_T10_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T10",
+      "status": 400,
+      "stream": false,
+      "toolChoice": {
+        "type": "function",
+        "function": {
+          "name": "no_such_tool"
+        }
+      },
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "e2fbfe3054f250f0676f70e1b80a51d798ae3d6950447350f85b1b42d7d9a40e"
+    },
+    {
+      "file": "098_T10_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T10",
+      "status": 400,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "40571ebee4827e8f1ec9ab9952661c77147ebeee262986877b28f1648f5f0b14"
+    },
+    {
+      "file": "099_T13a-badkey_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T13a-badkey",
+      "status": 403,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "82d813665c81c92a9cd4362a4df0a32b7ec0b315241c6dd5fd6b153668e18c2e"
+    },
+    {
+      "file": "100_T13b-unknown-model_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T13b-unknown-model",
+      "status": 404,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "78a9a35ef0c5d35664c817e68b4e083e08a385593e1bef570371344d7046e2b7"
+    },
+    {
+      "file": "101_T13c-malformed-body_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T13c-malformed-body",
+      "status": 400,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "a14db10b3076c55618a140a1397c1b5c773c6a0ba3f112ad002f917d7eb4ecb6"
+    },
+    {
+      "file": "102_T13d-negative-max-tokens_nvidia_nemotron-3-ultra-550b-a55b.json",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "test": "T13d-negative-max-tokens",
+      "status": 400,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "46d9e68c0a61746837e5a417e348995a5ffd7091c1bd3c9299a344d519fd9dbd"
+    },
+    {
+      "file": "103_T01_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T01",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 143,
+        "completion_tokens": 62,
+        "total_tokens": 205,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 59
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "a7f1fa2a39aea014cd436e2ee95118ef7987568fd721fd042e861570b4435e29"
+    },
+    {
+      "file": "104_T02_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T02",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        },
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 142,
+        "completion_tokens": 133,
+        "total_tokens": 275,
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 116
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "16dcad724c05c2599d5dee0edcbaa5ff2452d785e6bc52161a3e3211c69147fb"
+    },
+    {
+      "file": "105_T03_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T03",
+      "status": 200,
+      "stream": false,
+      "toolChoice": {
+        "type": "function",
+        "function": {
+          "name": "get_time"
+        }
+      },
+      "tools": [
+        {
+          "name": "get_time",
+          "argsParseable": true
+        },
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 141,
+        "completion_tokens": 70,
+        "total_tokens": 211,
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 53
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "f9fcd47030063f36df1eecf256c654c69fa376d0a7e731ec9066c84464868e61"
+    },
+    {
+      "file": "106_T04_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T04",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 85,
+        "completion_tokens": 116,
+        "total_tokens": 201,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 112
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "015b2ef7486e1c0bbffb289cbb675fdd7e94cc0cb44a4f558922e6ff1c9dc7ae"
+    },
+    {
+      "file": "107_T04_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T04",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 113,
+        "completion_tokens": 106,
+        "total_tokens": 219,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 49
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "bbd21c76983fad44556c35f499038bbe59f2175d349a8a16be79f4853c959a94"
+    },
+    {
+      "file": "108_T05_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 82,
+        "completion_tokens": 66,
+        "total_tokens": 148,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 62
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "186dd7e7e71efb89dc0d347c3a61613664c9f334193b24f891fedc705b7ed3a8"
+    },
+    {
+      "file": "109_T05_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 106,
+        "completion_tokens": 82,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 48
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "e2a7732fdb26c3c3f694ee72e9c557792de275dc407c20f35dfd066fe4b3654e"
+    },
+    {
+      "file": "110_T05_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T05",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 106,
+        "completion_tokens": 82,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 48
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "ff8844000a90323b2546450705b59840a35a510bb69e7aabfeee186c7ffc6918"
+    },
+    {
+      "file": "111_T06_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T06",
+      "status": 200,
+      "stream": true,
+      "toolChoice": "auto",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "70e6f9b4bf21dc4bb8f352c78b5bfa770f55b24f5ed9bd941602890bcf4cd883"
+    },
+    {
+      "file": "112_T07_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_flight_id",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 175,
+        "completion_tokens": 90,
+        "total_tokens": 265,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 87
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "baf09bffd082d1c02cf5805a8e45b22e92de7cc0ce867ba193b6ab3e55b8a7f6"
+    },
+    {
+      "file": "113_T07_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [
+        {
+          "name": "book_flight",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 209,
+        "completion_tokens": 34,
+        "total_tokens": 243,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 31
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "18b0c0bc15ec0f3adfa67f51bf04a63c02fe95a573ddcdc715fe35ac5001f0d5"
+    },
+    {
+      "file": "114_T07_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T07",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 241,
+        "completion_tokens": 115,
+        "total_tokens": 356,
+        "prompt_tokens_details": {
+          "cached_tokens": 192
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 48
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "826d0a3dca9aa50951b668f84f59d4ab96ca16ee3fe093ec3c48a5e87878b236"
+    },
+    {
+      "file": "115_T08_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T08",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "get_weather",
+          "argsParseable": true
+        },
+        {
+          "name": "get_time",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 158,
+        "completion_tokens": 50,
+        "total_tokens": 208,
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 35
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "d4270543dac156c62e6ce968934643865d4291dd9558fdf8e23d935cb842305a"
+    },
+    {
+      "file": "116_T09_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T09",
+      "status": 200,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": {
+        "prompt_tokens": 58,
+        "completion_tokens": 55,
+        "total_tokens": 113,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 42
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "df6206858793b8c352ff3e0d6d5f39aa92603d255eab15dfc73223b765c8425e"
+    },
+    {
+      "file": "117_T09_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T09",
+      "status": 200,
+      "stream": false,
+      "toolChoice": "auto",
+      "tools": [
+        {
+          "name": "book_ticket",
+          "argsParseable": true
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 108,
+        "completion_tokens": 179,
+        "total_tokens": 287,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 174
+        }
+      },
+      "elapsedMs": null,
+      "sha256": "9cab3ccec8d14a11176a2a224d26828f82dcb7e4fe86a4770b9edacff0c07aa2"
+    },
+    {
+      "file": "118_T10_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T10",
+      "status": 400,
+      "stream": false,
+      "toolChoice": {
+        "type": "function",
+        "function": {
+          "name": "no_such_tool"
+        }
+      },
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "429f082d4b39e2b241946cf9a8024410bec5f5c19fb6c9af84ddfaee8f09b5a0"
+    },
+    {
+      "file": "119_T10_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T10",
+      "status": 400,
+      "stream": false,
+      "toolChoice": "required",
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "b3886c7952f7ba9fae018996e010d30d20ac44e31be6be5ff02c94fb21a220a6"
+    },
+    {
+      "file": "120_T13a-badkey_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T13a-badkey",
+      "status": 403,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "b8c953ad849355c1e5f99a2bd24d4a6bbe53983fa10e65950fcffad722be9c7b"
+    },
+    {
+      "file": "121_T13b-unknown-model_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T13b-unknown-model",
+      "status": 404,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "369df6c43b6e1c5471eda59795f6719ae8d046eeead2845f540eac422f185ea7"
+    },
+    {
+      "file": "122_T13c-malformed-body_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T13c-malformed-body",
+      "status": 400,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "fbf937c77193e138df217c1aef245a9a2e124203280682933e3c569359a8ff38"
+    },
+    {
+      "file": "123_T13d-negative-max-tokens_mistralai_mistral-large-4-1t-a52b.json",
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "test": "T13d-negative-max-tokens",
+      "status": 400,
+      "stream": false,
+      "toolChoice": null,
+      "tools": [],
+      "usage": null,
+      "elapsedMs": null,
+      "sha256": "4fc651952b1e291615a4c0a7f75384db98f96e929095948725bb5924628431b4"
+    }
+  ]
+}

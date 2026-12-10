@@ -1,0 +1,233 @@
+AXIOREN-REVIEW-61 — Mode Direct · Light Theme
+UX CONDITIONAL PASS
+
+Round 27/150 · Đánh giá từ screenshot
+
+Direct Light · REVIEW-39
+
+5.9/10
+Đánh giá trước đây
+
+Direct Light · REVIEW-61
+
+5.8/10
+Đánh giá giao diện hiện tại
+
+Nhận định chính: Chế độ Direct có cấu trúc điều hướng tương đối rõ, nhưng screenshot hiện tại vẫn cho thấy một trang giới thiệu Direct, chưa phải giao diện trò chuyện và điều khiển agent. Đây là điểm hạn chế lớn nhất, không phải màu sắc.
+
+1. Chấm điểm chi tiết
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.5
+
+	
+
+Header và nút mở Conversation dễ nhận biết
+
+
+
+
+Clarity
+
+	
+
+6.3
+
+	
+
+Phân biệt được Direct và Orchestrate
+
+
+
+
+Information density
+
+	
+
+5.0
+
+	
+
+Quá nhiều không gian trống, mô tả dài
+
+
+
+
+Conversation UX
+
+	
+
+4.8
+
+	
+
+Chưa thấy composer, message stream hoặc steering
+
+
+
+
+Navigation
+
+	
+
+6.7
+
+	
+
+Có lối vào Conversation nhưng thêm một bước
+
+
+
+
+Accessibility qua ảnh
+
+	
+
+6.0
+
+	
+
+Text phụ nhỏ, cần đo contrast và focus
+
+2. Trả lời năm câu hỏi
+
+1. Ấn tượng tổng thể
+
+Light Theme gọn gàng và dễ đọc hơn các ảnh Dark Mode trước. Tuy nhiên, nội dung trang thiên về giải thích kiến trúc hơn là phục vụ thao tác. Nút Mở Conversation là hành động chính duy nhất, nằm gần đầu trang và tương đối dễ tìm.
+
+2. Direct khác Work/Board/Graph/Review như thế nào?
+
+Phần mô tả đã truyền đạt khá đúng ý tưởng:
+
+Direct: tương tác trực tiếp với một assistant, chat, chọn model và sử dụng tools.
+
+Orchestrate: tạo goal, điều phối executor, theo dõi nhiệm vụ và kiểm chứng kết quả.
+
+Sự khác biệt rõ về mặt văn bản, nhưng chưa rõ về trải nghiệm thực tế. Người dùng phải đọc hai đoạn giải thích mới hiểu được thay vì nhìn vào chức năng của từng chế độ.
+
+3. Conversation và steering UX
+
+Đây là hạn chế quan trọng nhất. Screenshot không có message composer, model picker, lịch sử tool calls hay Queue/Steer.
+
+Vì vậy, chưa thể nghiệm thu năng lực Conversation/Steering. Có thể các chức năng đã hoạt động ở màn Conversation riêng, nhưng ảnh này không chứng minh được.
+
+Nên để nút Mở Conversation chuyển ngay đến màn tương tác thật. Không tạo thêm một chat engine hoặc session store riêng chỉ để cải thiện giao diện.
+
+4. Accessibility
+
+Không thấy lỗi nghiêm trọng hiển nhiên ở Light Theme, nhưng cần xác nhận contrast của đoạn mô tả màu xám, keyboard focus của nút Conversation, trạng thái Direct/Orchestrate và nhãn semantic cho các control.
+
+Hai nút Pause dispatch và Resume dispatch vẫn xuất hiện đồng thời trong panel Runtime. Đây cũng là điểm thiếu nhất quán đã tồn tại ở những vòng trước.
+
+5. So với các developer tools
+
+Các ứng dụng như Cursor hoặc Windsurf thường đưa người dùng vào môi trường thao tác ngay. AXIOREN đang đặt một lớp giới thiệu ở giữa người dùng và Conversation, khiến thời gian đến hành động chính dài hơn.
+
+3. Ưu tiên remediation
+
+P0 — Direct phải dẫn đến Conversation thực
+
+Kiểm chứng click Mở Conversation → composer → chọn model → gửi tin → tool execution → response → Queue/Steer và Stop. Tất cả dựa trên session, permission và tool contracts hiện hữu.
+
+P1 — Giảm nội dung giải thích kỹ thuật
+
+Chuyển mô tả dài sang help/onboarding. Khi vào Direct, ưu tiên hiển thị phiên đang hoạt động hoặc lối vào Conversation rõ ràng, không đưa người dùng đến trang giới thiệu lặp lại mỗi lần.
+
+P1 — Runtime panel theo ngữ cảnh
+
+Direct không nhất thiết cần toàn bộ bộ đếm orchestration nếu chưa có goal. Ưu tiên session, model, tool activity và trạng thái kết nối thực. Không hiển thị số liệu tự tính hoặc trạng thái giả.
+
+4. Acceptance criteria cho REVIEW-61
+
+Gate
+
+	
+
+Điều kiện PASS
+
+
+
+
+R61-A01
+
+	
+
+Open Conversation điều hướng đến session thực
+
+
+
+
+R61-A02
+
+	
+
+Chat gửi và nhận thông điệp qua runtime thật
+
+
+
+
+R61-A03
+
+	
+
+Model picker phản ánh provider/model đã cấu hình
+
+
+
+
+R61-A04
+
+	
+
+Tool call và kết quả được hiển thị với trạng thái thật
+
+
+
+
+R61-A05
+
+	
+
+Queue/Steer/Stop hoạt động đúng khi runtime hỗ trợ
+
+
+
+
+R61-A06
+
+	
+
+Không có session engine, event store hoặc tool loop thứ hai
+
+
+
+
+R61-A07
+
+	
+
+Light/Dark, focus, contrast và Playwright click-through PASS
+
+5. Quyết định
+
+REVIEW-61: CONDITIONAL PASS — CONTINUE.
+
+Giao diện giải thích rõ sự khác nhau giữa hai chế độ, nhưng chưa chứng minh được trải nghiệm Direct thực sự. Không nên dành thêm nhiều vòng để tối ưu trang giới thiệu khi phần quan trọng là Conversation và agent interaction.
+
+Bước tiếp theo: REVIEW-62 đánh giá Dark Theme như kế hoạch. Sau đó, ưu tiên chụp và nghiệm thu màn Conversation đang chạy một tool thật. Đó mới là cơ sở để nâng điểm UX của Direct lên mức sản phẩm hoàn chỉnh.

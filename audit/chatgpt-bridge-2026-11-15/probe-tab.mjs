@@ -1,0 +1,1 @@
+import { findConversationTab } from './cdp.mjs'\nconst c = await findConversationTab('6af5da45-a8c8-83ec-89c2-36ac80318609')\nconsole.log(c ? 'TAB OK ' + c.url.slice(0,70) : 'NOT FOUND')\nprocess.exit(0)

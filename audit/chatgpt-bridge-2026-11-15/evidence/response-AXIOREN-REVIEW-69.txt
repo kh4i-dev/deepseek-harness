@@ -1,0 +1,213 @@
+AXIOREN-REVIEW-69 — Agents Tab · Light Theme
+
+Round 35/150 · Đánh giá trực tiếp từ screenshot · Chưa kiểm chứng DOM/runtime
+
+Điểm UX tổng thể
+
+5.7/10
+
+Kết luận
+
+CONDITIONAL / Cần cải thiện
+
+Điểm giữ nguyên REVIEW-49 vì giao diện được cung cấp gần như không có thay đổi thị giác đáng kể. Layout sạch, dễ nhìn hơn Panel cũ, nhưng Agents vẫn giống màn hình hiển thị dữ liệu kỹ thuật hơn là nơi người dùng hiểu và quản lý hoạt động của agent.
+
+1. Đánh giá chi tiết
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.0
+
+	
+
+Tab và hai vùng nội dung có phân chia
+
+
+
+
+Clarity
+
+	
+
+5.5
+
+	
+
+Exchanges và Members chưa được giải thích đủ
+
+
+
+
+Information density
+
+	
+
+4.5
+
+	
+
+Dữ liệu quá ít, không gian trống lớn
+
+
+
+
+Navigation
+
+	
+
+6.5
+
+	
+
+Tab Agents rõ ràng
+
+
+
+
+Accessibility thị giác
+
+	
+
+5.5
+
+	
+
+Metadata rất nhỏ, nhạt
+
+
+
+
+Actionability
+
+	
+
+4.0
+
+	
+
+Không có hành động tiếp theo trong empty state
+
+2. Agent Exchanges và Executor Members đã rõ chưa?
+
+Rõ về mặt cấu trúc, chưa rõ về mặt ý nghĩa.
+
+Agent Exchanges: phần phía trên theo dõi trao đổi có cấu trúc được ghi nhận từ các event. Đây không nhất thiết là chat agent-to-agent.
+
+Executor Members: phần phía dưới dựa trên projection và danh mục executor. Executor không đồng nghĩa với một agent đang chạy hoặc một thành viên thực sự đang tham gia goal.
+
+Vấn đề lớn là tiêu đề Agents khiến người dùng kỳ vọng thấy danh sách agent, trạng thái, nhiệm vụ đang xử lý và khả năng chọn để xem chi tiết. Nhưng screenshot chủ yếu cho thấy thông tin về event và danh mục executor.
+
+Cần giữ sự phân biệt này, không tạo agent hay cuộc hội thoại giả để lấp khoảng trống.
+
+3. Empty state có hữu ích không?
+
+Hiện tại chưa đủ actionable.
+
+Hai thông báo “Chưa có trao đổi giữa các agent” và “chưa có member nào” là trung thực, nhưng không giúp người dùng biết nên làm gì.
+
+Đề nghị cải thiện theo thứ tự:
+
+P0: Tạo tiêu đề rõ Agent Activity và Available Executors, mỗi phần có mô tả một dòng.
+
+P0: Khi chưa có goal, hiển thị CTA Go to Work để tạo goal đầu tiên, điều hướng được thật.
+
+P1: Nếu danh mục executor trống, hướng dẫn kiểm tra Apps/Executor configuration nếu chức năng đó có sẵn.
+
+P1: Khi có dữ liệu thật, hiển thị agent/executor name, role, state, assigned task, last activity và nguồn dữ liệu; click mở Inspector.
+
+P2: Chuyển các thông tin như projection-v1+EXECUTORS, Shared Agent Board GATE 3 sang vùng Diagnostics.
+
+4. Accessibility
+
+Light Theme có lợi thế tương phản tổng thể, nhưng metadata trên cùng nhỏ và có màu xám khá nhạt. Nội dung quan trọng nên dùng tối thiểu 14px, tương phản văn bản thông thường đạt 4.5:1, còn trạng thái không được phân biệt bằng màu sắc duy nhất.
+
+Chưa thể xác nhận Tab/Enter/Space, focus ring và screen-reader labels chỉ từ ảnh. Cần test DOM và keyboard bằng Playwright.
+
+Ngoài ra, hai nút Pause dispatch và Resume dispatch trong sidebar Runtime không trực tiếp liên quan đến màn Agents. Nên kiểm tra trạng thái enable/disable và tránh làm chúng cạnh tranh với các hành động quản lý agent.
+
+5. So với developer tools tương tự
+
+Trong các giao diện agent của Cursor, VS Code hoặc công cụ điều phối đa agent, người dùng thường cần biết ai đang làm gì, tiến độ ra sao, lỗi ở đâu và có thể thao tác gì tiếp.
+
+AXIOREN đã có nền điều hướng đúng, nhưng nội dung Agents hiện mới phản ánh cấu trúc backend. Để tiến gần giao diện sản phẩm hoàn chỉnh, cần một màn hình có dữ liệu runtime thực, không chỉ thêm hiệu ứng và card trang trí.
+
+Acceptance đề xuất
+
+ID
+
+	
+
+Điều kiện
+
+
+
+
+R69-A01
+
+	
+
+Exchanges và Executors có heading tách biệt, dễ hiểu
+
+
+
+
+R69-A02
+
+	
+
+Empty state có CTA dẫn đến chức năng đang hoạt động
+
+
+
+
+R69-A03
+
+	
+
+Metadata nội bộ không chiếm nội dung chính
+
+
+
+
+R69-A04
+
+	
+
+Agent/executor có dữ liệu thật mở được Inspector
+
+
+
+
+R69-A05
+
+	
+
+Keyboard và WCAG AA được kiểm chứng
+
+
+
+
+R69-A06
+
+	
+
+Light/Dark E2E không regression
+
+Verdict REVIEW-69: 5.7/10 — CONDITIONAL. Không phát hiện lỗi runtime từ ảnh, nhưng chưa đủ tiêu chuẩn UX sản phẩm.
+
+Có thể tiếp tục REVIEW-70 với Agents Dark Theme. Tuy nhiên, để cải thiện điểm thực chất, cần ưu tiên nghiệm thu Agents có dữ liệu thật và tương tác thật thay vì tiếp tục chấm các screenshot empty state giống nhau.

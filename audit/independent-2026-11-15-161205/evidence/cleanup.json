@@ -1,0 +1,24 @@
+{
+  "matchingNodeLeftovers": [],
+  "scratchRetained": true,
+  "listeners": [],
+  "actions": [
+    {
+      "pid": 8428,
+      "label": "web",
+      "action": "stopped after command-line ownership check"
+    },
+    {
+      "pid": 29608,
+      "label": "mock",
+      "action": "stopped after command-line ownership check"
+    },
+    {
+      "pid": 30480,
+      "label": "hub",
+      "action": "stopped after command-line ownership check"
+    }
+  ],
+  "at": "2026-11-15T16:31:01.7232018+07:00",
+  "reason": "Evidence retained; no recursive deletion"
+}

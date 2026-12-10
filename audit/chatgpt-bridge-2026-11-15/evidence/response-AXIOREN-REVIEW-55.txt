@@ -1,0 +1,423 @@
+AXIOREN-REVIEW-55 — Apps With Data · Light Theme
+
+Verdict: UX CONDITIONAL PASS — 6.2/10
+
+Apps Light có dữ liệu là một bước tiến so với các trang rỗng. Giao diện đã hiển thị hai executor, thông tin capabilities, budget, health và trạng thái thực thi. Người dùng bắt đầu nhìn thấy những thành phần mà AXIOREN có thể điều phối.
+
+Tuy nhiên, trang này hiện giống Executor Diagnostics Dashboard hơn là một Apps Center chuyên nghiệp. Điểm yếu lớn nhất là thiếu phân cấp thông tin, lặp điều khiển dispatch và đặt dữ liệu chẩn đoán nội bộ ngay trên giao diện chính.
+
+Đặc biệt, screenshot vẫn có dấu hiệu state không nhất quán: banner ghi running trong khi Runtime hiển thị done 1 và goal gần đây đã VERIFIED.
+
+1. Bảng chấm điểm REVIEW-55
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Đánh giá
+
+
+
+
+Visual hierarchy
+
+	
+
+6.5
+
+	
+
+Hai executor cards tách biệt, dễ nhận diện
+
+
+
+
+Clarity
+
+	
+
+6.0
+
+	
+
+Hiểu được danh sách executor, nhưng chưa rõ Apps quản lý được gì
+
+
+
+
+Information density
+
+	
+
+6.5
+
+	
+
+Có dữ liệu hữu ích nhưng còn trộn metadata kỹ thuật
+
+
+
+
+Information architecture
+
+	
+
+6.0
+
+	
+
+Apps, System và Runtime đang chồng trách nhiệm
+
+
+
+
+Functional discoverability
+
+	
+
+5.0
+
+	
+
+Không thấy rõ các thao tác quản lý adapter
+
+
+
+
+Accessibility
+
+	
+
+5.5
+
+	
+
+Chữ phụ nhỏ, nhãn trạng thái cần kiểm tra
+
+
+
+
+Light theme quality
+
+	
+
+7.5
+
+	
+
+Sạch, trung tính, card dễ phân biệt
+
+So sánh những trang có dữ liệu
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Graph Light · R53
+Graph Dark · R54
+Apps Light · R55
+Graph Light · R53: Điểm UI/UX 6.8/10
+Graph Dark · R54: Điểm UI/UX 6.7/10
+Apps Light · R55: Điểm UI/UX 6.2/10
+Điểm đánh giá giao diện từ ảnh; không phản ánh độ ổn định backend.
+2. Những gì Apps Center đang làm tốt
+
+Hub Orchestrator
+
+Card mô tả một external service có capabilities dag, multi-file, independent-verify, review, worktree, budget-run. Health hiển thị UNKNOWN thay vì khẳng định đang hoạt động khi chưa có bằng chứng health.
+
+DSH agent-loop
+
+Card có tên executor, loại thực thi, capabilities single-file, shell, fs-write, quick, số task và trạng thái ok. Đây là dữ liệu có thể giúp người dùng hiểu nguồn thực thi.
+
+Việc hiển thị budget: UNKNOWN thay vì tự gán một số tiền hoặc quota là đúng hướng. Nhưng executor từng hoàn thành task không đồng nghĩa với health hiện tại đang HEALTHY. Nếu ok chỉ được suy ra từ 1 task done, cần đổi thành Last execution: succeeded và giữ live health ở trạng thái chưa xác minh.
+
+3. Các vấn đề ưu tiên
+
+P0 — Banner trạng thái mâu thuẫn với Runtime
+
+Banner xanh cho biết task đang running, nhưng phía trên ghi done 1, running 0; Recent Goal lại VERIFIED.
+
+Phải xác định banner là notification lịch sử hay current status. Nếu là lịch sử, hiển thị thời gian và loại sự kiện. Nếu là trạng thái hiện tại, phải dùng cùng canonical projection với KPI và goal card.
+
+P0 — Dispatch controls xuất hiện trùng ba vị trí
+
+Pause dispatch và Resume dispatch xuất hiện trong System và Runtime bên phải. Đồng thời cả hai nút đều đang hiện.
+
+Cần một action theo dispatchState: chỉ hiện Pause khi mở, Resume khi tạm dừng, hoặc trạng thái unavailable khi chưa biết. Không suy đoán dispatch state từ số task.
+
+P1 — Apps chưa thể hiện rõ chức năng quản lý
+
+Trong ảnh, card executor chỉ chứa thông tin; không thấy các hành động như Test Connection, Enable, Disable hay mở Adapter Details.
+
+Không thể kết luận backend thiếu các lệnh đó. Nhưng nếu Apps Center đã có registry commands, chúng cần được thể hiện theo capability và permission thực. Không bổ sung nút giả.
+
+P1 — System diagnostics đặt sai tầng UI
+
+Các trường journal events, journal headSeq, projection eventSeq, journal writer, generatedAt có giá trị khi debug, nhưng chiếm một phần đáng kể diện tích Apps.
+
+Nên chuyển sang Diagnostics dạng mở rộng khi cần. Trang Apps chính ưu tiên registry, loại adapter, availability, capabilities và hành động.
+
+P1 — Executor cards thiếu phân cấp thông tin
+
+Hiện capability, budget, tasks và health được trình bày như các dòng log. Tên executor chưa đủ nổi bật; trạng thái UNKNOWN khá mờ.
+
+Card nên có tên và loại adapter ở hàng đầu, trạng thái availability rõ ràng, capability chips có thể đọc và Inspector chi tiết khi được chọn.
+
+4. Apps nên khác Agents, Board và Replay như thế nào?
+
+Khu vực
+
+	
+
+Trách nhiệm chính
+
+
+
+
+Apps
+
+	
+
+Quản lý adapter, provider, executor registration, capabilities và connectivity
+
+
+
+
+Agents
+
+	
+
+Quan sát executor đang tham gia execution và các exchanges thực
+
+
+
+
+Board
+
+	
+
+Theo dõi goal/task và điều khiển công việc
+
+
+
+
+Graph
+
+	
+
+Quan hệ điều phối và thực thi
+
+
+
+
+Replay
+
+	
+
+Xem lại trạng thái tại từng event sequence
+
+Apps không nên trở thành một bảng tổng hợp journal thứ hai.
+
+Về hướng phát triển, có thể tham khảo cách VS Code Extensions phân biệt danh sách extension, chi tiết, trạng thái Enabled/Disabled và hành động cài đặt/quản lý. AXIOREN cần thêm yếu tố runtime adapter và permission, nhưng chỉ dùng những thao tác mà backend thật đã hỗ trợ.
+
+5. Cấu trúc Apps Center đề xuất
+
+Apps & Executors
+
+Minh họa layout
+
+All adapters
+Executors
+Providers
+Extensions
+
+Hub Orchestrator
+
+External service adapter
+
+Health unknown
+
+dag
+review
+worktree
+budget-run
+
+Thông tin kết nối, supported capabilities và diagnostics mở khi chọn card.
+
+DSH Agent Loop
+
+Headless CLI executor
+
+Last task: succeeded
+
+shell
+fs-write
+single-file
+Wireframe minh họa cách tổ chức thông tin có trong screenshot, không phải giao diện đã triển khai hoặc health được xác minh trực tiếp.
+
+Không cần biến Apps Center thành marketplace ngay. Trước tiên hãy làm tốt registry, capability discovery và quản lý kết nối thực.
+
+6. Accessibility và acceptance
+
+Light theme khá ổn về nền và đường viền card. Tuy vậy, nhãn phụ và một số trạng thái khá nhỏ. Tỷ lệ contrast, focus và hit target cần được kiểm tra bằng browser.
+
+ID
+
+	
+
+Ưu tiên
+
+	
+
+Điều kiện PASS
+
+
+
+
+UX-55-01
+
+	
+
+P0
+
+	
+
+Banner và KPI có state semantics nhất quán; historical event có nhãn
+
+
+
+
+UX-55-02
+
+	
+
+P0
+
+	
+
+Dispatch chỉ có một action khả dụng tương ứng với dispatchState
+
+
+
+
+UX-55-03
+
+	
+
+P1
+
+	
+
+Tách rõ Enabled/Disabled khỏi Healthy/Offline/Unknown
+
+
+
+
+UX-55-04
+
+	
+
+P1
+
+	
+
+Health không bị suy diễn từ task success
+
+
+
+
+UX-55-05
+
+	
+
+P1
+
+	
+
+Adapter cards mở contextual detail và chỉ hiện thao tác backend hỗ trợ
+
+
+
+
+UX-55-06
+
+	
+
+P1
+
+	
+
+System journal metadata chuyển sang Diagnostics
+
+
+
+
+UX-55-07
+
+	
+
+P1
+
+	
+
+Card có hierarchy và capability labels dễ đọc
+
+
+
+
+UX-55-08
+
+	
+
+P1
+
+	
+
+Playwright click-through Test/Enable/Disable nếu các lệnh đó có thật
+
+
+
+
+UX-55-09
+
+	
+
+P1
+
+	
+
+Contrast AA, keyboard, focus, hit targets và Dark/Light regression PASS
+
+7. Lưu ý về baseline
+
+Screenshot có generatedAt = 2026-11-17, trong khi các báo cáo phát triển trước đó đã mô tả một Apps Registry mới hơn và dispatch toggle duy nhất.
+
+Vì vậy, đây có thể là ảnh của một build cũ. Không nên giao coding agent sửa lại những lỗi đã được khắc phục ở HEAD mới. Trước khi triển khai, cần đối chiếu screenshot với Git HEAD, build provenance và runtime UI hiện hành.
+
+Đây cũng là lý do không nên lấy 150 vòng chấm điểm trên những ảnh không đổi làm thước đo cải thiện chất lượng.
+
+8. Final Verdict — REVIEW-55
+
+Graph With Data Light
+
+6.8/10
+REVIEW-53
+
+Apps With Data Light
+
+6.2/10
+REVIEW-55
+
+REVIEW-55: CONDITIONAL PASS về khả năng trình bày executor data; chưa đủ bằng chứng từ ảnh để nghiệm thu chức năng quản lý Apps.
+
+Quyết định: Tiếp tục REVIEW-56 với apps-with-data-dark.png, sau đó hợp nhất các phát hiện thành một remediation goal theo HEAD hiện tại.
+
+Ưu tiên state correctness và các command thực trước, tiếp theo là tái cấu trúc Apps/Inspector/Diagnostics. Giữ nguyên canonical journal, một orchestration owner và core IDE-agnostic.
+
+Mục tiêu chất lượng 9.5/10 chỉ nên được chấm trên bản đã sửa, có execution thật và kiểm thử tương tác, không phải trên cùng một bộ screenshot lịch sử.

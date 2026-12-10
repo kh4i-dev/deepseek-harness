@@ -1,0 +1,235 @@
+AXIOREN-REVIEW-37 — Workspace Light UI/UX Evaluation
+CONDITIONAL PASS — 6.3/10
+
+Verdict: Workspace Light tốt hơn rõ rệt so với Sidebar Panel ở REVIEW-35/36. AXIOREN đã có vùng làm việc riêng, navigation hợp lý hơn và Inspector được tách khỏi nội dung chính.
+
+Tuy nhiên, giao diện vẫn giống một bảng điều khiển kỹ thuật đang phát triển hơn là một sản phẩm AI Agent hoàn thiện.
+
+1. Bảng chấm điểm
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.5/10
+
+	
+
+Header, tabs, Board và Inspector được phân cấp rõ hơn
+
+
+
+
+Clarity
+
+	
+
+6.5/10
+
+	
+
+Hiểu được đang ở Board, nhưng chưa rõ nên làm gì tiếp
+
+
+
+
+Information density
+
+	
+
+5.0/10
+
+	
+
+Dữ liệu ít là hợp lý vì 0 goals, nhưng empty state chưa tận dụng không gian
+
+
+
+
+Information architecture
+
+	
+
+7.0/10
+
+	
+
+Direct/Orchestrate và các tab Work/Board/Graph/Review/Agents được tổ chức tốt
+
+
+
+
+Accessibility
+
+	
+
+5.5/10
+
+	
+
+Nhãn phụ rất nhỏ, contrast cần đo, controls cần kiểm thử
+
+
+
+
+Light theme
+
+	
+
+7.0/10
+
+	
+
+Sạch, trung tính, có cảm giác phần mềm desktop
+
+So sánh ba vòng đánh giá
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+R35 · Panel Light
+R36 · Panel Dark
+R37 · Workspace Light
+R35 · Panel Light: Điểm UI/UX 4/10
+R36 · Panel Dark: Điểm UI/UX 4.1/10
+R37 · Workspace Light: Điểm UI/UX 6.3/10
+Điểm đánh giá chủ quan từ screenshot, không phải kết quả đo usability hoặc WCAG.
+2. Những gì đã cải thiện
+
+Thay đổi lớn nhất là kiến trúc bố cục.
+
+Trước đây, Board, Graph và trạng thái agent bị nhồi trong sidebar rộng khoảng 266px. Ở REVIEW-37, phần chính đã được dành cho AXIOREN Workspace, có tabs riêng và một Inspector ở bên phải.
+
+Đây là hướng đúng. Sidebar giờ chủ yếu làm navigation, còn trung tâm dành cho công việc và dữ liệu của agents.
+
+Ngoài ra, empty state “Chưa có goal nào” phản ánh đúng hệ thống hiện chưa có goal. Không sử dụng dữ liệu giả để làm giao diện trông đông đúc là một điểm cộng.
+
+3. Các vấn đề còn lại
+
+P0 — Empty state chưa có hành động chính
+
+Dòng “Mở tab Work để tạo goal đầu tiên” chỉ là hướng dẫn bằng chữ. Nên có nút Create first goal đưa người dùng tới Work và focus composer.
+
+Đây là thay đổi có giá trị nhất cho screenshot này.
+
+P0 — Pause và Resume cùng xuất hiện
+
+Hai nút Pause dispatch và Resume dispatch nằm cạnh nhau. Đây là dấu hiệu dễ gây hiểu nhầm về authoritative dispatch state. Cần chỉ hiện hành động hợp lệ, hoặc vô hiệu hóa cả hai khi chưa có runtime state đáng tin cậy.
+
+P1 — Vẫn lộ debug metadata
+
+Dòng projection-v1+events (một nguồn — UI không tự tính) và 0 executor ✓ khớp không cần xuất hiện trong Board thông thường. Chuyển sang Diagnostics, giữ lại số goals/tasks và trạng thái kết nối.
+
+P1 — Inspector đang chiếm không gian nhưng không có dữ liệu
+
+Khi chưa chọn task và không có goal, có thể thu gọn Inspector hoặc hiển thị hướng dẫn onboarding ngắn. Khi người dùng chọn task, Inspector mở lại theo ngữ cảnh.
+
+P1 — Branding vẫn còn hai hệ thống
+
+AXIOREN xuất hiện trong main header nhưng sidebar vẫn ghi DSH Local Build. Cần xác minh đây có phải build developer/legacy shell hay không. Nếu là product profile, nên dùng một thương hiệu thống nhất.
+
+4. So với VS Code, Cursor và Windsurf
+
+Workspace này đã gần cách tổ chức của các developer tools hiện đại hơn sidebar cũ: có navigation, main content và Inspector.
+
+Tuy nhiên, Visual Studio Code, Cursor và Windsurf thường làm rõ hành động tiếp theo ngay từ màn hình chưa có công việc. AXIOREN hiện mới thông báo không có goal, chưa dẫn người dùng tạo và thực thi goal một cách trực tiếp.
+
+Không cần sao chép toàn bộ layout của các ứng dụng đó. AXIOREN có một lợi thế riêng là orchestration, Graph và Review; nên tối ưu quanh goal lifecycle và agent execution, không biến thành IDE truyền thống.
+
+5. Yêu cầu sửa trong vòng tiếp theo
+
+Mình đề xuất giữ phạm vi nhỏ, không mở một redesign mới:
+
+Mã
+
+	
+
+Acceptance
+
+
+
+
+UX-01
+
+	
+
+Empty Board có CTA tạo goal, click chuyển đúng Work
+
+
+
+
+UX-02
+
+	
+
+Dispatch chỉ có một hành động hợp lệ theo state
+
+
+
+
+UX-03
+
+	
+
+Debug metadata được chuyển sang Diagnostics
+
+
+
+
+UX-04
+
+	
+
+Empty Inspector được thu gọn hoặc có onboarding hữu ích
+
+
+
+
+UX-05
+
+	
+
+Product branding thống nhất theo đúng profile
+
+
+
+
+UX-06
+
+	
+
+Playwright kiểm tra keyboard/focus/accessible names và text contrast
+
+
+
+
+UX-07
+
+	
+
+Screenshot Light/Dark cùng HEAD và profile, cả empty state và một goal thực
+
+Không bắt coding agent sửa mọi vấn đề trước REVIEW-38. Ưu tiên UX-01 và UX-02 vì ảnh hưởng trực tiếp tới khả năng thao tác và độ tin cậy của trạng thái.
+
+6. Kết luận REVIEW-37
+
+Workspace Light: CONDITIONAL PASS — 6.3/10. Đây là một bước cải thiện thực chất so với panel 4.0/10, đặc biệt ở information architecture.
+
+Có thể tiếp tục REVIEW-38 với workspace-dark.png để so sánh theme, nhưng cần chấm cùng một tiêu chí và không quy một empty workspace hợp lệ thành lỗi chỉ vì màn hình trống.
+
+Quyết định sản phẩm: Giữ cấu trúc workspace hiện tại, cải thiện empty-state UX, dispatch controls và branding. Không quay lại sidebar panel cũ, cũng không mở thêm vòng redesign toàn diện.

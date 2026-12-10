@@ -1,0 +1,328 @@
+AXIOREN-REVIEW-43 — Workspace Board Light UI/UX
+CONDITIONAL PASS — 6.1/10
+
+Verdict: Board Light có cấu trúc hợp lý và dễ nhận biết là nơi theo dõi Goals/Tasks. Tuy nhiên, trải nghiệm quản lý công việc chưa đủ hoàn thiện: các điều khiển dispatch bị lặp, thông tin runtime trùng nhau và empty state chưa giúp người dùng bắt đầu thao tác.
+
+Điểm 6.1/10 thấp hơn Work Light ở REVIEW-41 (6.5/10), chủ yếu do khả năng tương tác, không phải vì giao diện ít dữ liệu.
+
+1. UI/UX Scorecard
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.5
+
+	
+
+Board có khu vực riêng, nhưng thiếu một primary action
+
+
+
+
+Clarity
+
+	
+
+6.0
+
+	
+
+Hiểu được chưa có goal; các trạng thái điều phối chưa rõ
+
+
+
+
+Information density
+
+	
+
+5.5
+
+	
+
+Empty state hợp lệ, nhưng các thông tin còn lại bị lặp
+
+
+
+
+Information architecture
+
+	
+
+7.0
+
+	
+
+Work → Board → Graph → Review có vai trò tương đối rõ
+
+
+
+
+Accessibility
+
+	
+
+5.0
+
+	
+
+Nhiều nhãn nhỏ, controls sát nhau; cần đo contrast
+
+
+
+
+Light theme
+
+	
+
+7.0
+
+	
+
+Sạch, dễ nhìn, nhưng thiếu phân cấp thị giác mạnh
+
+So sánh các màn hình Light của Workspace
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Workspace
+Work
+Board
+Workspace: Điểm 6.3/10
+Work: Điểm 6.5/10
+Board: Điểm 6.1/10
+
+Điểm reviewer từ ảnh tĩnh, chưa phải usability test.
+
+2. Những vấn đề cần ưu tiên
+
+P0 — Dispatch controls xuất hiện bốn lần
+
+Pause dispatch và Resume dispatch xuất hiện cả ở đầu Board và trong Runtime panel bên phải.
+
+Từ ảnh chưa xác định được trạng thái enable/disable, nhưng việc hiển thị hai cặp thao tác cùng chức năng là không cần thiết. Chỉ nên có một vị trí điều khiển, và hành động phải theo authoritative dispatch state.
+
+P0 — Empty state thiếu CTA
+
+Hộp “Chưa có goal nào” đã truyền đạt đúng trạng thái, nhưng người dùng phải tự tìm tab Work.
+
+Thêm nút Create first goal điều hướng tới Work và focus Goal Composer thật.
+
+P1 — Thống kê Runtime bị trùng lặp
+
+Sáu chỉ số goals/tasks/running/done/blocked/failed xuất hiện ở header và panel phải, rồi lại có dòng tóm tắt trong Board.
+
+Chỉ cần một cụm KPI gọn. Panel phải nên dành cho Inspector của goal/task được chọn, không lặp lại cùng dữ liệu.
+
+P1 — Lộ thông tin kỹ thuật
+
+Dòng projection-v1+events (một nguồn — UI không tự tính) và 0 executor ✓ khớp là thông tin phục vụ debug.
+
+Giữ tính chính xác của dữ liệu, nhưng chuyển những chi tiết này sang Diagnostics.
+
+3. Board khác gì Work, Graph và Review?
+
+Cách tổ chức hiện tại là phù hợp:
+
+Tab
+
+	
+
+Vai trò nên thể hiện
+
+
+
+
+Work
+
+	
+
+Tạo goal, mô tả mục tiêu và thiết lập execution
+
+
+
+
+Board
+
+	
+
+Theo dõi goal/task, trạng thái, tiến độ và điều khiển công việc
+
+
+
+
+Graph
+
+	
+
+Xem quan hệ điều phối, executor, dependency và execution evidence
+
+
+
+
+Review
+
+	
+
+Kiểm tra verify/review, artifact và verdict
+
+
+
+
+Agents
+
+	
+
+Xem executor, capability, health và hoạt động
+
+Điều chưa thể đánh giá từ ảnh này là Board khi có nhiều goals và tasks. Hiện tất cả đều bằng 0, nên không có cơ sở để kết luận task cards, grouping, filtering hay drill-down hoạt động tốt hoặc kém.
+
+Không nên bắt AXIOREN tạo dữ liệu giả hoặc một Kanban nhiều cột chỉ để lấp không gian trống.
+
+4. Accessibility và so sánh developer tools
+
+Light theme có độ dễ đọc tương đối tốt, nhưng một số nhãn thống kê nhỏ và tương phản yếu. Focus rings, keyboard navigation, accessible names và kích thước vùng nhấn phải được đo bằng trình duyệt.
+
+So với các Task/Explorer panels của Visual Studio Code hay workflow views trong Cursor, Board này có lợi thế là tách riêng nhiệm vụ orchestration, nhưng còn thiếu điểm vào hành động và contextual details.
+
+AXIOREN không nhất thiết phải trở thành Kanban truyền thống. Với agent orchestration, một Board tốt nên cho phép người dùng nhanh chóng trả lời: goal nào đang chạy, task nào bị chặn, ai thực thi, vì sao, và tôi cần làm gì tiếp theo?
+
+5. Acceptance đề xuất cho coding agent
+
+Mã
+
+	
+
+Ưu tiên
+
+	
+
+Điều kiện PASS
+
+
+
+
+UX-43-01
+
+	
+
+P0
+
+	
+
+Chỉ một control dispatch hợp lệ, không lặp ở hai vị trí
+
+
+
+
+UX-43-02
+
+	
+
+P0
+
+	
+
+Empty Board có CTA mở đúng Work composer
+
+
+
+
+UX-43-03
+
+	
+
+P1
+
+	
+
+KPI không hiển thị trùng lặp không cần thiết
+
+
+
+
+UX-43-04
+
+	
+
+P1
+
+	
+
+Debug projection metadata chuyển vào Diagnostics
+
+
+
+
+UX-43-05
+
+	
+
+P1
+
+	
+
+Inspector theo goal/task được chọn, empty state gọn
+
+
+
+
+UX-43-06
+
+	
+
+P1
+
+	
+
+Playwright kiểm tra Board với 0, 1 và nhiều task có dữ liệu thật
+
+
+
+
+UX-43-07
+
+	
+
+P1
+
+	
+
+Keyboard, contrast AA, accessible names và responsive PASS
+
+Thay đổi nâng điểm nhiều nhất: hợp nhất điều khiển dispatch và biến empty Board thành một điểm khởi đầu có thể thao tác thật.
+
+6. Final Verdict
+
+Work Light · REVIEW-41
+
+6.5/10
+Goal creation
+
+Board Light · REVIEW-43
+
+6.1/10
+Goal/task tracking
+
+REVIEW-43: CONDITIONAL PASS. Cấu trúc Board phù hợp và empty state trung thực, nhưng primary actions, controls và contextual information chưa được tổ chức tối ưu.
+
+Cho phép tiếp tục REVIEW-44 với workspace-board-dark.png. Các phát hiện về dispatch, KPI và empty state nên gộp vào backlog UI chung; không cần mở một vòng redesign riêng cho Board.
+
+Quyết định sản phẩm: Giữ kiến trúc Board hiện tại. Ưu tiên state correctness, discoverability và tương tác trên task thật hơn là thêm nhiều card hoặc hiệu ứng trang trí.

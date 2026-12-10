@@ -1,0 +1,321 @@
+AXIOREN-REVIEW-48 — Workspace Review Dark UI/UX
+CONDITIONAL PASS — 5.0/10
+
+Verdict: Review Dark giữ được cấu trúc điều hướng của bản Light nhưng chưa tạo được trải nghiệm kiểm chứng kết quả rõ ràng. Màu nền phù hợp với developer tool, song nội dung quá ít, các nhãn phụ chưa nổi bật và Runtime Inspector chiếm diện tích mà không cung cấp thông tin review hữu ích.
+
+So với REVIEW-47 (Light: 5.2/10), Dark giảm nhẹ xuống 5.0/10.
+
+Đây là đánh giá giao diện khi chưa có goal, không phải đánh giá chất lượng verification/review engine.
+
+1. UI/UX Scorecard
+
+Tiêu chí
+
+	
+
+Light R47
+
+	
+
+Dark R48
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+4.5
+
+	
+
+4.5
+
+	
+
+Nội dung bị dồn thành hai dòng nhỏ ở góc trên
+
+
+
+
+Clarity
+
+	
+
+6.0
+
+	
+
+5.5
+
+	
+
+Trạng thái rỗng đúng nhưng chưa hướng dẫn tốt
+
+
+
+
+Information density
+
+	
+
+3.5
+
+	
+
+3.5
+
+	
+
+Không gian trống nhiều; thiếu nội dung onboarding hữu ích
+
+
+
+
+Information architecture
+
+	
+
+7.0
+
+	
+
+7.0
+
+	
+
+Review có vị trí hợp lý trong Orchestrate
+
+
+
+
+Accessibility
+
+	
+
+5.0
+
+	
+
+4.5
+
+	
+
+Metadata và nhãn phụ khá nhỏ, cần đo contrast
+
+
+
+
+Theme quality
+
+	
+
+7.0
+
+	
+
+7.0
+
+	
+
+Nền tối nhất quán, tương đối dễ chịu
+
+Review Light so với Dark
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Review Light · R47
+Review Dark · R48
+Review Light · R47: Điểm UI/UX 5.2/10
+Review Dark · R48: Điểm UI/UX 5/10
+Điểm đánh giá chủ quan từ screenshot; chưa có kiểm thử người dùng hoặc xác nhận WCAG.
+2. Những vấn đề quan sát được
+
+P0 — Empty state chưa có cấu trúc
+
+Nội dung chỉ gồm 0/0 goal có verdict và chưa có goal nào để review.
+
+Hai dòng này nằm sát góc trên, không có heading chính, mô tả chức năng hoặc hành động tiếp theo. Nên dùng empty-state component chung với Work, Board và Graph.
+
+P1 — Metadata kỹ thuật cạnh thông tin người dùng
+
+Cụm projection-v1+events (một nguồn — UI không tự tính) vẫn hiển thị ngay trong Review.
+
+Đây là thông tin dành cho Diagnostics. Khi chưa có goal, thông báo “Chưa có kết quả để kiểm tra” sẽ hữu ích hơn.
+
+P1 — Runtime panel chưa đúng ngữ cảnh Review
+
+Panel phải có sáu counters đều bằng 0, hai nút Pause/Resume và phần goal gần đây cũng trống.
+
+Khi người dùng đang ở Review, Inspector nên ưu tiên verdict, verification, review evidence và artifact của mục được chọn. Nếu chưa có mục nào, có thể thu gọn.
+
+P1 — Typography Dark chưa đủ phân cấp
+
+Heading Review ở navigation rõ ràng, nhưng nội dung chính lại không có heading cùng cấp. Các đoạn chữ nhỏ, màu phụ và vị trí quá sát phần trên khiến trang thiếu điểm nhìn.
+
+Cần kiểm tra semantic text tokens, không chỉ tăng độ sáng toàn bộ giao diện.
+
+3. Dark Theme có tốt hơn Light cho Review không?
+
+Về tiềm năng thì có, nhưng chưa thể hiện trong ảnh hiện tại.
+
+Dark Theme phù hợp cho việc đọc diff, trace, logs, review history và các trạng thái FAILED/BLOCKED. Nó có thể giúp các vùng bằng chứng và thay đổi mã nguồn nổi bật hơn.
+
+Tuy nhiên, trong screenshot chưa có bất kỳ review item hay diff nào. Vì thế chưa thể kết luận Dark Theme sẽ tốt hơn hay kém hơn Light khi sử dụng thật.
+
+So với các giao diện Pull Request của GitHub hoặc diff/review của Visual Studio Code, Review hiện mới có navigation và trạng thái rỗng; chưa có dữ liệu để kiểm tra chiều sâu thao tác.
+
+4. Accessibility trong Dark Mode
+
+Các vấn đề cần đo thực tế gồm:
+
+Tương phản metadata và empty-state text.
+
+Độ rõ của active/inactive navigation.
+
+Focus ring và keyboard traversal.
+
+Accessible names của các dispatch controls.
+
+Kích thước vùng tương tác.
+
+Khả năng phân biệt trạng thái review mà không dựa riêng vào màu.
+
+Từ ảnh tĩnh, không thể khẳng định vi phạm WCAG. Đặc biệt, nội dung ít hoặc màn hình trống không tự động là lỗi accessibility.
+
+5. Chỉ thị cho coding agent
+
+Không mở một redesign riêng cho Review Dark. Gộp phát hiện này vào backlog chung của AXIOREN Workspace.
+
+ID
+
+	
+
+Ưu tiên
+
+	
+
+Acceptance
+
+
+
+
+UX-48-01
+
+	
+
+P0
+
+	
+
+Empty Review có heading, mô tả và CTA dẫn tới Work Composer
+
+
+
+
+UX-48-02
+
+	
+
+P0
+
+	
+
+Phân biệt không có goal, đang chờ review và chưa có verdict theo dữ liệu thật
+
+
+
+
+UX-48-03
+
+	
+
+P1
+
+	
+
+Review Inspector theo task/verdict được chọn
+
+
+
+
+UX-48-04
+
+	
+
+P1
+
+	
+
+Metadata projection chuyển sang Diagnostics
+
+
+
+
+UX-48-05
+
+	
+
+P1
+
+	
+
+Runtime KPI và dispatch controls không lặp vô ích
+
+
+
+
+UX-48-06
+
+	
+
+P1
+
+	
+
+Light/Dark text contrast AA, focus và keyboard PASS
+
+
+
+
+UX-48-07
+
+	
+
+P1
+
+	
+
+E2E với verified/rejected review events thật, không mock verdict
+
+Một thay đổi nâng điểm nhiều nhất
+
+Thiết kế một Empty State System dùng chung cho Work, Board, Graph và Review, nhưng mỗi tab có nội dung và hành động riêng. Như vậy có thể sửa tận gốc nhiều vấn đề đã xuất hiện qua 14 vòng mà không tạo thêm UI architecture.
+
+6. Kết luận REVIEW-48
+
+Review Light · R47
+
+5.2/10
+Conditional Pass
+
+Review Dark · R48
+
+5.0/10
+Conditional Pass
+
+REVIEW-48: CONDITIONAL PASS về kiến trúc điều hướng; chưa đủ bằng chứng nghiệm thu Review khi có dữ liệu.
+
+Cho phép tiếp tục REVIEW-49 với workspace-agents-light.png.
+
+Nhưng sau 14 vòng, các lỗi có tính hệ thống đã khá rõ: empty states yếu, Inspector chưa theo ngữ cảnh, metadata kỹ thuật lộ ra UI, điều khiển dispatch lặp và typography chưa đồng đều giữa Light/Dark.
+
+Quyết định sản phẩm: Hoàn tất đánh giá các surface còn lại một lần, sau đó yêu cầu coding agent sửa theo nhóm nguyên nhân và nghiệm thu bằng ảnh trước/sau cùng dữ liệu execution thật. Không tiếp tục quay vòng 150 lần trên cùng bộ screenshot không thay đổi.

@@ -1,0 +1,43 @@
+{
+  "origin": "http://127.0.0.1:3080",
+  "title": "Axioren",
+  "lang": "en",
+  "appleTitle": "Axioren",
+  "manifestName": "Axioren",
+  "manifestShortName": "AXIO",
+  "leakedVisibleText": [],
+  "brandedVisibleText": [
+    "Axioren",
+    "Axioren",
+    "Axioren"
+  ],
+  "renderedTextSample": [
+    "A",
+    "Axioren",
+    "New Session",
+    "Ctrl",
+    "+",
+    "Alt",
+    "+",
+    "N",
+    "Automation tasks",
+    "Extensions",
+    "More",
+    "Workspaces",
+    "Axioren",
+    "webchat-goal-bridge",
+    "Batch_Video_Factory",
+    "NeNeRouter",
+    "Workspace",
+    "TEST",
+    "SemanticLab",
+    "Shell-TOOL",
+    "Learn ZERO",
+    "Settings",
+    "A",
+    "Axioren",
+    "Preview"
+  ],
+  "lightHash": "72e9bcae9d26df3e",
+  "darkHash": "591ebdab33027c83"
+}

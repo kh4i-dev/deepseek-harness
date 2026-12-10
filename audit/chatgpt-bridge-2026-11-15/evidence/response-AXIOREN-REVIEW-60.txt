@@ -1,0 +1,219 @@
+AXIOREN-REVIEW-60 — Workspace Work · Dark Theme
+UX CONDITIONAL PASS
+
+Round 26/150 · Đánh giá từ screenshot
+
+Work Light · REVIEW-59
+
+6.3/10
+
+Work Dark · REVIEW-60
+
+5.6/10
+
+Nhận định: Dark Mode có nền khá đồng nhất và ít gây chói, nhưng phần quan trọng nhất — Goal Composer — lại thiếu độ nổi bật. AXIOREN đang tạo cảm giác giống một trang cấu hình kỹ thuật hơn là một môi trường làm việc với AI agent.
+
+1. Chấm điểm chi tiết
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.2
+
+	
+
+Header rõ, composer chưa nổi bật
+
+
+
+
+Clarity
+
+	
+
+5.6
+
+	
+
+Thuật ngữ kỹ thuật chiếm vị trí của hướng dẫn
+
+
+
+
+Information density
+
+	
+
+5.0
+
+	
+
+Phần lớn workspace trống
+
+
+
+
+Form usability
+
+	
+
+5.9
+
+	
+
+Có đủ trường cơ bản nhưng thiếu hướng dẫn
+
+
+
+
+Dark Theme contrast
+
+	
+
+5.3
+
+	
+
+Placeholder và chữ phụ quá mờ
+
+
+
+
+Navigation
+
+	
+
+6.5
+
+	
+
+Tabs rõ ràng, Work đang được chọn
+
+2. Đánh giá trực tiếp năm câu hỏi
+
+1. Ấn tượng Dark Theme
+
+Bố cục gọn, nền tối tương đối nhất quán, nhưng chưa có một điểm nhấn thị giác đủ mạnh hướng người dùng đến hành động chính.
+
+2. Dark so với Light
+
+Light Theme ở REVIEW-59 dễ đọc hơn. Dark Theme khiến textarea hòa vào nền, trong khi nhãn complexity, verify độc lập và mô tả R1 → Hub orchestrator đều có kích thước nhỏ.
+
+3. Form fields và nút
+
+Textarea có border nhìn thấy được nhưng placeholder Mô tả goal cần orchestrate... khá mờ. Nút Tạo goal trông disabled, hợp lý khi chưa nhập nội dung, nhưng cần kiểm tra trạng thái sau khi nhập. Nên dùng một primary action nổi bật hơn khi form hợp lệ, thay vì tô sáng liên tục khi không thể submit.
+
+4. Vấn đề Dark Mode cụ thể
+
+Đáng chú ý nhất là chữ mô tả trong textarea, hai dòng trợ giúp phía trên và dưới composer, trạng thái ở sidebar cuối trang và các tab không được chọn. Cần đo tỷ lệ contrast thực tế bằng computed styles, không thể kết luận đạt hay trượt WCAG chỉ từ ảnh.
+
+5. So với Light
+
+Chênh lệch 0.7 điểm đến từ khả năng đọc, không phải kiến trúc. Hai phiên bản cùng chia sẻ các vấn đề về mật độ thông tin và cách tổ chức composer.
+
+3. Những thay đổi nên thực hiện
+
+P0 — Dark form readability
+
+Áp dụng semantic tokens cho textarea, placeholder, labels, descriptions và disabled button. Text thường đạt contrast AA 4.5:1; focus ring phải nhìn rõ. Không đổi màu nền toàn app chỉ để sửa một form.
+
+P1 — Goal Composer như một sản phẩm
+
+Thay POST /goal (same-origin, Peer auth) bằng hướng dẫn người dùng. Thêm 2–3 ví dụ goal có thể điền vào textarea, giải thích complexity và independent verification. Metadata routing chuyển sang Diagnostics hoặc phần thông tin mở rộng.
+
+P1 — Real Current Run
+
+Trong screenshot chưa có mục Current Run với nhiệm vụ thật. Cần kiểm thử có task RUNNING và VERIFIED, hiển thị progress, current executor, event timeline và verify/review theo canonical projection, không bịa dữ liệu.
+
+4. Acceptance criteria
+
+Gate
+
+	
+
+Điều kiện PASS
+
+
+
+
+R60-A01
+
+	
+
+0 WCAG AA contrast failures trên các text đang audit
+
+
+
+
+R60-A02
+
+	
+
+Composer nhập được, nút Create Goal kích hoạt đúng và submit thật
+
+
+
+
+R60-A03
+
+	
+
+Keyboard navigation và accessible labels hoạt động
+
+
+
+
+R60-A04
+
+	
+
+Dark/Light cùng hành vi, không regression
+
+
+
+
+R60-A05
+
+	
+
+Goal RUNNING/VERIFIED hiển thị đúng dữ liệu thực
+
+
+
+
+R60-A06
+
+	
+
+Pause/Resume được trình bày theo canonical dispatchState
+
+
+
+
+R60-A07
+
+	
+
+Playwright E2E, console errors = 0, có screenshot đối chiếu
+
+5. Quyết định tiếp theo
+
+REVIEW-60: UX CONDITIONAL PASS — CONTINUE.
+
+Không có căn cứ từ ảnh này để đánh giá lại chất lượng backend hoặc kết luận Current Run đã hoàn thiện.
+
+Đề nghị coding agent tiếp tục REVIEW-61 theo kế hoạch, nhưng không dùng việc lặp lại screenshot làm thước đo tiến độ. Sau vòng đánh giá các bề mặt hiện có, cần tổng hợp các lỗi trùng nhau thành một backlog remediation và chạy lại với goal thực. Chỉ nâng điểm khi sửa đổi hiển thị rõ và tương tác được kiểm chứng.

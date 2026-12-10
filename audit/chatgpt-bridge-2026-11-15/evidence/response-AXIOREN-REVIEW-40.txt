@@ -1,0 +1,281 @@
+AXIOREN-REVIEW-40 — Mode Direct Dark UI/UX Evaluation
+UX FAIL — 5.1/10
+
+Verdict: Dark Theme của Mode Direct kém Light Theme (5.9/10) về khả năng sử dụng, dù bố cục và thương hiệu AXIOREN khá nhất quán.
+
+Lỗi nghiêm trọng nhất trong ảnh là nút “Mở Conversation” gần như không đọc được: nền nút trắng nhưng chữ rất nhạt, khiến hành động chính của màn hình gần như biến mất.
+
+1. Bảng chấm điểm
+
+Tiêu chí
+
+	
+
+Light R39
+
+	
+
+Dark R40
+
+	
+
+Đánh giá
+
+
+
+
+Visual hierarchy
+
+	
+
+6.5
+
+	
+
+5.5
+
+	
+
+Header rõ nhưng CTA mất điểm nhấn
+
+
+
+
+Clarity
+
+	
+
+6.0
+
+	
+
+5.5
+
+	
+
+Mô tả đọc được, hành động chính không rõ
+
+
+
+
+Information density
+
+	
+
+4.5
+
+	
+
+4.5
+
+	
+
+Vùng trung tâm vẫn quá ít nội dung hữu ích
+
+
+
+
+Information architecture
+
+	
+
+5.5
+
+	
+
+5.5
+
+	
+
+Vẫn là trang trung gian trước Conversation
+
+
+
+
+Accessibility
+
+	
+
+5.5
+
+	
+
+3.5
+
+	
+
+CTA tương phản rất kém; chữ phụ nhỏ
+
+
+
+
+Theme quality
+
+	
+
+7.5
+
+	
+
+6.0
+
+	
+
+Nền tối đồng bộ, semantic button colors có vấn đề
+
+So sánh Direct Light và Dark
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Direct Light
+Direct Dark
+Direct Light: Điểm UI/UX 5.9/10
+Direct Dark: Điểm UI/UX 5.1/10
+2. Những vấn đề phát hiện
+
+P0 — Primary CTA gần như vô hình
+
+Nút Mở Conversation có nền trắng và chữ trắng/nhạt theo quan sát từ ảnh. Đây là lỗi nghiêm trọng vì người dùng không thể dễ dàng nhận biết hành động quan trọng nhất.
+
+Cần sửa semantic tokens cho primary button và kiểm tra cả normal, hover, focus, disabled.
+
+P1 — Direct vẫn chưa cho người dùng chat trực tiếp
+
+Chọn Direct nhưng phải nhấn thêm Mở Conversation. Đây là vấn đề information architecture đã ghi nhận ở REVIEW-39.
+
+Nên điều hướng thẳng vào Conversation composer hiện có, không tạo chat engine thứ hai.
+
+P1 — Runtime Inspector sai trọng tâm
+
+Các thống kê goal/task lặp lại giữa header và panel bên phải. Pause dispatch và Resume dispatch cũng xuất hiện trong Direct Mode, mặc dù đây chủ yếu là chức năng Orchestrate.
+
+Nên hiển thị session, model, permission và công cụ của phiên Direct đang hoạt động; chỉ hiển thị dữ liệu có thật.
+
+P1 — Typography và nội dung vẫn nặng tính kỹ thuật
+
+Các mô tả như command API của bridge, Conversation của shell thích hợp với developer diagnostics hơn là một màn hình dành cho người sử dụng.
+
+Màu chữ chính của Dark Theme tương đối rõ, nhưng nhãn phụ trong panel và chip thống kê vẫn cần kiểm tra tương phản.
+
+3. Dark Mode có tốt hơn Light không?
+
+Không, ở màn hình này Light tốt hơn.
+
+Dark Theme có những điểm đúng: nền đồng nhất, brand AXIOREN rõ, Direct/Orchestrate dễ phân biệt và layout không bị vỡ. Tuy nhiên, lỗi primary button khiến trải nghiệm giảm mạnh.
+
+So với Cursor, Windsurf hoặc giao diện chat trong Visual Studio Code, AXIOREN cần đưa người dùng tới điểm nhập lệnh nhanh hơn. Không gian chính đang dành quá nhiều diện tích cho giải thích thay vì thao tác.
+
+Accessibility về focus ring, keyboard navigation và tên điều khiển chưa thể nghiệm thu từ screenshot. Đặc biệt cần đo WCAG AA cho nút Conversation, nhãn phụ và các trạng thái button.
+
+4. Chỉ thị cho coding agent sau REVIEW-40
+
+Mã
+
+	
+
+Ưu tiên
+
+	
+
+Acceptance
+
+
+
+
+UX-40-01
+
+	
+
+P0
+
+	
+
+Primary CTA Dark có contrast đạt AA và chữ đọc rõ
+
+
+
+
+UX-40-02
+
+	
+
+P0
+
+	
+
+Chuyển Direct vào Conversation thật, focus composer, giữ session continuity
+
+
+
+
+UX-40-03
+
+	
+
+P1
+
+	
+
+Direct Inspector hiển thị thông tin session/model/tool theo ngữ cảnh
+
+
+
+
+UX-40-04
+
+	
+
+P1
+
+	
+
+Không hiện hai dispatch controls như hai hành động khả dụng
+
+
+
+
+UX-40-05
+
+	
+
+P1
+
+	
+
+Rút gọn nội dung kỹ thuật thành hướng dẫn người dùng
+
+
+
+
+UX-40-06
+
+	
+
+P1
+
+	
+
+Playwright kiểm tra contrast, focus, keyboard, routing và Light/Dark
+
+Thay đổi có tác động lớn nhất: sửa primary CTA trong Dark Theme. Sau đó hợp nhất navigation để Direct đưa vào composer thật.
+
+Không cần tạo thêm UI framework, chat engine hay redesign toàn bộ workspace.
+
+5. Verdict cuối
+
+REVIEW-39 · Light
+
+5.9/10
+Conditional Pass
+
+REVIEW-40 · Dark
+
+5.1/10
+UX Fail
+
+REVIEW-40: Dark Theme FAIL ở khả năng nhận biết primary action; Information Architecture chưa thay đổi so với Light.
+
+Cho phép tiếp tục REVIEW-41 với workspace-work-light.png để đánh giá màn hình Work — nơi người dùng thực sự tạo goal. Không cần lặp lại lỗi Direct trong từng vòng tiếp theo; hãy gom chúng vào cùng backlog UX theo root cause, rồi sửa và đo lại trên một build mới.

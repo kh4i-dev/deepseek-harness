@@ -1,0 +1,445 @@
+AXIOREN-REVIEW-27 — G2 Structured stdio Acceptance
+G2 STEP 1 CORE PASS
+
+Quyết định: ACCEPT G2 STEP 1, tiếp tục đóng G1.4 Product E2E trước khi mở rộng G2 telemetry/journaling.
+
+Theo báo cáo và ảnh tại Round 36, AXIOREN đã có một bước tiến quan trọng: Native WorkerHost không chỉ tạo và dừng Windows subprocess mà đã có thể gửi input, nhận output có cấu trúc và kiểm soát I/O theo worker identity.
+
+9/9
+New stdio tests
+106/106
+Native runtime tests
+113/113
+Reported combined tests
+1. Q1 — G2 STEP 1 đã PASS chưa?
+
+PASS trong phạm vi Structured stdio Core. Chưa phải toàn bộ G2 COMPLETE.
+
+Năng lực
+
+	
+
+Verdict
+
+
+
+
+Atomic Job spawn với piped stdio
+
+	
+
+PASS theo báo cáo
+
+
+
+
+Typed JSONL input/output
+
+	
+
+PASS
+
+
+
+
+Partial-frame buffering
+
+	
+
+PASS
+
+
+
+
+Stale lease → zero writes
+
+	
+
+PASS
+
+
+
+
+stdout/stderr separation
+
+	
+
+PASS theo implementation
+
+
+
+
+Bounded queue và overflow detection
+
+	
+
+PASS trong test flood
+
+
+
+
+Write timeout
+
+	
+
+Đã triển khai, cần fault-injection sâu hơn
+
+
+
+
+Stream cancellation/cleanup
+
+	
+
+PASS trong các kịch bản đã thử
+
+
+
+
+Process crash giữa frame
+
+	
+
+PASS
+
+
+
+
+Canonical frame-event integration
+
+	
+
+PENDING
+
+
+
+
+Full application E2E
+
+	
+
+PENDING
+
+Có hai điểm nên đưa vào regression tiếp theo: timeout không được để một native write hoàn thành muộn sang sai attempt; và reader overflow phải có trạng thái rõ ràng, không để process tiếp tục chạy nhưng mất toàn bộ khả năng quan sát output.
+
+2. Q2 — Có nên journal toàn bộ stdout frames?
+
+Không. Chọn phương án Hybrid Event Persistence.
+
+Canonical journal chỉ nên ghi sự kiện có ý nghĩa đối với lifecycle và execution, không lưu toàn bộ nội dung stdout/stderr hoặc mọi frame.
+
+Loại dữ liệu
+
+	
+
+Nơi lưu
+
+
+
+
+Worker started/exited/lost
+
+	
+
+Canonical journal
+
+
+
+
+Frame protocol error, overflow, EOF, timeout
+
+	
+
+Canonical journal khi ảnh hưởng trạng thái thực thi
+
+
+
+
+Tool request/result có ý nghĩa execution
+
+	
+
+Canonical metadata/event có kiểm soát
+
+
+
+
+Raw stdout/stderr
+
+	
+
+Bounded stream buffer hoặc artifact store riêng có chính sách retention
+
+
+
+
+Token/byte counters, duration, I/O diagnostics
+
+	
+
+Derived telemetry / Observability
+
+
+
+
+Secrets và raw sensitive payload
+
+	
+
+Không lưu mặc định
+
+Mỗi event quan trọng chỉ cần correlation IDs, sequence, frame type, kích thước, error/status và artifact reference nếu có.
+
+Không journal tất cả 5.000 frames của flood test: vừa phình JSONL vừa làm tăng chi phí replay và nguy cơ rò dữ liệu.
+
+3. Q3 — Thứ tự ưu tiên
+
+Chọn G1.4 Product E2E trước, sau đó G2 telemetry.
+
+Lý do: backend từng có tình trạng từng package đều PASS nhưng chưa chứng minh production wiring. Cần đóng điều đó ngay, không để tiếp tục tích lũy thêm implementation độc lập.
+
+4. Chỉ thị thực thi tiếp theo
+Writing
+AXIOREN-REVIEW-27 — G2 CORE ACCEPTED / PRODUCT E2E FIRST
+
+Decision: CONTINUE
+Verdict: G2 STEP 1 CORE PASS · G1.4 PRODUCT INTEGRATION PENDING
+Project: E:\Workspace\Projects\Axioren
+Baseline: HEAD hiện tại sau REVIEW-26; xác minh commit thật
+Coding owner: ONE
+Development autonomy: FULL
+
+OBJECTIVE
+
+Đóng G1.4 Product E2E bằng runtime Windows thật, sau đó hoàn thiện G2 structured stdio telemetry và bắt đầu ConPTY nếu các điều kiện đã đạt.
+
+Không tạo journal, execution loop, scheduler hoặc state owner thứ hai.
+
+PHASE A — G1.4 PRODUCT CLOSURE (P0)
+A1. Production Single Writer
+
+Boot AXIOREN host thật trong isolated profile.
+
+Chứng minh Bridge command plane và WorkerHost cùng sử dụng authoritative canonical journal owner.
+
+Ghi xen kẽ:
+
+goal.created
+
+task.started
+
+worker.spawn-requested
+
+worker.running
+
+worker.stopping
+
+worker.exited
+
+Acceptance:
+
+Một append owner và sequence allocator.
+
+Unique, monotonic, gap-free sequence theo contract.
+
+Durable acknowledgement.
+
+Idempotent request/event.
+
+No duplicate process on command replay.
+
+Journal ownership đúng sau restart.
+
+Không có independent writer thứ hai.
+
+A2. Real Windows Worker UI E2E
+
+Dùng subprocess thật, không dùng mocked worker.
+
+Chạy:
+
+UI/Command → WorkerHost → OS Process → Journal → Projection → Board/Graph/Inspector → Observability
+
+Kiểm tra:
+
+Worker RUNNING khi OS xác nhận đang chạy.
+
+STOPPING trong lúc đợi exit.
+
+EXITED chỉ sau observed process termination.
+
+Inspector hiển thị đúng workerId, attemptId và exitCode.
+
+Graph/Replay dùng đúng canonical state theo event sequence.
+
+Observability hiển thị lifecycle spans có correlation IDs thật.
+
+Reload/reconnect không resurrect terminal worker.
+
+Disable Observability không ảnh hưởng execution.
+
+Console errors = 0 trong test path.
+
+Nếu UI chưa có mapping, bổ sung thay đổi nhỏ nhất bằng view-model hiện có. Không dựng dashboard mới.
+
+Exit: A1 + A2 PASS → G1.4 FINAL COMPLETE.
+
+PHASE B — G2 STDIO SAFETY HARDENING
+
+Giữ implementation đã PASS.
+
+Bổ sung fault-injection vào các trường hợp:
+
+Native WriteFile bị block khi pipe đầy.
+
+Timeout xảy ra khi write vẫn pending.
+
+Stop/Cancel xảy ra đồng thời với write.
+
+Reader bị overflow trong khi child tiếp tục phát output.
+
+Child exit giữa JSONL frame.
+
+Stderr chứa dữ liệu nhạy cảm.
+
+Dispose xảy ra khi callback native chưa hoàn thành.
+
+Yêu cầu:
+
+Không release native buffer trước khi I/O completion hoặc cancellation được xác nhận.
+
+Timeout không đồng nghĩa native write đã bị hủy.
+
+Không gửi input muộn sang execution attempt đã bị fencing.
+
+Overflow phải tạo trạng thái rõ ràng, có bounded cleanup.
+
+Không để reader mất quan sát nhưng process vẫn ACTIVE vô thời hạn.
+
+Không có promise/callback double-settlement.
+
+Không tăng handles hoặc bộ nhớ vô hạn.
+
+Acceptance
+
+Real Windows fault-injection PASS.
+
+No native memory lifetime errors.
+
+No stale writes.
+
+No orphan process.
+
+Structured error semantics.
+
+Existing 113 tests không regression.
+
+PHASE C — SELECTIVE FRAME TELEMETRY
+
+Không ghi toàn bộ stdout/stderr vào canonical journal.
+
+Chỉ emit lifecycle/protocol events có ý nghĩa:
+
+worker.input.accepted
+
+worker.frame.invalid
+
+worker.output.overflow
+
+worker.io.timeout
+
+worker.io.eof
+
+worker.protocol.error
+
+Các tên trên chỉ là vocabulary đề xuất. Reuse existing event contracts nếu phù hợp.
+
+Mỗi event có:
+
+workerId
+
+attemptId
+
+leaseGeneration
+
+frame/request correlation ID
+
+byteCount
+
+eventType
+
+errorCode khi có
+
+timestamp có nguồn
+
+Không persist raw payload mặc định.
+
+Canonical writer tiếp tục là bên duy nhất append.
+
+Observability derive counters/spans từ các events đó.
+
+Acceptance
+
+High-volume stdout không phình canonical journal theo từng frame.
+
+Event deduplication đúng.
+
+Replay không bị phụ thuộc vào raw stdout.
+
+Sensitive data không xuất hiện trong telemetry mặc định.
+
+Plugin disabled không ảnh hưởng worker execution.
+
+PHASE D — G2 COMPLETION
+
+Sau A/B/C:
+
+Nghiệm thu một structured CLI subprocess thật.
+
+Typed request/response E2E.
+
+Timeout/cancel/backpressure.
+
+Crash recovery.
+
+Usage và I/O diagnostics có nguồn thật.
+
+Typecheck/build/regression PASS.
+
+Sau G2 Structured stdio PASS, bắt đầu ConPTY adapter với capability discovery; không bắt mọi CLI chuyển sang ConPTY.
+
+DELIVERABLE
+
+Bàn giao:
+
+Exact Git HEAD/tree.
+
+Local commit.
+
+Production journal ownership evidence.
+
+Playwright worker UI screenshots.
+
+Real OS process traces.
+
+G2 I/O failure matrix.
+
+Memory/handle measurements.
+
+Selective telemetry proof.
+
+Relevant regression results.
+
+Known limitations.
+
+EXECUTE → CLOSE G1.4 → HARDEN G2 → INTEGRATE TELEMETRY → VERIFY → COMMIT → CONTINUE.
+
+5. Một lưu ý kỹ thuật cần giữ
+
+Microsoft ghi rõ CancelIoEx không bảo đảm I/O đang chờ chắc chắn bị hủy; operation có thể hoàn thành bình thường trong lúc yêu cầu cancellation đang được xử lý. Vì vậy cần xác nhận completion trước khi giải phóng những vùng nhớ native liên quan. 
+Microsoft Learn
++1
+
+Đây là điểm đáng kiểm thử thêm vì G2 vừa bổ sung anonymous pipes, threadpool reads và Koffi callbacks — trong khi AXIOREN từng gặp lỗi native buffer lifetime.
+
+Chốt REVIEW-27: G2 STEP 1 CORE PASS, nhưng G2 chưa COMPLETE. Ưu tiên G1.4 production E2E → G2 I/O hardening → selective telemetry → ConPTY. Không mở rộng sang multi-worker concurrency khi chưa đóng những đường dữ liệu này.

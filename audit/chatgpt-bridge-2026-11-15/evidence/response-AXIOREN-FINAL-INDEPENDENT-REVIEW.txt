@@ -1,0 +1,292 @@
+# FINAL REVIEW — ChatGPT reply to AXIOREN-FINAL-INDEPENDENT-REVIEW (received 2026-11-26 ~01:23 +07)
+
+AXIOREN — Independent Final Audit
+CONDITIONAL PASS
+
+Chấp nhận có điều kiện ở phạm vi báo cáo · Chưa chứng nhận độc lập
+
+Kết luận: Báo cáo cuối cho thấy AXIOREN đã có nền tảng kỹ thuật đáng kể và quy trình nghiệm thu nghiêm túc hơn các vòng trước. Tuy nhiên, mình chưa thể cấp FINAL PASS độc lập tại HEAD e883d608d54d81d63b56fb80d260fbaf4bdfa442.
+
+Lý do không phải điểm UI thấp. Có ba vấn đề ảnh hưởng trực tiếp đến khả năng chứng nhận:
+
+Chưa đối chiếu trực tiếp checkout, commit, canonical journal và evidence bundle mới nhất.
+
+ARCH-01 còn PARTIAL: chưa chứng minh tuyến dispatcher → DSH AgentLoop service thống nhất quyền điều phối và vòng đời attempt.
+
+ARCH-07 còn BLOCKED: chưa có nghiệm thu chuỗi model thực trong lần kiểm tra này. Đồng thời, 123 lỗi của full Windows web lane cần được phân loại bằng bằng chứng control-run, không chỉ ghi là pre-existing.
+
+Mình đã kiểm tra tài nguyên có thể truy cập trong phiên này. Có các screenshot và một báo cáo audit AXIOREN cũ ngày 15/11/2026, nhưng không tìm thấy bản checkout HEAD mới, results.json, EVIDENCE.md, HANDOFF.md và 20 screenshot Phase D được nêu trong báo cáo cuối. Tìm kiếm repository AXIOREN qua kết nối GitHub cũng chưa trả về repository có thể kiểm tra. Vì vậy mình không thể tuyên bố đã chạy lại test hoặc xác thực hash Git.
+
+1. Ma trận đối chiếu claim
+
+Hạng mục
+
+	
+
+Báo cáo agent
+
+	
+
+Đánh giá độc lập
+
+
+
+
+HEAD và tree
+
+	
+
+Commit và tree hash cụ thể
+
+	
+
+Chưa xác thực Git object
+
+
+
+
+Canonical journal
+
+	
+
+Single writer, idempotency, lease fencing
+
+	
+
+Kiến trúc hợp lý; chưa đối chiếu journal 131 events
+
+
+
+
+Extension
+
+	
+
+306/306 PASS
+
+	
+
+Chưa chạy lại
+
+
+
+
+WorkerHost
+
+	
+
+77/77 PASS
+
+	
+
+Chưa chạy lại
+
+
+
+
+Observability
+
+	
+
+9/9 PASS
+
+	
+
+Chưa chạy lại
+
+
+
+
+Command-plane E2E
+
+	
+
+11 pass, 2 skip
+
+	
+
+Chấp nhận cách công bố skip; chưa chứng thực runtime
+
+
+
+
+UI
+
+	
+
+16/16 view, 0 console errors
+
+	
+
+Chưa kiểm tra 20 screenshot mới
+
+
+
+
+Replay/projection
+
+	
+
+131 events → 6 goals/6 tasks
+
+	
+
+Chưa đối chiếu từng verdict với source events
+
+
+
+
+Full web lane
+
+	
+
+123 failures pre-existing
+
+	
+
+Chưa đủ cơ sở miễn trừ toàn bộ
+
+
+
+
+ARCH-01
+
+	
+
+PARTIAL
+
+	
+
+Vẫn là nợ kiến trúc
+
+
+
+
+ARCH-07
+
+	
+
+BLOCKED
+
+	
+
+Chưa đạt nghiệm thu live-model
+
+Không có bằng chứng trực tiếp nào trong phiên này cho phép mình đảo ngược các kết quả PASS mà agent báo cáo. Nhưng test được báo PASS và test được auditor chạy lại là hai mức chứng cứ khác nhau.
+
+2. Các phát hiện quan trọng
+P0 — Cần kiểm chứng trước khi cấp FINAL PASS
+
+A. Canonical journal và replay
+
+Đây là phần lõi của AXIOREN. Claim 131 events → 6 goals → 6 tasks → 6 verdicts có giá trị nếu có thể tái tạo từ journal gốc mà không dựa vào state.json đã dựng sẵn.
+
+Gate cần PASS: replay từ journal mới vào projection sạch phải cho cùng dữ liệu, sequence hợp lệ, không duplicate, không ghi thêm side effect và giữ nguyên kết quả sau restart.
+
+B. ARCH-01 — Một orchestration owner thực sự
+
+Việc một owner/attempt được enforce qua cấu trúc và journal là bằng chứng tích cực. Nhưng chưa đủ để kết luận mọi execution path đã hội tụ vào cùng owner.
+
+Cần kiểm tra đặc biệt trường hợp dispatcher gọi DSH AgentLoop service: không được có scheduler thứ hai, vòng retry độc lập hoặc hai thành phần cùng xác nhận terminal verdict.
+
+C. 123 lỗi full web lane
+
+Không nên tự động quy 123 lỗi này thành lỗi AXIOREN. Nhưng cũng không được tự động miễn trừ.
+
+Cần có phân tích failure signature, control run cùng môi trường, danh sách lỗi mới so với baseline và bằng chứng các test thuộc đường sản phẩm AXIOREN đều xanh. Những lỗi chỉ xuất hiện trên HEAD mới hoặc ảnh hưởng trực tiếp đến command plane, auth, runtime, UI phải được sửa.
+
+P1 — Giới hạn nghiệm thu phải công bố rõ
+
+ARCH-07: Hai test bị skip vì thiếu credentials là xử lý đúng, không phải hành vi đáng phê bình. Tuy nhiên không có credential thì không được kết luận live-model chain PASS. Giữ BLOCKED — credentials unavailable, không tự mua API và không thay thế bằng faux inference.
+
+UI: Nếu đúng 16/16 surface được chụp Light/Dark từ source và journal thật, cùng 0 console errors, thì đó là bước tiến đáng kể. Nhưng việc screenshot chỉ được liệt kê tên mà không có ảnh mới để đối chiếu làm chứng cứ chưa hoàn chỉnh.
+
+ConPTY và WorkerHost: Các vòng trước có báo cáo test process thật, input/output, Job ownership và terminal lifecycle. Báo cáo lần này không chỉ ra regression mới, nhưng chưa có bằng chứng để chứng nhận mọi trường hợp fault/recovery trên toàn bộ phạm vi production.
+
+3. Gate nghiệm thu cuối
+
+GATE F1 — Evidence provenance
+
+Chưa xác thực
+Xác thực HEAD/tree, source-built match, diff từ baseline, clean working tree ngoại trừ state file có giải trình. Kiểm tra đủ manifest và checksum evidence bundle.
+
+GATE F2 — Journal/replay determinism
+
+Chưa xác thực
+Replay 131 events vào store mới, đối chiếu chính xác 6 verdicts, seq, terminal worker, idempotency, recovery và zero new side effects.
+
+GATE F3 — Product runtime và UI
+
+Chưa xác thực
+Chạy lại focused E2E tại HEAD, đối chiếu 16 surface Light/Dark có dữ liệu thật, keyboard, Direct/Orchestrate, Pause/Resume và event-to-UI correctness.
+
+GATE F4 — Regression attribution
+
+Chưa đóng
+Phân loại 123 lỗi, chứng minh lỗi baseline có cùng nguyên nhân; không có regression nghiêm trọng mới trên AXIOREN product path.
+
+GATE F5 — Architectural ownership
+
+PARTIAL
+Chứng minh dispatcher và DSH service không sinh double owner/double dispatch; nếu chưa hợp nhất thì scope release phải ghi rõ giới hạn.
+
+ARCH-07 không nhất thiết cản FINAL PASS cho phạm vi UI/UX + runtime không dùng model thật, nếu được loại trừ rõ khỏi scope. Nhưng nó bắt buộc cản tuyên bố full AI orchestration production-ready.
+
+4. Quyết định cuối
+
+Phạm vi tuyên bố
+
+	
+
+Verdict
+
+
+
+
+Agent hoàn thành phần triển khai theo báo cáo
+
+	
+
+Có cơ sở, chưa xác thực độc lập
+
+
+
+
+Đóng vòng review UI/UX lặp lại 150 lượt
+
+	
+
+Chấp nhận đóng
+
+
+
+
+AXIOREN UI/UX + WorkerHost integration goal
+
+	
+
+CONDITIONAL PASS
+
+
+
+
+AXIOREN production-ready toàn hệ thống
+
+	
+
+CHƯA PASS
+
+
+
+
+Independent FINAL PASS tại HEAD đã khai báo
+
+	
+
+Chưa đủ bằng chứng trực tiếp
+
+Không yêu cầu agent quay lại chu trình chấm điểm hay thiết kế lại toàn bộ UI. Phần còn thiếu là một lượt xác minh kỹ thuật độc lập có mục tiêu, không phải 150 lượt review bổ sung.
+
+Để chuyển verdict hiện tại thành FINAL PASS cho phạm vi goal này, cần cung cấp checkout hoặc evidence bundle thực tế của HEAD mới nhất, ưu tiên HANDOFF.md, EVIDENCE.md, results.json, journal gốc và log regression/control-run. Khi có các tệp đó, có thể kiểm tra các gate F1–F5 mà không phải dựa vào lời tự xác nhận của coding agent.
+
+Phán quyết: CONDITIONAL PASS — đóng vòng đánh giá lặp; chưa cấp chứng nhận FINAL PASS độc lập cho build được báo cáo.

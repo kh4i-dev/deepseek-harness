@@ -1,0 +1,382 @@
+AXIOREN-REVIEW-51 — Workspace Replay Light UI/UX
+CONDITIONAL PASS — 6.0/10
+
+Verdict: Replay Light là một trong những tab thể hiện chức năng kỹ thuật rõ hơn so với Review và Agents ở các vòng trước. Giao diện đã có các nút điều hướng lịch sử, chế độ LIVE, vị trí sự kiện live @ 0 và thông tin trạng thái được dựng lại.
+
+Tuy nhiên, Replay hiện giống một công cụ debug event sequence hơn là một Execution Timeline dành cho người sử dụng.
+
+Ảnh cho thấy head = 0, không có event. Vì vậy có thể đánh giá giao diện điều khiển và empty state, nhưng chưa thể nghiệm thu khả năng replay khi có execution thật.
+
+1. UI/UX Scorecard
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.0
+
+	
+
+Thanh điều khiển có trọng tâm, các vùng bên dưới chưa rõ cấp bậc
+
+
+
+
+Clarity
+
+	
+
+6.0
+
+	
+
+Hiểu đây là replay, nhưng các biểu tượng điều hướng còn khó đoán
+
+
+
+
+Information density
+
+	
+
+5.5
+
+	
+
+Có thông tin trạng thái, nhưng cách trình bày còn giống debug output
+
+
+
+
+Information architecture
+
+	
+
+7.5
+
+	
+
+Replay tách đúng với Graph và Review
+
+
+
+
+Accessibility
+
+	
+
+5.0
+
+	
+
+Nút nhỏ, chỉ dùng biểu tượng; cần kiểm thử accessible names
+
+
+
+
+Light theme
+
+	
+
+7.5
+
+	
+
+Sáng, nhất quán và dễ đọc tương đối tốt
+
+So sánh các tab liên quan tới execution
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Graph Light · R45
+Review Light · R47
+Agents Light · R49
+Replay Light · R51
+Graph Light · R45: UI/UX score 5.8/10
+Review Light · R47: UI/UX score 5.2/10
+Agents Light · R49: UI/UX score 5.7/10
+Replay Light · R51: UI/UX score 6/10
+Điểm reviewer từ screenshot, chưa xác nhận khả năng thực thi hay phục hồi trạng thái.
+2. Các phát hiện riêng của Replay
+
+P0 — Chưa có Execution Timeline trực quan
+
+Các nút LIVE, về đầu, lùi, tiến và đến cuối đã xuất hiện, nhưng không có timeline cho thấy vị trí sự kiện, thời gian, loại event hoặc những thay đổi trạng thái.
+
+Khi có lịch sử thật, nên thể hiện event sequence có thể chọn, tương ứng với trạng thái dựng lại tại từng seq=N.
+
+P0 — Playback controls chưa dễ hiểu
+
+Các nút mũi tên nhỏ không có nhãn hiển thị. Không thể xác nhận accessible names hoặc disabled state qua screenshot.
+
+Nên có tooltip và accessible label cho First event, Previous event, Next event, Latest event, đồng thời vô hiệu hóa các thao tác không khả dụng khi head=0.
+
+P1 — Live và Historical chưa khác biệt đủ rõ
+
+Hiện ghi LIVE và live @ 0. Đây là trạng thái nhất quán khi chưa có sự kiện.
+
+Khi người dùng chọn một event cũ, giao diện cần thể hiện rõ đang xem Historical snapshot thay vì live, cùng seq hiện tại / head và hành động quay về LIVE. Không tự nhảy về head khi người dùng đang điều tra lịch sử.
+
+P1 — Hai vùng trạng thái chưa tối ưu
+
+Khung đầu ghi trạng thái trực tiếp, goal verdict, graph và exchanges; khung dưới ghi chưa có event.
+
+Với head=0, hai khung có thể được hợp nhất thành một empty state hữu ích. Khi có event, vùng dưới dành cho timeline và danh sách sự kiện thật.
+
+P1 — Mô tả kỹ thuật hơi nặng
+
+foldEvents, eventSeq, head và side effect rất có giá trị cho Diagnostics, nhưng không cần xuất hiện toàn bộ ở phần giới thiệu.
+
+Thay bằng câu ngắn: “Xem lại quá trình thực thi theo từng sự kiện mà không chạy lại tác vụ.”
+
+3. Replay nên khác Graph, Board và Review như thế nào?
+
+Tab
+
+	
+
+Vai trò
+
+
+
+
+Board
+
+	
+
+Tình trạng công việc hiện tại
+
+
+
+
+Graph
+
+	
+
+Các bước và quan hệ giữa các thành phần thực thi
+
+
+
+
+Review
+
+	
+
+Kết quả xác minh và bằng chứng
+
+
+
+
+Agents
+
+	
+
+Executor và lịch sử hoạt động
+
+
+
+
+Replay
+
+	
+
+Trạng thái hệ thống tại một thời điểm hoặc một event sequence cụ thể
+
+Điểm khác biệt quan trọng nhất là Replay phải bảo toàn lịch sử.
+
+Một task đã EXITED ở hiện tại vẫn có thể hiển thị RUNNING khi người dùng quay về sự kiện trước đó. Không được dùng trạng thái hiện tại để ghi đè một historical snapshot.
+
+4. Cấu trúc Replay đề xuất
+
+Execution Replay
+
+Minh họa
+
+Live
+
+Sequence — / —
+
+Historical timeline
+
+Start
+
+Latest event
+
+Selected event details
+
+Event type, timestamp, actor, task, state transition and evidence correlation
+
+Chỉ là bố cục minh họa. Các dấu timeline không đại diện cho sự kiện đã xảy ra; sản phẩm phải dựng từ canonical journal.
+
+So với timeline của Chrome DevTools, Redux DevTools hoặc execution tracing interfaces, AXIOREN hiện có nền móng điều hướng theo sequence nhưng chưa thể hiện được lịch sử theo dạng dễ khám phá.
+
+Không cần thêm Play/Pause animation ngay. Trước tiên hãy làm tốt chọn event, xem thay đổi trạng thái và quay về LIVE.
+
+5. Acceptance đề xuất
+
+ID
+
+	
+
+Ưu tiên
+
+	
+
+Điều kiện PASS
+
+
+
+
+UX-51-01
+
+	
+
+P0
+
+	
+
+Timeline hiển thị đúng events có thật, theo seq
+
+
+
+
+UX-51-02
+
+	
+
+P0
+
+	
+
+LIVE và Historical có trạng thái khác biệt rõ ràng
+
+
+
+
+UX-51-03
+
+	
+
+P0
+
+	
+
+Replay seq=N chỉ fold events đến N, không chạy lại side effects
+
+
+
+
+UX-51-04
+
+	
+
+P1
+
+	
+
+Event được chọn có type, timestamp, correlation và state transition khi nguồn hỗ trợ
+
+
+
+
+UX-51-05
+
+	
+
+P1
+
+	
+
+head=0 có một empty state hữu ích, navigation disabled đúng
+
+
+
+
+UX-51-06
+
+	
+
+P1
+
+	
+
+Keyboard, tooltip, accessible name và focus đạt yêu cầu
+
+
+
+
+UX-51-07
+
+	
+
+P1
+
+	
+
+Inspector hiển thị đúng state ở sequence đang xem
+
+
+
+
+UX-51-08
+
+	
+
+P1
+
+	
+
+Playwright kiểm tra live, lùi/tiến, refresh, missing/gap events và historical replay
+
+
+
+
+UX-51-09
+
+	
+
+P1
+
+	
+
+1.000+ events vẫn điều hướng mượt, không render toàn bộ log không giới hạn
+
+Một thay đổi nâng điểm nhiều nhất: bổ sung event timeline có thể chọn và Inspector theo historical state, thay vì chỉ trình bày các nút chuyển sequence và dữ liệu tổng hợp.
+
+6. Final Verdict — REVIEW-51
+
+Replay Light
+
+6.0/10
+Conditional Pass
+
+Chức năng lịch sử thực
+
+Chưa nghiệm thu
+Screenshot có head = 0
+
+REVIEW-51: CONDITIONAL PASS về cơ chế điều hướng được thể hiện trên UI; chưa đủ bằng chứng để nghiệm thu Replay với execution có dữ liệu.
+
+Tiếp tục REVIEW-52 với workspace-replay-dark.png để đánh giá readability, control states và tương phản trong Dark Theme.
+
+Sau đó, thay vì đánh giá lặp những ảnh cũ để hướng tới 9.5/10, coding agent nên tổng hợp backlog và thử một phiên thực thi xuyên suốt:
+
+Create Goal → Running Worker → Event Timeline → Historical Graph → Review Evidence → Final Verdict.
+
+Chính khả năng truy vết nhất quán từ UI tới canonical journal, không phải chỉ vẻ ngoài của Replay, mới là tiêu chí đưa AXIOREN tới chất lượng sản phẩm cao.

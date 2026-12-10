@@ -1,0 +1,22 @@
+{
+  "at": "2026-11-20T21:03:59.116Z",
+  "head": "f0b9e6c093ede44e7a50a005cb717a81311a7a02",
+  "results": [
+    {
+      "name": "Keyboard focus keeps a visible ring on a workspace tab",
+      "ok": true
+    },
+    {
+      "name": "Composer CTA is keyboard-focusable",
+      "ok": true
+    },
+    {
+      "name": "Task row paints its hover fill under a pointer",
+      "ok": true
+    },
+    {
+      "name": "Primary CTA hover fill differs from its resting fill",
+      "ok": true
+    }
+  ]
+}

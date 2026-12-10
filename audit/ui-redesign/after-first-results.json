@@ -1,0 +1,93 @@
+{
+  "at": "2026-11-20T12:45:13.411Z",
+  "source": "f0b9e6c093ede44e7a50a005cb717a81311a7a02",
+  "dirty": true,
+  "goalId": "axio-goal-1795169380084-huysxe",
+  "taskId": "axio-axio-goal-1795169380084-huysxe-step-mwothype",
+  "dispatcher": {
+    "model": "z-ai/glm-5.3-flash",
+    "provider": "nvidia-nim",
+    "stoppedBy": "final",
+    "usedTokens": 1204,
+    "turns": 2,
+    "toolCalls": 1,
+    "error": null
+  },
+  "verify": {
+    "source": "bridge-node",
+    "passed": true,
+    "ranAt": "2026-11-20T10:14:55.738Z"
+  },
+  "review": {
+    "reviewer": "deterministic-diff-v1",
+    "verdict": "approved",
+    "blockers": [],
+    "repairCount": 0,
+    "maxRepairs": 1,
+    "repairsUsed": 0,
+    "history": [
+      {
+        "seq": 17,
+        "at": "2026-11-20T10:14:55.823Z",
+        "verdict": "approved",
+        "blockers": []
+      }
+    ]
+  },
+  "results": [
+    {
+      "name": "Host navigation configuration reaches the browser",
+      "ok": true
+    },
+    {
+      "name": "Product title follows ProductBrand",
+      "ok": true
+    },
+    {
+      "name": "Reopened recorded live NIM evidence without dispatching another task",
+      "ok": true
+    },
+    {
+      "name": "Live goal independently verified",
+      "ok": true
+    },
+    {
+      "name": "Actual NIM model and usage reconstructed from journal",
+      "ok": true
+    },
+    {
+      "name": "Model called a real tool",
+      "ok": true
+    },
+    {
+      "name": "Verifier and reviewer accepted the artifact",
+      "ok": true
+    },
+    {
+      "name": "Policy validated and executed the filesystem call",
+      "ok": true
+    },
+    {
+      "name": "Exactly one dispatcher invocation",
+      "ok": true
+    },
+    {
+      "name": "Model identity is visible after reload",
+      "ok": true
+    },
+    {
+      "name": "Direct composer remains reachable",
+      "ok": true
+    },
+    {
+      "name": "No browser console errors",
+      "ok": true
+    },
+    {
+      "name": "No failed HTTP responses",
+      "ok": true
+    }
+  ],
+  "errors": [],
+  "network": []
+}

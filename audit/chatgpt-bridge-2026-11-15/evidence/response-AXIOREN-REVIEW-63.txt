@@ -1,0 +1,232 @@
+AXIOREN-REVIEW-63 — Workspace Board · Light Theme
+UX CONDITIONAL PASS
+
+Round 29/150 · Screenshot review
+
+Board Light · REVIEW-43
+
+6.1/10
+
+Board Light · REVIEW-63
+
+5.9/10
+
+Nhận định: Board có bố cục hợp lý cho một hệ thống orchestration, nhưng ảnh hiện tại mới chứng minh được trạng thái rỗng. Chưa thể đánh giá khả năng quản lý goal/task thực tế, quan hệ phụ thuộc hay tương tác với Inspector.
+
+1. Chấm điểm chi tiết
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.5
+
+	
+
+Sidebar, tabs và khu vực Board phân chia rõ
+
+
+
+
+Clarity
+
+	
+
+6.2
+
+	
+
+Biết đang ở Board nhưng chưa thấy quy trình sử dụng
+
+
+
+
+Information density
+
+	
+
+5.3
+
+	
+
+Nội dung ít nhưng có nhiều metadata lặp lại
+
+
+
+
+Goal/task discoverability
+
+	
+
+5.5
+
+	
+
+Empty state chỉ hướng dẫn bằng chữ
+
+
+
+
+Inspector integration
+
+	
+
+5.8
+
+	
+
+Có khu vực Inspector, chưa thấy đối tượng được chọn
+
+
+
+
+Accessibility qua ảnh
+
+	
+
+5.9
+
+	
+
+Một số chữ phụ quá nhỏ và nhạt
+
+2. Đánh giá theo từng câu hỏi
+
+1. Ấn tượng về Board
+
+Bố cục ba vùng khá rõ: điều hướng trái, Board trung tâm, Runtime/Inspector phải. Light Theme sạch và tương đối dễ đọc.
+
+Tuy nhiên, khoảng trống ở phần trung tâm quá lớn. Trạng thái rỗng chưa tạo cảm giác người dùng có thể bắt đầu công việc ngay.
+
+2. Goal/task hierarchy và dependencies
+
+Hiện có 0 goal, 0 task, vì thế không thể xác nhận cách hiển thị phân cấp, trạng thái hoặc dependency.
+
+Khi có dữ liệu, Board nên thể hiện rõ Goal → Task → Attempt/Executor, trạng thái của từng task và lý do bị BLOCKED. Dependency chi tiết có thể mở qua Graph hoặc Inspector thay vì nhồi toàn bộ vào card.
+
+3. Inspector discoverability
+
+Khu vực Inspector tồn tại, nhưng ảnh không cho thấy gợi ý trực quan rằng card có thể nhấp để mở chi tiết. Nội dung bên phải cũng chỉ hiển thị Runtime.
+
+Cần test click một task thật rồi xác nhận Inspector hiển thị cùng goalId, taskId, worker lifecycle, verification và review từ canonical projection.
+
+4. Accessibility
+
+Có ba điểm đáng chú ý: hàng metadata đầu Board khá nhỏ và có màu xám nhạt; empty state không có CTA trực tiếp; các điều khiển Pause dispatch và Resume dispatch xuất hiện lặp lại ở cả Board và Runtime.
+
+Không thể kết luận WCAG PASS/FAIL chỉ từ screenshot. Cần đo computed contrast, hit target và kiểm tra keyboard bằng Playwright.
+
+5. So với developer task boards
+
+AXIOREN có cấu trúc nền tương đối giống một dashboard kỹ thuật, nhưng chưa đạt độ hoàn thiện tương tác của các task board trong IDE hiện đại. Những sản phẩm này thường ưu tiên danh sách việc cần làm, trạng thái tiến trình và đường đi đến chi tiết thay vì để metadata chiếm phần mở đầu.
+
+3. Hai ưu tiên sửa
+
+P0 — Actionable empty state
+
+Thay dòng hướng dẫn đơn thuần bằng nút Create first goal, dẫn tới Work composer thật. Khi chưa có goal, không cần hiển thị thông tin executor hoặc dependency rỗng ở phần đầu.
+
+P0 — Single authoritative dispatch control
+
+Ảnh vẫn cho thấy cả Pause và Resume ở hai vị trí. Đối chiếu xem đây là build cũ hay regression sau sửa. Chỉ hiển thị hành động hợp lệ theo state, đồng thời phải có nguồn dữ liệu và quyền command thật.
+
+4. Acceptance cần cho Board
+
+Gate
+
+	
+
+Điều kiện
+
+
+
+
+R63-A01
+
+	
+
+Empty state có CTA tạo goal, click mở Work composer
+
+
+
+
+R63-A02
+
+	
+
+Goal thật có nhiều task, trạng thái và dependency hiển thị chính xác
+
+
+
+
+R63-A03
+
+	
+
+Click task mở đúng contextual Inspector
+
+
+
+
+R63-A04
+
+	
+
+Worker/verify/review trong Inspector đối chiếu được với journal
+
+
+
+
+R63-A05
+
+	
+
+Không có Pause/Resume mâu thuẫn hoặc lặp điều khiển
+
+
+
+
+R63-A06
+
+	
+
+Không có control vô danh, focus/contrast đạt AA
+
+
+
+
+R63-A07
+
+	
+
+Playwright kiểm tra create → dispatch → inspect → terminal → reload
+
+
+
+
+R63-A08
+
+	
+
+Screenshot Light/Dark với dữ liệu thật, không chỉ empty state
+
+5. Verdict
+
+CONDITIONAL PASS — 5.9/10.
+
+Board đạt yêu cầu về cấu trúc cơ bản, nhưng chưa đủ bằng chứng nghiệm thu UX vận hành. Điểm cần cải thiện nhất là biến Board từ một khu vực hiển thị trạng thái thành nơi người dùng dễ dàng theo dõi và kiểm tra công việc thật.
+
+Quyết định tiếp tục: REVIEW-64 đánh giá Board Dark theo kế hoạch. Đồng thời nên bổ sung bài kiểm thử populated Board với ít nhất một goal có nhiều task và một dependency thật; không cần mở thêm vòng redesign tổng thể.

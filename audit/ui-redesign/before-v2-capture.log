@@ -1,0 +1,7 @@
+PASS Host boots with the workspace plugin mounted
+PASS Product title follows the deployment brand
+PASS Narrow layout stacks the inspector under the main column
+PASS Direct composer remains reachable
+PASS No browser console errors
+PASS No failed HTTP responses
+DONE E:\Workspace\Projects\Axioren\audit\ui-redesign\before-v2

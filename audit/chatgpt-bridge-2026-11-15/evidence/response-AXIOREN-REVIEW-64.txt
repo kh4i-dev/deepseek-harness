@@ -1,0 +1,221 @@
+AXIOREN-REVIEW-64 — Workspace Board · Dark Theme
+UX CONDITIONAL PASS
+
+Round 30/150 · Đánh giá từ screenshot
+
+Board Light · REVIEW-63
+
+5.9/10
+
+Board Dark · REVIEW-64
+
+5.2/10
+
+Verdict: Dark Theme giữ được bố cục của Light Theme, nhưng độ tương phản chữ phụ và khả năng khám phá thao tác kém hơn. Đáng chú ý, screenshot vẫn hiển thị hai bộ điều khiển Pause dispatch và Resume dispatch dù các vòng trước báo cáo đã sửa state gating.
+
+1. Chấm điểm
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.0
+
+	
+
+Header, tab và sidebar phân cấp tương đối rõ
+
+
+
+
+Clarity
+
+	
+
+5.5
+
+	
+
+Trạng thái rỗng hiểu được, nhưng CTA chưa rõ
+
+
+
+
+Information density
+
+	
+
+5.0
+
+	
+
+Quá nhiều không gian bỏ trống
+
+
+
+
+Dark readability
+
+	
+
+4.3
+
+	
+
+Metadata phía trên và status dưới sidebar quá mờ
+
+
+
+
+Navigation & controls
+
+	
+
+5.2
+
+	
+
+Pause/Resume lặp ở hai nơi
+
+
+
+
+Accessibility qua ảnh
+
+	
+
+5.0
+
+	
+
+Nguy cơ contrast thấp, target nhỏ
+
+2. Trả lời các câu hỏi
+
+1. Ấn tượng tổng thể
+
+Board Dark trông gọn, ít nhiễu và phù hợp với developer tool. Tuy nhiên, nó giống một màn hình trạng thái rỗng hơn là một task board chuyên nghiệp.
+
+2. Dark so với Light
+
+Light 5.9/10 dễ đọc hơn Dark 5.2/10. Dark có lợi thế về cảm giác tập trung, nhưng phần chữ xám tối trên nền gần đen khiến thông tin quan trọng khó nhìn.
+
+3. Goal/task, status chips và metadata
+
+Các tab Work, Board, Graph khá rõ. Ngược lại, hàng goals 0 · tasks 0..., dòng 0 goal · 0 task · 0 executor và trạng thái AXIOREN ở góc dưới trái có độ nổi bật thấp.
+
+Vì ảnh chưa có task thật, không thể xác nhận chất lượng status chips, dependency, task hierarchy hay inspector routing ở trạng thái populated.
+
+4. Accessibility
+
+Cần đo contrast của metadata, placeholder và trạng thái disabled bằng computed styles. Chỉ từ ảnh, chưa thể xác nhận đạt WCAG AA. Cũng cần kiểm tra Tab/Enter/Space và focus-visible trên nút điều khiển, goal card và task card.
+
+5. So với task boards hiện đại
+
+Các ứng dụng quản lý công việc tốt thường có CTA rõ trong empty state, trạng thái dễ quét mắt, danh sách task theo phân cấp, và inspector mở theo đối tượng được chọn. AXIOREN có khung kiến trúc phù hợp nhưng bản chụp này chưa thể hiện được những khả năng đó.
+
+3. Ưu tiên sửa
+
+P0 — Xác minh bundle/screenshot hiện hành
+
+Screenshot vẫn chứa các điều khiển trùng nhau. Đối chiếu HEAD, bundle đang serve, profile, build timestamp và DOM thực để xác định đây là ảnh cũ hay regression. Không sửa lại logic đã đúng chỉ vì một ảnh stale.
+
+P1 — Dark semantic colors
+
+Tăng khả năng đọc của metadata, status và nội dung phụ. Kiểm tra tỷ lệ contrast AA bằng Playwright. Giữ màu muted có chủ ý nhưng không làm mất thông tin vận hành.
+
+P1 — Test Board có dữ liệu thật
+
+Chạy ít nhất một goal nhiều task, có dependency và một task chuyển trạng thái. Chụp Board trước/sau, click task để mở Inspector, đối chiếu journal và kiểm tra reload.
+
+4. Acceptance cho REVIEW-64
+
+Gate
+
+	
+
+Điều kiện PASS
+
+
+
+
+R64-A01
+
+	
+
+Ảnh được đối chiếu với HEAD và bundle đang chạy
+
+
+
+
+R64-A02
+
+	
+
+Chỉ xuất hiện command Pause hoặc Resume hợp lệ theo state
+
+
+
+
+R64-A03
+
+	
+
+Metadata và chữ trạng thái đạt WCAG AA
+
+
+
+
+R64-A04
+
+	
+
+Empty state có hành động mở Work composer thật
+
+
+
+
+R64-A05
+
+	
+
+Board populated hiển thị đúng task/status/dependency
+
+
+
+
+R64-A06
+
+	
+
+Click task mở Inspector và dữ liệu khớp projection
+
+
+
+
+R64-A07
+
+	
+
+Dark/Light E2E không có console errors
+
+5. Quyết định tiếp tục
+
+REVIEW-64: CONDITIONAL PASS — 5.2/10.
+
+Không cần redesign toàn bộ Board. Việc quan trọng nhất là xác minh đúng phiên bản UI đang được chụp, bởi screenshot có biểu hiện khác với những sửa đổi đã được báo cáo trước đây.
+
+Tiếp tục REVIEW-65 cho Graph Light theo lịch, nhưng nên dừng việc lặp lại cùng một bộ ảnh rỗng sau khi hết bộ ảnh hiện tại. Vòng tiếp theo cần tập trung vào screenshot runtime có dữ liệu, tương tác thật và kết quả đo được; đó mới là cơ sở để đánh giá AXIOREN tiến gần mục tiêu UX 9.5/10.

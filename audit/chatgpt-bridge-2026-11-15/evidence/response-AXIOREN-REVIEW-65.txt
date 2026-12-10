@@ -1,0 +1,234 @@
+AXIOREN-REVIEW-65 — Workspace Graph · Light Theme
+UX CONDITIONAL PASS
+
+Round 31/150 · Đánh giá screenshot
+
+Graph Light · REVIEW-45
+
+5.8/10
+
+Graph Light · REVIEW-65
+
+5.3/10
+
+Nhận định chính: Bố cục sáng, sạch và có khu vực dành riêng cho Graph. Tuy nhiên, ảnh đang hiển thị trạng thái rỗng với 0 node · 0 edge, trong khi vẫn xuất hiện legend và một khung đồ thị trống. Điều này làm giảm tính rõ ràng và chưa chứng minh được các cải tiến Graph được báo cáo ở REVIEW-57.
+
+1. Chấm điểm chi tiết
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.2
+
+	
+
+Tabs và vùng nội dung được phân chia rõ
+
+
+
+
+Clarity
+
+	
+
+5.5
+
+	
+
+Biết đây là Graph nhưng chưa thấy luồng thực thi
+
+
+
+
+Information density
+
+	
+
+4.5
+
+	
+
+Khung đồ thị và nhiều diện tích bỏ trống
+
+
+
+
+Graph usability
+
+	
+
+5.0
+
+	
+
+Chưa thấy zoom, fit, pan trong trạng thái này
+
+
+
+
+Navigation
+
+	
+
+6.0
+
+	
+
+Graph dễ tìm qua tab chính
+
+
+
+
+Accessibility qua ảnh
+
+	
+
+5.0
+
+	
+
+Metadata nhỏ, một số chữ xám nhạt
+
+2. Đánh giá theo năm câu hỏi
+
+1. Ấn tượng về Graph
+
+Giao diện có nền tảng hợp lý cho một graph workspace: sidebar bên trái, canvas trung tâm, Runtime bên phải. Light Theme phù hợp với sơ đồ kỹ thuật và giúp phân biệt node/edge khi có dữ liệu.
+
+Vấn đề lớn nhất là hai vùng rỗng xuất hiện liên tiếp: hộp thông báo “Chưa có gì để vẽ” và khung canvas ngay bên dưới.
+
+2. Khả năng hiểu luồng goal, task và dependency
+
+Ảnh hiện tại không có node hoặc edge nên chưa thể đánh giá tính chính xác của luồng. Chỉ có thể xác nhận rằng legend liệt kê các quan hệ delegation, dependency, review, recovery, artifact.
+
+Cần có một goal thật với nhiều task để kiểm tra sơ đồ Goal → Router → Task/Executor → Verify → Review và các dependency. Những node không có event tương ứng không được tự tạo chỉ để làm đẹp.
+
+3. Zoom, Fit, Pan và legend
+
+Legend có hiển thị, nhưng không có tác dụng khi canvas rỗng. Các nút Zoom/Fit/Pan cũng không thấy trong screenshot, nên chưa thể đánh giá khả năng tương tác.
+
+Với dữ liệu thật, nên có Zoom In/Out, Fit to View, thao tác pan, cùng khả năng chọn node bằng chuột và bàn phím để mở Inspector.
+
+4. Accessibility
+
+Dòng graph 0 node · 0 edge — kinds: UNKNOWN và legend có chữ nhỏ, độ tương phản thị giác tương đối thấp. Các màu đường quan hệ cần đi kèm nét liền, nét đứt, nhãn hoặc ký hiệu; không dựa riêng vào màu.
+
+Chưa thể xác nhận đạt WCAG AA nếu chỉ quan sát screenshot. Cần kiểm tra contrast đo bằng trình duyệt và điều hướng bằng bàn phím.
+
+5. So với các công cụ graph/flow hiện đại
+
+Các công cụ như React Flow-based editors hoặc dependency graph trong IDE thường hiển thị toolbar rõ ràng, auto-fit, node selection, contextual details và empty state có hành động tiếp theo. AXIOREN có khung phù hợp, nhưng trong ảnh này vẫn ở mức graph container hơn là một công cụ trực quan hóa hoàn chỉnh.
+
+3. Hai ưu tiên cần xử lý
+
+P0 — Xác minh screenshot/bundle hiện hành
+
+REVIEW-57 báo cáo đã ẩn legend và canvas khi không có dữ liệu, đồng thời thêm nút Go to Work. Ảnh REVIEW-65 lại hiển thị legend và khung rỗng, không thấy CTA.
+
+Phải kiểm tra HEAD, bundle hash, route, thời điểm capture và DOM thực trước khi kết luận có regression. Nếu ảnh cũ, cập nhật capture pipeline thay vì sửa code không cần thiết.
+
+P1 — Populated Graph E2E
+
+Chạy goal thật có ít nhất ba task và quan hệ phụ thuộc, chụp Graph với dữ liệu, kiểm tra đường nối, zoom/fit/pan, click node → Inspector và replay tại nhiều seq. Đối chiếu node/edge với canonical events.
+
+4. Acceptance cho REVIEW-65
+
+Gate
+
+	
+
+Điều kiện PASS
+
+
+
+
+R65-A01
+
+	
+
+Screenshot khớp chính xác HEAD và bundle đang chạy
+
+
+
+
+R65-A02
+
+	
+
+Không có data → một empty state với CTA Go to Work thật
+
+
+
+
+R65-A03
+
+	
+
+Không render legend/canvas vô nghĩa khi graph rỗng
+
+
+
+
+R65-A04
+
+	
+
+Có data → node/edge phản ánh đúng canonical journal
+
+
+
+
+R65-A05
+
+	
+
+Zoom, Fit, Pan và chọn node hoạt động
+
+
+
+
+R65-A06
+
+	
+
+Click/keyboard chọn node mở Inspector đúng ID
+
+
+
+
+R65-A07
+
+	
+
+Replay ở seq=N không hiển thị event tương lai
+
+
+
+
+R65-A08
+
+	
+
+Contrast AA, focus-visible và console errors = 0
+
+5. Quyết định nghiệm thu
+
+REVIEW-65: CONDITIONAL PASS — 5.3/10.
+
+Điểm thấp phản ánh chất lượng của trạng thái được chụp, không phải kết luận Graph engine chưa hoạt động. Những báo cáo trước đã có Graph V2 với node và dữ liệu runtime, nhưng screenshot này chưa đủ để đánh giá những năng lực đó.
+
+Tiếp tục REVIEW-66 Graph Dark, đồng thời yêu cầu coding agent xác minh nguồn ảnh. Sau vòng đối chiếu Light/Dark, nên ưu tiên kiểm chứng graph có dữ liệu thật thay vì tiếp tục chấm đi chấm lại cùng empty state.

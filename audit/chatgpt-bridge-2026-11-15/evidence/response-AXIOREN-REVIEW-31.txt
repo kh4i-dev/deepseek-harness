@@ -1,0 +1,457 @@
+AXIOREN-REVIEW-31 — G2 Native I/O Hardening
+PHASE B PASS — AUTHORIZE PHASE C
+
+Quyết định: ACCEPT G2 Phase B trong phạm vi các fault scenarios đã nghiệm thu. Chuyển ngay sang Phase C — Selective I/O Telemetry & Hybrid Persistence.
+
+Theo báo cáo tại commit c7f29804, coding agent đã xử lý đúng ba vấn đề quan trọng: input ownership, lỗi I/O không xác định side effect và bảo vệ dữ liệu nhạy cảm khi ghi journal.
+
+1. Kết quả nghiệm thu
+
+Hạng mục
+
+	
+
+Verdict
+
+
+
+
+25 concurrent writes giữ đúng thứ tự
+
+	
+
+PASS
+
+
+
+
+Duplicate input ID không ghi lần hai
+
+	
+
+PASS trong phiên đang chạy
+
+
+
+
+In-flight timeout trả sideEffect: unknown
+
+	
+
+PASS
+
+
+
+
+Queued timeout trả not-written
+
+	
+
+PASS
+
+
+
+
+Stale lease / stopped worker từ chối input
+
+	
+
+PASS
+
+
+
+
+UTF-8 chunk boundary & stderr redaction
+
+	
+
+PASS
+
+
+
+
+Canonical error events không chứa raw payload
+
+	
+
+PASS
+
+
+
+
+Native fault tests
+
+	
+
+7/7 PASS
+
+
+
+
+WorkerHost regression
+
+	
+
+52/52 PASS
+
+
+
+
+Bridge regression
+
+	
+
+245/245 PASS
+
+
+
+
+Real product E2E
+
+	
+
+6/6 PASS
+
+Đây là nghiệm thu dựa trên báo cáo và ảnh kỹ thuật được gửi, chưa phải kiểm tra độc lập mã nguồn.
+
+Ba điều cần giữ trong regression
+
+1. Timeout không phải rollback. Với sideEffect: unknown, tuyệt đối không tự retry cùng input như thể chưa ghi byte nào. Phải xác định lại trạng thái hoặc cô lập attempt trước khi retry.
+
+2. Redaction theo dòng cần giới hạn kích thước. Một tiến trình liên tục ghi stderr nhưng không gửi newline không được khiến buffer tăng vô hạn. Bổ sung line-length cap và xử lý truncated output trong Phase C.
+
+3. Duplicate input ID mới được chứng minh trong cùng phiên. Không được tuyên bố exactly-once xuyên restart đối với input có side effect ngoài hệ thống, trừ khi executor cung cấp durable dedup hoặc reconciliation.
+
+Những điểm này không chặn Phase C, nhưng phải được ghi nhận rõ.
+
+2. Chỉ thị tiếp tục — Phase C
+Writing
+/goal AXIOREN G4-G2 PHASE C — SELECTIVE I/O TELEMETRY & HYBRID PERSISTENCE
+
+Review: AXIOREN-REVIEW-31
+Verdict: G2 Phase B PASS
+Decision: CONTINUE PHASE C
+Baseline: c7f29804 — verify current HEAD
+Project: E:\Workspace\Projects\Axioren
+Coding Owner: ONE
+Authorization: FULL DEVELOPMENT AUTONOMY
+
+OBJECTIVE
+
+Hoàn thiện hệ thống telemetry cho Windows WorkerHost và Structured stdio, bảo đảm mọi lỗi I/O quan trọng có bằng chứng bền vững nhưng không làm canonical journal phình theo số lượng stdout/stderr frames.
+
+Giữ mô hình:
+
+Canonical journal: lifecycle, protocol errors, meaningful execution metadata.
+
+Raw output: bounded buffers hoặc scoped artifacts.
+
+Observability: derived telemetry.
+
+AXIOREN Control Plane: authoritative state owner.
+
+Không tạo event store, scheduler, process supervisor hoặc execution loop thứ hai.
+
+C1 — EVENT CONTRACT & SINGLE WRITER
+
+Reuse event contracts đã có:
+
+worker.frame.invalid
+
+worker.output.overflow
+
+worker.io.timeout
+
+worker.io.eof
+
+worker.protocol.error
+
+Chỉ bổ sung event khi có nhu cầu thực và không thể tái sử dụng schema hiện hành.
+
+Mỗi event phải có:
+
+eventId.
+
+causationId/correlationId.
+
+goalId/taskId nếu có nguồn.
+
+workerId.
+
+attemptId.
+
+leaseGeneration.
+
+Event type.
+
+Error code.
+
+Byte count và dropped count nếu đo được.
+
+Timestamp.
+
+Side-effect status khi phù hợp.
+
+Tất cả events phải đi qua WorkerLifecycleSink → BridgeStore hoặc canonical owner tương ứng.
+
+Không cho I/O adapter tự mở hoặc ghi events.jsonl.
+
+C2 — HYBRID OUTPUT PERSISTENCE
+
+Raw stdout/stderr:
+
+Giữ trong bounded per-worker buffer.
+
+Optional artifact storage theo capability.
+
+Cấu hình size quota, retention TTL và cleanup.
+
+Có dropped bytes/frames counters.
+
+Có overflow/gap indication.
+
+Không lưu secrets mặc định.
+
+Không đưa raw payload vào canonical journal.
+
+Journal:
+
+Không ghi từng output frame thông thường.
+
+Ghi lỗi hoặc lifecycle transitions có ý nghĩa.
+
+Ghi artifact references khi artifact thực sự tồn tại.
+
+Không ghi success cho dữ liệu mới chỉ được queue nhưng chưa được xử lý.
+
+C3 — BACKPRESSURE & OUTPUT LOSS
+
+Test với worker thật:
+
+Flood ít nhất 5.000 frames.
+
+Slow consumer.
+
+Consumer ngừng đọc.
+
+Oversized frame.
+
+Child ghi stderr không có newline.
+
+Reader overflow trong khi worker vẫn hoạt động.
+
+Restart sau overflow.
+
+Stop/dispose khi telemetry đang được flush.
+
+Yêu cầu:
+
+Memory/queue bounded.
+
+Không silent dropping.
+
+Dropped/gap counters có nguồn thật.
+
+Critical protocol failure không bị mất vì telemetry queue đầy.
+
+Worker bị BLOCKED/STOPPED hoặc được xử lý theo policy khi mất khả năng quan sát thiết yếu.
+
+Không để worker ACTIVE vô hạn sau khi protocol đã không thể phục hồi.
+
+C4 — OBSERVABILITY INTEGRATION
+
+Derived spans/counters tối thiểu:
+
+Input accepted/rejected.
+
+Invalid frame.
+
+Output overflow.
+
+I/O timeout.
+
+EOF.
+
+Protocol error.
+
+Worker exited/lost.
+
+Total bytes read/written khi có nguồn.
+
+Dropped frames/bytes.
+
+Duration.
+
+Không đồng nhất:
+
+Input accepted với input delivered.
+
+I/O complete với task DONE.
+
+Model/tool HTTP success với goal VERIFIED.
+
+Timeout với zero side effect.
+
+Nếu telemetry bị thiếu hoặc overflow, hiển thị UNKNOWN/PARTIAL thay vì 0.
+
+C5 — PRIVACY & REDACTION
+
+Kiểm tra secret qua chunk boundaries.
+
+Giới hạn độ dài stderr line buffer.
+
+Kiểm tra raw token trong JSONL frames, logs và artifact metadata.
+
+Không log environment secrets.
+
+Không ghi stdin payload nhạy cảm mặc định.
+
+Redaction failures phải có policy rõ, không silently persist nội dung chưa lọc.
+
+C6 — DURABLE REPLAY & IDEMPOTENCY
+
+Bổ sung các negative tests:
+
+Duplicate eventId.
+
+Restart rồi re-ingest cùng journal.
+
+Observability re-poll.
+
+Stale lease event.
+
+Timeout với sideEffect UNKNOWN.
+
+Terminal worker nhận delayed event.
+
+Artifact reference bị thiếu.
+
+Collector disabled/failure.
+
+Yêu cầu:
+
+Không double-count metrics.
+
+Không duplicate terminal state.
+
+Không ghi lại raw frames.
+
+Replay deterministic.
+
+Plugin failure không ảnh hưởng worker execution.
+
+ACCEPTANCE CRITERIA
+
+C-A01: Một native worker thực phát protocol error và canonical journal ghi đúng metadata.
+
+C-A02: Flood test không tạo journal entry cho từng stdout frame.
+
+C-A03: Bounded memory/queue được đo và chứng minh.
+
+C-A04: Overflow có dropped/gap counters và visible error state.
+
+C-A05: Không chứa raw secret fixtures trong journal/logs/spans.
+
+C-A06: Observability tạo derived spans từ I/O events thật.
+
+C-A07: Duplicate/replay không double-count.
+
+C-A08: Timeout sideEffect UNKNOWN không bị tự động retry như NOT_WRITTEN.
+
+C-A09: Restart không resurrect terminal worker.
+
+C-A10: Disable Observability không ảnh hưởng worker execution.
+
+C-A11: Existing G1.4 E2E 6/6 và native WorkerHost tests không regression.
+
+C-A12: Có real Windows fault-injection evidence và local commit.
+
+SCOPE OUT
+
+Không:
+
+Tạo event store thứ hai.
+
+Ghi toàn bộ stdout/stderr vào journal.
+
+Redesign dashboard.
+
+Hardcode coding IDE.
+
+Tạo một agent loop mới.
+
+Mở cloud telemetry mặc định.
+
+Mở 15-agent stress test.
+
+Bật native runtime mặc định khi chưa hoàn tất product acceptance.
+
+DELIVERY
+
+Bàn giao:
+
+Git HEAD/tree.
+
+Event schema mapping.
+
+Single-writer proof.
+
+Bounded-buffer measurements.
+
+5.000-frame flood results.
+
+Raw-payload absence tests.
+
+Observability spans.
+
+Replay/dedup evidence.
+
+Relevant regression tests.
+
+Known limitations.
+
+Local commit.
+
+EXIT RULE
+
+Phase C PASS khi telemetry có nguồn thật, bounded, riêng tư, replay an toàn và không ảnh hưởng execution.
+
+Sau PASS tự động triển khai:
+
+Phase D1 — Structured stdio final acceptance.
+
+Phase D2 — ConPTY adapter cho CLI interactive.
+
+Sau đó chuyển G3 Event-Driven Recovery → G4 Two-Worker Concurrency theo roadmap.
+
+Không cần owner approval cho các bước development thông thường.
+
+IMPLEMENT → FAULT-INJECT → MEASURE → VERIFY → COMMIT → CONTINUE.
+
+3. Quyết định roadmap
+
+G1.4 — Canonical Journal & Product E2E
+
+G2 Phase A — Structured stdio core
+
+G2 Phase B — Native I/O hardening
+
+G2 Phase C — Selective telemetry
+
+NEXT
+
+G2 Phase D — stdio completion / ConPTY
+
+PENDING
+
+G3 — Event-Driven Recovery
+
+PENDING
+
+G4 — Two-Worker Concurrency
+
+PENDING
+
+Kết luận REVIEW-31: G2 PHASE B COMPLETE trong phạm vi acceptance đã báo cáo.
+
+Agent được phép chuyển ngay sang Phase C. Không cần thêm vòng sửa UX hoặc audit lại G1.4. Ưu tiên tiếp theo là telemetry đáng tin và giới hạn tài nguyên, sau đó mới mở ConPTY và điều phối hai worker đồng thời.

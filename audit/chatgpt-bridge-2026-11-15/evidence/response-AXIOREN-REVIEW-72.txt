@@ -1,0 +1,82 @@
+AXIOREN-REVIEW-72 — Replay Dark Mode
+
+Verdict: 5.4/10 — FAIL về UX, không phải kết luận lỗi chức năng Replay.
+
+Hai ảnh đính kèm thể hiện cùng một trạng thái, không cung cấp thêm bằng chứng về thao tác Replay thực tế.
+
+Tiêu chí
+
+	
+
+Điểm
+
+
+
+
+Visual hierarchy
+
+	
+
+5.5/10
+
+
+
+
+Clarity
+
+	
+
+5.5/10
+
+
+
+
+Information density
+
+	
+
+4.5/10
+
+
+
+
+Dark theme / contrast
+
+	
+
+6.0/10
+
+
+
+
+Discoverability
+
+	
+
+5.5/10
+
+So với REVIEW-71 Light (5.8/10), Dark kém hơn một chút vì thông tin phụ và đường viền khó phân biệt hơn.
+
+Những lỗi còn thấy trực tiếp
+
+Replay chưa giống một timeline. Chỉ có một dãy nút nhỏ và khung văn bản. Không có trục sự kiện hoặc mốc thời gian trực quan.
+
+Không gian sử dụng kém. Gần như toàn bộ khu vực làm việc trống. Empty state dồn vào góc trên thay vì một bố cục có chủ đích.
+
+Nhãn điều khiển chưa rõ. Có các nút biểu tượng nhưng không có nhãn luôn hiển thị. Không thể xác nhận tooltip hay accessible name từ screenshot.
+
+Thiếu phân cấp thông tin. head = 0, live @ 0, trạng thái Live và mô tả kỹ thuật nằm gần nhau, thiếu một vùng trạng thái chính.
+
+Cặp Pause/Resume dispatch không thuộc trọng tâm Replay, lại chiếm diện tích cố định ở sidebar phải.
+
+Khả năng tương phản chưa tốt. Chữ metadata nhỏ, màu xám trên nền tối làm việc đọc kéo dài khó chịu.
+
+Điều cần làm
+
+Ưu tiên sửa Replay theo mô hình Timeline → Event details → State at sequence, không biến Replay thành dashboard thứ hai. Khi chưa có event, hiển thị một empty state rõ ràng và vô hiệu hóa điều khiển không khả dụng. Khi có dữ liệu, cho phép chọn sequence, xem event, so sánh trạng thái tại sequence đó với hiện tại.
+
+Phải giữ nguyên cơ chế foldEvents, snapshot theo seq, read-only và không phát lại side effect.
+
+Quan trọng hơn: Tôi không đề nghị agent tiếp tục vòng 39/150 theo cách hiện tại. Đã có đủ bằng chứng cho thấy vấn đề chủ yếu là hệ thống thiết kế và kiến trúc giao diện dùng chung, không phải 38 lỗi hoàn toàn độc lập.
+
+Chỉ đạo cho coding agent: Tổng hợp REVIEW-35 đến REVIEW-72 thành backlog không trùng lặp, sửa theo nhóm, rồi nghiệm thu trên runtime thật với dữ liệu Replay có sự kiện, Light/Dark, điều hướng bàn phím và Playwright. Không sử dụng số lượt review hay điểm 9.5/10 làm điều kiện thay thế cho kiểm thử chức năng.

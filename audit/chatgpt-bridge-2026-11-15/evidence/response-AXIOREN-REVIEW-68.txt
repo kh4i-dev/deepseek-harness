@@ -1,0 +1,211 @@
+AXIOREN-REVIEW-68 — Review Tab · Dark Theme
+
+Round 34/150 · Đánh giá độc lập từ screenshot · Chưa kiểm chứng runtime/source code
+
+REVIEW-67 · Light
+
+4.8/10
+
+REVIEW-68 · Dark
+
+4.6/10
+
+Verdict: UX FAIL. Dark Theme nhất quán hơn về màu nền nhưng chưa khắc phục được vấn đề chính: Review hiện giống một vùng nội dung chưa hoàn thiện hơn là một giao diện đánh giá kết quả thực thi.
+
+1. Đánh giá chi tiết
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+5.5
+
+	
+
+Tab Review rõ, nội dung chính thiếu tiêu đề
+
+
+
+
+Clarity
+
+	
+
+4.8
+
+	
+
+Chưa giải thích Verify/Review/Verdict
+
+
+
+
+Information density
+
+	
+
+3.5
+
+	
+
+Không gian trống quá lớn
+
+
+
+
+Dark readability
+
+	
+
+4.5
+
+	
+
+Metadata nhỏ, tương phản thấp
+
+
+
+
+Navigation
+
+	
+
+6.0
+
+	
+
+Các tab dễ tìm
+
+
+
+
+Accessibility thị giác
+
+	
+
+4.8
+
+	
+
+Text phụ và trạng thái cần kiểm tra contrast
+
+2. Những vấn đề nhìn thấy trực tiếp
+
+Empty state chưa có hành động. Hai dòng 0/0 goal có verdict và chưa có goal nào để review vẫn nằm ở mép trên. Không thấy nút Go to Work mà REVIEW-57 báo cáo đã triển khai.
+
+Thiếu phân cấp thông tin. Review trên thanh tab là điểm nhấn duy nhất. Một giao diện hoàn thiện nên có tiêu đề khu vực, mô tả ngắn và hành động tiếp theo khi không có dữ liệu.
+
+Metadata nội bộ chiếm sự chú ý không cần thiết. nguồn: projection-v1+events (một nguồn — UI không tự tính) phù hợp Diagnostics hơn giao diện người dùng.
+
+Hai nút Pause dispatch / Resume dispatch cùng xuất hiện. Screenshot không đủ để xác nhận trạng thái disabled hay logic command gate. Nếu chỉ một hành động hợp lệ ở một thời điểm, giao diện nên làm nổi bật hành động đó và giải thích trạng thái còn lại.
+
+3. So sánh Dark và Light
+
+Điểm đánh giá thị giác từ hai screenshot
+
+0
+2.5
+5
+7.5
+10
+Light
+Dark
+Light: Điểm UX 4.8
+Dark: Điểm UX 4.6
+
+Thang điểm 10; đánh giá định tính, không phải phép đo WCAG.
+
+Light dễ đọc chữ phụ hơn một chút. Dark có bề mặt phù hợp developer tool nhưng chưa tạo phân cấp đủ rõ. Về tính năng, cả hai đang thể hiện cùng một empty state yếu.
+
+4. Accessibility và so sánh sản phẩm
+
+Screenshot không thể chứng minh focus-visible, keyboard navigation, accessible name hoặc WCAG AA. Cần kiểm tra DOM và đo tương phản thực tế. Đặc biệt, chữ metadata gần phía trên phải có độ tương phản đủ tốt để đọc được trên nền tối.
+
+So với các giao diện review trong IDE hay CI, AXIOREN còn thiếu cách trình bày vòng đời Verification → Review → Verdict, liên kết tới evidence/diff và cách xử lý kết quả failed hoặc blocked. Những nội dung đó chỉ nên xuất hiện khi backend thực sự cung cấp dữ liệu.
+
+5. Chỉ thị sửa ưu tiên
+
+P0 — Xác minh screenshot provenance: kiểm tra HEAD, bundle đang serve và DOM vì REVIEW-57 đã báo cáo có Go to Work nhưng cả REVIEW-67/68 đều không hiển thị. Không viết lại nếu tính năng đã tồn tại ở bản build khác.
+
+P1 — Empty state: chuyển sang một khối có tiêu đề “Chưa có kết quả đánh giá”, mô tả ngắn và CTA “Go to Work” điều hướng thật. Ẩn metadata kỹ thuật khỏi nội dung chính.
+
+P2 — Populated Review E2E: kiểm chứng một goal có verdict thật, mở được evidence/diff khi tồn tại, cập nhật theo journal, hỗ trợ bàn phím và không có console error.
+
+6. Acceptance REVIEW-68
+
+ID
+
+	
+
+Điều kiện PASS
+
+
+
+
+R68-A01
+
+	
+
+Screenshot từ bundle/HEAD hiện hành được xác minh
+
+
+
+
+R68-A02
+
+	
+
+Empty state có CTA thật, hoạt động bằng chuột và bàn phím
+
+
+
+
+R68-A03
+
+	
+
+Text/controls đạt WCAG AA trong Dark Theme
+
+
+
+
+R68-A04
+
+	
+
+Review có dữ liệu hiển thị chính xác Verify/Review/Verdict
+
+
+
+
+R68-A05
+
+	
+
+Không sai khác giữa UI, projection và journal
+
+
+
+
+R68-A06
+
+	
+
+Playwright Light/Dark PASS, không regression
+
+Kết luận: 4.6/10 — FAIL cho UX Review Dark hiện tại. Chưa có cơ sở để kết luận backend Review lỗi hoặc các sửa đổi REVIEW-57 chưa được commit.
+
+Nên tiếp tục REVIEW-69 nếu cần hoàn thiện bộ ảnh, nhưng sau vòng này cần dừng chấm lặp ảnh rỗng và chuyển sang kiểm tra build đang chạy, sửa lỗi thực tế, rồi nghiệm thu giao diện với dữ liệu thật.

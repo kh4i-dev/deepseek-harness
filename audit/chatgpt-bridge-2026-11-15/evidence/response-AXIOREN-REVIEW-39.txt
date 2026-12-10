@@ -1,0 +1,263 @@
+AXIOREN-REVIEW-39 — Mode Direct Light UI/UX
+CONDITIONAL PASS — 5.9/10
+
+Kết luận: Mode Direct Light có thương hiệu nhất quán, giao diện sạch và hành động chính dễ nhận biết hơn các screenshot trước. Tuy nhiên, đây thực chất là trang giới thiệu và điều hướng vào Direct Chat, chưa phải giao diện trò chuyện trực tiếp.
+
+Đây là hạn chế UX lớn nhất trong ảnh mode-direct-light.png.
+
+1. Bảng chấm điểm
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Đánh giá
+
+
+
+
+Visual hierarchy
+
+	
+
+6.5/10
+
+	
+
+Header và CTA rõ, nhưng nội dung chính chưa có trọng tâm mạnh
+
+
+
+
+Clarity
+
+	
+
+6.0/10
+
+	
+
+Phân biệt Direct/Orchestrate được, nhưng lời giải thích nặng kỹ thuật
+
+
+
+
+Information density
+
+	
+
+4.5/10
+
+	
+
+Nội dung dồn phía trên, nhiều không gian chưa sử dụng
+
+
+
+
+Information architecture
+
+	
+
+5.5/10
+
+	
+
+Direct dẫn sang Conversation thay vì cho chat ngay tại đây
+
+
+
+
+Accessibility
+
+	
+
+5.5/10
+
+	
+
+Nhãn thống kê nhỏ, tương phản chữ phụ cần đo
+
+
+
+
+Light theme
+
+	
+
+7.5/10
+
+	
+
+Sáng, nhất quán, khá chuyên nghiệp
+
+So sánh năm vòng UI/UX
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+R35 Panel Light
+R36 Panel Dark
+R37 Workspace Light
+R38 Workspace Dark
+R39 Direct Light
+R35 Panel Light: Điểm 4/10
+R36 Panel Dark: Điểm 4.1/10
+R37 Workspace Light: Điểm 6.3/10
+R38 Workspace Dark: Điểm 5.2/10
+R39 Direct Light: Điểm 5.9/10
+Điểm là đánh giá thị giác và khả năng sử dụng dự kiến từ ảnh, không phải kết quả kiểm thử người dùng.
+2. Phân tích những vấn đề chính
+
+P0 — Direct chưa thực sự là Direct Chat
+
+Người dùng chọn tab Direct nhưng chỉ nhìn thấy mô tả và nút Mở Conversation.
+
+Việc tái sử dụng Conversation shell hiện có là đúng về kiến trúc, tránh xây hai chat engines. Nhưng trải nghiệm nên đưa người dùng thẳng vào composer, thay vì bắt họ qua một trang trung gian.
+
+P1 — Nội dung đang giải thích kiến trúc thay vì hướng dẫn người dùng
+
+Các cụm như Conversation của shell, command API của bridge và mọi mutation phù hợp tài liệu kỹ thuật hơn là trang điều hướng chính.
+
+Người dùng chỉ cần hiểu: Direct là trò chuyện với một agent; Orchestrate là giao mục tiêu để hệ thống điều phối.
+
+P1 — Runtime Inspector chưa phù hợp ngữ cảnh Direct
+
+Panel phải đang hiển thị các thống kê Goal/Task, lặp lại với các chip phía trên. Trong khi đó không có session, model hoặc agent nào được hiển thị tại đây.
+
+Pause và Resume dispatch cùng xuất hiện, dù Direct Mode không nhất thiết cần các controls điều phối này.
+
+P1 — Khả năng đọc và trạng thái tương tác
+
+Các nhãn Runtime bên phải, chỉ số 0 và một số đoạn mô tả nhỏ, nhạt. Cần đo WCAG AA và kiểm tra keyboard focus, accessible name, hit target trên runtime thực.
+
+Không thể kết luận đạt hay trượt accessibility chỉ từ ảnh.
+
+3. So sánh với các developer tools
+
+Điểm mạnh của Cursor hay Windsurf trong trải nghiệm trò chuyện với AI là người dùng nhanh chóng nhìn thấy nơi nhập yêu cầu, model và cuộc trò chuyện. Visual Studio Code cũng phân tách khá rõ vùng làm việc chính và các panel phụ.
+
+AXIOREN đang làm tốt việc tách kiến trúc Direct và Orchestrate, nhưng Direct chưa thể hiện được trải nghiệm tương ứng. Một trang giải thích mode là hợp lý khi onboarding lần đầu, không nhất thiết cần xuất hiện mỗi lần người dùng chuyển mode.
+
+4. Quyết định sửa cho coding agent
+
+Mã
+
+	
+
+Ưu tiên
+
+	
+
+Acceptance
+
+
+
+
+UX-39-01
+
+	
+
+P0
+
+	
+
+Chọn Direct dẫn tới Conversation composer thật hoặc render chính Conversation view qua extension seam hiện có
+
+
+
+
+UX-39-02
+
+	
+
+P0
+
+	
+
+Không tạo chat engine, session store hoặc model loop thứ hai
+
+
+
+
+UX-39-03
+
+	
+
+P1
+
+	
+
+Viết lại phần mô tả ngắn gọn, hướng tới người dùng
+
+
+
+
+UX-39-04
+
+	
+
+P1
+
+	
+
+Runtime panel theo ngữ cảnh: Direct ưu tiên session/model/tool; Orchestrate ưu tiên goal/task/dispatch
+
+
+
+
+UX-39-05
+
+	
+
+P1
+
+	
+
+Không hiện đồng thời Pause/Resume như hai hành động khả dụng
+
+
+
+
+UX-39-06
+
+	
+
+P1
+
+	
+
+Chỉ số trùng lặp được gộp; giữ UNKNOWN đúng nguồn
+
+
+
+
+UX-39-07
+
+	
+
+P1
+
+	
+
+Playwright xác minh chuyển mode, composer focus, session continuity và accessible controls
+
+Một thay đổi tăng điểm nhiều nhất: biến Direct thành một điểm vào Conversation trực tiếp, thay vì một trang mô tả Conversation.
+
+Không cần redesign AXIOREN. Tái sử dụng đúng Conversation shell hiện có, cải thiện navigation và contextual UI là đủ.
+
+5. Final verdict
+
+REVIEW-39: 5.9/10 — CONDITIONAL PASS đối với giao diện điều hướng, chưa đủ nghiệm thu trải nghiệm Direct Chat.
+
+Có cải thiện rõ so với sidebar panel ban đầu, nhưng vẫn chưa đạt độ thuận tiện mong đợi của một AI coding application.
+
+Vòng tiếp theo mode-direct-dark.png nên tập trung vào sự khác biệt Light/Dark, đặc biệt là tương phản chữ và contextual runtime panel. Không cần lặp lại toàn bộ vấn đề kiến trúc đã phát hiện trong vòng này.
+
+Ưu tiên sản phẩm: Direct phải giúp người dùng bắt đầu trò chuyện ngay; Orchestrate giúp người dùng giao mục tiêu, theo dõi agents và nghiệm thu. Hai mode dùng chung runtime cần thiết, nhưng trải nghiệm tương tác phải rõ ràng và không vòng vèo.

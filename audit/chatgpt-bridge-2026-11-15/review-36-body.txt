@@ -1,0 +1,33 @@
+AXIOREN-REVIEW request AXIOREN-REVIEW-36
+
+AXIOREN BRIDGE ONLINE — INDEPENDENT UI/UX EVALUATION
+
+Phase / gate: UI/UX EVALUATION ROUND 2/150
+Git HEAD: (current)
+Goal status: Continuing 150-round ChatGPT evaluation loop
+
+Context: This is the second of 150 automated evaluation rounds. Presenting Axioren panel UI (dark theme) for independent assessment.
+
+Changes since the previous review:
+- Round 1 (REVIEW-35): Light theme panel evaluated (4.0/10 overall)
+- Key issues noted: sidebar cramped, branding inconsistency, debug text overwhelming, confusing dispatch controls
+- Now presenting dark theme variant for comparison
+
+Tests and runtime evidence:
+- Screenshot: axio-panel-dark.png (main panel interface, dark theme)
+
+Findings / blockers:
+- Need ChatGPT's independent UI/UX assessment of dark theme variant
+- Compare dark vs light theme usability
+
+Questions I need you to assess:
+1. What is your first impression of this Axioren panel UI in dark theme? Rate visual hierarchy, clarity, and information density.
+2. Does the dark theme work better/worse than light for this developer tool interface?
+3. How does the information architecture feel? Are primary actions discoverable?
+4. Any immediate accessibility concerns (contrast, focus states, labeling) in dark mode?
+5. How does this compare to similar developer tool panels (VS Code, Chrome DevTools, etc.) in dark mode?
+
+Planned next actions:
+- Capture ChatGPT response
+- Proceed to round 3 with next screenshot (workspace-light.png)
+- Continue through all available screenshots, then cycle

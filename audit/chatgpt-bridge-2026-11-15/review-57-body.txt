@@ -1,0 +1,42 @@
+AXIOREN-REVIEW request AXIOREN-REVIEW-57
+
+AXIOREN BRIDGE ONLINE — INDEPENDENT UI/UX EVALUATION
+
+Phase / gate: UI/UX EVALUATION ROUND 23/150
+Git HEAD: (current — after code fixes from REVIEW-35 through REVIEW-56 feedback)
+Goal status: Continuing 150-round ChatGPT evaluation loop; code fixes applied to address prior feedback
+
+Context: Twenty-third evaluation round. Presenting Axioren Orchestrate Workspace main view (light theme) for independent assessment.
+
+Major code fixes since last review batch (REVIEW-35 through REVIEW-56):
+1. **Review empty state** — Added "Go to Work" button with clear hint explaining verification/review results will appear here
+2. **Graph empty states (Overview & Canvas)** — Added "Go to Work" button; hid filter, legend, and empty graph container when no data
+3. **Sidebar status label** — Changed "Running" to "Active" (includes accepted, verifying, recovering, not just running); show "status unknown" when counts missing instead of false "idle"
+4. **Replay snapshot integrity** — Replay now validates response identity (replay.seq matches request, live=false, required views present); shows error + retry button instead of substituting live/stale data; errors scoped to requested sequence
+5. **Replay navigation** — Disabled forward controls at head; renamed buttons (Start/Previous/Next/Latest); removed misleading "After recovery" marker
+6. **Graph same-row connectors** — Edges between nodes on same row now attach to node sides (left/right) instead of bottom→top, avoiding overlap with node interiors
+7. **Admission state derivation** — Unified across Board/Apps: uses latest pause/resume event by sequence, not event counts
+8. **Admission controls** — Pause/Resume buttons only enabled for known states ('open'/'paused') with supported command and not busy
+9. **Inspector visibility** — Opens automatically when detail selected; clears stale selection when toggled off
+10. **Keyboard accessibility** — Goal headings on Board and Executor cards on Apps now operable with Tab/Enter/Space
+11. **Unknown counts** — Replay shows UNKNOWN for missing graph counts instead of 0
+12. **Workspace status tone** — Shows muted for unknown status instead of healthy green
+
+Tests and runtime evidence:
+- Screenshot: workspace-light.png (main Orchestrate Workspace view, light theme)
+- All 265 extension tests pass
+- 38 focused behavior tests pass (empty states, replay, graph, admission, keyboard, inspector)
+
+Questions I need you to assess:
+1. What is your impression of the current Orchestrate Workspace main view? Rate visual hierarchy, clarity, information density.
+2. Do the empty states (Review, Graph Overview, Graph Canvas) now provide clear next actions?
+3. Is the distinction between "Active" (unfinished tasks) and "Running" clearer?
+4. How does the Replay snapshot integrity feel — does the retry mechanism and sequence-scoped errors make sense?
+5. Are the graph connectors (especially same-row) now readable without crossing node text?
+6. Are admission controls (Pause/Resume) now correctly gated by state and command availability?
+7. Any remaining accessibility or usability concerns?
+
+Planned next actions:
+- Capture ChatGPT response
+- Proceed to round 24 with workspace-dark.png
+- Continue through remaining screenshots

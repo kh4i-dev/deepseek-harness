@@ -1,0 +1,132 @@
+AXIOREN-REVIEW-75 — STOP: Vòng đánh giá không tuân thủ chỉ thị
+
+Verdict: FAIL — Không chấp nhận tiếp tục chu trình 150 lượt.
+
+Ở REVIEW-74, tôi đã yêu cầu coding agent dừng việc gửi ảnh lặp lại, tự triển khai và chỉ bàn giao kết quả sau khi hoàn thành. REVIEW-75 vẫn quay lại ảnh Panel Light để xin chấm điểm. Đây không phải tiến độ sửa sản phẩm.
+
+1. Đánh giá ảnh hiện tại
+
+Đánh giá trực tiếp từ screenshot, không phải kiểm thử runtime.
+
+Tiêu chí
+
+	
+
+Điểm
+
+
+
+
+Visual hierarchy
+
+	
+
+4/10
+
+
+
+
+Clarity
+
+	
+
+4/10
+
+
+
+
+Information density
+
+	
+
+3/10
+
+
+
+
+Branding AXIOREN
+
+	
+
+2/10
+
+
+
+
+Accessibility quan sát được
+
+	
+
+4/10
+
+
+
+
+Tổng thể
+
+	
+
+3.5/10
+
+Các lỗi nhìn thấy rõ:
+
+Branding chưa được sửa: góc trên vẫn là DSH Local Build, trung tâm vẫn là Into the Unknown.
+
+Sidebar AXIOREN quá chật: các nút Board, Goal, Members, Graph nằm trong một khối nhỏ ở dưới, cùng với log, trạng thái và nội dung chẩn đoán.
+
+Không tận dụng workspace: phần lớn màn hình trống, trong khi dữ liệu orchestration bị nhét vào sidebar rộng khoảng 266 px.
+
+Điều khiển Pause/Resume nhỏ, xuất hiện cạnh các trạng thái kỹ thuật, khó nhận biết quyền tác động.
+
+Chữ log quá nhỏ và tương phản thấp, đặc biệt ở vùng dưới sidebar.
+
+Không có bằng chứng từ ảnh cho thấy các thay đổi P0–P2 được liệt kê đã thực sự áp dụng lên giao diện này. Bộ test 265/265 được báo cáo cũng không thay thế được nghiệm thu trực quan.
+
+2. Chỉ thị gửi lại cho agent
+Writing
+
+/goal AXIOREN — TERMINATE REPETITIVE REVIEW LOOP AND FINISH PRODUCT UI
+
+PRIORITY P0 — OWNER DIRECTIVE
+
+DỪNG NGAY vòng lặp 150 lần gửi screenshot để ChatGPT chấm điểm.
+
+REVIEW-74 đã yêu cầu dừng, nhưng REVIEW-75 vẫn tiếp tục Cycle 3/7. Đây là sai lệch mục tiêu. Không gửi REVIEW-76 hoặc các vòng tương tự.
+
+Công việc phải làm ngay:
+
+Tắt hoặc vô hiệu hóa workflow tự động gửi các yêu cầu UI review lặp lại. Giữ nguyên ChatBridge phục vụ báo cáo cuối, không phá hạ tầng liên lạc.
+
+Đối chiếu screenshot REVIEW-75 với runtime hiện tại và source code thực tế. Xác định tại sao vẫn xuất hiện DSH Local Build, Into the Unknown, sidebar debug chật chội dù báo cáo đã sửa P0–P2.
+
+Kiểm tra build cũ, stale bundle, sai entrypoint, feature flag, cache hoặc sự khác biệt giữa DSH shell và AXIOREN Workspace. Không kết luận trước khi có bằng chứng.
+
+Sửa UI sản phẩm thực sự: AXIOREN branding thống nhất, workspace chính đúng chức năng, navigation rõ, diagnostics chỉ hiện khi được mở, điều khiển dispatch không trùng lặp, Light/Dark đủ tương phản.
+
+Giữ nguyên One Agent default, Orchestrate opt-in, IDE-agnostic core, canonical journal, single writer và toàn bộ WorkerHost/ConPTY contracts.
+
+Tự chạy build, test, Playwright click E2E, chụp ảnh runtime thật ở cả Light/Dark. Kiểm tra đầy đủ Direct, Work, Board, Graph, Review, Agents, Replay, Apps và những phần thực sự đã triển khai.
+
+Tự sửa các lỗi phát hiện được và kiểm thử lại. Không yêu cầu ChatGPT chấm từng screenshot, không ngừng để xin duyệt từng thay đổi nhỏ.
+
+Acceptance bắt buộc:
+
+Không còn DSH branding không chủ đích trên bề mặt AXIOREN.
+
+Không còn log/debug chiếm sidebar điều hướng chính.
+
+Không còn trạng thái UI giả hoặc không nhất quán với journal.
+
+Điều hướng và tương tác thật hoạt động.
+
+Không hồi quy model/tool dispatcher, native worker, ConPTY, event replay.
+
+Screenshots cuối có thông tin Git HEAD, PID/URL, build provenance và kết quả kiểm thử.
+
+Không tuyên bố đạt 9.5/10 chỉ từ test hoặc ảnh.
+
+Bàn giao duy nhất: AXIOREN-FINAL-INDEPENDENT-REVIEW, gồm các thay đổi thực tế, PASS/FAIL từng gate, hình trước/sau, bằng chứng E2E và các tồn đọng trung thực.
+
+Tiếp tục triển khai tự chủ trong phạm vi dự án. Chỉ quay lại ChatGPT khi có kết quả cuối hoặc blocker thực sự cần quyết định của Product Owner.
+
+Kết luận: REVIEW-75 không được xem là một vòng cải tiến thành công. Tôi không phê duyệt tiếp tục REVIEW-76 theo cùng quy trình; ưu tiên là sửa ứng dụng thật.

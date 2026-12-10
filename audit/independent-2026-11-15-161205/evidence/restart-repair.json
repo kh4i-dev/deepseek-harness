@@ -1,0 +1,584 @@
+{
+  "at": "2026-11-15T09:21:04.007Z",
+  "restart": {
+    "before": {
+      "pid": 32648,
+      "eventSeq": 49,
+      "dispatchCount": 3,
+      "tasks": [
+        {
+          "id": "axio-independent-two-executor-hub",
+          "status": "done"
+        },
+        {
+          "id": "axio-independent-two-executor-dsh",
+          "status": "done"
+        },
+        {
+          "id": "axio-independent-deny-denied",
+          "status": "blocked"
+        },
+        {
+          "id": "axio-independent-crash-crash",
+          "status": "done"
+        }
+      ]
+    },
+    "after": {
+      "eventSeq": 49,
+      "dispatchCount": 3,
+      "tasks": [
+        {
+          "id": "axio-independent-two-executor-hub",
+          "status": "done"
+        },
+        {
+          "id": "axio-independent-two-executor-dsh",
+          "status": "done"
+        },
+        {
+          "id": "axio-independent-deny-denied",
+          "status": "blocked"
+        },
+        {
+          "id": "axio-independent-crash-crash",
+          "status": "done"
+        }
+      ]
+    },
+    "pass": true
+  },
+  "repair": {
+    "taskId": "axio-independent-repair-repair",
+    "goalId": "independent-repair",
+    "name": "repair",
+    "kind": "single-file-write",
+    "executor": "dsh-agent-loop",
+    "idempotencyKey": "axio:independent-repair:repair",
+    "title": "repair",
+    "spec": {
+      "verifyChecks": [
+        {
+          "type": "sha256-equals",
+          "path": "repair.txt",
+          "sha256": "f85f7250a70706c57d847846d16bc33670da50014a37138a80a986f6db8b0a4b"
+        }
+      ],
+      "maxReviewerRepairs": 1
+    },
+    "complexity": "focused",
+    "dependencies": [],
+    "status": "done",
+    "statusReason": "verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)",
+    "attempts": 2,
+    "maxAttempts": 2,
+    "sideEffects": [
+      {
+        "writeId": "axio:independent-repair:repair:w1",
+        "path": "repair.txt",
+        "acknowledgedAt": "2026-11-15T09:21:14.444Z",
+        "reconciledFrom": "worker-exit",
+        "expectedSha256": "f85f7250a707"
+      }
+    ],
+    "budget": {
+      "tokenBudget": null,
+      "usedTokens": null,
+      "tokensUnknown": true
+    },
+    "verify": {
+      "checks": [
+        {
+          "type": "sha256-equals",
+          "path": "repair.txt",
+          "sha256": "f85f7250a70706c57d847846d16bc33670da50014a37138a80a986f6db8b0a4b"
+        }
+      ],
+      "passed": true,
+      "ranAt": "2026-11-15T09:21:14.449Z",
+      "source": "bridge-node",
+      "results": [
+        {
+          "type": "sha256-equals",
+          "path": "repair.txt",
+          "ok": true,
+          "detail": null
+        }
+      ]
+    },
+    "hub": null,
+    "dsh": {
+      "pid": 37428,
+      "spawnCount": 2,
+      "exitCode": 0,
+      "outPath": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\dsh-b-1794734469494.stdout.log",
+      "errPath": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\dsh-b-1794734469494.stderr.log",
+      "signal": null,
+      "final": {
+        "sessionId": "session-57a0b3c9-a48d-476e-9f33-d4c1d6dfacdd",
+        "finalText": "Da ghi file (faux-nim, 0 token that).",
+        "reason": {
+          "kind": "completed"
+        },
+        "toolCalls": 1,
+        "lines": 11
+      }
+    },
+    "lease": {
+      "owner": "bridge-8428-mwhmiueq",
+      "pid": 8428,
+      "acquiredAt": 1794734464025,
+      "expiresAt": 1794734584025
+    },
+    "verdict": "verified",
+    "statusChangedAt": "2026-11-15T09:21:14.546Z",
+    "artifact": {
+      "source": "git diff --no-index",
+      "capturedAt": "2026-11-15T09:21:14.543Z",
+      "reason": null,
+      "files": [
+        {
+          "path": "repair.txt",
+          "sha256": "f85f7250a707",
+          "sizeBytes": 15,
+          "diff": {
+            "source": "git diff --no-index",
+            "text": "diff --git \"a/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\repair.txt\" \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\repair.txt\"\nnew file mode 100644\nindex 00000000..c1cf40ea\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\repair.txt\"\n@@ -0,0 +1 @@\n+REPAIRED AUDIT\n",
+            "truncated": false,
+            "reason": null
+          }
+        }
+      ]
+    },
+    "review": {
+      "reviewer": "deterministic-diff-v1",
+      "verdict": "approved",
+      "blockers": [],
+      "checks": {
+        "diffPresent": true,
+        "diffSource": "git diff --no-index",
+        "filesReviewed": 1,
+        "inScope": true,
+        "verifyEvidenceValid": true,
+        "parsed": true
+      },
+      "reviewedAt": "2026-11-15T09:21:14.544Z",
+      "repairs": 1,
+      "maxRepairs": 1,
+      "history": [
+        {
+          "at": "2026-11-15T09:21:09.483Z",
+          "verdict": "rejected",
+          "blockers": [
+            {
+              "code": "verify-evidence-invalid",
+              "detail": "verify source=bridge-node passed=false results=1"
+            }
+          ]
+        },
+        {
+          "at": "2026-11-15T09:21:14.544Z",
+          "verdict": "approved",
+          "blockers": []
+        }
+      ]
+    }
+  },
+  "repairEvents": [
+    {
+      "seq": 50,
+      "at": "2026-11-15T09:21:04.011Z",
+      "type": "axio.goal.accepted",
+      "goalId": "independent-repair",
+      "taskId": null,
+      "payload": {
+        "text": "review REJECT repair approve",
+        "parts": [
+          "repair"
+        ]
+      }
+    },
+    {
+      "seq": 51,
+      "at": "2026-11-15T09:21:04.013Z",
+      "type": "axio.route.decided",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "at": "2026-11-15T09:21:04.011Z",
+        "taskId": "axio-independent-repair-repair",
+        "ruleId": "R2-single-file-write",
+        "chosen": "dsh-agent-loop",
+        "criteria": {
+          "c1_complexity": "focused",
+          "c2_modelCapabilities": "DSH agent-loop (mot process con headless, CLI tools that)",
+          "c3_toolSupport": "single-file+shell+fs-write+quick",
+          "c4_historicalSuccess": "chua-du-mau",
+          "c5_costTokenBudget": "session-tokens(dsh)",
+          "c6_latency": "low",
+          "c7_contextCapacity": "medium",
+          "c8_availability": "dsh-ok"
+        },
+        "verification": {
+          "needsIndependentVerify": false,
+          "verifySource": "bridge-node",
+          "checksPlanned": 1
+        },
+        "reason": "một artifact đơn, latency thấp, CLI đủ ⇒ DSH agent-loop"
+      }
+    },
+    {
+      "seq": 52,
+      "at": "2026-11-15T09:21:04.018Z",
+      "type": "axio.task.planned",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "taskId": "axio-independent-repair-repair",
+        "name": "repair",
+        "kind": "single-file-write",
+        "executor": "dsh-agent-loop",
+        "idempotencyKey": "axio:independent-repair:repair",
+        "title": "repair",
+        "spec": {
+          "writes": [
+            {
+              "path": "repair.txt",
+              "content": "REPAIRED AUDIT\n"
+            }
+          ],
+          "verifyChecks": [
+            {
+              "type": "sha256-equals",
+              "path": "repair.txt",
+              "sha256": "f85f7250a70706c57d847846d16bc33670da50014a37138a80a986f6db8b0a4b"
+            }
+          ],
+          "maxReviewerRepairs": 1
+        },
+        "complexity": "focused",
+        "status": "accepted",
+        "statusReason": null,
+        "dependencies": [],
+        "maxAttempts": 2,
+        "tokenBudget": null,
+        "verifyChecks": [
+          {
+            "type": "sha256-equals",
+            "path": "repair.txt",
+            "sha256": "f85f7250a70706c57d847846d16bc33670da50014a37138a80a986f6db8b0a4b"
+          }
+        ]
+      }
+    },
+    {
+      "seq": 53,
+      "at": "2026-11-15T09:21:04.019Z",
+      "type": "axio.task.accepted",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "executor": "dsh-agent-loop",
+        "kind": "single-file-write"
+      }
+    },
+    {
+      "seq": 54,
+      "at": "2026-11-15T09:21:04.021Z",
+      "type": "axio.task.running",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "from": "accepted",
+        "reason": "dispatch"
+      }
+    },
+    {
+      "seq": 55,
+      "at": "2026-11-15T09:21:04.028Z",
+      "type": "axio.task.side_effect.planned",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "writeId": "axio:independent-repair:repair:w1",
+        "path": "repair.txt",
+        "sha256": "f85f7250a70706c57d847846d16bc33670da50014a37138a80a986f6db8b0a4b"
+      }
+    },
+    {
+      "seq": 56,
+      "at": "2026-11-15T09:21:04.047Z",
+      "type": "axio.task.dispatched",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "executor": "dsh-agent-loop",
+        "pid": 42264,
+        "attempt": 1
+      }
+    },
+    {
+      "seq": 57,
+      "at": "2026-11-15T09:21:09.381Z",
+      "type": "axio.task.verifying",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "from": "running",
+        "reason": "worker exit 0"
+      }
+    },
+    {
+      "seq": 58,
+      "at": "2026-11-15T09:21:09.384Z",
+      "type": "axio.task.reconciled",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "writeId": "axio:independent-repair:repair:w1",
+        "path": "repair.txt",
+        "state": "ambiguous",
+        "reason": "sha256 khong khop (expect f85f7250a707, disk 5556b718495e)",
+        "cause": "worker-exit"
+      }
+    },
+    {
+      "seq": 59,
+      "at": "2026-11-15T09:21:09.390Z",
+      "type": "axio.task.verify",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "source": "bridge-node",
+        "passed": false,
+        "results": [
+          {
+            "type": "sha256-equals",
+            "path": "repair.txt",
+            "ok": false,
+            "detail": "sha256 lệch (disk 5556b718495e)"
+          }
+        ]
+      }
+    },
+    {
+      "seq": 60,
+      "at": "2026-11-15T09:21:09.479Z",
+      "type": "axio.task.artifact.diff",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "path": "repair.txt",
+        "sizeBytes": 54,
+        "diffSource": "git diff --no-index",
+        "diffChars": 504,
+        "truncated": false,
+        "diffText": "diff --git \"a/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\repair.txt\" \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\repair.txt\"\nnew file mode 100644\nindex 00000000..85a3b41e\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\repair.txt\"\n@@ -0,0 +1,2 @@\n+REPAIRED AUDIT\n+ — SAI (lan 1: coder loi, doi repair)\n\\ No newline at end of file\n"
+      }
+    },
+    {
+      "seq": 61,
+      "at": "2026-11-15T09:21:09.483Z",
+      "type": "axio.task.review",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "reviewer": "deterministic-diff-v1",
+        "verdict": "rejected",
+        "blockers": [
+          {
+            "code": "verify-evidence-invalid",
+            "detail": "verify source=bridge-node passed=false results=1"
+          }
+        ],
+        "checks": {
+          "diffPresent": true,
+          "diffSource": "git diff --no-index",
+          "filesReviewed": 1,
+          "inScope": true,
+          "verifyEvidenceValid": false,
+          "parsed": true
+        },
+        "repairs": 0,
+        "maxRepairs": 1
+      }
+    },
+    {
+      "seq": 62,
+      "at": "2026-11-15T09:21:09.484Z",
+      "type": "axio.task.repair",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "cause": [
+          {
+            "code": "verify-evidence-invalid",
+            "detail": "verify source=bridge-node passed=false results=1"
+          }
+        ],
+        "repairs": 1,
+        "maxRepairs": 1,
+        "nextAttempt": 2,
+        "bounded": true
+      }
+    },
+    {
+      "seq": 63,
+      "at": "2026-11-15T09:21:09.487Z",
+      "type": "axio.task.recovering",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "from": "verifying",
+        "reason": "reviewer REJECT — repair có giới hạn (1/1)"
+      }
+    },
+    {
+      "seq": 64,
+      "at": "2026-11-15T09:21:09.491Z",
+      "type": "axio.task.running",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "from": "recovering",
+        "reason": "repair 1/1 sau reviewer REJECT"
+      }
+    },
+    {
+      "seq": 65,
+      "at": "2026-11-15T09:21:09.510Z",
+      "type": "axio.task.dispatched",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "executor": "dsh-agent-loop",
+        "pid": 37428,
+        "attempt": 2
+      }
+    },
+    {
+      "seq": 66,
+      "at": "2026-11-15T09:21:14.439Z",
+      "type": "axio.task.verifying",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "from": "running",
+        "reason": "worker exit 0"
+      }
+    },
+    {
+      "seq": 67,
+      "at": "2026-11-15T09:21:14.444Z",
+      "type": "axio.task.side_effect.acked",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "writeId": "axio:independent-repair:repair:w1",
+        "path": "repair.txt",
+        "hash": "f85f7250a70706c57d847846d16bc33670da50014a37138a80a986f6db8b0a4b",
+        "cause": "worker-exit"
+      }
+    },
+    {
+      "seq": 68,
+      "at": "2026-11-15T09:21:14.449Z",
+      "type": "axio.task.verify",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "source": "bridge-node",
+        "passed": true,
+        "results": [
+          {
+            "type": "sha256-equals",
+            "path": "repair.txt",
+            "ok": true,
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "seq": 69,
+      "at": "2026-11-15T09:21:14.541Z",
+      "type": "axio.task.artifact.diff",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "path": "repair.txt",
+        "sizeBytes": 15,
+        "diffSource": "git diff --no-index",
+        "diffChars": 435,
+        "truncated": false,
+        "diffText": "diff --git \"a/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\repair.txt\" \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\repair.txt\"\nnew file mode 100644\nindex 00000000..c1cf40ea\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\repair.txt\"\n@@ -0,0 +1 @@\n+REPAIRED AUDIT\n"
+      }
+    },
+    {
+      "seq": 70,
+      "at": "2026-11-15T09:21:14.544Z",
+      "type": "axio.task.review",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "reviewer": "deterministic-diff-v1",
+        "verdict": "approved",
+        "blockers": [],
+        "checks": {
+          "diffPresent": true,
+          "diffSource": "git diff --no-index",
+          "filesReviewed": 1,
+          "inScope": true,
+          "verifyEvidenceValid": true,
+          "parsed": true
+        },
+        "repairs": 1,
+        "maxRepairs": 1
+      }
+    },
+    {
+      "seq": 71,
+      "at": "2026-11-15T09:21:14.546Z",
+      "type": "axio.task.done",
+      "goalId": "independent-repair",
+      "taskId": "axio-independent-repair-repair",
+      "payload": {
+        "from": "verifying",
+        "reason": "verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)"
+      }
+    },
+    {
+      "seq": 72,
+      "at": "2026-11-15T09:21:14.550Z",
+      "type": "axio.verdict.issued",
+      "goalId": "independent-repair",
+      "taskId": null,
+      "payload": {
+        "verdict": "verified",
+        "tasks": [
+          {
+            "taskId": "axio-independent-repair-repair",
+            "status": "done",
+            "executor": "dsh-agent-loop",
+            "verdict": "verified",
+            "verify": {
+              "source": "bridge-node",
+              "passed": true
+            },
+            "reviewer": null,
+            "review": {
+              "reviewer": "deterministic-diff-v1",
+              "verdict": "approved",
+              "blockers": [],
+              "repairs": 1,
+              "maxRepairs": 1
+            },
+            "hubVerification": null,
+            "permission": null
+          }
+        ]
+      }
+    }
+  ],
+  "repairPass": true
+}

@@ -1,0 +1,377 @@
+AXIOREN-REVIEW-47 — Workspace Review Light UI/UX
+CONDITIONAL PASS — 5.2/10
+
+Verdict: Review Light có vị trí hợp lý trong AXIOREN, nhưng đây là một trong những màn hình còn thiếu trải nghiệm sản phẩm nhất trong 13 vòng đánh giá.
+
+Ảnh hiện tại chỉ hiển thị 0/0 goal có verdict và “chưa có goal nào để review”. Trạng thái này có thể hoàn toàn chính xác vì hệ thống chưa có goal, nhưng người dùng chưa thấy Review sẽ giúp họ kiểm tra kết quả, bằng chứng và nguyên nhân PASS/FAIL như thế nào.
+
+Đánh giá này chỉ áp dụng cho giao diện empty state trong screenshot, không phải chất lượng của verification/review engine.
+
+1. UI/UX Scorecard
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+4.5/10
+
+	
+
+Nội dung chỉ là hai dòng chữ nhỏ ở góc trên
+
+
+
+
+Clarity
+
+	
+
+6.0/10
+
+	
+
+Hiểu rằng chưa có gì để review, nhưng chưa rõ Review làm được gì
+
+
+
+
+Information density
+
+	
+
+3.5/10
+
+	
+
+Rất ít thông tin hữu ích, chưa có empty-state component
+
+
+
+
+Information architecture
+
+	
+
+7.0/10
+
+	
+
+Review nằm đúng sau Work, Board và Graph
+
+
+
+
+Accessibility
+
+	
+
+5.0/10
+
+	
+
+Chữ nhỏ, tương phản phụ cần đo; không có CTA
+
+
+
+
+Light theme quality
+
+	
+
+7.0/10
+
+	
+
+Sạch, nhất quán với Workspace
+
+So sánh các tab Workspace Light
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Work · R41
+Board · R43
+Graph · R45
+Review · R47
+Work · R41: Điểm UI/UX 6.5/10
+Board · R43: Điểm UI/UX 6.1/10
+Graph · R45: Điểm UI/UX 5.8/10
+Review · R47: Điểm UI/UX 5.2/10
+Điểm đánh giá từ ảnh tĩnh, không phải kết quả kiểm thử runtime.
+2. Các vấn đề cần giải quyết
+
+P0 — Review chưa có empty state đủ hữu ích
+
+Nội dung “chưa có goal nào để review” đúng nhưng quá sơ sài. Nên hiển thị một empty-state component với tiêu đề, mô tả ngắn về kiểm chứng kết quả và nút Create first goal dẫn đến Work Composer.
+
+P0 — Chưa phân biệt các tình huống không có kết quả
+
+Có ít nhất ba tình huống khác nhau: chưa có goal; đã có goal nhưng chưa tới bước review; hoặc có review data nhưng chưa có final verdict.
+
+Những tình huống này nên hiển thị khác nhau theo canonical state, thay vì cùng một thông báo chung.
+
+P1 — Metadata kỹ thuật lấn vào nội dung
+
+projection-v1+events (một nguồn — UI không tự tính) là thông tin kiến trúc quan trọng nhưng không phù hợp làm nội dung chính của Review.
+
+Chuyển sang Diagnostics; giao diện thông thường chỉ cần thông tin goal, verdict và evidence khi thực sự có dữ liệu.
+
+P1 — Runtime panel không theo ngữ cảnh
+
+Panel phải tiếp tục lặp các thống kê bằng 0 cùng Pause/Resume dispatch. Trong Review, vùng này nên dành cho chi tiết verification, reviewer, artifact và lịch sử kết luận của task được chọn.
+
+Khi chưa có dữ liệu, có thể thu gọn Inspector.
+
+3. Review nên khác Board và Graph như thế nào?
+
+Mình giữ kiến trúc hiện tại, nhưng mỗi tab cần trả lời một câu hỏi riêng.
+
+Tab
+
+	
+
+Mục đích
+
+
+
+
+Work
+
+	
+
+Người dùng giao mục tiêu gì?
+
+
+
+
+Board
+
+	
+
+Task nào đang chạy, hoàn thành hoặc bị chặn?
+
+
+
+
+Graph
+
+	
+
+Công việc được điều phối qua những bước và quan hệ nào?
+
+
+
+
+Review
+
+	
+
+Kết quả có được xác minh, dựa trên bằng chứng nào và vì sao được chấp nhận hoặc từ chối?
+
+
+
+
+Agents
+
+	
+
+Executor nào thực hiện và có capability gì?
+
+Điểm quan trọng: Review không nên chỉ là một danh sách nhãn PASS/FAIL.
+
+Đối với một goal có execution thật, Review nên hiển thị verdict, verification result, review decision, artifact/diff, lý do từ chối và các bằng chứng nguồn. Nếu backend có các trạng thái đó, UI phải sử dụng trực tiếp thay vì tự tạo kết luận.
+
+4. Cấu trúc Review đề xuất khi có dữ liệu
+
+Review & Verification
+
+Minh họa cấu trúc
+
+Awaiting result
+
+—
+
+Verified
+
+—
+
+Needs attention
+
+—
+
+Chưa có kết quả để kiểm tra
+
+Khi một goal được thực thi, bằng chứng verification, review và kết luận sẽ xuất hiện tại đây.
+
+Wireframe đề xuất, không phải dữ liệu hoặc chức năng đã xác nhận. Chỉ hiển thị các nhóm trạng thái mà backend thực sự hỗ trợ.
+
+Khi có goal thật, khu vực empty state được thay bằng danh sách có thể chọn; chọn task hoặc verdict sẽ mở Inspector tương ứng. Không cần xây một review engine thứ hai.
+
+5. So sánh với developer tools
+
+So với Pull Request review trong GitHub hoặc diff/review panels của VS Code, AXIOREN Review hiện chưa có được các thành phần trực quan giúp người dùng hiểu:
+
+Đối tượng nào được kiểm tra?
+
+Kiểm tra dựa trên bằng chứng nào?
+
+Điều kiện nào PASS, điều kiện nào FAIL?
+
+Nếu bị từ chối, cần sửa gì?
+
+Đây là các câu hỏi thiết yếu của một hệ thống AI orchestration có independent verification.
+
+Tuy nhiên, screenshot hoàn toàn chưa có goal. Vì vậy không thể kết luận Review UI khi có dữ liệu đang thiếu những chức năng này; cần một phiên thực thi có verification/review events để kiểm tra.
+
+6. Accessibility và acceptance
+
+Light theme tương đối dễ nhìn, nhưng dòng 0/0 goal có verdict, metadata và empty-state text khá nhỏ. Focus state, tên điều khiển và keyboard navigation không thể nghiệm thu bằng ảnh tĩnh.
+
+ID
+
+	
+
+Ưu tiên
+
+	
+
+Acceptance
+
+
+
+
+UX-47-01
+
+	
+
+P0
+
+	
+
+Empty Review có heading, hướng dẫn và CTA dẫn đến Work
+
+
+
+
+UX-47-02
+
+	
+
+P0
+
+	
+
+Phân biệt no goals, pending review và no verdict bằng state thật
+
+
+
+
+UX-47-03
+
+	
+
+P1
+
+	
+
+Review có dữ liệu hiển thị verification/review/verdict với bằng chứng nguồn
+
+
+
+
+UX-47-04
+
+	
+
+P1
+
+	
+
+Chọn review item mở đúng contextual Inspector
+
+
+
+
+UX-47-05
+
+	
+
+P1
+
+	
+
+Không tự suy diễn VERIFIED từ executor exit code hay tool success
+
+
+
+
+UX-47-06
+
+	
+
+P1
+
+	
+
+Chuyển metadata kỹ thuật sang Diagnostics
+
+
+
+
+UX-47-07
+
+	
+
+P1
+
+	
+
+Accessibility: contrast AA, focus, accessible names, keyboard
+
+
+
+
+UX-47-08
+
+	
+
+P1
+
+	
+
+Playwright kiểm tra empty, pending, verified, rejected và historical replay
+
+Thay đổi có tác động lớn nhất: biến Review từ một dòng trạng thái thành trải nghiệm kiểm chứng kết quả có thể điều hướng và truy xuất bằng chứng, nhưng chỉ khi dữ liệu thực sự tồn tại.
+
+7. Final Verdict
+
+Graph Light · REVIEW-45
+
+5.8/10
+Execution visualization
+
+Review Light · REVIEW-47
+
+5.2/10
+Verification & evidence
+
+REVIEW-47: CONDITIONAL PASS về vị trí của Review trong hệ thống, chưa đủ bằng chứng để nghiệm thu trải nghiệm review thực tế.
+
+Có thể tiếp tục REVIEW-48 với workspace-review-dark.png. Khi đánh giá Dark, ưu tiên khả năng đọc trạng thái, empty-state hierarchy và tương phản; không cần lặp lại toàn bộ backlog chung.
+
+Quyết định sản phẩm: Giữ Review là nơi quan sát và nghiệm thu bằng chứng từ canonical events. Không tạo verification engine thứ hai, không thêm nút Approve/Reject nếu chưa có command backend thật, và không tạo dữ liệu giả để làm đầy giao diện.

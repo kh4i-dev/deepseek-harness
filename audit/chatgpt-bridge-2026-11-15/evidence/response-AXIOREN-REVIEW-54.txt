@@ -1,0 +1,383 @@
+AXIOREN-REVIEW-54 — Graph With Data · Dark Theme
+UX CONDITIONAL PASS — 6.7/10
+
+Verdict: Graph Dark có dữ liệu là một trong những giao diện tốt hơn của AXIOREN trong 20 vòng đánh giá. Các node có phân biệt màu sắc, đường nối khá rõ trên nền tối và toàn bộ sơ đồ tương đối dễ theo dõi.
+
+Tuy nhiên, Dark Theme không giải quyết được hai vấn đề từ REVIEW-53: thông tin trạng thái không nhất quán và số lượng quan hệ được khai báo chưa tương ứng với những đường nối nhìn thấy trên canvas.
+
+Đây là đánh giá trực tiếp từ screenshot, chưa phải kết quả kiểm thử DOM hoặc canonical journal.
+
+1. Bảng chấm điểm
+
+Tiêu chí
+
+	
+
+Light R53
+
+	
+
+Dark R54
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+7.0
+
+	
+
+7.2
+
+	
+
+Node nổi bật trên nền tối
+
+
+
+
+Clarity
+
+	
+
+6.5
+
+	
+
+6.5
+
+	
+
+Luồng chính dễ đọc, quan hệ vẫn thiếu rõ ràng
+
+
+
+
+Information density
+
+	
+
+7.0
+
+	
+
+7.0
+
+	
+
+5 nodes phân bố khá thoáng
+
+
+
+
+Graph semantics
+
+	
+
+5.5
+
+	
+
+5.5
+
+	
+
+Vẫn cần kiểm tra state và edges
+
+
+
+
+Accessibility
+
+	
+
+6.0
+
+	
+
+6.2
+
+	
+
+Các đường sáng rõ hơn, nhưng nhãn phụ nhỏ
+
+
+
+
+Theme quality
+
+	
+
+7.5
+
+	
+
+7.8
+
+	
+
+Màu nền, border và node tương đối hài hòa
+
+
+
+
+Information architecture
+
+	
+
+7.5
+
+	
+
+7.5
+
+	
+
+Graph có chức năng quan sát riêng
+
+Tiến triển Graph UI qua các vòng
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Empty Light · R45
+Empty Dark · R46
+Data Light · R53
+Data Dark · R54
+Empty Light · R45: Điểm UI/UX 5.8/10
+Empty Dark · R46: Điểm UI/UX 5.6/10
+Data Light · R53: Điểm UI/UX 6.8/10
+Data Dark · R54: Điểm UI/UX 6.7/10
+2. Những gì Dark Theme làm tốt
+
+Task node: Nền xanh đậm, viền xanh giúp nhận biết trạng thái Done.
+
+Router và Reviewer: Màu cam tạo phân biệt vai trò với Task.
+
+Artifact: Nền xám trung tính hợp lý vì đây không phải executor.
+
+Edges: Đường delegation màu sáng nổi bật hơn trên nền tối.
+
+Canvas: Đủ không gian để quan sát, chưa xảy ra tình trạng chồng node trong ví dụ này.
+
+Mức độ tương phản thị giác của các node tốt hơn bản Graph Dark rỗng. Tuy nhiên, chữ phụ như R2-single-file-write và Done · dsh vẫn khá nhỏ.
+
+3. Các vấn đề phải xử lý
+
+P0 — State consistency
+
+Trong cùng screenshot:
+
+Banner: task được ghi dsh-agent-loop, running.
+
+Task node: Done · dsh.
+
+Runtime: đang chạy 0, done 1.
+
+Recent Goal: VERIFIED.
+
+Nếu banner mô tả sự kiện trước đó, phải gắn nhãn là lịch sử. Nếu banner mô tả trạng thái hiện tại, đây là một bất nhất cần sửa.
+
+Acceptance: Tất cả current-state surfaces phải cùng một projection version; historical event message phải được nhận diện riêng.
+
+P0 — Edge count và edge visibility
+
+Graph báo có 5 edge, nhưng ảnh chỉ cho thấy khoảng ba đường rõ ràng: Router → Task, Task → Reviewer, Task → Artifact.
+
+Goal graph render probe đang trông như một node độc lập, không có đường nối nhìn thấy đến Router.
+
+Cần đối chiếu source/target của cả năm cạnh với DOM/SVG và canonical graph model. Không được sửa bằng cách thêm cạnh chỉ để khớp số.
+
+P1 — Automatic layout chưa tối ưu
+
+Router nằm phía trên Task nhưng lệch sang phải, tạo đường chéo khá dài. Goal lại nằm cùng hàng với Router.
+
+Nên bố trí theo các tầng logic Goal → Router → Task → Review/Artifact, với điều kiện những mối quan hệ đó thực sự có trong nguồn dữ liệu.
+
+P1 — Khả năng đọc edge và labels
+
+Các loại delegation, dependency, review, recovery và artifact được phân biệt bằng màu và kiểu nét. Đây là hướng đúng.
+
+Nhưng những đoạn dotted/dashed mảnh và label nhỏ cần đo contrast ở các mức zoom, đặc biệt khi graph có 20–100 nodes.
+
+4. So với Graph Light
+
+Dark Theme phù hợp hơn khi mục đích là giám sát một graph đông node, vì trạng thái màu và đường nối sáng có thể nổi bật trên nền tối.
+
+Ở ví dụ năm node này, Light và Dark gần như tương đương về tính dễ sử dụng. Light có ưu thế đọc nhãn nhỏ, còn Dark có ưu thế phân biệt các khối node.
+
+Mình không đề xuất tăng saturation hoặc thêm glow/neon. Điều đó có thể khiến graph hấp dẫn hơn trong ảnh nhưng dễ mỏi mắt và khó đọc khi có nhiều executor, review edges và recovery branches.
+
+Định hướng phù hợp là professional developer graph, thiên về sự rõ ràng và tính chính xác hơn hiệu ứng trang trí.
+
+5. Graph interactions cần nghiệm thu
+
+Ảnh hiện tại cho thấy sơ đồ đã được render, nhưng chưa chứng minh các thao tác trên nó.
+
+ID
+
+	
+
+Ưu tiên
+
+	
+
+Acceptance
+
+
+
+
+G54-01
+
+	
+
+P0
+
+	
+
+Banner, node, KPI và verdict không mâu thuẫn khi cùng mô tả current state
+
+
+
+
+G54-02
+
+	
+
+P0
+
+	
+
+5/5 canonical edges được render, nhìn thấy và nối đúng nodes
+
+
+
+
+G54-03
+
+	
+
+P1
+
+	
+
+Node selection mở đúng contextual Inspector
+
+
+
+
+G54-04
+
+	
+
+P1
+
+	
+
+Fit, zoom, pan hoạt động mà không clip nodes hoặc edges
+
+
+
+
+G54-05
+
+	
+
+P1
+
+	
+
+Replay tại seq=N không trộn state lịch sử với head
+
+
+
+
+G54-06
+
+	
+
+P1
+
+	
+
+Keyboard selection, focus ring và accessible names đạt yêu cầu
+
+
+
+
+G54-07
+
+	
+
+P1
+
+	
+
+Contrast AA và nhãn dễ đọc ở Light/Dark
+
+
+
+
+G54-08
+
+	
+
+P1
+
+	
+
+Automatic layout thử với 5, 20, 50 và 100 nodes từ fixtures có nguồn rõ ràng
+
+
+
+
+G54-09
+
+	
+
+P1
+
+	
+
+Playwright so sánh journal → projection → graph → Inspector
+
+Nếu Graph hiện dùng custom renderer, ưu tiên sửa node/edge layout trên renderer hiện tại trước; không thay thư viện chỉ để cải thiện một ảnh nhỏ.
+
+6. Final Verdict — REVIEW-54
+
+Graph With Data · Light
+
+6.8/10
+REVIEW-53
+
+Graph With Data · Dark
+
+6.7/10
+REVIEW-54
+
+REVIEW-54: CONDITIONAL PASS cho UI/UX của Graph Dark có dữ liệu.
+
+Chưa FULL PASS vì hai vấn đề P0 cần kiểm tra từ runtime, không thể kết luận hoàn toàn chỉ bằng ảnh.
+
+Quyết định tiếp theo: Tiếp tục REVIEW-55 với apps-with-data-light.png để đánh giá Adapter Registry, capability, health states và các hành động thật trong Apps Center.
+
+Sau khi hoàn tất các screenshot còn lại, chuyển sang một consolidated remediation goal, thay vì lặp tiếp các lỗi cũ. Ưu tiên:
+
+State correctness và edge correctness.
+
+Contextual Inspector và interactive graph.
+
+Typography, accessibility và layout chung.
+
+Runtime E2E evidence xuyên suốt Light/Dark.
+
+Nguyên tắc không đổi: Một canonical state owner, một orchestration engine; không phát minh agent, execution hoặc edge để cải thiện vẻ ngoài.

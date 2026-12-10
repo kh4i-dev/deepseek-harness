@@ -1,0 +1,241 @@
+AXIOREN-REVIEW-36 — Dark Theme UI/UX Evaluation
+UI/UX FAIL — CURRENT SCREENSHOT
+
+Điểm tổng thể: 4.1/10, so với 4.0/10 của Light Theme ở REVIEW-35.
+
+Dark theme trông phù hợp với một công cụ dành cho lập trình viên hơn, nhưng không giải quyết được lỗi bố cục và kiến trúc thông tin. AXIOREN vẫn bị thu thành một bảng điều khiển nhỏ trong sidebar, trong khi vùng chính gần như trống hoàn toàn.
+
+1. Bảng chấm điểm
+
+Tiêu chí
+
+	
+
+Light
+
+	
+
+Dark
+
+	
+
+Nhận xét Dark
+
+
+
+
+Visual hierarchy
+
+	
+
+3.0
+
+	
+
+3.0
+
+	
+
+Không có trọng tâm cho phần quản lý agent
+
+
+
+
+Clarity
+
+	
+
+4.0
+
+	
+
+4.0
+
+	
+
+Chat dễ nhận biết, thông tin điều phối khó đọc
+
+
+
+
+Information density
+
+	
+
+2.0
+
+	
+
+2.0
+
+	
+
+Sidebar quá dày, main workspace thiếu nội dung
+
+
+
+
+Information architecture
+
+	
+
+3.0
+
+	
+
+3.0
+
+	
+
+Board/Graph/Goal/Members chưa có vị trí điều hướng nổi bật
+
+
+
+
+Accessibility
+
+	
+
+5.0
+
+	
+
+4.5
+
+	
+
+Nhiều chữ phụ và nút có độ tương phản thị giác thấp
+
+
+
+
+Theme quality
+
+	
+
+7.0
+
+	
+
+8.0
+
+	
+
+Màu nền, input và sidebar khá đồng bộ
+
+Điểm Dark nhỉnh hơn nhẹ về cảm giác thị giác, nhưng khả năng sử dụng gần như không thay đổi.
+
+2. Các vấn đề nhìn thấy trực tiếp
+
+P0 — Sidebar không thể chứa toàn bộ Orchestration Workspace
+
+Board, Goal, Members, Graph, Replay, Agents, dispatch controls, debug text và task card đều nằm trong khoảng 266px. Nhiều nhãn quá nhỏ và khó quét mắt.
+
+P0 — Shell/branding không nhất quán
+
+Header vẫn ghi DSH Local Build, trung tâm ghi Into the Unknown, trong khi sidebar có AXIOREN workspace. Nếu đây là profile AXIOREN mới, cần kiểm tra brand contribution, route và bundle đang load.
+
+P1 — Độ tương phản của nội dung quan trọng chưa tốt
+
+Các nhãn thống kê, văn bản giải thích, chi tiết task và cả Pause/Resume có màu quá mờ trên nền tối. Chưa thể kết luận vi phạm WCAG bằng ảnh; cần đo contrast ratio và trạng thái disabled thực tế.
+
+P1 — Debug text và hành động vận hành bị trộn lẫn
+
+Đoạn census, mô tả projection và các thông tin Hub nội bộ chiếm không gian đáng lẽ dành cho goal status, execution progress và action tiếp theo.
+
+3. Dark theme có tốt hơn Light không?
+
+Tốt hơn về cảm giác, chưa tốt hơn đáng kể về usability.
+
+Dark theme phù hợp cho terminal, trace viewer, Graph và các phiên coding dài. Tuy nhiên, một dark UI chuyên nghiệp không chỉ là nền đen và chữ sáng. Những dữ liệu cần tương tác phải có đủ contrast, phân cấp kích thước và trạng thái rõ ràng.
+
+So với Visual Studio Code và Chrome DevTools, điểm AXIOREN đang thiếu trong ảnh là sự phân chia giữa navigation, primary workspace và diagnostic panels. Những công cụ đó có thể hiển thị rất nhiều dữ liệu, nhưng hiếm khi nhét toàn bộ tác vụ quản lý vào một sidebar điều hướng cố định.
+
+Focus ring, keyboard navigation, accessibility names và hit-area không thể xác nhận chỉ từ screenshot. Những mục này cần Playwright hoặc accessibility audit.
+
+4. Quyết định thực thi sau Round 2
+
+Không sửa riêng Dark Theme. Light và Dark đang cùng mắc một vấn đề cấu trúc.
+
+Ưu tiên một chuỗi hành động:
+
+Xác minh đây là AXIOREN product profile hay DSH legacy shell; đối chiếu HEAD, loaded client modules và route.
+
+Nếu là legacy shell, đánh dấu ảnh thuộc legacy-profile evaluation, không dùng nó để kết luận AXIOREN Workspace mới đã regression.
+
+Nếu đúng profile AXIOREN, chuyển Board/Graph/Goal management vào main workspace qua existing navigation extension; sidebar chỉ giữ navigation và compact status.
+
+Thu gọn Diagnostics, hợp nhất Pause/Resume theo authoritative dispatch state, và đo lại contrast/focus/targets trên cả hai theme.
+
+Acceptance đề xuất
+
+Chỉ số
+
+	
+
+Yêu cầu
+
+
+
+
+Branding
+
+	
+
+Không hiển thị DSH Local Build ở AXIOREN product profile
+
+
+
+
+Navigation
+
+	
+
+Board/Graph/Review có main workspace rõ ràng
+
+
+
+
+Dispatch
+
+	
+
+Chỉ hành động hợp lệ theo state được hiển thị
+
+
+
+
+Accessibility
+
+	
+
+Text contrast AA; không unnamed actionable controls
+
+
+
+
+Visual evidence
+
+	
+
+Light/Dark, cùng HEAD/profile, chụp full-window
+
+
+
+
+Regression
+
+	
+
+Không phá Direct composer và native worker runtime
+
+5. Verdict và hướng Round 3
+Round 2: FAIL
+Dark 4.1/10
+Light 4.0/10
+
+REVIEW-36 verdict: Dark theme đạt mức nền tảng chấp nhận được, nhưng UI orchestration trong ảnh chưa đạt tiêu chuẩn giao diện developer tool chuyên nghiệp.
+
+Đồng ý tiếp tục Round 3 với workspace-light.png, nhưng khi đánh giá cần phân biệt legacy sidebar panel với AXIOREN Orchestrate Workspace thực sự. Không nên lặp 150 vòng với cùng bộ ảnh để tạo ra 150 kết luận gần giống nhau.
+
+Ưu tiên cao nhất: xác minh đúng UI build đang được đánh giá, sau đó xử lý root cause của information architecture — không chỉ chỉnh CSS.

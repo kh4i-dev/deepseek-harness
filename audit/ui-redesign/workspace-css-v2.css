@@ -1,0 +1,348 @@
+/* AXIOREN workspace — Quiet Workspace v1.
+   Flat surfaces, hairline edges, DSW alias tokens only: the host theme owns
+   light/dark; this sheet owns layout and geometry. */
+[data-axio-workspace] {
+  --axio-bg: var(--dsw-alias-bg-base);
+  --axio-card: var(--dsw-alias-bg-layer-1);
+  --axio-ink: var(--dsw-alias-label-primary);
+  --axio-muted: var(--dsw-alias-label-secondary);
+  --axio-line: var(--dsw-alias-border-l4);
+  --axio-accent: var(--dsw-alias-link);
+  --axio-on-accent: var(--dsw-alias-label-primary-foreground);
+  --axio-soft: color-mix(in srgb, var(--axio-ink) 4%, transparent);
+  --axio-hover: var(--dsw-alias-interactive-bg-hover);
+  --axio-r-ctl: var(--dsw-radius-sm);
+  --axio-r-field: var(--dsw-radius-md);
+  --axio-r-card: var(--dsw-radius-lg);
+  --axio-inset: clamp(16px, 4cqi, 40px);
+
+  container-type: inline-size;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding-block-end: 56px;
+  padding-top: var(--dsh-frame-top-clearance, 0px);
+  background: var(--axio-bg);
+  color: var(--axio-ink);
+  font-size: 13px;
+  line-height: 1.55;
+}
+[data-axio-workspace] *,
+[data-axio-workspace] *::before,
+[data-axio-workspace] *::after { box-sizing: border-box; }
+
+[data-axio-ws-header], [data-axio-ws-summary], [data-axio-ws-tabs],
+[data-axio-ws-body], [data-axio-runtime-error] {
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: var(--axio-inset);
+}
+
+/* Compact toolbar: title, runtime state, and the header actions. */
+[data-axio-ws-header] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-block: 20px 12px;
+}
+[data-axio-ws-header] > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+[data-axio-ws-header] h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+[data-axio-runtime-state] {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--axio-line);
+  background: var(--axio-card);
+}
+[data-axio-runtime-state]::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--axio-muted);
+}
+[data-axio-runtime-state='ready'] {
+  color: var(--dsw-alias-state-success-primary);
+  border-color: var(--dsw-alias-state-success-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 18%, var(--axio-card));
+}
+[data-axio-runtime-state='ready']::before { background: var(--dsw-alias-state-success-primary); }
+[data-axio-runtime-state='offline'] {
+  color: var(--dsw-alias-state-error-primary);
+  border-color: var(--dsw-alias-state-error-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 18%, var(--axio-card));
+}
+[data-axio-runtime-state='offline']::before { background: var(--dsw-alias-state-error-primary); }
+[data-axio-runtime-state='loading'] {
+  color: var(--dsw-alias-state-warn-primary);
+  border-color: var(--dsw-alias-state-warn-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 18%, var(--axio-card));
+}
+[data-axio-runtime-state='loading']::before { background: var(--dsw-alias-state-warn-primary); }
+[data-sidebar-drawer] [data-axio-ws-header] {
+  padding-block-start: max(16px, calc(52px - var(--dsh-frame-top-clearance, 0px)));
+}
+
+/* Stat strip: compact metric pills. */
+[data-axio-ws-summary] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding-block: 2px 16px;
+}
+[data-axio-summary-pill] {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--axio-line);
+  border-radius: 999px;
+  background: var(--axio-card);
+}
+[data-axio-summary-pill] dt { font-size: 12px; color: var(--axio-muted); }
+[data-axio-summary-pill] dd { margin: 0; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+[data-axio-metric-tone='active'] dd { color: var(--axio-accent); }
+[data-axio-metric-tone='done'] dd { color: var(--dsw-alias-state-success-primary); }
+[data-axio-metric-tone='blocked'] dd { color: var(--dsw-alias-state-warn-primary); }
+[data-axio-metric-tone='failed'] dd { color: var(--dsw-alias-state-error-primary); }
+
+/* Underline tabs. */
+[data-axio-ws-tabs] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  border-bottom: 1px solid var(--axio-line);
+}
+[data-axio-workspace] [data-axio-ws-tab] {
+  min-height: 36px;
+  padding: 0 12px;
+  margin-bottom: -1px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--axio-muted);
+}
+[data-axio-workspace] [data-axio-ws-tab][aria-current='page'] {
+  border-bottom-color: var(--axio-accent);
+  color: var(--axio-ink);
+}
+
+/* Body: main column plus a sticky inspector card. */
+[data-axio-ws-body] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 30%);
+  align-items: start;
+  gap: 24px;
+  padding-block: 18px 40px;
+}
+[data-axio-ws-main], [data-axio-ws-inspector] { min-width: 0; overflow-wrap: anywhere; }
+[data-axio-ws-inspector] {
+  position: sticky;
+  top: 12px;
+  padding: 16px;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-card);
+  background: var(--axio-card);
+}
+[data-axio-workspace] [data-axio-view='goal'] {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-card);
+  background: var(--axio-card);
+}
+[data-axio-workspace] [data-axio-view='goal'] h2,
+[data-axio-graph-header] h2,
+[data-axio-board-header] h2 { margin: 0; font-size: 15px; font-weight: 500; }
+
+/* Controls: one ghost baseline; the composer action is the only filled button. */
+[data-axio-workspace] button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-ctl);
+  background: transparent;
+  color: var(--axio-ink);
+}
+[data-axio-workspace] button:enabled { cursor: pointer; }
+[data-axio-workspace] button:disabled { opacity: 0.45; cursor: default; }
+[data-axio-workspace] [data-axio-goal-create] {
+  margin-inline-start: auto;
+  border-color: transparent;
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--axio-on-accent);
+}
+[data-axio-workspace] :is(button, textarea, input, select, summary):focus-visible {
+  outline: 2px solid var(--axio-accent);
+  outline-offset: 2px;
+}
+
+/* Runtime error and command feedback. */
+[data-axio-runtime-error] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-block: 10px 0;
+  font-size: 12px;
+  color: var(--dsw-alias-state-error-primary);
+}
+[data-axio-command-feedback] {
+  --axio-notice-tone: var(--axio-accent);
+  margin-block-end: 14px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--axio-notice-tone) 32%, var(--axio-line));
+  border-radius: var(--axio-r-field);
+  background: color-mix(in srgb, var(--axio-notice-tone) 8%, transparent);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+[data-axio-command-feedback='ok'] { --axio-notice-tone: var(--dsw-alias-state-success-primary); }
+[data-axio-command-feedback='error'] { --axio-notice-tone: var(--dsw-alias-state-error-primary); }
+
+/* Goal composer. */
+[data-axio-goal-text], [data-axio-goal-options] select, [data-axio-goal-artifact] {
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-field);
+  background: var(--axio-soft);
+  color: var(--axio-ink);
+  font: inherit;
+}
+[data-axio-goal-text] { width: 100%; min-height: 112px; padding: 10px 12px; resize: vertical; }
+[data-axio-goal-options] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  padding-block-start: 14px;
+  border-top: 1px solid var(--axio-line);
+}
+[data-axio-goal-options] label { display: grid; gap: 4px; font-size: 12px; color: var(--axio-muted); }
+[data-axio-goal-options] label:has(input[type='checkbox']) { display: flex; align-items: center; min-height: 32px; }
+[data-axio-goal-options] input[type='checkbox'] { accent-color: var(--dsw-alias-button-primary-fill); }
+
+/* Inspector content. */
+[data-axio-inspector-overview] h3, [data-axio-detail-title] {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+[data-axio-inspector-actions] { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+[data-axio-inspector-goal] {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  margin-block-start: 7px;
+  text-align: start;
+  font-size: 12px;
+}
+
+/* Board. */
+[data-axio-board-header] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+[data-axio-goal] {
+  padding: 14px;
+  margin-block-end: 12px;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-card);
+  background: var(--axio-card);
+}
+[data-axio-board-title] { margin: 0; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+[data-axio-task] {
+  margin-block-start: 8px;
+  padding: 8px 11px;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-field);
+  cursor: pointer;
+}
+[data-axio-task] [data-axio-task-open] {
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  text-align: start;
+}
+[data-axio-task][data-axio-selected] {
+  border-color: var(--axio-accent);
+  background: color-mix(in srgb, var(--axio-accent) 6%, transparent);
+}
+
+/* Graph. */
+[data-axio-graph-header] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+[data-axio-graph-controls] { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+[data-axio-graph-controls] button { min-height: 28px; padding-inline: 10px; }
+[data-axio-graph-scroll] {
+  height: clamp(280px, 58vh, 660px);
+  overflow: auto;
+  border: 1px solid var(--axio-line);
+  border-radius: var(--axio-r-field);
+  background: radial-gradient(circle, color-mix(in srgb, var(--axio-ink) 14%, transparent) 1px, transparent 1px) 0 0 / 18px 18px var(--axio-card);
+  cursor: grab;
+  user-select: none;
+}
+[data-axio-graph-scroll][data-panning] { cursor: grabbing; }
+[data-axio-graph] { display: block; }
+[data-axio-node][role='button'] { cursor: pointer; }
+[data-axio-node]:focus-visible rect { stroke: var(--axio-accent); stroke-width: 2px; outline: none; }
+
+/* Hover and pointer-affordance states (pointer devices only). */
+@media (hover: hover) {
+  [data-axio-workspace] button:enabled:hover { background: var(--axio-hover); }
+  [data-axio-workspace] [data-axio-goal-create]:enabled:hover { background: var(--dsw-alias-button-primary-hover); }
+  [data-axio-workspace] [data-axio-ws-tab]:enabled:hover { background: transparent; color: var(--axio-ink); }
+  [data-axio-workspace] [data-axio-ws-tab][aria-current='page']:enabled:hover { background: transparent; color: var(--axio-ink); }
+  [data-axio-workspace] [data-axio-task-open]:enabled:hover { background: transparent; color: var(--axio-accent); }
+  [data-axio-workspace] [data-axio-inspector-goal]:enabled:hover,
+  [data-axio-workspace] [data-axio-task]:hover { background: var(--axio-hover); }
+  [data-axio-workspace] [data-axio-task][data-axio-selected]:hover { background: color-mix(in srgb, var(--axio-accent) 6%, transparent); }
+  [data-axio-workspace] [data-axio-node][role='button']:hover rect { stroke: var(--axio-accent); }
+}
+
+/* Narrow containers: the inspector stacks under the main column. */
+@container (width < 900px) {
+  [data-axio-ws-body] { grid-template-columns: minmax(0, 1fr); }
+  [data-axio-ws-inspector] { position: static; }
+}
+@container (width < 560px) {
+  [data-axio-ws-header] { padding-block: 14px 10px; }
+}

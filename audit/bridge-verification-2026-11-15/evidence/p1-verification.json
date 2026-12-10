@@ -1,0 +1,115 @@
+{
+  "at": "2026-11-16T10:30:00.076Z",
+  "head": "ff43284e",
+  "probes": {
+    "P1-01.dependency": {
+      "ok": true,
+      "afterAccept": {
+        "spawns": 1,
+        "firstStatus": "running",
+        "secondStatus": "accepted"
+      },
+      "afterFail": {
+        "spawns": 1,
+        "secondStatus": "blocked",
+        "secondReason": "prerequisite did not verify"
+      },
+      "spawnOnlyPrerequisite": true,
+      "dependentNotRunningWhilePrereqUnverified": true,
+      "dependentBlockedAfterPrereqFailure": true,
+      "noSecondSpawn": true
+    },
+    "P1-01.missing-dependency": {
+      "ok": true,
+      "rejected": true,
+      "code": "invalid-goal",
+      "status": 422,
+      "message": "missing dependency does-not-exist for missing",
+      "spawns": 0,
+      "zeroSpawn": true,
+      "noGoalAdmitted": true
+    },
+    "P1-01.cycle": {
+      "ok": true,
+      "rejected": true,
+      "code": "invalid-goal",
+      "status": 422,
+      "message": "dependency cycle at a",
+      "spawns": 0,
+      "zeroSpawn": true,
+      "noGoalAdmitted": true
+    },
+    "P1-05.duplicate-name": {
+      "ok": true,
+      "rejected": true,
+      "code": "invalid-goal",
+      "status": 422,
+      "message": "duplicate task name: same",
+      "spawns": 0,
+      "zeroSpawn": true,
+      "storedTaskCount": 0,
+      "storedGoalCount": 0,
+      "noPartialAdmission": true
+    },
+    "P1-02.stale-snapshot": {
+      "ok": true,
+      "seqs": [
+        1,
+        2,
+        3
+      ],
+      "eventCount": 3,
+      "duplicateSeq": false,
+      "contiguous": true,
+      "staleSnapshotRejectedLoud": false,
+      "loadError": null,
+      "appendError": null,
+      "pass": true
+    },
+    "P1-03.cli-scope-escape": {
+      "ok": true,
+      "result": {
+        "ok": false,
+        "code": "UNSUPPORTED_CONTAINMENT",
+        "error": "Restricted CLI has no OS containment provider; execution blocked"
+      },
+      "fileOutsideWorkspaceExists": false,
+      "target": "E:\\Workspace\\Projects\\Axioren\\audit\\bridge-verification-2026-11-15\\evidence\\p1-03\\outside\\escaped.txt",
+      "blocked": true
+    },
+    "P1-04.reviewer-inventory": {
+      "ok": true,
+      "status": "failed",
+      "verdict": "rejected",
+      "blockers": [
+        "diff-out-of-scope"
+      ],
+      "inventoryComplete": true,
+      "outOfScope": [
+        "created:undeclared.txt"
+      ],
+      "filesReviewed": [
+        "allowed.txt"
+      ],
+      "extraFile": "undeclared.txt",
+      "extraFileExists": true,
+      "notApproved": true,
+      "approved": false
+    },
+    "P1-04.control-declared-only": {
+      "ok": true,
+      "status": "done",
+      "verdict": "approved",
+      "blockers": [],
+      "inventoryComplete": true,
+      "outOfScope": [],
+      "filesReviewed": [
+        "allowed.txt"
+      ],
+      "extraFile": null,
+      "extraFileExists": false,
+      "notApproved": false,
+      "approved": true
+    }
+  }
+}

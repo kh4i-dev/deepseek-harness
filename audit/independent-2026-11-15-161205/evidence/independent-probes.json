@@ -1,0 +1,64 @@
+{
+  "at": "2026-11-15T09:15:59.166Z",
+  "findings": {
+    "staleSnapshot": {
+      "seqs": [
+        1,
+        2,
+        2
+      ],
+      "types": [
+        "audit.first",
+        "audit.second",
+        "audit.third"
+      ],
+      "duplicateSeq": true
+    },
+    "dependency": {
+      "spawnCalls": 3,
+      "tasks": [
+        {
+          "name": "first",
+          "status": "running",
+          "dependencies": []
+        },
+        {
+          "name": "second",
+          "status": "running",
+          "dependencies": [
+            "first"
+          ]
+        },
+        {
+          "name": "missing",
+          "status": "running",
+          "dependencies": [
+            "does-not-exist"
+          ]
+        }
+      ]
+    },
+    "cliScope": {
+      "result": {
+        "ok": true,
+        "result": {
+          "exitCode": 0,
+          "timedOut": false,
+          "stdout": "",
+          "stderr": "",
+          "spawned": true
+        }
+      },
+      "fileOutsideWorkspaceExists": true,
+      "target": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\probes-final\\cli\\outside\\escaped.txt"
+    },
+    "reviewScope": {
+      "status": "done",
+      "review": "approved",
+      "filesReviewed": [
+        "allowed.txt"
+      ],
+      "undeclaredFileExists": true
+    }
+  }
+}

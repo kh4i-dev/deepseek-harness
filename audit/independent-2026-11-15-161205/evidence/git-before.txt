@@ -1,0 +1,17 @@
+ M extensions/jev-hub-bridge/lib/client.js
+ M extensions/jev-hub-bridge/src/engine.js
+ M extensions/jev-hub-bridge/src/http-server.js
+ M extensions/jev-hub-bridge/src/index.js
+ M extensions/jev-hub-bridge/src/orchestration-views.js
+ M extensions/jev-hub-bridge/src/projection.js
+ M extensions/jev-hub-bridge/src/store.js
+ M extensions/jev-hub-bridge/test/http-server.test.js
+ M extensions/jev-hub-bridge/test/orchestration-views.test.js
+ M extensions/jev-hub-bridge/test/projection.test.js
+?? extensions/jev-hub-bridge/src/bridge-auth.js
+?? extensions/jev-hub-bridge/src/dispatcher/
+?? extensions/jev-hub-bridge/src/nim-client.js
+?? extensions/jev-hub-bridge/src/reviewer-llm.js
+?? extensions/jev-hub-bridge/test/bridge-auth.test.js
+?? extensions/jev-hub-bridge/test/dispatcher.test.js
+?? extensions/jev-hub-bridge/test/reviewer-llm.test.js

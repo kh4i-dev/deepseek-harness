@@ -1,0 +1,189 @@
+AXIOREN-REVIEW-71 — Replay Tab · Light Theme
+
+Round 37/150 · Đánh giá độc lập từ screenshot, chưa kiểm thử tương tác hoặc runtime
+
+Điểm UI/UX tổng thể
+
+5.8/10
+
+Verdict
+
+CONDITIONAL
+
+Replay có nền tảng chức năng hợp lý: phân biệt chế độ Live, điều hướng theo event sequence và mô tả rõ replay không thực thi lại side effect. Tuy nhiên, giao diện hiện giống công cụ kiểm tra trạng thái nội bộ hơn một trình xem lịch sử thực thi chuyên nghiệp.
+
+1. Chấm điểm chi tiết
+
+Tiêu chí
+
+	
+
+Điểm
+
+
+
+
+Visual hierarchy
+
+	
+
+6.0
+
+
+
+
+Clarity
+
+	
+
+6.0
+
+
+
+
+Information density
+
+	
+
+4.7
+
+
+
+
+Navigation & controls
+
+	
+
+6.2
+
+
+
+
+Accessibility
+
+	
+
+5.6
+
+
+
+
+Trace visualization
+
+	
+
+4.5
+
+2. Những điểm làm tốt
+
+Tab Replay nằm đúng vị trí bên cạnh Work, Board, Graph và Review.
+
+Thanh điều khiển thời gian có Live, vị trí sequence hiện tại và các nút di chuyển.
+
+Ghi rõ replay là read-only, không thực thi lại các side effect — rất quan trọng để tránh hiểu nhầm.
+
+Các vùng trạng thái, verdict, graph và agent exchanges có nguồn thông tin riêng.
+
+Light theme dễ đọc hơn nhiều màn dark trước đó ở phần chữ chính.
+
+3. Vấn đề cần sửa
+
+P0 — Chưa có timeline trực quan. Người dùng cần nhìn thấy lịch sử tiến trình, chẳng hạn các mốc goal.created → task.started → worker.running → worker.exited → review.completed, với sự kiện thật từ journal. Hiện chỉ thấy điều khiển sequence và các dòng trạng thái.
+
+P0 — Empty state chưa có hành động. Dòng “chưa có event” không giúp người dùng tạo dữ liệu để khám phá Replay. Nên có nút Create a goal dẫn về Work; không tạo event giả để lấp chỗ trống.
+
+P1 — Transport controls quá nhỏ và không có nhãn hiển thị. Các nút biểu tượng Start, Previous, Next, Latest cần tooltip, accessible name, focus ring, trạng thái disabled rõ ràng và vùng bấm đủ lớn.
+
+P1 — Nội dung kỹ thuật chiếm vị trí tiêu đề. Chuỗi foldEvents, eventSeq, head=0 nên chuyển xuống thông tin nâng cao. Tiêu đề chính nên là Execution Replay, kèm mô tả ngắn gọn “Explore execution history without rerunning tasks”.
+
+P1 — Bố cục quá trống. Hai khung nhỏ nằm phía trên, phần còn lại hầu như không được sử dụng. Khi có dữ liệu, nên chia vùng chính thành timeline sự kiện và bảng chi tiết sự kiện được chọn.
+
+P1 — Controls chưa chứng minh trạng thái disabled. Ở head=0, các nút Previous/Next cần được vô hiệu hóa theo đúng điều kiện; screenshot chưa đủ để xác nhận cơ chế này.
+
+4. Đề xuất cấu trúc Replay
+
+Execution Replay
+
+Read-only
+
+Event 0 / 0
+
+Live
+
+No execution history yet
+
+Create a goal to begin recording execution events.
+
+Review Go to Work action
+Minh họa bố cục đề xuất cho trạng thái không có dữ liệu, không phải screenshot ứng dụng.
+5. So với các developer tools
+
+Replay hiện có các điều khiển cơ bản tương tự một trình duyệt lịch sử sự kiện, nhưng thiếu khả năng quan sát trực quan thường thấy ở trace viewers như Chrome DevTools Performance: mốc thời gian, lựa chọn sự kiện, liên kết giữa các span và thông tin chi tiết theo ngữ cảnh.
+
+Đặc biệt, đối với AXIOREN, cần phân biệt rõ Replay trạng thái từ journal với việc phát lại thực thi thật. Thiết kế không được khiến người dùng nghĩ bấm Next sẽ chạy lại worker.
+
+6. Tiêu chí nghiệm thu tiếp theo
+
+Acceptance
+
+	
+
+Yêu cầu
+
+
+
+
+R71-A01
+
+	
+
+Empty state có CTA điều hướng về Work
+
+
+
+
+R71-A02
+
+	
+
+Timeline từ canonical journal, không dùng mock
+
+
+
+
+R71-A03
+
+	
+
+Chọn event hiển thị seq, timestamp, type và entity liên quan
+
+
+
+
+R71-A04
+
+	
+
+Start/Previous/Next/Latest đúng biên và accessible
+
+
+
+
+R71-A05
+
+	
+
+Sequence replay khớp projection, không tạo side effect
+
+
+
+
+R71-A06
+
+	
+
+Light/Dark + keyboard navigation + Playwright thực
+
+Kết luận: Replay Light đạt 5.8/10 — CONDITIONAL. Luồng điều hướng có cơ sở, nhưng chưa đạt chuẩn trải nghiệm trace/replay hoàn chỉnh.
+
+Nên chuyển sang REVIEW-72 (Replay Dark), đồng thời gom các vấn đề đã lặp lại qua nhiều màn để sửa theo một đợt thay vì tiếp tục đánh giá hàng chục empty state tương tự.

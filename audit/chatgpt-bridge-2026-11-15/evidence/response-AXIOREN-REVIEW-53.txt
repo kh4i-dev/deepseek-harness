@@ -1,0 +1,317 @@
+AXIOREN-REVIEW-53 — Graph With Data · Light Theme
+
+Verdict: UX CONDITIONAL PASS — 6.8/10
+
+Đây là bước tiến đáng kể so với Graph rỗng ở REVIEW-45 (5.8/10). Lần đầu trong chuỗi đánh giá này, chúng ta có thể nhìn thấy một luồng điều phối với 5 nodes và 5 edges được khai báo, gồm Goal, Router, Task, Reviewer và Artifact.
+
+Tuy nhiên, ảnh cũng bộc lộ hai vấn đề cần ưu tiên hơn việc làm đẹp: trạng thái execution không nhất quán và một số cạnh của graph chưa nhìn thấy rõ.
+
+1. Bảng chấm điểm
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+7.0
+
+	
+
+Các node phân biệt được bằng hình dạng và màu sắc
+
+
+
+
+Clarity
+
+	
+
+6.5
+
+	
+
+Đọc được luồng chính, nhưng chưa rõ toàn bộ quan hệ
+
+
+
+
+Information density
+
+	
+
+7.0
+
+	
+
+Vừa đủ thông tin, không quá rối
+
+
+
+
+Graph semantics
+
+	
+
+5.5
+
+	
+
+Cần đối chiếu số edges và trạng thái
+
+
+
+
+Accessibility
+
+	
+
+6.0
+
+	
+
+Một số chữ trong node rất nhỏ
+
+
+
+
+Light theme
+
+	
+
+7.5
+
+	
+
+Sạch, node nổi bật trên canvas
+
+
+
+
+Information architecture
+
+	
+
+7.5
+
+	
+
+Graph phục vụ đúng mục đích quan sát orchestration
+
+Cải thiện so với Empty Graph
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Graph rỗng · R45
+Graph có dữ liệu · R53
+Graph rỗng · R45: Điểm UI/UX 5.8/10
+Graph có dữ liệu · R53: Điểm UI/UX 6.8/10
+2. Những điểm làm tốt
+
+Ảnh thể hiện năm thành phần có vai trò riêng:
+
+Goal: graph render probe.
+
+Router: planner (router), với nhãn phụ R2-single-file-write.
+
+Task: step-mwjvfq71, hiển thị Done · dsh.
+
+Reviewer: deterministic-diff-v.
+
+Artifact: audit/graph-probe.md.
+
+Các đường liên kết có hướng, Reviewer và Artifact được tách khỏi Task, trong khi Goal hiện diện ở cấp cao hơn. Đây là bố cục có thể phát triển thành một execution graph dễ đọc.
+
+Không cần tạo graph phức tạp với hàng chục node giả để tăng độ ấn tượng.
+
+3. Hai vấn đề P0 phải kiểm chứng
+
+P0-A — Trạng thái execution mâu thuẫn
+
+Banner màu xanh phía trên graph ghi task dsh-agent-loop, running.
+
+Nhưng ngay trong cùng ảnh:
+
+Node Task ghi Done · dsh.
+
+Header hiển thị đang chạy 0 · done 1.
+
+Recent Goal hiển thị VERIFIED.
+
+Đây là một bất nhất trực quan rõ ràng, dù chưa đủ để kết luận canonical journal hoặc reducer bị lỗi. Có thể banner đang giữ trạng thái từ một event cũ.
+
+Yêu cầu: đối chiếu banner, node, KPI, Inspector và verdict với cùng một projection version/sequence. Không dùng trạng thái cũ làm trạng thái hiện tại.
+
+P0-B — 5 edges được khai báo nhưng chỉ thấy khoảng 3 đường rõ ràng
+
+Graph ghi 5 node · 5 edge với delegation ×2, review ×1, artifact ×2.
+
+Trong screenshot, có thể nhìn rõ Router → Task, Task → Reviewer và Task → Artifact. Nhưng Goal → Router chưa thấy đường nối, và những quan hệ còn lại cũng không dễ xác định.
+
+Yêu cầu: kiểm tra cả số lượng SVG edges lẫn việc từng edge được vẽ đúng source/target, hướng mũi tên, tọa độ và khả năng nhìn thấy. Có thể có cạnh bị chồng hoặc render lỗi; không được tự suy đoán đó là lỗi journal.
+
+Đây là hai lỗi cần điều tra trước tiên. Một Graph đẹp nhưng hiển thị sai trạng thái hoặc thiếu quan hệ sẽ làm giảm độ tin cậy của AXIOREN.
+
+4. Bố cục Graph còn cải thiện thế nào?
+
+Trong screenshot, Goal và Router nằm trên cùng hàng, Task ở dưới bên trái, tạo một đường delegation chéo khá dài. Reviewer và Artifact nằm cùng hàng dưới Task. Bố cục này chưa gây chồng chéo nhưng làm người dùng khó hiểu thứ tự thực thi.
+
+Mình chọn hướng hierarchical DAG layout với khả năng chuyển sang detail view khi chọn task, thay vì tự xây một graph editor mới.
+
+Cấu trúc trình bày đề xuất
+
+Goal
+
+Router
+
+Task / Executor
+
+Review
+Artifact
+Minh họa cách sắp xếp các node đang được báo cáo. Edge thực phải được dựng theo canonical events, không tự bổ sung quan hệ.
+
+Bố cục nên ưu tiên top-down, hạn chế đường chéo dài, căn hàng hợp lý và tự động Fit để sử dụng diện tích canvas tốt hơn.
+
+5. Accessibility và tương tác
+
+Chữ phụ trong Router và Task khá nhỏ. Các edge màu cam nhạt có thể khó nhận biết trên nền trắng, nhất là khi graph phóng to hoặc thu nhỏ.
+
+Cần kiểm tra bằng Playwright và DOM thực thay vì chỉ screenshot:
+
+ID
+
+	
+
+Acceptance
+
+
+
+
+G53-01
+
+	
+
+Banner, node và KPI phản ánh cùng một trạng thái canonical
+
+
+
+
+G53-02
+
+	
+
+5/5 edges thực sự visible và gắn đúng source/target
+
+
+
+
+G53-03
+
+	
+
+Không có node bị đè, edge bị clip hoặc đường nối không hợp lệ
+
+
+
+
+G53-04
+
+	
+
+Chọn Goal/Task/Reviewer/Artifact mở đúng contextual Inspector
+
+
+
+
+G53-05
+
+	
+
+Keyboard có thể chọn node và mở Inspector
+
+
+
+
+G53-06
+
+	
+
+Có Fit/Zoom/Pan hoạt động thật, không làm mất nodes
+
+
+
+
+G53-07
+
+	
+
+Light/Dark có contrast AA, nhãn node dễ đọc
+
+
+
+
+G53-08
+
+	
+
+Historical replay tại seq=N không trộn trạng thái hiện tại
+
+
+
+
+G53-09
+
+	
+
+Playwright so sánh journal → projection → graph node/edge/state
+
+
+
+
+G53-10
+
+	
+
+Kiểm thử 1, 5, 20 và 100 nodes từ dữ liệu thử nghiệm có nguồn rõ ràng
+
+Ảnh tĩnh chưa đủ để xác nhận các thao tác zoom, pan, click, focus và Inspector thực sự hoạt động.
+
+6. So sánh với graph developer tools
+
+So với các công cụ như React Flow hoặc LangGraph Studio, giao diện AXIOREN đã có cơ sở tốt ở việc phân loại node và thể hiện các quan hệ bằng đường nối.
+
+Nhưng mức độ trưởng thành còn cách biệt ở automatic layout, navigation, edge clarity và contextual inspection.
+
+AXIOREN có một lợi thế sản phẩm: graph không chỉ thể hiện workflow được thiết kế mà có thể phản ánh execution đã thực sự xảy ra. Để tận dụng lợi thế đó, độ chính xác của trạng thái cần được đặt cao hơn hiệu ứng hoặc số lượng node.
+
+7. Final Verdict — REVIEW-53
+
+Graph Empty · R45
+
+5.8/10
+Không có execution data
+
+Graph With Data · R53
+
+6.8/10
+Conditional Pass
+
+REVIEW-53: CONDITIONAL PASS cho UI/UX của Graph có dữ liệu. Chưa FULL PASS vì hai vấn đề P0 về state consistency và edge visibility cần được xác minh.
+
+Quyết định tiếp theo: Tiếp tục REVIEW-54 với graph-with-data-dark.png để đánh giá cùng graph trên Dark Theme, đặc biệt là màu sắc node, hướng edge và sự rõ ràng của labels.
+
+Không mở redesign ngay. Sau khi kiểm tra cặp Light/Dark, hãy giao coding agent sửa tận gốc hai vấn đề P0, chạy regression trên canonical journal và chụp lại graph mới. Chỉ khi state và quan hệ đã đúng mới tiến hành nâng cấp auto-layout, Inspector và trải nghiệm tương tác để hướng tới chất lượng 9.5/10.

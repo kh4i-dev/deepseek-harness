@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-21T12:59:45.634Z",
+  "message": "TimeoutError: locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[data-axio-ws-tab=\"work\"]')\u001b[22m\n",
+  "results": [
+    {
+      "name": "Host boots with workspace plugin mounted",
+      "ok": true
+    },
+    {
+      "name": "Product title is AXIOREN",
+      "ok": true
+    }
+  ],
+  "errors": [],
+  "network": []
+}

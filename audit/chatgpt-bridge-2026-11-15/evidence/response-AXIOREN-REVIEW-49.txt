@@ -1,0 +1,370 @@
+AXIOREN-REVIEW-49 — Workspace Agents Light UI/UX
+
+Verdict: CONDITIONAL PASS — 5.7/10
+
+Agents Light có bố cục tốt hơn các trang Review và Graph khi chưa có dữ liệu, vì đã phân chia thành hai khu vực rõ ràng: Agent Exchanges và Members.
+
+Tuy nhiên, màn hình này vẫn giống một trang nhật ký sự kiện hơn là Agent Management & Monitoring Workspace. Người dùng chưa thấy rõ executor nào được đăng ký, có năng lực gì, đang hoạt động hay không và có thể tương tác với chúng như thế nào.
+
+Đây là đánh giá từ screenshot có 0 exchanges và 0 members, không phải kết luận rằng AXIOREN chưa có Agent Registry hay Multi-Agent Runtime.
+
+1. Bảng chấm điểm REVIEW-49
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.0/10
+
+	
+
+Hai khu vực được tách rõ nhưng chưa có heading đủ nổi bật
+
+
+
+
+Clarity
+
+	
+
+5.5/10
+
+	
+
+Hiểu đây là nơi xem agents, nhưng Members và Exchanges còn mơ hồ
+
+
+
+
+Information density
+
+	
+
+4.5/10
+
+	
+
+Trạng thái rỗng hợp lệ, nhưng onboarding chưa hữu ích
+
+
+
+
+Information architecture
+
+	
+
+7.0/10
+
+	
+
+Agents nằm đúng trong Orchestrate, khác Board/Graph
+
+
+
+
+Accessibility
+
+	
+
+5.0/10
+
+	
+
+Metadata dài, nhỏ và một số nhãn tương phản yếu
+
+
+
+
+Light theme
+
+	
+
+7.5/10
+
+	
+
+Sạch, trung tính, nhất quán với Workspace
+
+So sánh các tab Workspace Light
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Work
+Board
+Graph
+Review
+Agents
+Work: UI/UX score 6.5/10
+Board: UI/UX score 6.1/10
+Graph: UI/UX score 5.8/10
+Review: UI/UX score 5.2/10
+Agents: UI/UX score 5.7/10
+Điểm đánh giá từ ảnh tĩnh, chưa xác nhận chức năng khi có agent execution thật.
+2. Phát hiện riêng của Agents Workspace
+
+P0 — Chưa phân biệt rõ Agent, Executor và Member
+
+Ảnh ghi members 0 — nguồn: projection-v1+EXECUTORS catalog.
+
+Điều này cho thấy khu vực Members đang lấy dữ liệu từ executor catalog, nhưng chưa giải thích Members có phải toàn bộ executor, agent instances đang chạy hay chỉ các thành viên tham gia một goal.
+
+Nên đặt nhãn theo đúng ý nghĩa của dữ liệu nguồn, chẳng hạn Available Executors hoặc Active Goal Members.
+
+P0 — Agent Exchanges dễ bị hiểu nhầm thành Agent Chat
+
+Mô tả hiện tại cho biết AXIOREN chưa có cơ chế nhắn tin agent-to-agent riêng; hệ thống chỉ hiển thị structured exchanges từ events thật.
+
+Đây là cách phản ánh khả năng hiện có rất tốt. Tuy nhiên, UI nên gọi khu vực này là Agent Activity / Execution Exchanges để người dùng không tưởng rằng các agents có thể trò chuyện trực tiếp với nhau.
+
+P1 — Thông tin kỹ thuật xuất hiện quá sớm
+
+Các cụm Shared Agent Board GATE 3, projection-v1+EXECUTORS catalog, seq và những giải thích về bridge chiếm phần lớn nội dung.
+
+Có thể giữ phần mô tả kỹ thuật trong Diagnostics hoặc tooltip và ưu tiên các thông tin như capability, health, role và hoạt động gần đây.
+
+P1 — Empty state chưa giúp người dùng hiểu Agents
+
+Chưa có trao đổi giữa các agent và chưa có member nào là thông báo trung thực.
+
+Nhưng một người dùng mới vẫn chưa biết phải tạo goal, đăng ký executor hay mở Apps Center để có dữ liệu. Empty state nên phân biệt những nguyên nhân này dựa trên registry và execution thực tế.
+
+3. Agents nên khác Board và Graph như thế nào?
+
+Mình đề xuất giữ hai khu vực nhưng điều chỉnh vai trò để không trùng với những trang khác.
+
+Tab
+
+	
+
+Trọng tâm
+
+
+
+
+Work
+
+	
+
+Tạo goal và cấu hình thực thi
+
+
+
+
+Board
+
+	
+
+Goal/task status, tiến độ và điều khiển
+
+
+
+
+Graph
+
+	
+
+Quan hệ thực thi, routing, dependency và recovery
+
+
+
+
+Review
+
+	
+
+Verification, evidence, artifact và verdict
+
+
+
+
+Agents
+
+	
+
+Executor identity, capabilities, runtime health, workload và exchange history
+
+Khi đã có dữ liệu, Agents nên cho phép chọn một executor để mở Inspector theo ngữ cảnh. Inspector có thể hiển thị adapter type, capability supported/unsupported, trạng thái kết nối, task đang sở hữu và các lần dispatch được ghi nhận.
+
+Không nên thêm nút “Chat with agent”, “Delegate task” hay “Start agent” nếu các lệnh backend tương ứng chưa tồn tại.
+
+4. Gợi ý cấu trúc giao diện
+
+Agents & Executors
+
+Minh họa UX
+
+Executor Registry
+
+Xem các executor được đăng ký, capability và tình trạng runtime.
+
+Chưa có executor nào trong nguồn dữ liệu hiện tại
+
+Execution Exchanges
+
+Các sự kiện router, executor, verify, review và recovery xuất hiện tại đây khi được journal ghi nhận.
+
+Minh họa cấu trúc, không phải trạng thái runtime mới hoặc các executor đã được xác minh. Không bổ sung dữ liệu giả.
+
+So với những ứng dụng quản lý AI agents chuyên biệt, AXIOREN có lợi thế từ kiến trúc event-driven và canonical journal. Nhưng UX vẫn cần chuyển dữ liệu kỹ thuật đó thành thông tin có thể trả lời nhanh: executor nào sẵn sàng, hỗ trợ công cụ nào và đã làm gì cho goal nào?
+
+5. Accessibility
+
+Light theme tương đối dễ đọc ở các heading chính. Tuy nhiên, dòng mô tả đầu trang dài, nhiều chữ nhỏ và ít phân đoạn.
+
+Cần kiểm thử bằng trình duyệt thay vì suy luận từ ảnh: contrast AA, accessible names, keyboard focus, hit targets và khả năng chọn executor/mở Inspector.
+
+Ảnh hiện tại chưa có member card hoặc exchange thật, nên không thể nghiệm thu interaction của các thành phần đó.
+
+6. Acceptance đề xuất cho coding agent
+
+ID
+
+	
+
+Ưu tiên
+
+	
+
+Điều kiện PASS
+
+
+
+
+UX-49-01
+
+	
+
+P0
+
+	
+
+Phân biệt rõ executor registry, active members và exchange events
+
+
+
+
+UX-49-02
+
+	
+
+P0
+
+	
+
+Không mô tả structured events như agent-to-agent chat thật
+
+
+
+
+UX-49-03
+
+	
+
+P1
+
+	
+
+Empty state thay đổi đúng theo registry và journal
+
+
+
+
+UX-49-04
+
+	
+
+P1
+
+	
+
+Executor có dữ liệu hiển thị identity, health, capabilities và workload thực
+
+
+
+
+UX-49-05
+
+	
+
+P1
+
+	
+
+Chọn executor mở contextual Inspector
+
+
+
+
+UX-49-06
+
+	
+
+P1
+
+	
+
+Exchange events có timestamp, source, target và correlation khi nguồn có dữ liệu
+
+
+
+
+UX-49-07
+
+	
+
+P1
+
+	
+
+Metadata triển khai được chuyển vào Diagnostics
+
+
+
+
+UX-49-08
+
+	
+
+P1
+
+	
+
+Playwright nghiệm thu Light/Dark với 0, 1 và nhiều executor có dữ liệu thực
+
+Thay đổi nâng điểm nhiều nhất: làm rõ sự khác biệt giữa Executor Registry và Execution Exchanges. Điều này giúp Agents trở thành nơi quan sát và quản lý năng lực thực thi thay vì một màn hình hiển thị nhật ký kỹ thuật.
+
+7. Final Verdict
+
+Review Light · R47
+
+5.2/10
+Verification & evidence
+
+Agents Light · R49
+
+5.7/10
+Executors & exchanges
+
+REVIEW-49: CONDITIONAL PASS về information architecture; chưa đủ dữ liệu để nghiệm thu Agent Management khi có execution.
+
+Cho phép tiếp tục REVIEW-50 với workspace-agents-dark.png.
+
+Sau 15 vòng, nên hoàn tất việc kiểm kê các surface chưa đánh giá, rồi chuyển sang một consolidated UX remediation goal thay vì tiếp tục lặp lỗi đã biết. Trong đó ưu tiên các thành phần dùng chung: Empty State, Contextual Inspector, Runtime Controls, Typography và Diagnostics.
+
+Quyết định sản phẩm: Giữ Agents là nơi hiển thị executor capabilities và exchanges có bằng chứng thực; không phát minh agent conversations, không tạo execution engine thứ hai và không mở thêm tính năng chỉ để làm đẹp UI.

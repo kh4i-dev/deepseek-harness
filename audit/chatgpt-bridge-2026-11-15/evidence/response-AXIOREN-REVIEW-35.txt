@@ -1,0 +1,212 @@
+AXIOREN-REVIEW-35 — UI/UX Evaluation Round 1/150
+UI/UX FAIL — CURRENT SCREENSHOT
+
+Đánh giá tổng thể: 4.0/10. Đây là điểm của giao diện trong ảnh axio-panel-light.webp, không phải đánh giá toàn bộ backend AXIOREN.
+
+Ấn tượng đầu tiên: giao diện có nền Light sạch và khu vực chat khá thoáng, nhưng phần quản lý AXIOREN đang bị nhồi vào một sidebar quá hẹp, trong khi phần lớn cửa sổ lại trống.
+
+Đặc biệt, ảnh hiển thị DSH Local Build và Into the Unknown, chứ không phải AXIOREN shell đã xuất hiện trong những review trước. Cần xác minh ảnh được chụp từ đúng profile, route và bundle trước khi coi đây là regression của sản phẩm.
+
+1. UI/UX Scorecard
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Đánh giá
+
+
+
+
+Visual hierarchy
+
+	
+
+3/10
+
+	
+
+Các thông tin AXIOREN quan trọng nằm sâu trong sidebar, không có trọng tâm
+
+
+
+
+Clarity
+
+	
+
+4/10
+
+	
+
+Chat dễ hiểu; khu vực quản lý lẫn dữ liệu kỹ thuật, trạng thái và hướng dẫn
+
+
+
+
+Information density
+
+	
+
+2/10
+
+	
+
+Sidebar quá dày, workspace chính quá trống
+
+
+
+
+Information architecture
+
+	
+
+3/10
+
+	
+
+Board/Goal/Members/Graph bị thu thành các nút nhỏ, không có workspace chính rõ ràng
+
+
+
+
+Accessibility
+
+	
+
+5/10
+
+	
+
+Nhiều nhãn rất nhỏ và nút sát nhau; focus/keyboard chưa thể xác nhận bằng ảnh
+
+
+
+
+Light theme quality
+
+	
+
+7/10
+
+	
+
+Nền và màu trung tính ổn, nhưng chưa có visual system đồng nhất
+
+OVERALL SCREENSHOT GRADE
+
+4.0/10
+Chưa đạt chất lượng giao diện quản lý agent chuyên nghiệp
+2. Những lỗi rõ nhất trong ảnh
+
+P0 — AXIOREN bị thu thành một widget trong sidebar
+
+AXIOREN workspace (1 task), Board, Goal, Members, Graph, Replay, Agents, Pause/Resume và các task cards đều nằm trong cột chỉ khoảng 266px, trong khi trung tâm rộng hơn 1.400px chủ yếu là màn hình chào.
+
+P0 — Branding/build identity không nhất quán
+
+Header ghi DSH Local Build, giữa trang là Into the Unknown, nhưng sidebar có AXIOREN. Nếu đây là profile AXIOREN thật, hệ thống đang lộ shell upstream hoặc một build không đúng cấu hình.
+
+P1 — Debug information lấn át nội dung sản phẩm
+
+Đoạn census, projection-v1+events, giải thích Hub daemon và cấu trúc card quá dài. Đây là thông tin Diagnostics/Developer Mode, không nên chiếm diện tích điều hướng thông thường.
+
+P1 — Control states khó hiểu
+
+Pause dispatch và Resume dispatch cùng xuất hiện. Không thể xác nhận từ ảnh rằng cả hai đều được enable, nhưng cách trình bày này dễ gây nhầm. Chỉ nên hiện hành động hợp lệ theo authoritative dispatch state.
+
+3. Light theme có phù hợp không?
+
+Có. Light theme rất phù hợp cho coding agent app, đặc biệt với Work, Board, Review và Inspector.
+
+Vấn đề không phải chọn màu tối hay sáng mà là bố cục và khả năng nhận biết thông tin. Không cần đổi palette để sửa screenshot này.
+
+So với Visual Studio Code hoặc Chrome DevTools, giao diện trong ảnh kém hơn về phân tách chức năng. Những công cụ này cho phép panel dày thông tin, nhưng có hierarchy rõ: hoạt động chính ở vùng trung tâm, navigation ở cạnh và diagnostics chỉ mở khi cần.
+
+Ở đây, người dùng phải tìm một task card nhỏ giữa nhiều đoạn mô tả, thay vì nhìn thấy rõ trạng thái và hành động của agent.
+
+4. Quyết định sửa cho Round 2
+
+Chỉ giao bốn hành động, không redesign vô hạn:
+
+Xác minh build/profile trước: AXIOREN có đang tải đúng brand, navigation contribution và workspace bundle không? Nếu đây là ảnh của legacy DSH shell, phân loại là wrong-profile evidence thay vì sửa UI AXIOREN không liên quan.
+
+Đưa AXIOREN management ra main workspace: Sidebar chỉ giữ navigation và trạng thái tóm tắt. Board, Graph, Goals, task cards và controls nằm trong khu vực chính.
+
+Chuyển debug text sang Diagnostics: Bình thường chỉ hiển thị goal count, running/blocked, selected task, executor và next action.
+
+Hợp nhất dispatch controls: Một toggle/action theo state, với loading, failure và receipts trung thực.
+
+Acceptance cho vòng sửa
+
+Kiểm thử
+
+	
+
+Điều kiện PASS
+
+
+
+
+Branding
+
+	
+
+AXIOREN profile hiển thị đúng shell, không lẫn DSH Local Build ngoài developer mode
+
+
+
+
+Layout
+
+	
+
+AXIOREN task management dùng main area, không bị nhốt trong sidebar
+
+
+
+
+State controls
+
+	
+
+Chỉ một hành động dispatch hợp lệ tại một thời điểm
+
+
+
+
+Information density
+
+	
+
+Diagnostics thu gọn, không che các primary actions
+
+
+
+
+Accessibility
+
+	
+
+Controls có tên, focus nhìn thấy, hit targets phù hợp
+
+
+
+
+Evidence
+
+	
+
+Light/Dark 1680×1000, cùng profile/HEAD, runtime thật
+
+5. Về kế hoạch 150 vòng đánh giá
+
+Mình không khuyến nghị lặp tự động cùng 22 screenshot cho đủ 150 vòng nếu không có thay đổi. Điều đó có thể tạo nhiều nhận xét lặp mà không nâng chất lượng sản phẩm.
+
+Hướng hiệu quả hơn là audit toàn bộ 22 ảnh, gom lỗi theo root cause, sửa một lần tại component/design-system/source seam, sau đó đo before/after và nghiệm thu qua Playwright. Chỉ mở vòng mới khi có build hoặc trạng thái UI mới cần đánh giá.
+
+Verdict cuối REVIEW-35: Screenshot UI FAIL, backend chưa được đánh giá trong vòng này. Ưu tiên số một là xác nhận đây có đúng là AXIOREN shell mới hay không. Sau đó sửa vị trí của panel quản lý, thay vì tiếp tục tinh chỉnh màu sắc cho một bố cục sai.

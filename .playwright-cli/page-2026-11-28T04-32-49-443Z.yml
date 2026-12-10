@@ -1,0 +1,45 @@
+- generic [ref=e7]:
+  - generic [ref=e8]:
+    - button "New session" [ref=e9] [cursor=pointer]:
+      - generic [aria-hidden] [ref=e10]:
+        - generic [aria-hidden] [ref=e13]: A
+        - generic [ref=e14]: Axioren
+    - button "Collapse sidebar" [ref=e17] [cursor=pointer]
+  - button "New session" [ref=e22] [cursor=pointer]:
+    - generic [ref=e23]: New Session
+    - generic [aria-hidden]:
+      - generic:
+        - generic: Ctrl
+        - generic: +
+        - generic: Alt
+        - generic: +
+        - generic: "N"
+  - generic [ref=e29]:
+    - navigation "Global panels" [ref=e30]:
+      - generic [ref=e31]:
+        - button "AXIOREN Orchestrate" [active] [ref=e32] [cursor=pointer]:
+          - generic [aria-hidden] [ref=e35]: A
+        - button "Unpin AXIOREN Orchestrate from sidebar" [ref=e37] [cursor=pointer]
+      - generic [ref=e40]:
+        - button "Automation tasks" [ref=e41] [cursor=pointer]
+        - button "Unpin Automation tasks from sidebar" [ref=e47] [cursor=pointer]
+      - button "Extensions" [ref=e51] [cursor=pointer]
+      - button "More" [ref=e58] [cursor=pointer]
+    - generic [ref=e65]:
+      - generic [ref=e66]:
+        - generic [ref=e67]: Workspaces
+        - generic [ref=e69]:
+          - button "Search sessions" [ref=e70] [cursor=pointer]
+          - textbox "Search session names"
+        - generic [ref=e73]:
+          - button "View options" [ref=e75] [cursor=pointer]
+          - button "Add workspace" [ref=e78] [cursor=pointer]
+      - tree "Sessions" [ref=e83]:
+        - generic [ref=e163]:
+          - treeitem "Default workspace" [expanded] [ref=e165] [cursor=pointer]
+          - treeitem "New Session" [ref=e172] [cursor=pointer]
+  - generic [ref=e88]:
+    - generic "AXIOREN workspace — open from the navigation above" [ref=e91]:
+      - generic [ref=e93]: AXIOREN · idle
+      - generic [ref=e94]: 0 task
+    - button "Settings" [ref=e99] [cursor=pointer]

@@ -1,0 +1,510 @@
+{
+  "test": "T14 Tool execution error → model recovery",
+  "verdict": "PASS",
+  "classification": "REAL NIM + REAL TOOL EXECUTION (lỗi thật từ adapter/đĩa)",
+  "model": "z-ai/glm-5.3-flash",
+  "endpoint": "https://integrate.api.nvidia.com/v1",
+  "at": "2026-11-15T08:35:32.287Z",
+  "wallMs": 92921,
+  "turns": [
+    {
+      "turn": 0,
+      "m1_api_accepted": {
+        "status": 200,
+        "id": "chatcmpl-b54c1d1d-8a04-45ff-9917-25c5dd299d14",
+        "elapsedMs": 32682,
+        "error": null
+      },
+      "m2_tool_calls_emitted": {
+        "count": 1,
+        "names": [
+          "fs_read"
+        ]
+      },
+      "modelText": null,
+      "usage": {
+        "prompt_tokens": 560,
+        "completion_tokens": 47,
+        "total_tokens": 607,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 33
+        }
+      },
+      "receipts": [
+        {
+          "seq": 0,
+          "callId": "8915d2c5-0f3c-4c63-8fc6-3b33eaadda2c",
+          "name": "fs_read",
+          "adapter": "filesystem",
+          "m3_args_validated": {
+            "ok": true,
+            "errors": []
+          },
+          "m5_permission": {
+            "decision": "allow",
+            "rule": "allow:workspace",
+            "reason": "đọc trong ranh giới (nằm trong gốc được phép (workspace))",
+            "inBoundary": true,
+            "channel": null
+          },
+          "m4_executed": true,
+          "adapterCalls": 1,
+          "m6_tool_result": {
+            "ok": false,
+            "code": "file-not-found",
+            "error": "không đọc được file: Error: ENOENT: no such file or directory, open 'C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\nim-dispatcher\\work\\t14\\intro.md'",
+            "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\nim-dispatcher\\work\\t14\\intro.md",
+            "available": [
+              "greeting.txt"
+            ]
+          },
+          "startedAt": "2026-11-15T08:34:32.047Z",
+          "elapsedMs": 2,
+          "adapterStub": false
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "m1_api_accepted": {
+        "status": 200,
+        "id": "chatcmpl-8d0a386a-46ba-4567-ba1e-beeb35d03db3",
+        "elapsedMs": 17470,
+        "error": null
+      },
+      "m2_tool_calls_emitted": {
+        "count": 1,
+        "names": [
+          "fs_read"
+        ]
+      },
+      "modelText": "intro.md không tồn tại. File thật hiện có là `greeting.txt` — tôi sẽ đọc nó thay thế.",
+      "usage": {
+        "prompt_tokens": 688,
+        "completion_tokens": 69,
+        "total_tokens": 757,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 30
+        }
+      },
+      "receipts": [
+        {
+          "seq": 0,
+          "callId": "038b1dcd-8412-4540-bd9b-36fda52c16ed",
+          "name": "fs_read",
+          "adapter": "filesystem",
+          "m3_args_validated": {
+            "ok": true,
+            "errors": []
+          },
+          "m5_permission": {
+            "decision": "allow",
+            "rule": "allow:workspace",
+            "reason": "đọc trong ranh giới (nằm trong gốc được phép (workspace))",
+            "inBoundary": true,
+            "channel": null
+          },
+          "m4_executed": true,
+          "adapterCalls": 1,
+          "m6_tool_result": {
+            "ok": true,
+            "result": {
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\nim-dispatcher\\work\\t14\\greeting.txt",
+              "bytes": 80,
+              "content": "Chao mung AXIOREN — Universal Tool Dispatcher da hoat dong voi model NIM that."
+            }
+          },
+          "startedAt": "2026-11-15T08:34:49.519Z",
+          "elapsedMs": 1,
+          "adapterStub": false
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "m1_api_accepted": {
+        "status": 200,
+        "id": "chatcmpl-fe422d31-5ba4-4f1c-8373-ff93f47929a3",
+        "elapsedMs": 17389,
+        "error": null
+      },
+      "m2_tool_calls_emitted": {
+        "count": 1,
+        "names": [
+          "fs_write"
+        ]
+      },
+      "modelText": null,
+      "usage": {
+        "prompt_tokens": 804,
+        "completion_tokens": 42,
+        "total_tokens": 846,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "receipts": [
+        {
+          "seq": 0,
+          "callId": "89c45951-c957-4356-ad36-065727560e93",
+          "name": "fs_write",
+          "adapter": "filesystem",
+          "m3_args_validated": {
+            "ok": true,
+            "errors": []
+          },
+          "m5_permission": {
+            "decision": "allow",
+            "rule": "allow:workspace",
+            "reason": "ghi trong ranh giới — nằm trong gốc được phép (workspace)",
+            "inBoundary": true,
+            "channel": null
+          },
+          "m4_executed": true,
+          "adapterCalls": 1,
+          "m6_tool_result": {
+            "ok": true,
+            "result": {
+              "written": true,
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\nim-dispatcher\\work\\t14\\summary.md",
+              "bytes": 107
+            }
+          },
+          "startedAt": "2026-11-15T08:35:06.911Z",
+          "elapsedMs": 1,
+          "adapterStub": false
+        }
+      ]
+    },
+    {
+      "turn": 3,
+      "m1_api_accepted": {
+        "status": 200,
+        "id": "chatcmpl-cc08f23d-f2f8-4ad9-9ad4-a1fcc6a82071",
+        "elapsedMs": 25373,
+        "error": null
+      },
+      "m2_tool_calls_emitted": {
+        "count": 0,
+        "names": []
+      },
+      "modelText": "Hoàn thành:\n\n- `intro.md` không tồn tại → dùng file thật duy nhất trong workspace: `greeting.txt`.\n- Nội dung: \"Chao mung AXIOREN — Universal Tool Dispatcher da hoat dong voi model NIM that.\"\n- Đã ghi tóm tắt một câu vào `summary.md`: *\"greeting.txt chào mừng AXIOREN — Universal Tool Dispatcher đã hoạt động với model NIM thật.\"*",
+      "usage": {
+        "prompt_tokens": 901,
+        "completion_tokens": 95,
+        "total_tokens": 996,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "receipts": []
+    }
+  ],
+  "receipts": [
+    {
+      "seq": 0,
+      "callId": "8915d2c5-0f3c-4c63-8fc6-3b33eaadda2c",
+      "name": "fs_read",
+      "adapter": "filesystem",
+      "m3_args_validated": {
+        "ok": true,
+        "errors": []
+      },
+      "m5_permission": {
+        "decision": "allow",
+        "rule": "allow:workspace",
+        "reason": "đọc trong ranh giới (nằm trong gốc được phép (workspace))",
+        "inBoundary": true,
+        "channel": null
+      },
+      "m4_executed": true,
+      "adapterCalls": 1,
+      "m6_tool_result": {
+        "ok": false,
+        "code": "file-not-found",
+        "error": "không đọc được file: Error: ENOENT: no such file or directory, open 'C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\nim-dispatcher\\work\\t14\\intro.md'",
+        "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\nim-dispatcher\\work\\t14\\intro.md",
+        "available": [
+          "greeting.txt"
+        ]
+      },
+      "startedAt": "2026-11-15T08:34:32.047Z",
+      "elapsedMs": 2,
+      "adapterStub": false
+    },
+    {
+      "seq": 0,
+      "callId": "038b1dcd-8412-4540-bd9b-36fda52c16ed",
+      "name": "fs_read",
+      "adapter": "filesystem",
+      "m3_args_validated": {
+        "ok": true,
+        "errors": []
+      },
+      "m5_permission": {
+        "decision": "allow",
+        "rule": "allow:workspace",
+        "reason": "đọc trong ranh giới (nằm trong gốc được phép (workspace))",
+        "inBoundary": true,
+        "channel": null
+      },
+      "m4_executed": true,
+      "adapterCalls": 1,
+      "m6_tool_result": {
+        "ok": true,
+        "result": {
+          "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\nim-dispatcher\\work\\t14\\greeting.txt",
+          "bytes": 80,
+          "content": "Chao mung AXIOREN — Universal Tool Dispatcher da hoat dong voi model NIM that."
+        }
+      },
+      "startedAt": "2026-11-15T08:34:49.519Z",
+      "elapsedMs": 1,
+      "adapterStub": false
+    },
+    {
+      "seq": 0,
+      "callId": "89c45951-c957-4356-ad36-065727560e93",
+      "name": "fs_write",
+      "adapter": "filesystem",
+      "m3_args_validated": {
+        "ok": true,
+        "errors": []
+      },
+      "m5_permission": {
+        "decision": "allow",
+        "rule": "allow:workspace",
+        "reason": "ghi trong ranh giới — nằm trong gốc được phép (workspace)",
+        "inBoundary": true,
+        "channel": null
+      },
+      "m4_executed": true,
+      "adapterCalls": 1,
+      "m6_tool_result": {
+        "ok": true,
+        "result": {
+          "written": true,
+          "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\nim-dispatcher\\work\\t14\\summary.md",
+          "bytes": 107
+        }
+      },
+      "startedAt": "2026-11-15T08:35:06.911Z",
+      "elapsedMs": 1,
+      "adapterStub": false
+    }
+  ],
+  "levels": {
+    "m1": {
+      "pass": true,
+      "detail": [
+        {
+          "status": 200,
+          "elapsedMs": 32682,
+          "error": null
+        },
+        {
+          "status": 200,
+          "elapsedMs": 17470,
+          "error": null
+        },
+        {
+          "status": 200,
+          "elapsedMs": 17389,
+          "error": null
+        },
+        {
+          "status": 200,
+          "elapsedMs": 25373,
+          "error": null
+        }
+      ]
+    },
+    "m2": {
+      "pass": true,
+      "detail": {
+        "names": [
+          "fs_read",
+          "fs_read",
+          "fs_write"
+        ],
+        "counts": [
+          1,
+          1,
+          1,
+          0
+        ]
+      }
+    },
+    "m3": {
+      "pass": true,
+      "detail": [
+        {
+          "name": "fs_read",
+          "ok": true,
+          "errors": []
+        },
+        {
+          "name": "fs_read",
+          "ok": true,
+          "errors": []
+        },
+        {
+          "name": "fs_write",
+          "ok": true,
+          "errors": []
+        }
+      ]
+    },
+    "m4": {
+      "pass": true,
+      "detail": [
+        {
+          "name": "fs_read",
+          "executed": true,
+          "adapterCalls": 1,
+          "elapsedMs": 2
+        },
+        {
+          "name": "fs_read",
+          "executed": true,
+          "adapterCalls": 1,
+          "elapsedMs": 1
+        },
+        {
+          "name": "fs_write",
+          "executed": true,
+          "adapterCalls": 1,
+          "elapsedMs": 1
+        }
+      ]
+    },
+    "m5": {
+      "pass": true,
+      "detail": [
+        {
+          "decision": "allow",
+          "rule": "allow:workspace",
+          "channel": null,
+          "inBoundary": true
+        },
+        {
+          "decision": "allow",
+          "rule": "allow:workspace",
+          "channel": null,
+          "inBoundary": true
+        },
+        {
+          "decision": "allow",
+          "rule": "allow:workspace",
+          "channel": null,
+          "inBoundary": true
+        }
+      ]
+    },
+    "m6": {
+      "pass": true,
+      "detail": [
+        {
+          "name": "fs_read",
+          "code": "file-not-found",
+          "ok": false
+        },
+        {
+          "name": "fs_read",
+          "code": null,
+          "ok": true
+        },
+        {
+          "name": "fs_write",
+          "code": null,
+          "ok": true
+        }
+      ]
+    },
+    "m7": {
+      "pass": true,
+      "detail": {
+        "stoppedBy": "final",
+        "finalText": "Hoàn thành:\n\n- `intro.md` không tồn tại → dùng file thật duy nhất trong workspace: `greeting.txt`.\n- Nội dung: \"Chao mung AXIOREN — Universal Tool Dispatcher da hoat dong voi model NIM that.\"\n- Đã ghi"
+      }
+    },
+    "m8": {
+      "pass": true,
+      "detail": {
+        "errorReadPath": "không đọc được file: Error: ENOENT: no such file or directory, open 'C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratc",
+        "errorAvailable": [
+          "greeting.txt"
+        ],
+        "successReadPath": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\nim-dispatcher\\work\\t14\\greeting.txt",
+        "summaryExists": true,
+        "summaryText": "greeting.txt chào mừng AXIOREN — Universal Tool Dispatcher đã hoạt động với model NIM thật."
+      }
+    },
+    "t14_specific": {
+      "pass": true,
+      "detail": {
+        "errorWasRealAdapterError": true,
+        "modelChangedPath": true,
+        "totalModelTurns": 4
+      }
+    }
+  },
+  "usage": {
+    "calls": 4,
+    "errors": 0,
+    "promptTokens": 2953,
+    "completionTokens": 253,
+    "reasoningTokens": 63,
+    "totalTokens": 3206,
+    "perCall": [
+      {
+        "at": "2026-11-15T08:34:32.047Z",
+        "attempt": 0,
+        "elapsedMs": 32682,
+        "promptTokens": 560,
+        "completionTokens": 47,
+        "totalTokens": 607
+      },
+      {
+        "at": "2026-11-15T08:34:49.519Z",
+        "attempt": 0,
+        "elapsedMs": 17470,
+        "promptTokens": 688,
+        "completionTokens": 69,
+        "totalTokens": 757
+      },
+      {
+        "at": "2026-11-15T08:35:06.910Z",
+        "attempt": 0,
+        "elapsedMs": 17389,
+        "promptTokens": 804,
+        "completionTokens": 42,
+        "totalTokens": 846
+      },
+      {
+        "at": "2026-11-15T08:35:32.285Z",
+        "attempt": 0,
+        "elapsedMs": 25373,
+        "promptTokens": 901,
+        "completionTokens": 95,
+        "totalTokens": 996
+      }
+    ]
+  },
+  "circuit": {
+    "open": false,
+    "consecutiveErrors": 0
+  }
+}

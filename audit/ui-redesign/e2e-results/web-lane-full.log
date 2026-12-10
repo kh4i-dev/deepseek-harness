@@ -1,0 +1,995 @@
+$ vitest run --config vitest.web.config.ts
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+
+ RUN  v4.1.11 E:/Workspace/Projects/Axioren
+
+ ❯ apps/web/tests/plugin-manager.e2e.ts (26 tests | 23 failed) 736680ms
+     × keeps plugin header actions on one line as the available width changes 34784ms
+     × uses icon actions before shrinking tabs and wraps only when both still cannot fit 34490ms
+     × keeps the plugin page title and actions pinned while the cards scroll 30048ms
+     × aligns the first-read skeleton with the loaded plugin cards 31130ms
+     × delays refresh hints and keeps cards through manual refresh, failure, and retry 30957ms
+     × keeps touch actions direct before keyboard focus and mouse hover 30950ms
+     × starts with an unavailable selected bundle and lets the user clear its error 30057ms
+     × lists the installed bundles with their switches and leaves the installation's own to Settings 30040ms
+     ✓ authenticates Timeline edits and withdraws the channel when the plugin unloads  3762ms
+     × shows the automatic Timeline sidebar setting and saves an opt-out 34028ms
+     ✓ opens the saved Timeline tree after forking a cold session from its sidebar row  5589ms
+     × enables both default-hidden shipped bundles by name without adding a profile dependency 30032ms
+     × keeps off-state switch thumbs light in both themes 30698ms
+     × prefers manifest icons for packages and reads exported icons for subpath plugins 30004ms
+     × shows a bundle detail document image before activation and leaves other plugin details unchanged 30046ms
+     × introduces code review and worktrees with localized artwork before activation 30032ms
+     × localizes independent exports and falls back per field without activating the plugins 30033ms
+     × updates built-in names and descriptions when the UI language changes 30031ms
+     × provides Team mode per Session without an experimental plugin switch 30054ms
+     × mounts the delivered Automation tasks rows without a bundle switch 30034ms
+     × keeps IME confirmation Enter in install fields and submits only a plain Enter 31471ms
+     × checks a spec before installing it and words what the check refused 30037ms
+     × enables a bundle into the profile manifest, mounts its rows live, and switches one of them 30031ms
+     × reveals LiveShare only while its plugin rows run, and hides it again when they stop 35284ms
+     ✓ keeps the fixture inventory closed 5ms
+     × saves a bundle selection that waits for the next start and keeps its rows read-only 34355ms
+ ❯ apps/web/tests/forge-panel.e2e.ts (29 tests | 15 failed) 768259ms
+   ✓ reads local Git with full access when the sandbox runner cannot start  16257ms
+   ✓ reports incomplete filter configuration and retries after it is corrected  16477ms
+   × automatically shows a numbered PR when gh JSON omits its URL 8808ms
+   × automatically shows a numbered PR that a PTC program views when gh JSON omits its URL 8517ms
+   × starts a Session in a worktree before its first message, follows its change request, and restores the removed worktree 34084ms
+   ✓ keeps the first message waiting when the worktree cannot be created, tries again, and sends it without the worktree  13827ms
+   × marks a draft change request ready for review and merges it with the usual method 28804ms
+   × shows the local changes of the Session by scope and the changes of its change requests, expanding unchanged lines 46607ms
+   × retains a wrapped code line and tree width across tab and Session switches 38802ms
+   ✓ uses horizontal arrows to navigate files while preserving vertical scrolling and comment editing  15364ms
+   ✓ opens a comment from the hover plus in one press without covering the line number or the code  15398ms
+   ✓ keeps tall branch and changed-file menus aligned with their triggers  18290ms
+   × aligns localized status rows by their glyphs and keeps long file lists inside one vertical scroller 43449ms
+   ✓ keeps long branch details accessible by touch and keyboard across the hero row breakpoints  12765ms
+   ✓ closes diff menus when the darwin desktop shortcut deactivates a retained tab  13419ms
+   ✓ closes diff menus when the win32 desktop shortcut deactivates a retained tab  15771ms
+   ✓ archives a clean UI worktree and restores its retained branch  21615ms
+   × types a review comment beside 120 changed lines 37837ms
+   × types a review comment beside 4000 changed lines 38840ms
+   × lets a plugin filter the changes by its lens, annotate lines and files, and act from the toolbar, comment form, and card 69301ms
+   × reviews a change request by layer, hides test files, marks files viewed, and views chosen commits 38139ms
+   ✓ keeps local viewed marks across reloads, clears a mark when the file changes again, and views branch commits  27780ms
+   × overlays the review threads of a change request and opens them from the thread list 37891ms
+   × replies to, edits, deletes, and resolves review threads, and discards a pending review started from a reply 37832ms
+   ✓ keeps a narrow file header's viewed mark and menu inside its card and its name under the pointer  17600ms
+   × reads and saves the viewed files of a change request on GitHub, keeping chosen commits in the browser 37798ms
+   × summarizes checks, reviewers, and the merge state in one line each and acts on them from their menus 27672ms
+   ✓ keeps the changes toolbar and header on one line, folding view controls into the More menu as they narrow  14977ms
+   ✓ writes a left and a right comment at once, each inside its own column of the side-by-side row  14334ms
+ ❯ apps/web/tests/additional-locales.e2e.ts (11 tests | 11 failed) 382133ms
+   × selects es from the browser, localizes metadata and persists an explicit choice 38414ms
+   × selects fr from the browser, localizes metadata and persists an explicit choice 35534ms
+   × selects de from the browser, localizes metadata and persists an explicit choice 35757ms
+   × selects ru from the browser, localizes metadata and persists an explicit choice 35504ms
+   × selects pt from the browser, localizes metadata and persists an explicit choice 34015ms
+   × reads the Forge preview in de before activation 33888ms
+   × reads the Forge preview in es before activation 33727ms
+   × reads the Forge preview in fr before activation 33781ms
+   × reads the Forge preview in ja before activation 33896ms
+   × reads the Forge preview in pt before activation 33815ms
+   × reads the Forge preview in ru before activation 33800ms
+ ❯ apps/web/tests/plugin-config.e2e.ts (11 tests | 10 failed) 306018ms
+     × keeps configuration pages first and opens the full experimental plugin list separately 30066ms
+     × selects search and fetch providers independently and keeps each provider’s settings 30048ms
+     × saves subagent limits and resets them to the deployment defaults 30010ms
+     × opens field explanations with the keyboard and retains unsaved edits 30019ms
+     × saves limits and the model allowlist together from the shared card 30051ms
+     × stages an edit and writes it only when saved 30048ms
+     × drops a staged edit when the page is left, without touching the document 30048ms
+     × refuses to save a draft that is not a number 30051ms
+     × clears the field back to the composed default on reset 30052ms
+     × renders a community bundle's row configuration, registered by its browser half, on the row's page 30046ms
+     ✓ keeps the fixture inventory closed 2ms
+ ❯ apps/web/tests/window-drag-coverage.e2e.ts (18 tests | 8 failed) 274793ms
+     ✓ keeps the header draggable when transcript controls scroll above their clip  2166ms
+     ✓ keeps no-drag subtraction within panes and horizontally scrolling tab viewports  1752ms
+     ✓ detects an overlay button that loses its no-drag exclusion  1066ms
+     ✓ keeps fullscreen panel chrome excluded while another pane floats  2095ms
+     ✓ keeps the macOS sidebar toggle stationary as its expanded content starts fading  924ms
+     × darwin keeps compact Plugins controls below native chrome in both sidebar states 30920ms
+     × win32 keeps compact Plugins controls below native chrome in both sidebar states 30900ms
+     × darwin scopes compact spacing with tabs=false to the collapsed macOS header at every width 30892ms
+     × darwin scopes compact spacing with tabs=true to the collapsed macOS header at every width 33273ms
+     × win32 scopes compact spacing with tabs=false to the collapsed macOS header at every width 30900ms
+     × win32 scopes compact spacing with tabs=true to the collapsed macOS header at every width 32960ms
+     ✓ leaves no interactive box inside the drag surface, and keeps the panel strip row draggable  1756ms
+     ✓ keeps the Conversation header draggable over the collapsed column, and the seat out of it  1279ms
+     ✓ keeps the drawer titlebar draggable without swallowing its close button  3097ms
+     ✓ subtracts tooltips and hover cards that cover otherwise draggable header pixels  3744ms
+     × keeps an entry page’s chrome row draggable 30871ms
+     × keeps a detail page’s head row draggable and its body out of the drag surface 30923ms
+     ✓ keeps a covering overlay out of the drag surface  1046ms
+ ❯ apps/web/tests/settings-chrome.e2e.ts (19 tests | 9 failed) 259527ms
+     × opens the settings dialog, switches sections, and closes by every path 680ms
+     ✓ scrolls overflowing section navigation independently of the title and settings content  1359ms
+     ✓ fills a phone viewport and turns the rail into the horizontal section strip  1781ms
+     ✓ stores Permission as the default for future sessions without changing an existing session  1005ms
+     ✓ uses the persisted dark preference while plugins are still loading  1519ms
+     ✓ flips the theme through the Appearance cubes and persists across reload and a distinct port  4991ms
+     ✓ steps the content font size, applies it to body, and persists across reload  2022ms
+     ✓ sets text and code fonts and the code size independently, applies them, and persists across reload  2494ms
+     × persists the compact work-details mode across reload 30168ms
+     × persists the standard work-details mode across reload 30080ms
+     × persists the verbose work-details mode across reload 30066ms
+     × persists the busy-state Enter behavior across reload and a distinct port 30065ms
+     × persists the settings language across reload and a distinct port 30084ms
+     × opens an English browser in English without any stored preference 36042ms
+     × opens a browser asking for no shipped language in English 3249ms
+     × hides link-opening settings when the built-in browser is disabled 33117ms
+     ✓ keeps the fixture inventory closed 1ms
+     ✓ persists 'zh' collapse timing on 'dark' across Clients  5944ms
+     ✓ persists 'en' collapse timing on 'light' across Clients  5778ms
+ ❯ apps/web/tests/preview-boot.e2e.ts (1 test | 1 failed) 253330ms
+   × boots the packed worker deployment to an interactive page 253329ms
+stdout | apps/web/tests/chat-scroll-contract.e2e.ts > web e2e: long Chat scroll contract > uses only visible fold room in one upward movement: body-only
+visible-fold body-only: spacer=0/0, top=3824/3824, reversal=0, secondMovement=0, evidence=E:\Workspace\Projects\Axioren\.artifacts\screenshots\visible-fold\body-only-0tPuCt
+
+stdout | apps/web/tests/chat-scroll-contract.e2e.ts > web e2e: long Chat scroll contract > uses only visible fold room in one upward movement: visible-steps
+visible-fold visible-steps: spacer=216/216, top=2840/2840, reversal=0, secondMovement=0, evidence=E:\Workspace\Projects\Axioren\.artifacts\screenshots\visible-fold\visible-steps-inOSTp
+
+(node:24396) PromiseRejectionHandledWarning: Promise rejection was handled asynchronously (rejection id: 866)
+(Use `node --trace-warnings ...` to show where the warning was created)
+stdout | apps/web/tests/chat-scroll-contract.e2e.ts > web e2e: long Chat scroll contract > uses only visible fold room in one upward movement: reduced-motion
+visible-fold reduced-motion: spacer=224/224, top=2848/2848, reversal=0, secondMovement=0, evidence=E:\Workspace\Projects\Axioren\.artifacts\screenshots\visible-fold\reduced-motion-KCw804
+
+stdout | apps/web/tests/chat-scroll-contract.e2e.ts > web e2e: long Chat scroll contract > uses only visible fold room in one upward movement: cancel-all-during-fold
+visible-fold cancel-all-during-fold: spacer=0/4, top=2844/2848, reversal=0, secondMovement=0, evidence=E:\Workspace\Projects\Axioren\.artifacts\screenshots\visible-fold\cancel-all-during-fold-OWW4WR
+
+stdout | apps/web/tests/chat-scroll-contract.e2e.ts > web e2e: long Chat scroll contract > uses only visible fold room in one upward movement: content-growth-during-fold
+visible-fold content-growth-during-fold: spacer=0/0, top=4144/4144, reversal=0, secondMovement=0, evidence=E:\Workspace\Projects\Axioren\.artifacts\screenshots\visible-fold\content-growth-during-fold-LdODZx
+
+stdout | apps/web/tests/chat-scroll-contract.e2e.ts > web e2e: long Chat scroll contract > keeps a running Session stationary when returning with output held
+running-return e2e: {"running":{"frames":60,"markerMovement":0,"first":{"frame":5,"t":4559.70000000298,"sessionA":true,"markerY":432,"markerVisible":true,"scrollTop":11556,"floor":11556,"viewportHeight":644,"columnHeight":12040,"spacer":0,"motionEnabled":true,"motion":[],"following":true,"running":true,"responseLength":7183},"last":{"frame":64,"t":5515.70000000298,"sessionA":true,"markerY":432,"markerVisible":true,"scrollTop":11556,"floor":11556,"viewportHeight":644,"columnHeight":12040,"spacer":0,"motionEnabled":true,"motion":[],"following":true,"running":true,"responseLength":7183}},"completed":{"frames":60,"markerMovement":0,"first":{"frame":4,"t":7794.5999999940395,"sessionA":true,"markerY":432,"markerVisible":true,"scrollTop":12380,"floor":12380,"viewportHeight":644,"columnHeight":12864,"spacer":0,"motionEnabled":false,"motion":[],"following":true,"running":false,"responseLength":9913},"last":{"frame":63,"t":8746.20000000298,"sessionA":true,"markerY":432,"markerVisible":true,"scrollTop":12380,"floor":12380,"viewportHeight":644,"columnHeight":12864,"spacer":0,"motionEnabled":false,"motion":[],"following":true,"running":false,"responseLength":9913}}}; evidence=E:\Workspace\Projects\Axioren\.artifacts\screenshots\chat-running-return\run-Kszy0c
+
+ ❯ apps/web/tests/chat-scroll-contract.e2e.ts (17 tests | 4 failed) 194158ms
+   ✓ generates a current-format scroll seed with a protected system head and intact references 30ms
+     ✓ uses only visible fold room in one upward movement: body-only  8194ms
+     ✓ uses only visible fold room in one upward movement: visible-steps  6225ms
+     × uses only visible fold room in one upward movement: large-input 36010ms
+     ✓ uses only visible fold room in one upward movement: reduced-motion  5653ms
+     ✓ uses only visible fold room in one upward movement: cancel-all-during-fold  6360ms
+     ✓ uses only visible fold room in one upward movement: content-growth-during-fold  6016ms
+     ✓ resets transcript height when switching from Verbose back to Standard during a reply  7680ms
+     ✓ keeps a running Session stationary when returning with output held  11995ms
+     ✓ keeps floating controls anchored outside the clipped transcript  4455ms
+     ✓ preserves the reader anchor when history and streaming arrive concurrently  9184ms
+     × follows a growing Standard-mode process group independently of the outer transcript 33756ms
+     ✓ virtualizes the outline rail and jumps to an unloaded turn  4648ms
+     × keeps streaming ownership and tool disclosure state across a long scroll-away cycle 18904ms
+     ✓ keeps composer resizing on the correct scroll owner across reopened Sessions  10582ms
+     ✓ keyboard paging owns bottom-follow without wheel input  4242ms
+     × touch-style fling scrolling owns streaming bottom-follow without wheel input 19204ms
+ ❯ apps/web/tests/changed-files-turn.e2e.ts (8 tests | 8 failed) 189753ms
+     × records the edited, created, and shell-appended files with their line counts 1879ms
+     × previews a single column with a scrollable path and no file notes or hunk headers 30004ms
+     × reviews a shell-appended file from the snapshots and an ignored file from its captured copies in one tab 30012ms
+     × keeps the file menu aligned while dragging the floating review 30016ms
+     × keeps edge gestures inside either diff column and accepts reverse scrolling 30004ms
+     × fills empty alignment rows across a mixed comparison’s scrollable columns 30695ms
+     × replays the workspace and the Chinese conversation 19ms
+     × preserves filename endings when the review narrows and updates the fade after resizing or selecting another file 30674ms
+ ❯ apps/web/tests/voice-download.e2e.ts (5 tests | 5 failed) 170432ms
+   × shows the failed asset, actual download source and recovery advice, then retries on request 35142ms
+   × uses source +0 with manual selection false through the real preparation UI 33842ms
+   × uses source 1 with manual selection false through the real preparation UI 33850ms
+   × uses source +0 with manual selection true through the real preparation UI 33825ms
+   × uses source 1 with manual selection true through the real preparation UI 33771ms
+ ❯ apps/web/tests/turn-tail-actions.e2e.ts (11 tests | 9 failed | 1 skipped) 177805ms
+     ↓ records the narrate-then-call turn live through the composer
+     × matches the canonical persisted session 6212ms
+     × withholds the footer while the turn runs and grants it at turn/end 4665ms
+     × shows exact completed-Turn usage and expands its available facts 5667ms
+     × folds the Turn process after the completed reply becomes the answer 4910ms
+     × applies whole-Turn presentation in compact mode 34703ms
+     × applies whole-Turn presentation in standard mode 34819ms
+     × applies whole-Turn presentation in verbose mode 34791ms
+     × keeps a focused process member open when the completed reply arrives 50005ms
+     ✓ keeps a closed fixture inventory 8ms
+   × keeps copy tooltips hidden during a WebKit touch copy 2023ms
+ ❯ apps/web/tests/startup-auto-selection.e2e.ts (2 tests | 2 failed) 155348ms
+     × keeps the resident Hero and composer nodes when the first Workspace session appears 30065ms
+     × keeps the hero and composer visible while the opening follow snapshot is pending 120049ms
+ ❯ apps/web/tests/plugin-hmr-lifecycle.e2e.ts (6 tests | 6 failed) 133114ms
+     × installs, switches off and on, and upgrades without a restart 30014ms
+     × stops the running version and names the load error when the upgrade cannot load, then applies the fix 2532ms
+     × reports an upgrade that loads but cannot start, then recovers with a working version 1757ms
+     × uninstalls and reinstalls the same package with its new code 30009ms
+     × starts a plugin linked to another directory without a restart 30023ms
+     × asks for a restart after installing into a profile that applies changes at startup 33543ms
+stderr | apps/web/tests/deepseek-messages-settings.e2e.ts > protects saved keys and reveals only unsaved replacements in 'Chromium'
+[llm-deepseek-api-key] model listing from https://api.deepseek.com/models failed (LlmError: https://api.deepseek.com/models answered HTTP 401); using the bundled catalog
+
+stderr | apps/web/tests/deepseek-messages-settings.e2e.ts > protects saved keys and reveals only unsaved replacements in 'Chromium'
+[llm-deepseek-api-key] model listing from https://api.deepseek.com/models failed (LlmError: https://api.deepseek.com/models answered HTTP 401); using the bundled catalog
+
+ ❯ apps/web/tests/deepseek-messages-settings.e2e.ts (10 tests | 5 failed) 129780ms
+   ✓ clears the saved deepseek-official key and sends the next request with environment authentication  6436ms
+   ✓ clears the saved google key and sends the next request with environment authentication  5528ms
+   ✓ clears the saved openai key and sends the next request with environment authentication  5594ms
+   ✓ clears the saved acme-gateway key and sends the next request with environment authentication  4929ms
+   ✓ protects saved keys and reveals only unsaved replacements in 'Chromium'  5109ms
+   × protects saved keys and reveals only unsaved replacements in 'WebKit' 2016ms
+   × keeps a foreign model drag from editing another provider input in 'Chromium' 33645ms
+   × keeps a foreign model drag from editing another provider input in 'WebKit' 2040ms
+     × offers one DeepSeek card and saves Messages settings using the existing credential reference 30057ms
+     × selects an available DeepSeek model after provider settings remove the default 30679ms
+stdout | apps/web/tests/shared-inspector.e2e.ts > toggles bottom DevTools from the page and iframe without a selected Session
+dsh inspector: devtools://devtools/bundled/devtools_app.html?ws=127.0.0.1:63597/devtools/page/8913879f-7541-4c59-bed1-fbf8803138e0&panel=elements&noJavaScriptCompletion=true
+
+stdout | apps/web/tests/shared-inspector.e2e.ts > shows the Inspector bundle and component copy in 'zh-CN'
+dsh inspector: devtools://devtools/bundled/devtools_app.html?ws=127.0.0.1:62791/devtools/page/1c0e3451-affc-468c-8d63-2257748ae825&panel=elements&noJavaScriptCompletion=true
+
+stdout | apps/web/tests/shared-inspector.e2e.ts > shows the Inspector bundle and component copy in 'en-US'
+dsh inspector: devtools://devtools/bundled/devtools_app.html?ws=127.0.0.1:51279/devtools/page/60d4aea4-0e95-4e27-9d6c-4ff81cbbb38f&panel=elements&noJavaScriptCompletion=true
+
+stdout | apps/web/tests/shared-inspector.e2e.ts > marks a retained Client tree disconnected and clears the attribute when the page returns
+dsh inspector: devtools://devtools/bundled/devtools_app.html?ws=127.0.0.1:53514/devtools/page/17c35c59-4211-4e74-a4cf-f572d163a6b6&panel=elements&noJavaScriptCompletion=true
+
+stdout | apps/web/tests/shared-inspector.e2e.ts > opens bottom DevTools and retains its document and selected panel across Sessions
+dsh inspector: devtools://devtools/bundled/devtools_app.html?ws=127.0.0.1:65443/devtools/page/7662a361-f8d5-4d23-a703-830c2416d46b&panel=elements&noJavaScriptCompletion=true
+
+ ❯ apps/web/tests/shared-inspector.e2e.ts (5 tests | 3 failed) 119484ms
+   ✓ toggles bottom DevTools from the page and iframe without a selected Session  6785ms
+   × shows the Inspector bundle and component copy in 'zh-CN' 33809ms
+   × shows the Inspector bundle and component copy in 'en-US' 33848ms
+   ✓ marks a retained Client tree disconnected and clears the attribute when the page returns  5411ms
+   × opens bottom DevTools and retains its document and selected panel across Sessions 39629ms
+ ❯ apps/web/tests/document-preview.e2e.ts (7 tests | 1 failed) 108374ms
+   ✓ fills the spreadsheet pane with read-only controls in en-US  18418ms
+   ✓ fills the spreadsheet pane with read-only controls in zh-CN  16405ms
+   ✓ keeps frozen headings without dividers at DPR 1  13213ms
+   ✓ keeps frozen headings without dividers at DPR 2  15157ms
+     × opens text, isolated HTML, width-fitted images, and rendered PDF from the Session workspace 13816ms
+     ✓ preserves Markdown reading position beyond the first page after automatic and manual refresh  570ms
+     ✓ rejects renamed text and renders Chinese Office documents through the PDF worker  25987ms
+ ❯ apps/web/tests/ptc-round.e2e.ts (8 tests | 7 failed) 109324ms
+     × drives the recorded prompt to a settled turn (all modes) 897ms
+     × the durable log carries run_code with full-content sub-dispatches 1ms
+     × renders the code parent row with always-visible nested sub-rows 10551ms
+     × expands the nested bash terminal inline before and after reload 30062ms
+     × matches the expanded conversation aria golden with stable anchors 30064ms
+     × inspects recorded PTC source, wrapping, and original JSON in the trajectory 312ms
+     × renders the same recorded tool round in Japanese without translating model or tool data 30703ms
+     ✓ stayed clean: no page errors, no reconnect churn 0ms
+ ❯ apps/web/tests/plugin-sticky-motion.e2e.ts (3 tests | 3 failed) 102761ms
+   × preserves both header layouts and follows the scroll position without changing the scroll range 35249ms
+   × preserves the full header width when the list reserves a scrollbar gutter 33784ms
+   × does not manufacture extra scroll range or clamp a nearly fitting list while the header moves 33726ms
+ ❯ apps/web/tests/plugin-install-github.e2e.ts (3 tests | 3 failed) 103034ms
+   × offers a mirror after a GitHub network, then another way on the mirror, and waits for replacement input 35204ms
+   × offers a mirror after a GitHub timeout, then another way on the mirror, and waits for replacement input 33982ms
+   × shows the failed check's Git run and complete log in the installation details when no mirror is offered 33846ms
+ ❯ apps/web/tests/plan-review.e2e.ts (7 tests | 2 failed) 92265ms
+     ✓ reviews the plan on a decision card and approves through it  9075ms
+     ✓ previews an unlogged review automatically and reopens it without deciding  700ms
+     × opens a review that arrives while a global panel is active 30068ms
+     ✓ keeps the fixture inventory closed 12ms
+     ✓ opens a review that arrives while another Session is on screen 136ms
+     × opens a review for a Session whose Sidebar layout was never saved 30621ms
+     ✓ reopens the permanent plan card after dismissing its review  11270ms
+ ❯ apps/web/tests/goal-command-presentation.e2e.ts (2 tests | 2 failed) 81613ms
+     × completes with Tab and shows the bare input and result without a model turn 15069ms
+     × reloads the same bubble and result from the persisted command lifecycle 60681ms
+ ❯ apps/web/tests/onboarding-deepseek-config.e2e.ts (5 tests | 3 failed) 82800ms
+     × stores a key write-only and observes configured state without restarting 15893ms
+     ✓ never paints the takeover chrome on a configured reload, even with the settings join held open  1463ms
+     × configures arbitrary DeepSeek models and prompts after the selected model is removed 30372ms
+     × shows an empty model list after removing the API key without replacing the saved default 30060ms
+     ✓ keeps the fixture inventory closed 1ms
+ ❯ apps/web/tests/lifecycle-chrome.e2e.ts (15 tests | 7 failed) 81055ms
+     ✓ opens the shared slash menu from plus with only Command candidates  309ms
+     ✓ localizes slash-command descriptions from the browser language  940ms
+     ✓ keeps '/goal' claimed across separator edits and hides hints during IME composition  1220ms
+     ✓ keeps '/plan' claimed across separator edits and hides hints during IME composition  1248ms
+     ✓ keeps '/目标' claimed across separator edits and hides hints during IME composition  1252ms
+     ✓ keeps '/计划' claimed across separator edits and hides hints during IME composition  1229ms
+     × shows active Plan as the business-state status action 3603ms
+     × shows the active Plan chip with the Chinese copy 3399ms
+     × sends the first prompt from the empty-state hero (all modes) 15074ms
+     × materialized a real Workspace and Session over the wire 15065ms
+     × pins an open Think header to the conversation scrollport (real layout) 15050ms
+     × recovers the whole surface across a reload from the log alone 15868ms
+     ✓ cascades the dark theme from the body attribute to painted surfaces 28ms
+     × shows automatic and user-requested connection recovery beside Settings 1038ms
+     ✓ keeps the fixture inventory closed 9ms
+ ❯ apps/web/tests/agent-preset-selection.e2e.ts (10 tests | 2 failed) 79827ms
+     ✓ clears an unapplied hidden pick and creates a Standard session with the roster editable in Settings  1743ms
+     ✓ names every preset and what it is for 68ms
+     ✓ applies the staged pick to the blank session, and the host honors it 108ms
+     ✓ omits eagerly failed presets from selection and retains their diagnostics 66ms
+     ✓ re-reads the slash catalog through the composition the switch installed  435ms
+     ✓ preserves the current mode until New Session reuses its blank under the reset Standard default  2367ms
+     ✓ labels a resumed session with the preset it was created under 218ms
+     ✓ drove every surface without a page error or a stream warning 0ms
+   × starts Creator from Plugins with Coding Tools=false without changing drafts or defaults 34791ms
+   × starts Creator from Plugins with Coding Tools=true without changing drafts or defaults 34774ms
+ ❯ apps/web/tests/reasoning-preview.e2e.ts (2 tests | 2 failed) 70887ms
+   × shows completed paragraph first lines with a right-edge fade (plain) 36093ms
+   × shows completed paragraph first lines with a right-edge fade (signature) 34792ms
+ ❯ apps/web/tests/sidebar-drawer.e2e.ts (7 tests | 3 failed) 72315ms
+   × keeps the macOS drawer opaque and excludes inert content from window drag regions in light mode 7648ms
+   × keeps the macOS drawer opaque and excludes inert content from window drag regions in dark mode 6333ms
+   ✓ hides a collapsed rail immediately when it becomes a drawer  4419ms
+   ✓ retains the closing slide when an expanded sidebar becomes a collapsed drawer  3884ms
+   × overlays the conversation and closes after navigation without losing its sidebar content 36408ms
+   ✓ dismisses retained sidebar menus at the drawer breakpoint and preserves their rows  5084ms
+   ✓ keeps drawer shortcuts and hit targets above fullscreen and floating right panels  8537ms
+ ❯ apps/web/tests/shortcuts-fixed.e2e.ts (2 tests | 2 failed) 70608ms
+     × rejects through reject-button-enter without running the requested write 35964ms
+     × rejects through container-escape without running the requested write 34643ms
+ ❯ apps/web/tests/plugin-install-registry.e2e.ts (2 tests | 2 failed) 69118ms
+   × selects the fastest responding registry https://registry.npmjs.org/, remembers it, and falls back after a registry failure 35204ms
+   × selects the fastest responding registry https://registry.npmmirror.com/, remembers it, and falls back after a registry failure 33914ms
+ ❯ apps/web/tests/background-job-list.e2e.ts (4 tests | 3 failed) 65957ms
+     × shows a running background job in the header without a refresh, then kills it from the two-press stop control 84ms
+     × keeps the open list above the expanded right sidebar and in the header Tab order 30066ms
+     × keeps the compact Layers trigger focused and opens jobs only on click or keyboard 30067ms
+     ✓ keeps its snapshot inventory closed 4ms
+ ❯ apps/web/tests/file-browser.e2e.ts (3 tests | 1 failed) 56338ms
+   ✓ browses workspace files in tabs that share one pane tree  14285ms
+   ✓ moves a file between the docked column and a floating panel from the file menu, keeping its reading position  7239ms
+   × searches the whole workspace, respects .gitignore on request, saves exclusion rules, restores the default list, and shows hidden entries 34813ms
+ ❯ apps/web/tests/live-interactions.e2e.ts (11 tests | 2 failed | 1 skipped) 55916ms
+     ↓ records the base fixture live through the composer
+     × matches the canonical persisted session 6170ms
+     × cancels a hung stream deterministically via the readyFile marker 4726ms
+     ✓ surfaces a non-retryable AUTH failure without retrying  4739ms
+     ✓ retains a QUOTA failure after its Web notice expires and history reloads  9599ms
+     ✓ retains a ACCOUNT_QUOTA failure after its Web notice expires and history reloads  9612ms
+     ✓ keeps a terminal request marker inside the trajectory table  4751ms
+     ✓ wraps an active retry label inside a narrow conversation column  4811ms
+     ✓ recovers a transient SERVER failure through llm-retry and completes  5403ms
+     ✓ continues after transient retries exhaust without another user bubble  6096ms
+     ✓ keeps the fixture inventory closed 7ms
+ ❯ apps/web/tests/steering.e2e.ts (8 tests | 3 failed) 52742ms
+     × strictly steers one queued row and deduplicates its retry after claiming 3209ms
+     ✓ keeps the fixture inventory closed 9ms
+     × keeps both inputs before the response in Chat and Trajectory, including after reload 679ms
+     ✓ uses Cmd+Enter without creating a Queue row  6557ms
+     ✓ uses Cmd+Enter without creating a Queue row  6087ms
+     ✓ queues Cmd+Enter when plain Enter is configured to Steer  6290ms
+     × queues two messages, then flushes both with an empty-draft Cmd+Enter 2385ms
+     ✓ keeps the fixture inventory closed 1ms
+ ❯ apps/web/tests/onboarding-usable-provider.e2e.ts (3 tests | 2 failed) 50285ms
+     × closes the setup card without discarding the add card beside it 15061ms
+     × stops prompting for DeepSeek once the other provider can serve requests 30047ms
+     ✓ keeps the fixture inventory closed 2ms
+ ❯ apps/web/tests/minimal-preset.snapshot.ts (13 tests | 6 failed) 51396ms
+     × sends the exact RL prompt with shell and image schemas, then executes the persistent shell 16ms
+     × expands the completed persistent Bash call in the Web conversation 32479ms
+     ✓ keeps its snapshot inventory closed 15ms
+     ✓ records the manual command, summary, and durable history replacement 1ms
+     ✓ continues with the summary and the same minimal prompt and tools 1ms
+     × renders the manual compaction card and its summary 2368ms
+     ✓ keeps its snapshot inventory closed 5ms
+     × logs a durable image with the minimal tool roster 3ms
+     × renders the existing image tool card and preview 1507ms
+     ✓ reads image bytes and preserves the supplied reference with another Session as the gateway scope 58ms
+     ✓ loads persisted images after opening, paging older history, and forking  3927ms
+     × ends loading with a retryable failure when the persisted image is missing 1300ms
+     ✓ keeps its snapshot inventory closed 4ms
+ ❯ apps/web/tests/voice-input.e2e.ts (1 test | 1 failed) 44842ms
+   × guides voice setup, records from standby and submits only the reviewed transcript through Session replay 44841ms
+ ❯ apps/web/tests/replay-round-trip.e2e.ts (8 tests | 7 failed) 43975ms
+     × drives the recorded prompt to a settled turn (all modes) 613ms
+     × keeps value-free Web guidance in the system prompt and process values in runtime context 1ms
+     × exposes the assembled Web URL to the real bash tool 2318ms
+     × rendered the settled turn: markdown, tool row, composer restore 15079ms
+     × matches the conversation aria golden with stable anchors 49ms
+     × omits system prompt rows even when the Turn process is expanded 10050ms
+     × expands and collapses the reasoning fold from its click target 10051ms
+     ✓ stayed clean after the intentional reconnect: no pageerrors or server errors 14ms
+ ❯ apps/web/tests/rich-text-quotes.e2e.ts (2 tests | 2 failed) 42634ms
+     × renders and restores rich quotes with uniform styling after reference recognition 5123ms
+     × keeps adjacent quote previews exclusive while crossing their hover gaps 31443ms
+ ❯ apps/web/tests/input-plugin-extensions.e2e.ts (2 tests | 1 failed) 41289ms
+   ✓ expands an input activity and inserts one undoable result without overwriting subsequent edits  7231ms
+   × offers bundle guidance only after explicit activation and navigates to its configuration 34057ms
+ ❯ apps/web/tests/shell-command-details.e2e.ts (7 tests | 3 failed) 39898ms
+   × expands 'background' to wrapped commands with only foreground output 8002ms
+   × expands 'background-long-token' to wrapped commands with only foreground output 6171ms
+   × expands 'foreground-multiline' to wrapped commands with only foreground output 5962ms
+   ✓ keeps the 'bash' command mounted through settlement (background=false)  4956ms
+   ✓ keeps the 'pwsh' command mounted through settlement (background=false)  4889ms
+   ✓ keeps the 'bash' command mounted through settlement (background=true)  4977ms
+   ✓ keeps the 'pwsh' command mounted through settlement (background=true)  4940ms
+ ❯ apps/web/tests/entry-customization.e2e.ts (1 test | 1 failed) 38556ms
+     × keeps navigation outside More and offers only browsing and creation after reload 33019ms
+ ❯ apps/web/tests/japanese-plugin-metadata.e2e.ts (1 test | 1 failed) 35609ms
+   × displays Japanese plugin titles and descriptions from package metadata 35608ms
+ ❯ apps/web/tests/worktree-opt-in.e2e.ts (1 test | 1 failed) 36427ms
+   × persists the unified review and worktree switch and retains checkouts after disabling 36426ms
+ ❯ apps/web/tests/skill-menu-plugin-change.e2e.ts (1 test | 1 skipped) 36623ms
+     ↓ lists a switched bundle's skill only while the bundle is on, keeping the global skill
+ ❯ apps/web/tests/caption-overlays.e2e.ts (1 test | 1 failed) 37617ms
+   × keeps settings and expanded plugin dialogs clear of the Windows caption across fullscreen transitions 37615ms
+ ❯ apps/web/tests/bundle-platform.e2e.ts (1 test | 1 failed) 36612ms
+   × disables unsupported bundles, shows the Host restriction, and refuses direct activation without changing PTC 36611ms
+ ❯ apps/web/tests/session-archive-active.e2e.ts (4 tests | 3 failed) 37994ms
+     × refuses the plain archive of a running Session and asks to stop it instead 20358ms
+     × confirming stops the turn like the stop button, then hides the row 10246ms
+     × the restored Session continues the conversation from a regular log 872ms
+     ✓ kept the console clean and the fixture inventory closed 1ms
+ ❯ apps/web/tests/inspector-late-enable.e2e.ts (1 test | 1 failed) 35344ms
+   × opens bottom DevTools after the Developer Tools bundle is enabled on an already loaded page 35343ms
+ ❯ apps/web/tests/question-composer.e2e.ts (11 tests) 40269ms
+     ✓ asks through the composer, answers, and completes with the answer logged  4306ms
+     ✓ grows the optionless answer to the same cap 119ms
+     ✓ keeps short option explanations beside their labels 272ms
+     ✓ keeps long questions answerable in short and zoomed viewports  1212ms
+     ✓ re-evaluates long copy when the chat column or the window changes width  1696ms
+     ✓ expands to the cancellation verdict and original questions  524ms
+     ✓ keeps a submitted reply read-only across a browser reload  913ms
+     ✓ reads a late answer as an answered question and reopens its answers  346ms
+     ✓ keeps the fixture inventory closed 9ms
+   ✓ answers another-feature approval without a specialized composer  5015ms
+   ✓ answers cua-app-access approval without a specialized composer  4907ms
+ ❯ apps/web/tests/cot-translation.e2e.ts (1 test | 1 failed) 38088ms
+   × persists Bing reasoning translation across reopen and browser reload, changes provider and language, retains originals on failure and cancels uncached requests 38087ms
+ ❯ apps/web/tests/plugin-recommendations.e2e.ts (1 test) 24910ms
+     ✓ offers the propose_action call as one card below the answer, and reports a dismissal on the next request  20160ms
+ ❯ apps/web/tests/layout-bottom.e2e.ts (1 test | 1 failed) 35933ms
+   × reserves bottom content height without remounting it on main-panel navigation 35932ms
+ ❯ apps/web/tests/plugin-market-toolbar.e2e.ts (1 test | 1 failed) 36169ms
+   × keeps Discover controls reachable when the toolbar wraps and retains search focus across widths 36168ms
+ ❯ apps/web/tests/plugin-install-approve.e2e.ts (1 test | 1 failed) 35492ms
+   × offers approval for blocked install scripts and installs once they are allowed 35491ms
+stderr | apps/web/tests/cot-translation-paid.e2e.ts > reuses saved native Account Flash translations across reopen and reload, and cancels uncached requests without changing the main conversation
+[llm-deepseek-account] model listing from http://127.0.0.1:51824/models loaded 1 model(s), skipped 0 row(s)
+
+ ❯ apps/web/tests/cot-translation-paid.e2e.ts (1 test | 1 failed) 36988ms
+   × reuses saved native Account Flash translations across reopen and reload, and cancels uncached requests without changing the main conversation 36987ms
+ ❯ apps/web/tests/sidebar-right.e2e.ts (22 tests | 1 failed) 36516ms
+     ✓ shows nothing on the right while no session keys a surface  434ms
+       ✓ CONTROL: the old fileReferences namespace answers over the same wire 135ms
+       ✓ keeps the frame unscrolled when PageUp moves the composer caret beside the collapsed panel 86ms
+       ✓ starts collapsed behind a header button and squeezes the conversation when opened  1125ms
+       ✓ covers the viewport in fullscreen without changing the underlying columns  696ms
+       ✓ keeps the conversation still during fullscreen entry and installs the hidden track without animation  2385ms
+       ✓ keeps the mobile conversation title still while the right sidebar slides at 390px  2789ms
+       ✓ keeps the mobile conversation title still while the right sidebar slides at 767px  2714ms
+       ✓ keeps a capacity-closed panel closed after widening and uses fullscreen on a narrow viewport  1215ms
+       ✓ survives grip drags past both clamps on a squeezed viewport  2920ms
+       ✓ CONTROL: the host endpoint answers when called directly, bypassing the wire 7ms
+       ✓ opens content once, splits, and floats it outside the column  969ms
+       ✓ keeps each session's surface to itself across switching and page reload  3927ms
+       ✓ §9.3/§9.4 runs the whole pointer chain in a real browser  3307ms
+       × resists a floating panel dragged past the viewport edges and springs it back inside 1017ms
+       ✓ expands the collapsed column when a floating panel's dock control returns its tab  1244ms
+       ✓ drops a pane whose last tab closes, and follows the last-tab rule on the surface  1538ms
+       ✓ keeps a dragged tab when a middle click is chorded with the primary button  867ms
+       ✓ closes background and active tabs with the middle button and keeps the last guide  917ms
+       ✓ preserves the open surface after a reload  445ms
+       ✓ opens a context menu on right-click that the strip cannot clip 213ms
+       ✓ renders the shipped Chinese copy on a Chinese page  1862ms
+ ❯ apps/web/tests/plugin-install-silent-failure.e2e.ts (1 test | 1 failed) 35455ms
+   × reports a failed install whose pnpm printed nothing with its command line, output, and log file 35454ms
+ ❯ apps/web/tests/context-menus.e2e.ts (24 tests | 3 failed) 38078ms
+     ✓ shares Session entries without selecting the background Session, and dismisses at viewport edges 279ms
+     ✓ updates an open Session menu from another window’s shortcut preferences and still renames the captured row  1136ms
+     × shares Workspace menus and keeps folder gestures independent from expansion 1080ms
+     ✓ prepares complete menus, anchors above the frame inset, and treats repeated gestures as separate occurrences  414ms
+     ✓ preserves file line navigation, URL text, image format, and existing tab close actions  1933ms
+     ✓ keeps context-menu layout size during browser zoom and scrolls overflowing rows 236ms
+     ✓ keeps original preview open when dismissing its menu and fits both themes at the viewport edge  436ms
+     ✓ offers completed Desktop destinations as toast text actions without enabling remote-image menu reveal  2052ms
+     ✓ shares Session entries without selecting the background Session, and dismisses at viewport edges 274ms
+     ✓ updates an open Session menu from another window’s shortcut preferences and still renames the captured row  1156ms
+     × shares Workspace menus and keeps folder gestures independent from expansion 1056ms
+     ✓ prepares complete menus, anchors above the frame inset, and treats repeated gestures as separate occurrences  368ms
+     ✓ preserves file line navigation, URL text, image format, and existing tab close actions  1855ms
+     ✓ keeps context-menu layout size during browser zoom and scrolls overflowing rows 227ms
+     ✓ keeps original preview open when dismissing its menu and fits both themes at the viewport edge  373ms
+     ✓ offers completed Desktop destinations as toast text actions without enabling remote-image menu reveal  1948ms
+     ✓ shares Session entries without selecting the background Session, and dismisses at viewport edges 283ms
+     ✓ updates an open Session menu from another window’s shortcut preferences and still renames the captured row  1126ms
+     × shares Workspace menus and keeps folder gestures independent from expansion 1087ms
+     ✓ prepares complete menus, anchors above the frame inset, and treats repeated gestures as separate occurrences  363ms
+     ✓ preserves file line navigation, URL text, image format, and existing tab close actions  1739ms
+     ✓ keeps context-menu layout size during browser zoom and scrolls overflowing rows 186ms
+     ✓ keeps original preview open when dismissing its menu and fits both themes at the viewport edge  361ms
+     ✓ offers completed Desktop destinations as toast text actions without enabling remote-image menu reveal  1887ms
+ ❯ apps/web/tests/details-session-lifecycle.e2e.ts (1 test | 1 failed) 36824ms
+     × retains each Session sidebar and applies normal, fullscreen, and capacity-close geometry 30682ms
+ ❯ apps/web/tests/voice-setup.e2e.ts (1 test | 1 failed) 35265ms
+   × guides a newly enabled voice plugin to installation and lets the user postpone it 35264ms
+ ❯ apps/web/tests/home-whale.e2e.ts (5 tests | 5 skipped) 35018ms
+     ↓ alternates grayscale dot and code breaches on click and respects reduced motion
+     ↓ keeps native draft editing independent of the decoration
+     ↓ paints the decoration between the Conversation background and the home content
+     ↓ loads from the default composition without a separately enabled bundle
+     ↓ keeps neutral dots visible in both themes and fits a narrow home
+ ❯ apps/web/tests/plugin-install-cancel.e2e.ts (1 test | 1 failed) 35260ms
+   × cancels installation, retries and highlights the enabled plugin at 40% alpha, and recovers unknown results 35259ms
+ ❯ apps/web/tests/connection-recovery.e2e.ts (2 tests | 1 failed) 31242ms
+   × retains the mounted application across WebSocket recovery with an active Session: false 25052ms
+   ✓ retains the mounted application across WebSocket recovery with an active Session: true  6189ms
+ ❯ apps/web/tests/navigation-panes.e2e.ts (14 tests | 4 failed | 1 skipped) 32908ms
+     ↓ records the two-turn seed live through the composer
+     × finds an unopened seeded session by message content and opens it 1842ms
+     ✓ renders recorded Markdown with icon tooltips and switchable wrapping  1707ms
+     × renders the trajectory ledger and opens its local record inspector 1771ms
+     ✓ keeps trajectory folding and search usable at 390px in every locale  5684ms
+     ✓ restores Assistant timing from recorded history  1566ms
+     ✓ downloads through the Session Header and /export with one dialog  3289ms
+     × copies the complete Session as Markdown from the Session Header 1473ms
+     ✓ focuses the ledger by dragging an overview interval  1515ms
+     ✓ bash rows leave the right column at its rail; a file link opens the Sidebar  2006ms
+     × renders the bash row as a terminal card in the real browser 1570ms
+     ✓ keeps the recorded fixture inventory exact  798ms
+     ✓ inspects a live tool value without adding it to the Session journal  2505ms
+     ✓ keeps long raw strings and PTC output readable in one result scroller  2789ms
+ ❯ apps/web/tests/default-workspace.e2e.ts (5 tests | 2 failed) 20926ms
+     × prepares a blank Session on startup, reuses it after reload, and sends through the ordinary composer 6724ms
+     ✓ opens the default Workspace chooser from its external trigger ('Chromium')  4022ms
+     × opens the default Workspace chooser from its external trigger ('WebKit') 1952ms
+     ✓ reports a startup directory conflict and opens the composed folder picker for recovery  4376ms
+     ✓ keeps an explicitly deleted default absent on startup  3849ms
+ ❯ apps/web/tests/open-in-app-menus.e2e.ts (17 tests | 1 failed) 31811ms
+     ✓ owns Header More without export, with Open in enabled=true  4047ms
+     ✓ owns Header More without export, with Open in enabled=false  3212ms
+     ✓ keeps export feedback across Session navigation and dismissal does not cancel the download  1379ms
+     ✓ opens through Header More on 'macOS desktop' with device-specific feedback  1313ms
+     ✓ opens through Header More on 'Windows desktop' with device-specific feedback  1438ms
+     ✓ opens through Header More on 'Linux desktop' with device-specific feedback  1433ms
+     ✓ opens through Header More on 'narrow desktop' with device-specific feedback  1463ms
+     ✓ opens through Header More on 'iPhone' with device-specific feedback  1415ms
+     ✓ opens through Header More on 'Android' with device-specific feedback  1524ms
+     ✓ opens through Header More on 'iPad portrait' with device-specific feedback  1615ms
+     ✓ opens through Header More on 'iPad landscape' with device-specific feedback  1543ms
+     ✓ captures a background Session, remembers only success, and prevents a second launch while busy  1565ms
+     ✓ tracks real geometry and ignores unrelated portals in 'Chromium'  1784ms
+     × tracks real geometry and ignores unrelated portals in 'WebKit' 3ms
+     ✓ keeps empty and single-application catalogs consistent: []  1242ms
+     ✓ keeps empty and single-application catalogs consistent: [ 'unnameable' ]  1280ms
+     ✓ keeps empty and single-application catalogs consistent: [ 'finder' ]  1300ms
+ ❯ apps/web/tests/server-restart.e2e.ts (3 tests | 1 failed) 25901ms
+   ✓ keeps the same revision, Session and page across a server restart (delayed startup: false)  9664ms
+   ✓ keeps the same revision, Session and page across a server restart (delayed startup: true)  10094ms
+   × keeps a live blank Session blank across a graceful server restart 6141ms
+ ❯ apps/web/tests/shortcuts-workspace.e2e.ts (4 tests | 1 failed) 28516ms
+     × runs seven owner operations with saved bindings and preserves the completed fork prefix 5525ms
+   ✓ explains a first-turn fork refusal and retries from the completed prefix  5980ms
+   ✓ runs 'Win32' defaults over recorded history and restores them after a multi-modifier binding  5442ms
+   ✓ runs 'MacIntel' defaults over recorded history and restores them after a multi-modifier binding  5232ms
+ ❯ apps/web/tests/models-settings.e2e.ts (19 tests | 2 failed) 26356ms
+     ✓ rejects layout checks without an explicit viewport before resizing the page 55ms
+     ✓ opens the add card over the dormant directory vocabulary  721ms
+     ✓ refuses a key no HTTP header can carry before anything is written 126ms
+     ✓ saves a blank key as a reference-free provider-native profile  469ms
+     ✓ describes reference-free deletion without claiming a credential exists 76ms
+     ✓ stores the key under the derived reference and keeps the route live  486ms
+     ✓ applies a customized-settings field as a merge patch  491ms
+     ✓ filters the discovered model catalog and deselects only visible candidates  340ms
+     ✓ declares a route the adapter does not ship  701ms
+     ✓ reopens the name and protocol a declared route was created with  883ms
+     ✓ saves image-only input and reopens the same selection  797ms
+     ✓ inherits installed vision input and retains it when adopting a discovered model  2169ms
+     ✓ saves model drag order, discards canceled moves, and preserves the other provider  2614ms
+     ✓ keeps mobile model actions, focus and keyboard order in 'Chromium'  6029ms
+     × keeps mobile model actions, focus and keyboard order in 'WebKit' 517ms
+     ✓ keeps keyboard reorder focus and visibility in 'Chromium'  3707ms
+     × keeps keyboard reorder focus and visibility in 'WebKit' 2ms
+     ✓ confirms an identified provider deletion before removing its profile and key  514ms
+     ✓ keeps the fixture inventory closed 1ms
+stderr | apps/web/tests/desktop-onboarding.e2e.ts > web e2e: App-only desktop onboarding > applies API-key defaults without opening App onboarding or repeating after account login
+[llm-deepseek-api-key] model listing from https://api.deepseek.com/models failed (LlmError: https://api.deepseek.com/models answered HTTP 401); using the bundled catalog
+
+ ❯ apps/web/tests/desktop-onboarding.e2e.ts (4 tests | 2 failed) 28330ms
+     × keeps Web unchanged, resumes App progress, and returns to credit even when balance refresh fails 5456ms
+     ✓ keeps funded credit actions stable and rechecks on reload in English dark mode  9170ms
+     ✓ leaves a bonus unacknowledged on onboarding exit and presents it only in the workspace  7563ms
+     × applies API-key defaults without opening App onboarding or repeating after account login 6139ms
+ ❯ apps/web/tests/composer-focus.e2e.ts (2 tests | 1 failed) 26907ms
+   ✓ restores the previous caret or selection in fresh and existing sessions  8233ms
+   × keeps mobile submission keyboard navigation in the composer while retaining desktop focus 18673ms
+ ❯ apps/web/tests/context-meter.e2e.ts (4 tests | 2 failed) 20201ms
+     ✓ keeps details visible while resizing the window (Chat statistics: true)  9258ms
+     ✓ keeps details visible while resizing the window (Chat statistics: false)  6473ms
+     × keeps details visible while resizing the window (Chat statistics: true) 2318ms
+     × keeps details visible while resizing the window (Chat statistics: false) 2149ms
+stderr | apps/web/tests/focus-rings.e2e.ts > source-compiled supplementary focus paint
+✗ Build failed in 9ms
+
+ ❯ apps/web/tests/focus-rings.e2e.ts (13 tests | 9 skipped) 21821ms
+   ✓ assembled app (light): pointer keys stay silent; navigation and menu activation retain feedback  6314ms
+   ✓ assembled app (dark): pointer keys stay silent; navigation and menu activation retain feedback  4953ms
+   ✓ assembled app (light): the sidebar toggle keeps its whole ring in the expanded and rail layouts  5290ms
+   ✓ assembled app (dark): the sidebar toggle keeps its whole ring in the expanded and rail layouts  5197ms
+     ↓ keeps ancestor card rings silent after pointer input in light mode
+     ↓ keeps ancestor card rings silent after pointer input in dark mode
+     ↓ keeps Shift/Escape silent while Tab, Home, End and paging reveal a blue outline
+     ↓ Enter opens the real autoFocus Menu after a pointer-owned trigger
+     ↓ Space opens the real autoFocus Menu after a pointer-owned trigger
+     ↓ negative control: blanket shadow suppression destroys input and card paint and misses descendants
+     ↓ silences high-specificity table rings without hiding selected-state shadows
+     ↓ preserves clicked text-input paint and card elevation while suppressing descendant rings
+     ↓ gives an undeclared ring the standard width and legible contrast in both themes
+ ❯ apps/web/tests/queue-actions.e2e.ts (5 tests | 3 failed) 21731ms
+     × edits and removes exact occurrences and preserves Queue across button stop 6267ms
+     × edits and removes exact occurrences and preserves Queue across keyboard stop 4787ms
+     × orders Todo before Goal and Queue on one responsive card column 4956ms
+     ✓ runs a prompt sent after Stop when a Goal round was queued behind stopped work  5718ms
+     ✓ keeps its snapshot inventory closed 2ms
+ ❯ apps/web/tests/present-svg.e2e.ts (3 tests | 1 failed) 20263ms
+     ✓ writes valid SVG and provides the requested file card before the final reply  13487ms
+     × replays the delivered file and Chinese conversation 386ms
+     ✓ opens the single edited file from its compact card 171ms
+ ❯ apps/web/tests/creation-recommendations.e2e.ts (1 test) 14307ms
+     ✓ shows one card below the answer, lets the user change location, and restores a dismissal  8746ms
+ ❯ apps/web/tests/official-subagent-bundle.e2e.ts (3 tests | 1 failed) 16270ms
+     × persists the SDK delegation, actual native result, and unchanged workspace 842ms
+     ✓ keeps the owned fixture artifacts closed 8ms
+   ✓ renders recorded official notice titles after reopening the Session  5067ms
+ ❯ apps/web/tests/shipped-composition.e2e.ts (7 tests | 4 failed) 18909ms
+   × assembles the shipped Web transport, catalog, guidance, and defaults 4026ms
+   ✓ ships PTC with run_code but without the general workflow SDK binding  2137ms
+   × lets a preset producer reach the background-job registry 2178ms
+   × routes one browser-authored Auto request through the same model and asks the user after a denial 2527ms
+   × reviews initially authorized, restricted, and cold-resumed child calls independently 2643ms
+   ✓ rolls back a failed shipped Auto initialization before publishing or intercepting tools  2121ms
+   ✓ withdraws Auto on shipped Loader unload and does not restore migrated live sessions  3276ms
+stdout | apps/web/tests/session-inspector.e2e.ts > inspects a replayed Session log and Chat groups through the optional bundle ('Chromium')
+dsh inspector: devtools://devtools/bundled/devtools_app.html?ws=127.0.0.1:9230/devtools/page/14951aa5-37fe-47fb-b918-df8972a99f27&panel=elements&noJavaScriptCompletion=true
+
+stdout | apps/web/tests/session-inspector.e2e.ts > inspects a replayed Session log and Chat groups through the optional bundle ('WebKit')
+dsh inspector: devtools://devtools/bundled/devtools_app.html?ws=127.0.0.1:9230/devtools/page/0e0ebf11-da20-40d1-9dd9-c5b3bb09d620&panel=elements&noJavaScriptCompletion=true
+
+stdout | apps/web/tests/session-inspector.e2e.ts > highlights nearby Chat content when the selected recorded call is not displayed
+dsh inspector: devtools://devtools/bundled/devtools_app.html?ws=127.0.0.1:9230/devtools/page/1fad3c54-be5f-4632-87b2-c09e8682fc61&panel=elements&noJavaScriptCompletion=true
+
+ ❯ apps/web/tests/session-inspector.e2e.ts (3 tests | 2 failed) 15308ms
+   × inspects a replayed Session log and Chat groups through the optional bundle ('Chromium') 8344ms
+   × inspects a replayed Session log and Chat groups through the optional bundle ('WebKit') 2161ms
+   ✓ highlights nearby Chat content when the selected recorded call is not displayed  4801ms
+ ❯ apps/web/tests/approval-composer.e2e.ts (4 tests | 2 failed) 12126ms
+     × caps the long command, answers through the panel, and runs the escalated command 758ms
+     ✓ keeps the fixture inventory closed 11ms
+     × caps the long command, answers through the panel, and runs the escalated command 673ms
+     ✓ keeps the fixture inventory closed 11ms
+ ❯ apps/web/tests/session-replay-reload.e2e.ts (2 tests | 2 failed) 9849ms
+     × 'Chromium' restores an active stream, a completed turn, and a reopened session 7728ms
+     × 'WebKit' restores an active stream, a completed turn, and a reopened session 2119ms
+ ❯ apps/web/tests/code-language.snapshot.ts (1 test | 1 failed) 9180ms
+   × replays highlighted Python stubs, PowerShell and CSV reads with their document previews 9179ms
+ ❯ apps/web/tests/declared-reasoning.e2e.ts (8 tests | 4 skipped) 10838ms
+     ✓ offers exactly the declared levels and records the picked one  503ms
+     ✓ opens from the pointer with keyboard focus and closes from the trigger in every pane  427ms
+     ✓ selects model and effort by mouse and keeps keyboard control after cancelled or rejected clicks  1311ms
+     ✓ keeps its snapshot inventory closed 1ms
+     ↓ offers exactly the declared levels and records the picked one
+     ↓ opens from the pointer with keyboard focus and closes from the trigger in every pane
+     ↓ selects model and effort by mouse and keeps keyboard control after cancelled or rejected clicks
+     ↓ keeps its snapshot inventory closed
+ ❯ apps/web/tests/permission-policy-context.e2e.ts (3 tests) 9895ms
+     ✓ switches read-only, danger-full-access, and workspace-write through the real GUI command path  3821ms
+     ✓ records cache-safe current policy before the corresponding model behavior 3ms
+     ✓ stays clean and keeps the fixture inventory closed 41ms
+stderr | apps/web/tests/image-display.expected.e2e.ts > renders the history image pair through the authorized attachment route and opens the lightbox
+Warning: Cannot update a component (`DocumentTitle`) while rendering a different component (`SessionMaybeEntryBody`). To locate the bad setState() call inside `SessionMaybeEntryBody`, follow the stack trace as described in https://reactjs.org/link/setstate-in-render
+    at SessionMaybeEntryBody (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:19917)
+    at SessionMaybeEntry (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:20354)
+    at SlotErrorBoundary (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:13843)
+    at div
+    at SlotOutlet (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:33170)
+    at div
+    at div
+    at div
+    at SlotOutlet (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:33170)
+    at div
+    at div
+    at HocOutlet (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:32854)
+    at div
+    at SlotOutlet (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:33170)
+    at div
+    at ConversationContent (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2842:195397)
+    at FactoryOccurrenceBody (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:26581)
+    at FactoryOccurrence (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:25926)
+    at FactoryErrorBoundary (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:14412)
+    at FactoryOutlet (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:27841)
+    at div
+    at ConversationMainPanel (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2842:184445)
+    at ConversationRoot
+    at SessionMaybeEntryBody (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:19917)
+    at SessionMaybeEntry (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:20354)
+    at SlotErrorBoundary (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:13843)
+    at div
+    at SlotOutlet (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:33170)
+    at ConversationPanel (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2842:200543)
+    at RootEntry (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:21203)
+    at SlotErrorBoundary (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:13843)
+    at div
+    at SlotOutlet (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:33170)
+    at div
+    at MainPanel (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2683:2081)
+    at div
+    at CenterColumn (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2683:2019)
+    at div
+    at AppFrame (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2683:4438)
+    at RootEntry (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:21203)
+    at SlotErrorBoundary (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:13843)
+    at div
+    at RootOutlet (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:37310)
+    at ScopeProvider (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:4982)
+    at RootStandardProvider (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:4802)
+    at BootHandoff (eval at loadBundle (E:/Workspace/Projects/Axioren/apps/web/tests/assembled-boot.ts:290:13), <anonymous>:2707:54263)
+
+ ❯ apps/web/tests/image-display.expected.e2e.ts (4 tests | 1 failed) 10311ms
+   ✓ renders the history image pair through the authorized attachment route and opens the lightbox  2990ms
+   ✓ accepts pasted images into the composer rail in order and removes them  2022ms
+   × accepts a whole-page drop under the limits-labeled overlay and refuses an over-limit batch at intake 2806ms
+   ✓ renders a host dimension rejection with the projected 2000px limit  2492ms
+ ❯ apps/web/tests/goal-multi-turn-actions.e2e.ts (3 tests | 1 failed | 1 skipped) 12540ms
+     ↓ records the two-round Goal through the real model
+     × keeps actions on both completed Goal turn tails 12499ms
+     ✓ keeps a closed fixture inventory 40ms
+stderr | apps/web/tests/bonus-notice.e2e.ts > web e2e: bonus notice > acknowledges a notice shown under settings, refreshes once per entry, and localizes the request
+[deepseek-account] skipping unsupported notification { index: 0, issues: [ { path: [Array], code: 'invalid_union' } ] }
+
+stderr | apps/web/tests/bonus-notice.e2e.ts > web e2e: bonus notice > acknowledges a notice shown under settings, refreshes once per entry, and localizes the request
+[deepseek-account] request failed {
+  path: '/api/v0/users/notifications/events',
+  status: 502,
+  errorCode: 'network'
+}
+
+stderr | apps/web/tests/bonus-notice.e2e.ts > web e2e: bonus notice > acknowledges a notice shown under settings, refreshes once per entry, and localizes the request
+[deepseek-account] request failed {
+  path: '/api/v0/users/get_user_summary',
+  status: 500,
+  errorCode: 'network'
+}
+
+ ❯ apps/web/tests/bonus-notice.e2e.ts (1 test | 1 failed) 10947ms
+     × acknowledges a notice shown under settings, refreshes once per entry, and localizes the request 6330ms
+ ❯ apps/web/tests/file-upload-round.e2e.ts (8 tests) 11251ms
+     ✓ uploads on pick, gates send on the staged receipt, and settles the turn (all modes)  1302ms
+     ✓ persists the file block and reads the stored copy with the real read tool 1ms
+     ✓ renders the durable file card beside the settled answer 82ms
+     ✓ keeps a mixed durable message in one ordered wrapping attachment flow 11ms
+     ✓ shows both attachment kinds throughout the Trajectory inspector  779ms
+     ✓ restores the same Trajectory attachments from persisted history after reload  1656ms
+     ✓ keeps thumbnail loading and retry feedback inside the attachment row  806ms
+     ✓ stayed clean and kept the exact fixture inventory 11ms
+ ❯ apps/web/tests/cua-run-code.e2e.ts (1 test | 1 failed) 8546ms
+   × shows standard CUA programs and their recorded source through the Web composition 8545ms
+ ❯ apps/web/tests/seeded-history.e2e.ts (16 tests | 1 failed | 2 skipped) 10605ms
+     ↓ records the seed turn live through the composer
+     ✓ serves the projections baseline on the real composition opening snapshot 82ms
+     ✓ lists the seeded session cold and renders its history from the log  898ms
+     ✓ matches the historical conversation aria golden 235ms
+     ✓ renders recorded reasoning as secondary Markdown when expanded 247ms
+     ✓ shows ordinary instructions as one collapsed Context row that expands to their logged content 98ms
+     ✓ restores the active turn rail mark across Chat and Trajectory 134ms
+     × file-path tool rows rebuilt from the cold log open the right Sidebar 820ms
+     ✓ expands the cold-resumed compact summary and pins its header while scrolling  425ms
+     ✓ an Access-chip switch persists its command without adding a Chat row 156ms
+     ✓ reports full feedback correlation ids in an expandable two-line row 151ms
+     ✓ shows short injected context as a collapsed Context row without dropping the event 197ms
+     ✓ restores the recorded file preview in its original tab after page reload  883ms
+     ↓ offers explicit terminal replacement after restoring the recorded Session
+     ✓ omits blank reasoning rows around recorded text in an appended fixture turn  355ms
+     ✓ issued zero model calls and stayed clean 10ms
+ ❯ apps/web/tests/menu-material.e2e.ts (2 tests | 1 failed) 10430ms
+   × keeps the view options menu anchored and dismissible through WebKit window resizing 3911ms
+   ✓ shares menu transparency and blur across palettes and follows native menu bounds  6518ms
+ ❯ apps/web/tests/markdown-wide-table.e2e.ts (12 tests | 1 failed) 10802ms
+     ✓ fills narrow tables, scrolls wide ones, and breaks them out where the transcript is wider 98ms
+     ✓ keeps the wide table keyboard-scrollable 82ms
+     ✓ keeps wide tables horizontally scrollable without hover in chromium  1779ms
+     × keeps wide tables horizontally scrollable without hover in webkit 4ms
+     ✓ reveals the wide table scrollbar on hover only 108ms
+     ✓ keeps a fitting wide table and its following paragraph stationary during interaction 128ms
+     ✓ gives the gutter to painted table content, not transparent breakout padding 21ms
+     ✓ keeps the fill/scroll relations under page zoom 90ms
+     ✓ reports the same relations on a high-DPI page  1481ms
+     ✓ matches the committed geometry golden 3ms
+     ✓ commits exactly the fixtures it reads 1ms
+     ✓ issued zero model calls and stayed clean 0ms
+stdout | apps/web/tests/creator-persona.e2e.ts > sends the Creator customization intent without taking actions for an ordinary request
+Creator persona context increment { utf8Bytes: 53, codePoints: 53, heuristicTokens: 13 }
+
+ ❯ apps/web/tests/creator-persona.e2e.ts (1 test | 1 failed) 7410ms
+   × sends the Creator customization intent without taking actions for an ordinary request 7409ms
+ ❯ apps/web/tests/markdown-file-links.e2e.ts (4 tests | 2 failed) 10991ms
+     × previews relative and absolute links at the requested line without duplicate tabs 89ms
+     × replays colon line suffixes as locations and shares tabs with fragment links 774ms
+     ✓ opens parent-path prose and read-card links while retaining each address across reload  1989ms
+     ✓ resolves relative links from the Session's current working directory  1056ms
+ ❯ apps/web/tests/subagent-interrupt-ui.e2e.ts (3 tests | 2 failed) 10016ms
+     × queues and interrupts the live child despite its creator being listed offline 948ms
+     × interrupts through subagents/interruptByUser, parks the follow-up, and resumes it FIFO 1521ms
+     ✓ keeps its snapshot inventory closed 3ms
+ ❯ apps/web/tests/ptc-escalation.e2e.ts (2 tests) 8610ms
+     ✓ keeps the file absent until approval and records the granted program  1620ms
+     ✓ keeps the fixture inventory closed 11ms
+ ❯ apps/web/tests/standalone-string-editor.e2e.ts (2 tests) 7775ms
+     ✓ executes the explicitly composed SDK tool, persists its subcall, and verifies the created file  979ms
+     ✓ keeps the owned fixture artifacts closed 5ms
+ ❯ apps/web/tests/auto-review-denial.e2e.ts (2 tests | 1 failed) 6683ms
+     × shows only the Auto identity and normalized denial reason 454ms
+     ✓ keeps its snapshot inventory closed 5ms
+ ❯ apps/web/tests/github-ready-review.e2e.ts (1 test | 1 failed) 6513ms
+     × isolates ingress and creates a browsable Workspace Session 964ms
+ ❯ apps/web/tests/workspace-new-session-folding.e2e.ts (2 tests | 2 failed) 7021ms
+     × keeps five established sessions beside the provisional row 137ms
+     × raises the watermark to the open session, keeps it after leaving, and resets it on fold 801ms
+ ❯ apps/web/tests/standard-dsh-doc.e2e.ts (1 test | 1 failed) 6392ms
+   × lists dsh-doc once without loading instructions or calling tools for an ordinary task 6391ms
+ ❯ apps/web/tests/streaming-fence-highlight.e2e.ts (1 test | 1 failed) 6317ms
+     × renders the growing fence through shiki and preserves its token tree when the turn settles 622ms
+ ❯ apps/web/tests/reference-composer.e2e.ts (6 tests | 1 failed) 9131ms
+     × groups both sources and projects files and sessions as structured inline icon labels 222ms
+     ✓ typing a trigger directly ahead of a chip inserts without disturbing it  575ms
+     ✓ arrows step across a chip in one move and Backspace removes it whole 291ms
+     ✓ settles a folder as an atomic chip; Tab and the chevron drill instead  520ms
+     ✓ a drilled listing carries a breadcrumb back to the workspace root  633ms
+     ✓ renders the direct message followed by its logged recall as a collapsed Context row 263ms
+ ❯ apps/web/tests/deepseek-chat-import.e2e.ts (2 tests | 1 failed) 6736ms
+   × continues a Session imported from a DeepSeek chat export with one model turn 6729ms
+   ✓ keeps a closed fixture inventory 5ms
+ ❯ apps/web/tests/feedback-command.e2e.ts (3 tests) 7127ms
+     ✓ drives the recorded prompt to a settled turn (all modes)  308ms
+     ✓ records feedback and renders the acknowledgement with session and anonymous user ids  357ms
+     ✓ keeps the fixture inventory closed 10ms
+ ❯ apps/web/tests/question-composer-recommended.e2e.ts (1 test) 6502ms
+     ✓ preselects every recommended option and submits them unchanged  597ms
+ ❯ apps/web/tests/deepseek-messages-chat.e2e.ts (2 tests) 6630ms
+     ✓ replays the historical Messages provider while displaying DeepSeek in the model selector  493ms
+     ✓ keeps the recorded-session inventory closed 9ms
+ ❯ apps/web/tests/present-after-closing-reply.e2e.ts (1 test | 1 failed) 6672ms
+     × shows the delivery card under the closing reply and previews the file 107ms
+ ❯ apps/web/tests/stats-paged-history.e2e.ts (3 tests | 1 failed) 6211ms
+     ✓ renders full-session counts on the partial tail page and keeps them across load-older  727ms
+     × matches the paged-stats aria golden 133ms
+     ✓ issued zero model calls and stayed clean 1ms
+ ❯ apps/web/tests/workspace-recency.e2e.ts (1 test | 1 failed) 6142ms
+     × pauses current recency in Manual, preserves drags on reload, and resets on Last updated 305ms
+ ❯ apps/web/tests/auto-review-approval.e2e.ts (2 tests | 1 failed) 6585ms
+     × shows the user rejection and the specific reviewer failure, not an Auto denial 187ms
+     ✓ keeps its snapshot inventory closed 5ms
+ ❯ apps/web/tests/skill-tool-row.e2e.ts (3 tests | 1 failed) 6799ms
+     × expands the loaded skill to its exact recorded instructions 176ms
+     ✓ keeps the collapsed Skill line on the global ToolCall font-size axis 86ms
+     ✓ keeps its snapshot inventory closed 2ms
+ ❯ apps/web/tests/user-text-secret-mask.e2e.ts (1 test | 1 failed) 6216ms
+     × masks the credential in the bubble and reveals it from its own control 174ms
+ ❯ apps/web/tests/queue-image.e2e.ts (1 test | 1 failed) 7024ms
+     × queues a text-plus-image submission with a thumbnail and delivers it as the next turn 7022ms
+ ❯ apps/web/tests/markdown-images.e2e.ts (2 tests | 1 failed) 7196ms
+     ✓ authenticates file requests and isolates directly opened active content 99ms
+     × loads permitted images and shows authored text for failures 1726ms
+ ❯ apps/web/tests/jobs-menu-layering.e2e.ts (1 test | 1 failed) 6259ms
+     × keeps the list and live output above the Browser dock while anchored and dismissable 717ms
+ ❯ apps/web/tests/web-search-round.e2e.ts (6 tests) 7081ms
+     ✓ drives the recorded search to a settled turn (all modes)  448ms
+     ✓ uses the real provider and persists the capped structured result 3ms
+     ✓ matches the settled search card aria golden 168ms
+     ✓ scrolls the capped source list inside the fixed-height container 71ms
+     ✓ reserves marker room a scroll container cannot clip back 15ms
+     ✓ stayed clean and kept the exact fixture inventory 11ms
+ ❯ apps/web/tests/live-job-stream.e2e.ts (2 tests | 1 failed) 6456ms
+     × streams a running job's real output into the expanded panel, then settles it in place on kill 68ms
+     ✓ keeps its snapshot inventory closed 1ms
+ ❯ apps/web/tests/subagent-fork-schedule.snapshot.ts (1 test | 1 failed) 4203ms
+   × replays inherited schedule tools and refusals in a seeded Web fork 4203ms
+ ❯ apps/web/tests/skill-invocation-policy.e2e.ts (2 tests | 2 skipped) 4087ms
+     ↓ renders every user-invocable skill and marks the user-only entry
+     ↓ opens skill and file references beside the unchanged draft with matching hover backgrounds
+ ❯ apps/web/tests/support-timezone.e2e.ts (3 tests | 2 failed) 3460ms
+   × isolates the recorded browser timezone from UTC 1108ms
+   × isolates the recorded browser timezone from America/Los_Angeles 1093ms
+   ✓ keeps browser timers and animation frames live with the Host date pinned, including reload  1258ms
+ ❯ apps/web/tests/anchored-panels.e2e.ts (2 tests | 1 failed) 2078ms
+   ✓ retains horizontal anchors when tall panels exhaust both sides ('Chromium')  2075ms
+   × retains horizontal anchors when tall panels exhaust both sides ('WebKit') 3ms
+ ❯ apps/web/tests/menu-position.e2e.ts (14 tests | 7 skipped) 1801ms
+     ✓ 'end alignment near the left edge' 122ms
+     ✓ 'start alignment near the right edge' 94ms
+     ✓ 'above placement near the desktop titl…' 98ms
+     ✓ 'below placement near the bottom edge' 102ms
+     ✓ 'right placement near the right edge' 99ms
+     ✓ 'window fallback retains horizontal an…' 116ms
+     ✓ keeps layout bounds while zoom allows visual-viewport overflow 111ms
+     ↓ 'end alignment near the left edge'
+     ↓ 'start alignment near the right edge'
+     ↓ 'above placement near the desktop titl…'
+     ↓ 'below placement near the bottom edge'
+     ↓ 'right placement near the right edge'
+     ↓ 'window fallback retains horizontal an…'
+     ↓ keeps layout bounds while zoom allows visual-viewport overflow
+ ❯ apps/web/tests/hmr-live.e2e.ts (1 test | 1 failed) 1724ms
+   × hot-reloads a real client-plugin source edit without refreshing the page 1723ms
+ ✓ apps/web/tests/fold-blank-matrix.e2e.ts (28 tests) 241836ms
+     ✓ main/composer/bottom  9276ms
+     ✓ main/composer/mid-body  8674ms
+     ✓ main/composer/body-top  8802ms
+     ✓ main/composer/steps  8519ms
+     ✓ main/composer/previous-turn  8044ms
+     ✓ main/composer/short-body/bottom  7185ms
+     ✓ main/composer/short-body/steps  8827ms
+     ✓ main/composer/short-body/previous-turn  8302ms
+     ✓ main/error-before-message/bottom  7853ms
+     ✓ main/error-before-message/mid-body  8372ms
+     ✓ main/other-tab/bottom  8966ms
+     ✓ main/other-tab/mid-body  9499ms
+     ✓ main/other-tab/steps  9144ms
+     ✓ main/other-tab/previous-turn  9166ms
+     ✓ main/queued/bottom  8717ms
+     ✓ main/queued/mid-body  9466ms
+     ✓ main/steer/no-fold-control  8103ms
+     ✓ main/composer/standard/mid-body  7449ms
+     ✓ main/composer/completion/mid-body  7620ms
+     ✓ side/composer/bottom  8157ms
+     ✓ side/composer/mid-body  8884ms
+     ✓ side/composer/steps  9578ms
+     ✓ side/composer/previous-turn  9330ms
+     ✓ side/queued/bottom  9889ms
+     ✓ side/queued/mid-body  10473ms
+     ✓ side/parent-message/no-fold-control  8940ms
+     ✓ side/big-exchange/bottom  12304ms
+     ✓ skips a band between fully transparent rows and counts a band beside a visible row  1250ms
+ ❯ apps/web/tests/axioren-command-plane.e2e.ts (9 tests | 4 failed) 118471ms
+     × creates a focused goal from the composer and the engine verifies it done 30631ms
+     × pause and resume through real buttons work across a reload 30700ms
+     ✓ switches between Direct and Orchestrate without losing a draft  4105ms
+     × keeps the goal composer accessible in both themes and at a narrow width 472ms
+     ✓ duplicate dispatches never happen and every task cleans up its process  13219ms
+     ✓ Stop Worker on a live worker is clicked through the real button and the process really exits  889ms
+     × the workspace owns the main area with seven working tabs 724ms
+     ✓ the graph draws labelled nodes from a goal created in the workspace  13017ms
+     ✓ the hub-routed goal fails with an honest rejected verdict  6845ms
+ ✓ apps/web/tests/draft-initialization.e2e.ts (9 tests) 72592ms
+   ✓ preserves drafts through explicit Workspace draft navigation and treats empty prompts according to clearPreviousDraft  11748ms
+   ✓ rebuilds a claimed command chip from the stored draft after reload without submitting  6527ms
+   ✓ restores repeated file, folder and Session capsules across edits, Workspace switches and reload without submitting  9487ms
+   ✓ reads a legacy string from the existing conversation key and saves ordinary edits as a structured draft  6240ms
+   ✓ rematches the current draft after a delayed real skills catalog without replacing text, selection or undo history  6286ms
+   ✓ carries all reference capsules through the real Workspace picker and leaves the source draft empty  7313ms
+   ✓ applies a parameter transition matrix to one reusable target without changing another Workspace draft  9175ms
+   ✓ initializes only the latest target when two real Session creations overlap (older-first)  7420ms
+   ✓ initializes only the latest target when two real Session creations overlap (newer-first)  8391ms
+ ✓ apps/web/tests/agent-team-panel.e2e.ts (20 tests) 77431ms
+     ✓ shows the explanation and switch only on the detail pane and returns to the summary  343ms
+     ✓ aligns settings with the root menu and keeps explanatory text noninteractive in wide and narrow viewports  731ms
+     ✓ defaults off and saves a Session selection in the model menu  1336ms
+     ✓ toggles from the model menu and keeps text editing usable after refocusing  809ms
+     ✓ opens the member tree and live read-only tasks in one panel  681ms
+     ✓ hides the board while disabled and restores its tasks when re-enabled  779ms
+     ✓ keeps the narrow Users trigger focused and opens its catalog only on explicit activation  1242ms
+     ✓ keeps the panel inside the viewport and closes on outside click or Escape  861ms
+     ✓ keeps the hovered panel open when the pointer returns directly to its trigger  525ms
+     ✓ keeps compact tasks ordered, opens one full detail at a time, and scrolls only the fixed-width menu  819ms
+     ✓ confirms disabling after a recorded model request and keeps cancellation side-effect free  1060ms
+   ✓ toggles teamwork in 'English' without command records or Chat changes after reload  9549ms
+   ✓ toggles teamwork in 'Chinese' without command records or Chat changes after reload  11960ms
+   ✓ renders historical Team failures in 'English' without a success receipt after reload  10471ms
+   ✓ renders historical Team failures in 'Chinese' without a success receipt after reload  11904ms
+   ✓ shows the Chinese empty subagent section above compact shared tasks  7226ms
+   ✓ uses the Chinese collaboration name in the switch and disable confirmation  6570ms
+ ✓ apps/web/tests/client-plugin-live.e2e.ts (6 tests) 79035ms
+   ✓ keeps ordered legacy Session menu rows before Archive and removes them with their fiber  16207ms
+   ✓ synchronizes two pages, disposes effects and restores an offline page from the latest graph without navigation  20694ms
+   ✓ keeps a failed client download local and retries without changing Host enablement  8988ms
+   ✓ recovers an uncreated client entry with rebuilt factory code without navigation  8483ms
+   ✓ reports bootstrap rebuilds without remounting the settings page or navigating  9385ms
+   ✓ removes the client UI and resources while Host cleanup is still pending  15275ms
+ ✓ apps/web/tests/hover-input.e2e.ts (6 tests) 50499ms
+   ✓ shows the new-session shortcut on keyboard focus with touch=false  11349ms
+   ✓ shows the new-session shortcut on keyboard focus with touch=true  6077ms
+   ✓ keeps workspace and archived search actions reachable with touch=false  8841ms
+   ✓ keeps workspace and archived search actions reachable with touch=true  9507ms
+   ✓ keeps actions and focus usable with touch=false across layout widths  7463ms
+   ✓ keeps actions and focus usable with touch=true across layout widths  7258ms
+ ✓ apps/web/tests/schedule-manual.e2e.ts (7 tests) 74564ms
+   ✓ prefills an unsent Schedule creation draft in 'en' through both conversation entries  9951ms
+   ✓ prefills an unsent Schedule creation draft in 'zh' through both conversation entries  7377ms
+   ✓ opens stored timing fields immediately without selecting another repeat option  7423ms
+   ✓ saves a stored weekly task on 2026-03-07T16:00:00.000Z without a false timing error  8219ms
+   ✓ saves a stored weekly task on 2026-03-08T16:00:00.000Z without a false timing error  16899ms
+   ✓ creates from a paused empty state, selects the task, and saves an inline edit without starting an Agent  13767ms
+   ✓ creates and edits Custom Cron through the built UI while retaining its explicit zone and record kind  10924ms

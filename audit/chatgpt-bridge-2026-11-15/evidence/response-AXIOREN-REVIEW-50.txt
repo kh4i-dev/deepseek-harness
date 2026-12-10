@@ -1,0 +1,328 @@
+AXIOREN-REVIEW-50 — Workspace Agents Dark UI/UX
+CONDITIONAL PASS — 5.5/10
+
+Verdict: Agents Dark có giao diện tương đối sạch, thống nhất và phù hợp với một ứng dụng điều phối AI Agent. So với Agents Light ở REVIEW-49 (5.7/10), bản Dark kém hơn nhẹ về khả năng đọc thông tin phụ.
+
+Điểm tích cực là empty state “Chưa có trao đổi giữa các agent” vẫn dễ đọc trên nền tối. Vấn đề lớn nhất vẫn là sự nhập nhằng giữa Agent Exchanges, Members và Executor Registry.
+
+Ảnh hiện có 0 exchanges và 0 members, nên chưa đủ để đánh giá giao diện khi nhiều agents hoạt động.
+
+1. UI/UX Scorecard
+
+Tiêu chí
+
+	
+
+Light R49
+
+	
+
+Dark R50
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.0
+
+	
+
+5.8
+
+	
+
+Hai khu vực riêng nhưng Members chưa nổi bật
+
+
+
+
+Clarity
+
+	
+
+5.5
+
+	
+
+5.4
+
+	
+
+Ý nghĩa Exchanges và Members chưa rõ
+
+
+
+
+Information density
+
+	
+
+4.5
+
+	
+
+4.5
+
+	
+
+Empty state hợp lệ, onboarding còn yếu
+
+
+
+
+Information architecture
+
+	
+
+7.0
+
+	
+
+7.0
+
+	
+
+Agents được phân tách hợp lý với Board/Graph
+
+
+
+
+Accessibility
+
+	
+
+5.0
+
+	
+
+4.5
+
+	
+
+Metadata nhỏ, cần kiểm tra contrast
+
+
+
+
+Theme quality
+
+	
+
+7.5
+
+	
+
+7.0
+
+	
+
+Nền tối đồng bộ, chữ chính khá rõ
+
+So sánh Agents Light / Dark
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Agents Light · R49
+Agents Dark · R50
+Agents Light · R49: Điểm UI/UX 5.7/10
+Agents Dark · R50: Điểm UI/UX 5.5/10
+Điểm đánh giá từ screenshot, chưa phải kết quả kiểm thử accessibility hoặc agent runtime.
+2. Các phát hiện quan trọng
+
+P0 — Members không được định nghĩa rõ
+
+Dòng members 0 — nguồn: projection-v1+EXECUTORS catalog cho thấy dữ liệu gắn với executor catalog, nhưng nhãn Members không cho biết đây là executor đã đăng ký, instance đang chạy hay thành viên của một goal.
+
+Cần đặt tên chính xác theo nguồn dữ liệu và không đồng nhất các khái niệm này.
+
+P0 — “Agent Exchanges” có thể gây hiểu nhầm
+
+Phần mô tả xác nhận bridge chưa có kênh nhắn tin agent-to-agent riêng; những exchange được hiển thị chỉ là structured events.
+
+Nhưng empty state lại ghi “Chưa có trao đổi giữa các agent”, dễ khiến người dùng tưởng đây là hệ thống chat liên agent.
+
+Tên Execution Activity hoặc Agent Activity sẽ chính xác hơn với chức năng hiện được mô tả.
+
+P1 — Metadata kỹ thuật lấn át heading
+
+Nội dung Shared Agent Board GATE 3, projection-v1+EXECUTORS và diễn giải về bridge chiếm hai dòng đầu khu vực chính.
+
+Nên đưa phần này vào Diagnostics. Thay bằng heading rõ: Execution Activity và Executors.
+
+P1 — Runtime Inspector lặp thông tin
+
+Panel bên phải có sáu bộ đếm đều bằng 0 và cả Pause/Resume. Đây là vấn đề chung của Workspace, không phải lỗi riêng Agents Dark.
+
+Khi có executor được chọn, Inspector nên hiển thị health, capabilities, trạng thái hoạt động và lịch sử dispatch từ nguồn thật.
+
+3. Dark Theme có phù hợp với Agent Management?
+
+Có. Thậm chí Dark Theme sẽ hữu ích khi Agents có nhiều sự kiện và các trạng thái cần theo dõi liên tục.
+
+Trong ảnh hiện tại, heading empty state khá rõ. Tuy nhiên, dòng mô tả phía trên và nhãn Members hơi nhỏ; chúng cần được đo tương phản trong browser.
+
+So với những giao diện quan sát agent trong các developer tools, AXIOREN đã có hướng phân chia hợp lý, nhưng chưa cung cấp đủ khả năng nhận biết executor:
+
+Identity: executor/adapter nào đang được hiển thị?
+
+Capability: có thể chạy model, tool, CLI, GUI hay không?
+
+Availability: HEALTHY, OFFLINE, UNKNOWN, UNSUPPORTED hoặc DISABLED có khác nhau không?
+
+Activity: đang xử lý task nào và có bằng chứng execution nào?
+
+Những thông tin này phải lấy từ registry và canonical events, không được suy diễn hoặc tạo dữ liệu trình diễn.
+
+4. Accessibility
+
+Từ screenshot, chưa thể xác nhận vi phạm WCAG. Các vấn đề cần kiểm tra gồm kích thước metadata, tương phản nhãn phụ, focus ring, accessible names và điều hướng bằng bàn phím.
+
+Đặc biệt, khi có executor cards, cần kiểm tra khả năng chọn card, mở Inspector và đọc capabilities mà không cần sử dụng chuột.
+
+5. Acceptance cho coding agent
+
+ID
+
+	
+
+Ưu tiên
+
+	
+
+Điều kiện PASS
+
+
+
+
+UX-50-01
+
+	
+
+P0
+
+	
+
+Đặt tên rõ Executor Registry / Goal Members / Execution Activity theo dữ liệu thực
+
+
+
+
+UX-50-02
+
+	
+
+P0
+
+	
+
+Không mô tả structured events như agent chat
+
+
+
+
+UX-50-03
+
+	
+
+P1
+
+	
+
+Executor cards hiển thị capability và availability thực
+
+
+
+
+UX-50-04
+
+	
+
+P1
+
+	
+
+Empty state giải thích đúng khi không có executor hoặc activity
+
+
+
+
+UX-50-05
+
+	
+
+P1
+
+	
+
+Metadata GATE 3/projection chuyển sang Diagnostics
+
+
+
+
+UX-50-06
+
+	
+
+P1
+
+	
+
+Chọn executor mở contextual Inspector
+
+
+
+
+UX-50-07
+
+	
+
+P1
+
+	
+
+Contrast AA, keyboard/focus và hit targets được kiểm thử
+
+
+
+
+UX-50-08
+
+	
+
+P1
+
+	
+
+E2E với 0, 1 và nhiều executor; Light/Dark; không tạo mock runtime
+
+Thay đổi nâng điểm nhiều nhất: làm rõ các đối tượng của trang Agents và xây một Executor Registry hiển thị năng lực, health và hoạt động thật, thay vì chỉ có empty state và mô tả nội bộ.
+
+6. Kết luận REVIEW-50
+
+Agents Light · R49
+
+5.7/10
+Conditional Pass
+
+Agents Dark · R50
+
+5.5/10
+Conditional Pass
+
+REVIEW-50: CONDITIONAL PASS về giao diện và information architecture; chưa đủ bằng chứng nghiệm thu Agent Management với runtime thật.
+
+Cho phép tiếp tục REVIEW-51 với mode-direct-parameters-light.png để đánh giá một surface khác.
+
+Sau 16 vòng, các vấn đề có thể sửa chung đã được nhận diện khá đầy đủ. Mình đề xuất hoàn tất lượt đánh giá các ảnh còn lại rồi giao một goal cải thiện UX xuyên suốt, với before/after, Playwright và runtime evidence, thay vì quay vòng lại các screenshot không thay đổi.
+
+Quyết định sản phẩm: Giữ Agents là một view dựa trên Executor Registry và canonical events. Không tạo agent-chat giả, không tạo state owner thứ hai, và không thêm nút điều khiển nếu không có command backend tương ứng.

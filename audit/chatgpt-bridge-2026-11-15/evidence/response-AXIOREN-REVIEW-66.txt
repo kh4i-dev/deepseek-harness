@@ -1,0 +1,155 @@
+AXIOREN-REVIEW-66 — Graph Dark Theme
+
+Round 32/150 · Đánh giá độc lập từ screenshot
+
+REVIEW-65 · Light
+
+5.3/10
+
+REVIEW-66 · Dark
+
+5.0/10
+
+Verdict: UX CONDITIONAL PASS. Dark Theme có bố cục nhất quán, nhưng khả năng đọc metadata và empty state chưa tốt bằng Light Theme. Quan trọng hơn, ảnh vẫn chưa thể hiện những sửa đổi Graph đã được báo cáo trong REVIEW-57.
+
+1. Chấm điểm
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Đánh giá
+
+
+
+
+Visual hierarchy
+
+	
+
+6.0
+
+	
+
+Tab Graph và ba vùng bố cục dễ nhận biết
+
+
+
+
+Clarity
+
+	
+
+5.3
+
+	
+
+Hiểu Graph chưa có dữ liệu nhưng thiếu hành động tiếp theo
+
+
+
+
+Information density
+
+	
+
+4.2
+
+	
+
+Phần lớn canvas không được sử dụng
+
+
+
+
+Dark readability
+
+	
+
+4.7
+
+	
+
+Metadata và chú thích quá mờ
+
+
+
+
+Graph controls
+
+	
+
+4.5
+
+	
+
+Không thấy Zoom, Fit, Pan trong ảnh
+
+
+
+
+Accessibility thị giác
+
+	
+
+5.0
+
+	
+
+Có nguy cơ không đạt contrast AA ở chữ phụ
+
+2. Đánh giá theo câu hỏi
+
+1. Ấn tượng tổng thể
+
+Graph Dark phù hợp với phong cách developer tool và có nền đen trung tính khá dễ chịu. Tuy nhiên, phần Graph đang trống, trong khi giao diện vẫn dành diện tích cho một canvas rỗng. Điều đó khiến sản phẩm trông chưa hoàn thiện.
+
+2. Dark so với Light
+
+Light tốt hơn một chút về khả năng đọc, đặc biệt ở phần legend và thông báo trạng thái. Dark tạo cảm giác tập trung hơn nhưng cần tăng độ tương phản của chữ phụ.
+
+3. Graph controls, legend, node/edge
+
+Legend có năm loại quan hệ: delegation, dependency, review, recovery và artifact. Một số loại đã phân biệt bằng kiểu nét, đây là hướng đúng.
+
+Tuy nhiên, không có node hoặc edge trong screenshot và cũng không thấy toolbar Zoom/Fit/Pan. Vì vậy, chưa thể đánh giá khả năng điều hướng sơ đồ, đường nối hay lựa chọn node.
+
+4. Accessibility
+
+Các dòng graph 0 node · 0 edge và kinds: UNKNOWN có độ nổi bật thấp. Cần kiểm tra contrast bằng browser, không chỉ nhìn ảnh. Graph populated cũng phải cho phép chọn node bằng bàn phím, có focus-visible và tên truy cập được.
+
+5. So với Graph trong developer tools
+
+AXIOREN đã có bố cục cơ sở nhưng thiếu khả năng hướng dẫn người dùng ở trạng thái rỗng. Một Graph hiện đại cần hiển thị hành động tiếp theo khi chưa có dữ liệu và cung cấp thao tác trực quan khi đã có node.
+
+3. Phát hiện quan trọng nhất
+
+REVIEW-57 báo cáo đã triển khai ba thay đổi:
+
+Ẩn legend và canvas khi Graph rỗng.
+
+Thêm nút Go to Work.
+
+Cải thiện cách nối các node cùng hàng.
+
+Trong screenshot REVIEW-66, legend và canvas trống vẫn xuất hiện, trong khi Go to Work không thấy.
+
+Điều này có thể do screenshot cũ, bundle chưa cập nhật hoặc regression. Chưa đủ bằng chứng để xác định nguyên nhân.
+
+4. Chỉ thị ưu tiên cho coding agent
+
+P0 — Screenshot provenance: Trước khi tiếp tục vòng chấm điểm, kiểm tra Git HEAD, commit chứa thay đổi REVIEW-57, bundle hash, trạng thái host và thời điểm chụp. Capture lại screenshot từ ứng dụng thật đang serve. Nếu phát hiện regression thì sửa, không viết lại tính năng đã có.
+
+P1 — Graph UX acceptance: Chạy E2E với một goal có ít nhất ba task và dependency thật. Kiểm tra node/edge khớp canonical journal, Zoom/Fit/Pan hoạt động, chọn node mở Inspector, replay theo seq không xuất hiện sự kiện tương lai, và contrast AA ở cả hai theme.
+
+5. Kết luận REVIEW-66
+
+5.0/10 — CONDITIONAL PASS cho bố cục, chưa PASS cho trải nghiệm Graph hoàn chỉnh.
+
+Không nên tiếp tục chấm lặp lại 150 vòng trên những ảnh empty state tương tự mà không có bằng chứng phiên bản và tương tác mới. Mục tiêu của vòng tiếp theo nên là xác minh UI đã sửa và đánh giá Graph populated bằng runtime thật.
+
+Quyết định: CONTINUE, nhưng chuyển trọng tâm từ đánh giá ảnh lặp lại sang VERIFY → FIX → E2E → MEASURE, rồi mới chấm điểm lại.

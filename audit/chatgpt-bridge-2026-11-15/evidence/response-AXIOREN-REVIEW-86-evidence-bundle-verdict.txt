@@ -1,0 +1,283 @@
+# F1–F5 EVIDENCE AUDIT — ChatGPT reply to the evidence bundle (received 2026-11-26 ~10:4x +07; attributed by content)
+
+AXIOREN — Final Evidence Audit F1–F5
+CONDITIONAL PASS — cập nhật sau evidence bundle
+
+Kết luận: Bản evidence mới đủ để nâng mức tin cậy của AXIOREN, đặc biệt ở chuỗi sự kiện, recovery, Stop Worker và tính nhất quán của các verdict. Tuy nhiên, chưa đủ điều kiện cấp FINAL PASS độc lập cho toàn bộ phạm vi goal.
+
+Mình phân biệt ba mức chứng cứ: dữ liệu có thể đối chiếu trực tiếp trong đoạn journal, log/kết quả được agent cung cấp nhưng chưa chạy lại, và các tính chất của sản phẩm chỉ có thể chứng minh bằng source/runtime.
+
+1. Verdict theo từng gate
+
+Gate
+
+	
+
+Verdict cập nhật
+
+	
+
+Cơ sở
+
+
+
+
+F1 — Provenance
+
+	
+
+UNVERIFIED
+
+	
+
+Có HEAD, tree, commit và đường dẫn evidence cụ thể; chưa thể kiểm chứng Git object, file hash và artifact thực
+
+
+
+
+F2 — Journal determinism
+
+	
+
+PASS có giới hạn
+
+	
+
+Đối chiếu được sáu verdict, các chuỗi worker/attempt và thứ tự recovery từ journal được dán; chưa chạy chính hàm foldEvents
+
+
+
+
+F3 — Product runtime/UI
+
+	
+
+CONDITIONAL PASS
+
+	
+
+16 entry reached=true, consoleErrors rỗng, command-plane báo 11 pass/2 skip; thiếu ảnh mới và chạy lại độc lập
+
+
+
+
+F4 — Regression attribution
+
+	
+
+PARTIAL
+
+	
+
+Có control-run và chứng cứ cho một số lỗi; chưa chứng minh được toàn bộ 123 lỗi web lane là pre-existing
+
+
+
+
+F5 — Architecture ownership
+
+	
+
+PARTIAL
+
+	
+
+Journal cho thấy mỗi DSH attempt mở/đóng một loop owner, không chồng lấn trong mẫu; chưa chứng minh mọi execution path đều dùng một owner
+
+Không phát hiện mâu thuẫn làm vô hiệu hóa toàn bộ evidence bundle. Nhưng có một số giới hạn quan trọng cần giữ nguyên trong verdict.
+
+2. F2 — Kết quả kiểm tra journal
+Sáu verdict đối chiếu khớp
+
+Seq
+
+	
+
+Goal (rút gọn)
+
+	
+
+Verdict
+
+	
+
+Bằng chứng liên quan
+
+
+
+
+21
+
+	
+
+9iejo9
+
+	
+
+VERIFIED
+
+	
+
+Worker exit 0, verify PASS, review approved, task done
+
+
+
+
+42
+
+	
+
+pj01xb
+
+	
+
+VERIFIED
+
+	
+
+Một dispatch, artifact được verify và review
+
+
+
+
+59
+
+	
+
+pl8irr
+
+	
+
+BLOCKED
+
+	
+
+Supervisor Stop Worker → SIGKILL → interrupted → blocked
+
+
+
+
+90
+
+	
+
+lxjb9r
+
+	
+
+VERIFIED
+
+	
+
+Attempt 1 lỗi, reconcile absent, attempt 2 thành công
+
+
+
+
+119
+
+	
+
+vz5cfq
+
+	
+
+VERIFIED
+
+	
+
+Verify PASS, review approved, task done
+
+
+
+
+131
+
+	
+
+9wonuj
+
+	
+
+REJECTED
+
+	
+
+Hub verification thất bại, task failed, verdict rejected
+
+4
+Verified
+1
+Blocked
+1
+Rejected
+
+Dữ liệu verdict khớp với results.json: 6 goals, 6 tasks; Done 4, Blocked 1, Failed 1.
+
+Các chuỗi có giá trị nghiệm thu
+
+Stop Worker: seq 54–60 cho thấy command accepted, worker exit SIGKILL, loop owner đóng, task chuyển blocked và command completed. Không xuất hiện retry sau Stop trong journal.
+
+Recovery: seq 70–90 cho thấy attempt 1 đóng trước khi attempt 2 mở. axio.task.reconciled ghi state:"absent" trước retry; attempt 2 hoàn thành và được verify.
+
+Owner: các DSH attempts hiển thị cặp open:true và open:false theo cùng runId. Không thấy hai owner mở đồng thời cho cùng task.
+
+Adapter control: seq 91–98 cho thấy health probe, disable và enable Hub được ghi thành command/event tương ứng.
+
+Honest model evidence: các DSH worker trả faux-nim, 0 token that; journal không giả vờ đã sử dụng model API thật.
+
+Đây là bằng chứng tốt cho tính nhất quán của các ca runtime được ghi nhận.
+
+Giới hạn của F2
+
+Journal được dán có các seq 1–131 theo thứ tự, nhưng không có trường eventId trong các bản ghi hiển thị. Vì vậy không thể kiểm chứng từ bundle rằng cơ chế eventId dedupe hoạt động chính xác. Tương tự, không thể chứng minh gap rejection hay replay thật sự không sinh side effect chỉ bằng một trace thành công.
+
+Ngoài ra, 29 nodes và 31 edges là kết quả báo cáo của graph projection; chúng không được chứng minh chỉ bằng cách đếm các loại event, vì còn phụ thuộc thuật toán dựng graph.
+
+F2 PASS ở mức đối chiếu dữ liệu journal và lifecycle; không phải chứng nhận đầy đủ tính determinism của implementation.
+
+3. F3 — Runtime và UI
+
+Evidence đã mạnh hơn đáng kể so với báo cáo trước: có danh sách 16 lượt chụp từ Work, Board, Graph, Review, Agents, Replay, Apps và Direct ở cả Light/Dark, cùng sáu verdict cụ thể. Đây không còn chỉ là ảnh empty state.
+
+Tuy nhiên, reached:true xác nhận theo báo cáo capture script rằng view đã được truy cập; nó không tự chứng minh ảnh hiển thị đúng, tương phản đạt WCAG, không có dữ liệu stale hay toàn bộ control hoạt động. consoleErrors:[] cũng chỉ thể hiện những lỗi được cơ chế capture ghi nhận.
+
+Có một điểm cần cập nhật trung thực: WorkerHost run mới nhất là 76/77, không phải 77/77. Kết quả isolated 8/8 và ba lần 77/77 trước đó củng cố rằng ConPTY chạy được, nhưng chưa đóng vấn đề startup flakiness dưới tải.
+
+Vì vậy F3 CONDITIONAL PASS, đủ cho nghiệm thu tích hợp development build theo các kết quả được báo cáo, chưa đủ cho chứng nhận runtime ổn định trên nhiều môi trường.
+
+4. F4 — Đánh giá control-run 123 lỗi
+
+Bản bổ sung giúp giải thích được vì sao không nên quy toàn bộ lỗi Windows web lane cho AXIOREN. Đặc biệt, 9/9 test AXIOREN chạy standalone trên cùng tree, và 45 GUI test failures vẫn xuất hiện khi stash ba tệp CSS, là bằng chứng có giá trị.
+
+Nhưng có hai giới hạn:
+
+Control stash ba tệp CSS kiểm soát 45 lỗi GUI, không trực tiếp kiểm soát toàn bộ 123 lỗi web lane.
+
+So sánh 4/9 trong full lane với 9/9 standalone chứng minh sự phụ thuộc vào điều kiện chạy, nhưng chưa phân biệt dứt điểm tài nguyên hệ thống, shared fixture, thứ tự chạy hoặc tác động gián tiếp từ thay đổi khác.
+
+Do đó, chấp nhận tách riêng 123 lỗi khỏi UI redesign acceptance tạm thời, nhưng không công nhận tất cả là lỗi pre-existing đã được chứng minh độc lập.
+
+F4 vẫn PARTIAL; không cần buộc agent sửa 123 lỗi ngoài phạm vi, nhưng cũng không nên dùng bằng chứng hiện tại để tuyên bố full web regression green.
+
+5. F5 — Kiến trúc ownership
+
+Journal chứng minh mô hình một owner cho mỗi DSH attempt trong những ca được cung cấp, gồm một lần retry có đóng/mở rõ ràng.
+
+Tuy nhiên, Hub executor tại seq 120–131 không có cùng các event axio.task.loop.owner, và toàn bộ sáu goal đều chỉ chứa một task ở cấp bridge. Bằng chứng này chưa kiểm tra một DAG nhiều task, fan-out đồng thời hoặc đường dispatcher → DSH AgentLoop service còn mở.
+
+Điều đó không có nghĩa là kiến trúc sai. Nó có nghĩa ARCH-01 vẫn cần giữ đúng trạng thái PARTIAL, thay vì suy rộng từ các ca đơn nhiệm vụ.
+
+6. Phán quyết tổng thể
+
+Được phép đóng goal triển khai và review UI/UX theo phạm vi đã báo cáo, với điều kiện ghi rõ các ngoại lệ.
+
+Không được công bố AXIOREN đã production-ready hoặc live-model chain đã PASS.
+
+FINAL VERDICT: CONDITIONAL PASS.
+
+Các điều kiện chưa đóng gồm F1 hash/source provenance; F2 replay implementation-level negatives; F3 ConPTY flake và kiểm chứng screenshot/runtime độc lập; F4 attribution đầy đủ của web lane; F5 thống nhất ownership trên mọi execution path. ARCH-07 tiếp tục BLOCKED do thiếu credentials.
+
+Không cần quay lại chu kỳ 150 lượt, không cần làm lại giao diện chỉ để tăng điểm, và không cần mở thêm một goal UX lớn. Hướng hợp lý là đóng goal hiện tại dưới nhãn CONDITIONAL PASS, lưu các ngoại lệ có owner rõ ràng và tiếp tục milestone chức năng kế tiếp.
+
+Bản evidence này đủ để đưa ra verdict có căn cứ hơn, nhưng sẽ không chính xác nếu mình gọi đây là FINAL PASS độc lập khi vẫn chưa trực tiếp truy cập checkout và chạy lại nghiệm thu.

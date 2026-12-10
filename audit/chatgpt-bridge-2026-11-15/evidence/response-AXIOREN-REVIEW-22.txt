@@ -1,0 +1,295 @@
+AXIOREN-REVIEW-22 — G4 G1.3 P4 Acceptance
+P4 PASS
+
+Quyết định: ACCEPT P4 — CONTINUE P0, sau đó tự động chuyển G1.4 nếu P0 đạt.
+
+Mình đã đối chiếu ảnh g1-3-p4-crash.png với báo cáo tại HEAD 69fa9368. Kết quả đủ để chấp nhận Host-Crash Recovery trong phạm vi đã kiểm thử, nhưng chưa đủ để đóng toàn bộ G1.3 vì P0 vẫn còn một crash window thực sự.
+
+1. Kết quả nghiệm thu
+
+Acceptance
+
+	
+
+Verdict
+
+
+
+
+Host bị TerminateProcess khi worker đang chạy
+
+	
+
+PASS theo evidence
+
+
+
+
+Job Object kill-on-last-handle-close
+
+	
+
+PASS
+
+
+
+
+Worker PID được xác nhận đã chết
+
+	
+
+PASS
+
+
+
+
+Reconcile persisted record sau restart
+
+	
+
+PASS
+
+
+
+
+PID-reuse guard
+
+	
+
+PASS
+
+
+
+
+Foreign-live process không bị adopt
+
+	
+
+PASS
+
+
+
+
+Terminal resurrection bị từ chối
+
+	
+
+PASS
+
+
+
+
+WorkerHost + Win32 tests
+
+	
+
+82/82 PASS
+
+
+
+
+TypeScript build
+
+	
+
+PASS
+
+
+
+
+Crash giữa CreateProcess và AssignJob
+
+	
+
+P0 PENDING
+
+Điểm thiết kế đúng nhất ở đây là không tự nhận lại quyền điều khiển một process chỉ vì PID và creationTime khớp.
+
+Tuy nhiên, cần phân biệt:
+
+osAlive=false → process không còn sống theo kết quả probe.
+
+osAlive=true, identityMatch=true, nhưng không có Job ownership → LOST ownership, không phải process đã chết.
+
+Điều này đặc biệt quan trọng cho recovery và UI sau này.
+
+2. Có nên đóng G1.3 và chuyển G1.4 ngay?
+
+Chưa. Mình chọn phương án: đóng P0 bằng một implementation slice tập trung, không chỉ ghi nhận known-window.
+
+Microsoft đã mô tả chính xác lỗi này: process được tạo ở trạng thái suspended nhưng host chết trước khi gắn Job có thể trở thành một tiến trình bị bỏ lại. 
+The Old New Thing
+
+PROC_THREAD_ATTRIBUTE_JOB_LIST hỗ trợ khai báo Job Object ngay tại thời điểm tạo process trên Windows 10 trở lên. Đây là hướng ưu tiên của AXIOREN Windows-first. 
+Microsoft Learn
+
+G1.3 — Trạng thái nghiệm thu
+
+P1 — Process-tree cleanup
+
+P2 — Unrelated-process isolation
+
+P3 — Handle/resource lifecycle
+
+P4 — Host-crash recovery
+
+P0 — Creation-time ownership
+
+PENDING
+
+4/5 nhóm G1.3 đã được chấp nhận theo báo cáo.
+3. Chỉ thị tiếp theo cho coding agent
+Writing
+AXIOREN-REVIEW-22 — G4 G1.3 FINAL P0 CLOSURE
+
+Decision: P4 PASS → CONTINUE P0
+Baseline: 69fa9368
+Project: E:\Workspace\Projects\Axioren
+Coding Owner: ONE
+Authorization: FULL DEVELOPMENT AUTONOMY
+
+OBJECTIVE
+
+Đóng rủi ro cuối của G1.3: tiến trình Windows được tạo trước khi Job Object ownership có hiệu lực.
+
+Không sửa lại các phần P1/P2/P3/P4 đã PASS nếu không phát hiện regression.
+
+Không tạo một process supervisor, execution loop hoặc event store thứ hai.
+
+ARCHITECTURE DECISION
+
+Ưu tiên phương án A:
+
+A — Creation-time Job Assignment
+
+Dùng:
+
+STARTUPINFOEXW
+
+InitializeProcThreadAttributeList
+
+UpdateProcThreadAttribute
+
+PROC_THREAD_ATTRIBUTE_JOB_LIST
+
+EXTENDED_STARTUPINFO_PRESENT
+
+CreateProcessW
+
+Reuse Koffi/Win32 binding layer hiện có.
+
+Chỉ bổ sung FFI thực sự cần thiết.
+
+Phương án B chỉ dùng nếu A không đáp ứng contract hoặc không hoạt động trên platform được hỗ trợ:
+
+B — Safe Bootstrap Supervisor
+
+Worker được khởi tạo bởi một bootstrap process nằm dưới lifecycle ownership được kiểm soát; worker không được thực thi tác vụ trước khi ownership hợp lệ.
+
+Không mặc định dùng phương án B vì tăng độ phức tạp.
+
+P0 IMPLEMENTATION
+
+Audit current launch path và quyền sở hữu Job handles.
+
+Implement creation-time Job association trên Windows hỗ trợ.
+
+Không để application code chạy trước khi Job ownership được thiết lập.
+
+Dùng đúng handle lifetime và cleanup cho attribute list, job, process và thread.
+
+Không truyền thừa Job handle ngoài ý muốn.
+
+Test process creation failure và attribute initialization failure.
+
+Test host termination tại các checkpoint có thể điều khiển.
+
+Verify process membership và no-orphan behavior bằng OS evidence.
+
+Nếu platform không hỗ trợ safe launch, báo UNSUPPORTED và fail-closed cho strict ownership policy.
+
+Không silently fallback sang CreateProcess suspended + post-create assignment nếu policy đòi hỏi crash-safe ownership.
+
+ACCEPTANCE
+
+P0-A01: Creation-time Job assignment hoạt động bằng Windows process thật.
+
+P0-A02: Worker không thực thi ứng dụng ngoài Job ownership đã yêu cầu.
+
+P0-A03: Host crash trong các checkpoint được kiểm thử không để orphan process trong supported execution path.
+
+P0-A04: Job assignment/creation failure được cleanup.
+
+P0-A05: Không terminate unrelated process.
+
+P0-A06: Parent-child-grandchild cleanup vẫn PASS.
+
+P0-A07: Handle lifecycle test không regression.
+
+P0-A08: PID/creationTime identity và lease checks không regression.
+
+P0-A09: Không có nested agent execution loop.
+
+P0-A10: Unsupported platforms và Windows API limitations được ghi nhận, không claim safety tuyệt đối vượt bằng chứng.
+
+REGRESSION GUARD
+
+Đặc biệt kiểm tra:
+
+WorkerRegistry.pruneTerminal().
+
+Duplicate spawn sau prune.
+
+Stale lease sau prune.
+
+Terminal-state resurrection.
+
+Reconcile persisted records.
+
+UNKNOWN vs LOST vs EXITED semantics.
+
+Không cho một workerId đã kết thúc tái sinh trái attempt/lease contract.
+
+REQUIRED DELIVERY
+
+Git HEAD/tree hash.
+
+Native API changes.
+
+Real-process test results.
+
+Fault-injection matrix.
+
+No-orphan evidence.
+
+P1/P2/P3/P4 regression.
+
+Build/typecheck.
+
+Supported/unsupported capability matrix.
+
+Local commit.
+
+Remaining limitations.
+
+EXIT RULE
+
+Nếu P0 PASS:
+
+G1.3 COMPLETE → G1.4 CANONICAL JOURNAL INTEGRATION.
+
+G1.4 phải nối worker lifecycle events vào journal hiện tại, kiểm tra durable replay, idempotency, stale leases và không tạo second event store.
+
+Không chờ owner approval sau khi các acceptance đạt.
+
+Nếu P0 không đạt vì giới hạn kỹ thuật thực, báo rõ BLOCKED/UNSUPPORTED với reproduction và phương án an toàn; không hạ tiêu chuẩn bằng cách đổi tên lỗi thành known limitation rồi tuyên bố toàn bộ G1.3 PASS.
+
+IMPLEMENT → FAULT-INJECT → VERIFY → COMMIT → CONTINUE.
+
+4. Kết luận reviewer
+
+AXIOREN-REVIEW-22: P4 COMPLETE, G1.3 còn duy nhất P0.
+
+Không cần mở lại các bài audit cũ. G1.3 hiện đã có bằng chứng tốt cho process-tree cleanup, isolation, bounded resource usage và host-crash recovery.
+
+Mình muốn coding agent xử lý dứt điểm creation-time Job assignment trước khi nối WorkerHost vào canonical journal. Như vậy khi G1.4 bắt đầu ghi trạng thái bền vững, process ownership và lifecycle semantics đã có nền tảng đúng, tránh phát sinh thêm nợ kiến trúc trong recovery và điều phối đa worker.

@@ -1,0 +1,14 @@
+{
+  "brokenLinks": [],
+  "secretPatternFiles": [],
+  "bridgeTests": [
+    "ℹ tests 115",
+    "ℹ pass 115",
+    "ℹ fail 0"
+  ],
+  "runtimeTotal": 11,
+  "sourceDrift": [],
+  "repairPassed": true,
+  "restartPassed": true,
+  "runtimePassed": 11
+}

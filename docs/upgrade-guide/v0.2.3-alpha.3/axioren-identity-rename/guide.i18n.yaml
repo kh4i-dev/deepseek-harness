@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.3/axioren-identity-rename/guide.md
+/:
+  en: 0d91e6e52bc7cb40
+  zh: 5fe7b5b28f48d280
+/product-naming-changes-to-axioren-in-prompts-tool-text-and-errors:
+  en: e3b387d60113fb9e
+  zh: 445f0e4a3e120d45
+/product-naming-changes-to-axioren-in-prompts-tool-text-and-errors/change:
+  en: 91d235352bbbf68c
+  zh: 5d4ee6b3bc5e1793
+/product-naming-changes-to-axioren-in-prompts-tool-text-and-errors/migration:
+  en: 2521beb59c3f8195
+  zh: 76353bb04b46874e

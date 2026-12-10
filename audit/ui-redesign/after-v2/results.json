@@ -1,0 +1,32 @@
+{
+  "at": "2026-11-20T21:31:55.716Z",
+  "head": "f0b9e6c093ede44e7a50a005cb717a81311a7a02",
+  "results": [
+    {
+      "name": "Host boots with the workspace plugin mounted",
+      "ok": true
+    },
+    {
+      "name": "Product title follows the deployment brand",
+      "ok": true
+    },
+    {
+      "name": "Narrow layout stacks the inspector under the main column",
+      "ok": true
+    },
+    {
+      "name": "Direct composer remains reachable",
+      "ok": true
+    },
+    {
+      "name": "No browser console errors",
+      "ok": true
+    },
+    {
+      "name": "No failed HTTP responses",
+      "ok": true
+    }
+  ],
+  "errors": [],
+  "network": []
+}

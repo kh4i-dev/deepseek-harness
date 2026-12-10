@@ -1,0 +1,135 @@
+$ vitest run --config vitest.web.config.ts subagent-interrupt
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+
+ RUN  v4.1.11 E:/Workspace/Projects/Axioren
+
+ ❯ apps/web/tests/subagent-interrupt-ui.e2e.ts (3 tests | 2 failed) 30588ms
+     × queues and interrupts the live child despite its creator being listed offline 1153ms
+     × interrupts through subagents/interruptByUser, parks the follow-up, and resumes it FIFO 1503ms
+     ✓ keeps its snapshot inventory closed 3ms
+ ✓ apps/web/tests/subagent-interrupt.e2e.ts (1 test) 9758ms
+     ✓ parks a queued follow-up on interrupt and resumes it FIFO on a waking send  559ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  apps/web/tests/subagent-interrupt-ui.e2e.ts > web e2e: composer interrupt for a running continuable child
+Error: llm-replay: fixture not fully consumed — session b25b20ad-ca41-4d2e-a7a1-ec41b678a85d consumed 1/6 recorded call(s); the scenario drove fewer model calls than recorded
+ ❯ Object.assertConsumed packages/test-support/llm-replay/src/index.ts:1106:15
+ ❯ Object.close apps/web/tests/scaffold.ts:1053:25
+    1051|       if (!options.replayProvidersOnly) {
+    1052|         try {
+    1053|           replayHandle?.assertConsumed()
+       |                         ^
+    1054|         } catch (error) {
+    1055|           failures.push(error)
+ ❯ apps/web/tests/subagent-interrupt-ui.e2e.ts:182:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  apps/web/tests/subagent-interrupt-ui.e2e.ts > web e2e: composer interrupt for a running continuable child > queues and interrupts the live child despite its creator being listed offline
+AssertionError: expected '- banner:\n  - navigation "Session hi…' to be '- banner:\n  - navigation "Session hi…' // Object.is equality
+
+- Expected
++ Received
+
+@@ -10,13 +10,11 @@
+      - tab "Chat" [selected]
+      - tab "Trajectory"
+    - button "More conversation views"
+  - text: Explain event sourcing in one sentence.Your final answer is delivered automatically if your parent is still online. Include the result and relevant evidence in that answer; the parent does not receive your full transcript, tool output, or reasoning. If your last action is a message to your parent, the completion notice omits your final answer; include the result and relevant evidence in that message. {{clock}}
+  - button "Copy"
+- - button "Context injection runtime-context"
+- - button "Context injection skill-catalog"
+- - button "Context injection time-context"
++ - button "Injected context"
+  - paragraph: partial
+  - status: Working
+  - text: Working for {{duration}} ···
+  - list:
+    - listitem:
+
+ ❯ compareOrRefreshGolden apps/web/tests/scaffold.ts:1769:19
+    1767|     throw new Error(`missing golden ${goldenPath} — run DSH_SNAPSHOT=r…
+    1768|   }
+    1769|   expect(payload).toBe(await readFile(goldenPath, 'utf8'))
+       |                   ^
+    1770| }
+    1771|
+ ❯ apps/web/tests/subagent-interrupt-ui.e2e.ts:232:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  apps/web/tests/subagent-interrupt-ui.e2e.ts > web e2e: composer interrupt for a running continuable child > interrupts through subagents/interruptByUser, parks the follow-up, and resumes it FIFO
+AssertionError: expected '- banner:\n  - navigation "Session hi…' to be '- banner:\n  - navigation "Session hi…' // Object.is equality
+
+- Expected
++ Received
+
+@@ -8,33 +8,20 @@
+    - button "Open right sidebar"
+    - tablist:
+      - tab "Chat" [selected]
+      - tab "Trajectory"
+    - button "More conversation views"
+- - navigation "Turn navigation":
+-   - button "Jump to turn 1"
+-   - button "Jump to turn 2"
+  - text: Explain event sourcing in one sentence.Your final answer is delivered automatically if your parent is still online. Include the result and relevant evidence in that answer; the parent does not receive your full transcript, tool output, or reasoning. If your last action is a message to your parent, the completion notice omits your final answer; include the result and relevant evidence in that message. {{clock}}
+  - button "Copy"
+- - status: Stopped
+- - button "Stopped" [disabled] [expanded]
+- - button "Injected context"
+- - paragraph: partial
+- - text: Stopped
+- - button "Copy"
+- - button "Good response"
+- - button "Bad response"
+- - button "Branch into a new conversation"
+- - text: {{clock}} Keep working until I stop you again. {{clock}}
+- - button "Copy"
++ - button "Injected context"
+  - paragraph: partial
+  - status: Working
+  - text: Working for {{duration}} ···
+  - button "3 queued messages" [expanded]
+  - list:
+    - listitem:
+-     - text: Start that queued work now.
++     - text: Keep working until I stop you again.
+      - button "Edit queued message"
+      - button "Remove queued message"
+      - button "Steer queued message"
+    - listitem:
+      - text: Explain the same idea for a human reader.
+@@ -48,8 +35,7 @@
+      - button "Steer queued message"
+  - textbox "Cmd/Ctrl+Enter steers all queued messages"
+  - button "Add files or run commands"
+  - 'button "Access mode, current: Custom"': Custom
+  - button "Stop generating"
+- - button "Send message" [disabled]
+- - button "1 turns 1 steps"
++ - button "Send message" [disabled]
+
+
+ ❯ compareOrRefreshGolden apps/web/tests/scaffold.ts:1769:19
+    1767|     throw new Error(`missing golden ${goldenPath} — run DSH_SNAPSHOT=r…
+    1768|   }
+    1769|   expect(payload).toBe(await readFile(goldenPath, 'utf8'))
+       |                   ^
+    1770| }
+    1771|
+ ❯ apps/web/tests/subagent-interrupt-ui.e2e.ts:324:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 2 passed (4)
+   Start at  03:58:23
+   Duration  46.40s (transform 2.18s, setup 0ms, import 5.31s, tests 40.35s, environment 0ms)
+
+[ELIFECYCLE] Command failed with exit code 1.

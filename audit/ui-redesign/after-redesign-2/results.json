@@ -1,0 +1,37 @@
+{
+  "at": "2026-11-20T21:38:24.487Z",
+  "head": "f0b9e6c093ede44e7a50a005cb717a81311a7a02",
+  "mode": "replay",
+  "results": [
+    {
+      "name": "Host boots with the workspace plugin mounted",
+      "ok": true
+    },
+    {
+      "name": "Inspector collapses on demand",
+      "ok": true
+    },
+    {
+      "name": "Inspector reopens",
+      "ok": true
+    },
+    {
+      "name": "Narrow layout stacks the inspector under the main column",
+      "ok": true
+    },
+    {
+      "name": "Direct composer remains reachable",
+      "ok": true
+    },
+    {
+      "name": "No browser console errors",
+      "ok": true
+    },
+    {
+      "name": "No failed HTTP responses",
+      "ok": true
+    }
+  ],
+  "errors": [],
+  "network": []
+}

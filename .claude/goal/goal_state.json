@@ -1,0 +1,28 @@
+{
+  "goal_id": "f798d167-789c-47f5-9a1f-a760d1ef2a75",
+  "objective": "AXIOREN autonomous ChatGPT Web bridge: recover current goal state, validate Brave CDP 127.0.0.1:9222 against conversation 6af5da45-a8c8-83ec-89c2-36ac80318609, build persistent bidirectional bridge with composer safety guard (fail-closed), prove E2E acceptance E1-E6 with real evidence, then use ChatGPT as external architecture advisor/reviewer to remediate the P1 findings from the independent audit and continue the AXIOREN goal. Owner limits: no git push, no repo reset, no production change, no credential disclosure, no paid APIs outside granted quota, no controlling other sites/accounts.",
+  "status": "active",
+  "checkpoint": {
+    "at": "2026-11-21T13:30:00.000000+00:00",
+    "head": "f0b9e6c093ede44e7a50a005cb717a81311a7a02",
+    "dirty": true,
+    "stage": "REVIEW12_PRODUCT_PROGRESS",
+    "acceptedGate": "3.5R PASS at 3d117ae6/tree55ff24cb25b9; do not reopen without regression",
+    "evidence": "audit/review12/REVIEW12.md",
+    "sourceFingerprint": "ec7cbb2de45aa62f754118d9bf3fcdced0889188b30d72d5d0ad0ecb23c8a452",
+    "observed": "Browser brand/navigation Host settings contracts implemented. Real UI NIM goal VERIFIED, 1204 tokens, 2 turns, 1 tool; live14/14, replay13/13. Build10/10, UIunit73/73, bridge205/205, web9/9. Round-4: P2 Contextual Inspector VERIFIED 26/26 assertions (4 click-through sequences, dark+light), 0 console errors, 0 HTTP failures; BoardView census ReferenceError fixed (board?.census ?? null); client-wiring test regex updated for MembersView onOpen prop. G1 dispatcher landed in a7dbd956 + f0b9e6c0 (live NIM usage folds into axio.task.budget.used). Dispatcher-executor 10/10, client-wiring 5/5 PASS.",
+    "remaining": [
+      "P2 single-agent-loop requirement NOT MET: current DispatcherExecutor still calls ToolDispatcher.runLoop beside DSH loop",
+      "Unify NIM provider/model/credentials with existing DSH mechanism; feed UI from canonical Session events",
+      "P4 Apps Center cleanup: raw journal counters in AppCard, health statuses OFFLINE/UNKNOWN/UNSUPPORTED/HEALTHY, short executor names with adapter/runtime in details",
+      "REVIEW-12 request composed but NOT delivered: composer typed 5817 chars and the Send control was clicked, yet no user turn carrying the marker was emitted (SENT_NOT_ONCE, 0 bubbles with marker, bodyMarkerCount 2 = text still in DOM). Brave CDP is up; the conversation tab was re-created via CDP /json/new. Next attempt should re-observe the composer before the click and allow a settle delay for the turn to render."
+    ],
+    "nextAction": "Retry REVIEW-12 delivery with a settle wait after the Send click, then poll for the assistant turn; in parallel implement P4 Apps Center cleanup so the next review carries a clean product surface."
+  },
+  "turn_budget": null,
+  "turns_used": 0,
+  "tokens_used": 0,
+  "time_used_seconds": 0,
+  "created_at": "2026-11-15T11:49:44Z",
+  "updated_at": "2026-11-21T13:30:00.000000+00:00"
+}

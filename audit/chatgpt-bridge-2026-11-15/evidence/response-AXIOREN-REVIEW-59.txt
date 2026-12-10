@@ -1,0 +1,237 @@
+AXIOREN-REVIEW-59 — Workspace Work · Light Theme
+UX CONDITIONAL PASS
+
+Round 25/150 · Screenshot evaluation
+
+Work Light · REVIEW-41
+
+6.5/10
+Baseline trước các sửa mới
+
+Work Light · REVIEW-59
+
+6.3/10
+Chất lượng UX quan sát được
+
+Nhận định: Work có cấu trúc hợp lý, nhưng hiện giống một form gọi orchestration API hơn là nơi người dùng giao nhiệm vụ cho AI. Giao diện chưa cho người dùng cảm giác rõ ràng về hành trình Tạo goal → Chạy → Theo dõi → Kiểm chứng → Nhận kết quả.
+
+Chênh lệch điểm nhỏ với REVIEW-41 là đánh giá chủ quan từ ảnh, không chứng minh code đã kém đi.
+
+1. Điểm chi tiết
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.7
+
+	
+
+Composer nằm đúng vị trí, tab Work dễ nhận biết
+
+
+
+
+Clarity
+
+	
+
+6.0
+
+	
+
+Nhiều thuật ngữ backend lộ ra cho người dùng
+
+
+
+
+Information density
+
+	
+
+5.8
+
+	
+
+Quá ít nội dung hữu ích ở trạng thái chưa có goal
+
+
+
+
+Goal creation UX
+
+	
+
+6.5
+
+	
+
+Có input, complexity, verify và nút tạo
+
+
+
+
+Current Run UX
+
+	
+
+Chưa chấm
+
+	
+
+Ảnh không có goal/task đang chạy
+
+
+
+
+Accessibility qua ảnh
+
+	
+
+6.2
+
+	
+
+Chữ phụ nhỏ, chưa xác nhận accessible names/focus
+
+2. Đánh giá năm câu hỏi
+
+1. Ấn tượng về Work tab
+
+Thiết kế tối giản và bố cục ba vùng có thể phát triển thành workspace tốt. Tuy nhiên, phần chính gần như trống hoàn toàn sau form. Đây là một empty state hợp lệ, nhưng thiếu hướng dẫn giúp người mới bắt đầu.
+
+2. Goal composer có dễ hiểu không?
+
+Có thể hiểu phải nhập mô tả rồi nhấn Tạo goal, nhưng trải nghiệm chưa tốt vì:
+
+Dòng POST /goal (same-origin, Peer auth) là thông tin kỹ thuật, nên chuyển vào Diagnostics.
+
+complexity: multi-step chưa giải thích khác gì với lựa chọn còn lại.
+
+R1 → Hub orchestrator chưa thân thiện với người mới.
+
+Nút Tạo goal đang mờ; có thể vì textarea rỗng, nhưng cần kiểm chứng trạng thái disabled và điều kiện kích hoạt.
+
+Không có ví dụ goal hoặc gợi ý cách viết yêu cầu hiệu quả.
+
+3. Current Run có đủ thông tin không?
+
+Chưa thể xác nhận. Ảnh chỉ hiển thị 0 goal, 0 task. Chưa thấy Current Run thực sự có progress, task timeline hoặc trạng thái verify/review.
+
+Khi một goal chạy, Work nên trả lời được: AI đang làm gì, sử dụng executor nào, đến bước nào, có đang chờ quyền hay không, và khi nào có kết quả kiểm chứng.
+
+4. Accessibility
+
+Light Theme tương đối dễ đọc, nhưng text trợ giúp và placeholder có vẻ nhỏ. Cần đo contrast trên browser và kiểm tra textarea có label thực, không chỉ placeholder. Các control complexity, verify, create goal cần có thứ tự Tab hợp lý và thông báo lỗi khi submit.
+
+5. So với công cụ developer khác
+
+So với task composer trong Cursor, Linear hoặc GitHub Issues, AXIOREN đã có các thành phần cơ bản nhưng thiếu phần hỗ trợ diễn đạt mục tiêu, tùy chọn có giải thích và trạng thái tiến trình rõ ràng.
+
+Điểm mạnh riêng của AXIOREN nên là khả năng hiển thị execution, verification và evidence thực, thay vì chỉ cung cấp textarea.
+
+3. Ưu tiên sửa
+
+P1 — Productize Goal Composer
+
+Giữ API contract hiện tại nhưng viết lại microcopy theo ngôn ngữ người dùng. Bổ sung tối đa 2–3 example goals có thể chọn để điền vào composer, không tự động chạy. Giải thích complexity và independent verification bằng mô tả ngắn.
+
+P1 — Current Run phải có thông tin vận hành thật
+
+Khi đang chạy: goal status, active task, executor, last event, thời gian và trạng thái kiểm chứng. Khi không có goal: hiện hướng dẫn bắt đầu phù hợp. Tất cả lấy từ canonical projection, không dựng progress giả.
+
+P1 — Làm rõ Runtime và Dispatch
+
+Hai nút Pause/Resume vẫn xuất hiện trong ảnh. Kiểm tra trạng thái thực, chỉ trình bày hành động phù hợp khi biết dispatchState. Không hiển thị 0 thay cho dữ liệu chưa xác định.
+
+4. Acceptance criteria cho coding agent
+
+Gate
+
+	
+
+Điều kiện PASS
+
+
+
+
+R59-A01
+
+	
+
+Goal composer tạo được goal thật qua command plane
+
+
+
+
+R59-A02
+
+	
+
+Textarea có accessible name, error/help text và keyboard navigation
+
+
+
+
+R59-A03
+
+	
+
+Complexity và verify có mô tả đúng contract
+
+
+
+
+R59-A04
+
+	
+
+Current Run hiển thị event thật ở ít nhất RUNNING, VERIFYING, VERIFIED và BLOCKED
+
+
+
+
+R59-A05
+
+	
+
+Không hiển thị fake progress, fake token hoặc fake health
+
+
+
+
+R59-A06
+
+	
+
+Reload, mất kết nối và replay không làm UI sai state
+
+
+
+
+R59-A07
+
+	
+
+Dark/Light, contrast AA, focus rings và Playwright E2E PASS
+
+5. Verdict và hướng tiếp tục
+
+REVIEW-59: CONDITIONAL PASS — CONTINUE.
+
+Không cần redesign toàn bộ Work tab. Cần chuyển trọng tâm từ hình thức của form sang trải nghiệm giao việc và theo dõi kết quả thực.
+
+Bước tiếp theo: REVIEW-60 với Work Dark để xác nhận tương phản và trạng thái điều khiển. Sau đó, thay vì lặp lại 22 screenshot cũ, coding agent nên chụp Work với một goal đang chạy thật và một goal đã VERIFIED. Đây là bằng chứng quan trọng hơn để đánh giá liệu Work đã đủ tốt để làm giao diện chính của AXIOREN hay chưa.

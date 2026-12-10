@@ -1,0 +1,232 @@
+AXIOREN-REVIEW-58 — Orchestrate Workspace · Dark Theme
+UX CONDITIONAL PASS
+
+Round 24/150 · Đánh giá từ screenshot
+
+Light · REVIEW-57
+
+6.4/10
+
+Dark · REVIEW-58
+
+5.3/10
+
+Kết luận: Dark Theme có nền tương đối chuyên nghiệp, nhưng khả năng đọc và phân cấp thị giác kém hơn Light Theme rõ rệt. Không phải vì nền quá tối, mà vì nhiều chữ và thành phần điều khiển sử dụng màu xám có độ nổi bật quá thấp.
+
+1. Chấm điểm chi tiết
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+5.7
+
+	
+
+Header rõ, nội dung chính quá mờ
+
+
+
+
+Clarity
+
+	
+
+5.2
+
+	
+
+Khó nhận biết hành động tiếp theo
+
+
+
+
+Information density
+
+	
+
+5.0
+
+	
+
+Diện tích chính gần như trống
+
+
+
+
+Navigation
+
+	
+
+6.5
+
+	
+
+Direct/Orchestrate và tabs vẫn dễ tìm
+
+
+
+
+Dark Theme quality
+
+	
+
+5.1
+
+	
+
+Nền ổn, text tokens chưa đạt
+
+
+
+
+Accessibility qua ảnh
+
+	
+
+4.3
+
+	
+
+Nhiều nhãn có dấu hiệu tương phản thấp
+
+2. Năm câu hỏi nghiệm thu
+
+1. Ấn tượng tổng thể: Đây là một developer workspace có cấu trúc khá hợp lý, nhưng chưa đạt độ hoàn thiện thị giác của một ứng dụng thương mại. Nội dung quan trọng đang bị chìm vào nền.
+
+2. So với Light Theme: Light tốt hơn. Ở bản Light, người dùng ít nhất còn dễ đọc thông báo và vùng thao tác. Trong Dark, nhiều chữ gần như biến mất khi nhìn toàn màn hình.
+
+3. Các vấn đề dễ đọc thấy ngay:
+
+Dòng goals 0 · tasks 0... và ghi chú nguồn quá tối.
+
+Các tab không được chọn như Work, Graph, Review, Agents khó đọc.
+
+Thông báo Chưa có goal nào và hướng dẫn bên dưới chưa đủ nổi bật.
+
+Inspector bên phải có chữ mờ trên nền tối.
+
+Dòng trạng thái ở chân sidebar khó quan sát.
+
+Không thể xác nhận tỷ lệ WCAG từ ảnh mà không đo trực tiếp computed colors trong browser, nhưng đây là các vị trí bắt buộc kiểm tra.
+
+4. Empty states, admission và graph: Empty Board đã giải thích rằng phải tạo goal ở Work, nhưng chưa có CTA trực tiếp. Hai nút Pause/Resume cùng xuất hiện, dù có vẻ đang disabled. Các thay đổi Graph connectors và Replay không có trong ảnh nên chưa thể nghiệm thu.
+
+5. Accessibility Dark Mode: Ưu tiên contrast, trạng thái disabled và focus ring. Không nên giải quyết bằng cách chuyển tất cả chữ thành trắng; cần phân cấp primary/secondary/disabled text có thể đọc được.
+
+3. Ba thay đổi nên thực hiện trước tiên
+
+P0 — Sửa semantic color tokens cho Dark Mode
+
+Đo contrast thực tế của tabs, breadcrumbs, secondary text, empty states, inspector và disabled controls. Mục tiêu WCAG AA: 4.5:1 cho chữ thường, 3:1 cho chữ lớn và thành phần UI áp dụng. Disabled controls cần phân biệt được trạng thái mà không trông như lỗi render.
+
+P1 — Cải thiện Empty Board
+
+Thêm một hành động rõ ràng như Create first goal, điều hướng đến Work. Khi chưa có goal, không nên dành phần lớn header cho các metadata kỹ thuật và điều khiển không sử dụng được.
+
+P1 — Admission controls theo trạng thái
+
+Khi dispatchState là open, chỉ hiển thị Pause; khi paused, chỉ hiển thị Resume. Khi unknown, hiển thị trạng thái chưa xác định và lý do, không đặt hai nút disabled cạnh nhau. Giữ nguyên canonical backend state làm nguồn quyết định.
+
+4. Acceptance cho coding agent
+
+Gate
+
+	
+
+Điều kiện PASS
+
+
+
+
+D58-A01
+
+	
+
+0 contrast AA failures trên nội dung được audit ở Dark Mode
+
+
+
+
+D58-A02
+
+	
+
+Tabs, inspector, empty states và status text có thể đọc rõ
+
+
+
+
+D58-A03
+
+	
+
+Empty Board có CTA điều hướng Work hoạt động thật
+
+
+
+
+D58-A04
+
+	
+
+Admission chỉ trình bày action phù hợp state, không giả trạng thái
+
+
+
+
+D58-A05
+
+	
+
+Focus và keyboard navigation PASS trên các controls
+
+
+
+
+D58-A06
+
+	
+
+Light Theme không regression sau khi sửa Dark
+
+
+
+
+D58-A07
+
+	
+
+Playwright chụp before/after tại 450, 1366 và 1920px
+
+
+
+
+D58-A08
+
+	
+
+Runtime và projection state không bị thay đổi bởi sửa styling
+
+5. Quyết định REVIEW-58
+
+UX CONDITIONAL PASS về bố cục; chưa PASS về độ tương phản Dark Mode.
+
+Các sửa backend về snapshot integrity, admission derivation và event consistency được ghi nhận theo báo cáo, nhưng không thể được chứng minh từ screenshot này.
+
+Có một điểm tồn tại xuyên suốt: sidebar vẫn mang tên DSH Local Build trong khi sản phẩm chính là AXIOREN. Agent cần kiểm tra xem đây là build tham chiếu cũ hay shell hiện hành trước khi sửa branding.
+
+Chỉ thị tiếp theo: Tiếp tục REVIEW-59 trên Work Light nếu cần đối chiếu, nhưng nên sớm chuyển từ chu trình chấm 150 ảnh sang một đợt remediation có đo lường và test trên build hiện tại. Việc sửa phải tập trung vào những lỗi chưa được giải quyết, không lặp lại các phase đã nghiệm thu.

@@ -1,0 +1,361 @@
+AXIOREN-REVIEW-52 — Workspace Replay Dark UI/UX
+
+Verdict: CONDITIONAL PASS — 5.8/10
+
+Replay Dark có nền tối đồng nhất, phù hợp với một công cụ quan sát execution và đọc event traces. Các nút điều hướng lịch sử, chế độ LIVE và vị trí live @ 0 vẫn nhận biết được.
+
+Tuy nhiên, giao diện hiện giống một trình kiểm tra event log dành cho developer hơn là một Execution Replay Workspace hoàn chỉnh. Điểm yếu chính nằm ở thanh điều khiển nhỏ, thiếu phân cấp nội dung và chưa có timeline trực quan.
+
+Ảnh đang ở head = 0, nên chưa thể đánh giá cách Replay hiển thị các sự kiện khi có dữ liệu.
+
+1. UI/UX Scorecard
+
+Tiêu chí
+
+	
+
+Light R51
+
+	
+
+Dark R52
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.0
+
+	
+
+5.8
+
+	
+
+Các khung khá chìm vào nền
+
+
+
+
+Clarity
+
+	
+
+6.0
+
+	
+
+5.5
+
+	
+
+Các nút điều hướng thiếu nhãn dễ hiểu
+
+
+
+
+Information density
+
+	
+
+5.5
+
+	
+
+5.0
+
+	
+
+Nhiều dữ liệu kỹ thuật dồn vào phần trên
+
+
+
+
+Information architecture
+
+	
+
+7.5
+
+	
+
+7.5
+
+	
+
+Replay có chức năng riêng rõ ràng
+
+
+
+
+Accessibility
+
+	
+
+5.0
+
+	
+
+4.5
+
+	
+
+Controls nhỏ, nhãn phụ cần đo tương phản
+
+
+
+
+Theme quality
+
+	
+
+7.5
+
+	
+
+6.5
+
+	
+
+Nền tối tốt nhưng độ phân cấp màu còn yếu
+
+Replay Light vs Dark
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Replay Light · R51
+Replay Dark · R52
+Replay Light · R51: Điểm UI/UX 6/10
+Replay Dark · R52: Điểm UI/UX 5.8/10
+Điểm đánh giá chủ quan từ ảnh tĩnh, không phải chứng nhận accessibility hay kết quả runtime test.
+2. Những phát hiện quan trọng
+
+P0 — Replay controls quá nhỏ và thiếu ngữ nghĩa rõ ràng
+
+Các nút về đầu, lùi, tiến và về cuối chỉ thể hiện bằng biểu tượng. Trong Dark Theme, viền nút và icon khá mảnh.
+
+Cần nhãn truy cập, tooltip, trạng thái disabled và vùng nhấn đủ lớn. Khi head=0, không nên để controls tạo cảm giác có lịch sử để điều hướng.
+
+P0 — Chưa có Event Timeline
+
+Giao diện hiển thị LIVE, live @ 0 và trạng thái tổng hợp, nhưng không có timeline để người dùng chọn sự kiện hoặc xem các bước chuyển trạng thái.
+
+Đây là giới hạn trình bày trong ảnh, không khẳng định backend thiếu replay theo sequence. Khi có dữ liệu thật, cần kiểm tra timeline gắn với canonical events.
+
+P1 — Vùng trạng thái chưa được tổ chức tốt
+
+Khung trên chứa status, verdict, graph và exchanges; khung dưới ghi chưa có event.
+
+Khi head=0, nên có một empty state thống nhất. Khi tồn tại event, phân tách Timeline / Selected Event / Historical Inspector để người dùng đọc theo thứ tự.
+
+P1 — Màu chữ phụ thiếu độ nổi bật
+
+Dòng Graph Replay — dựng lại trạng thái..., chú thích event crash và metadata đều khá nhỏ. Những thông tin này đọc được nhưng không dễ quét nhanh trên nền tối.
+
+Cần kiểm tra semantic text tokens, contrast AA và typography chung, không tăng sáng tất cả các thành phần một cách tùy ý.
+
+3. Dark Theme có phù hợp hơn Light cho Replay?
+
+Về tiềm năng, Dark Theme rất phù hợp với Replay và Tracing. Nó có thể giúp các sự kiện lỗi, recovery, trạng thái worker và đường thời gian nổi bật khi có nhiều dữ liệu.
+
+Nhưng ở screenshot hiện tại, Light vẫn dễ sử dụng hơn một chút. Phần lớn điều khiển ở Dark nhỏ và thiếu tương phản thị giác giữa những khung thông tin.
+
+Điểm tích cực là LIVE có dấu hiệu nhận biết rõ. Tuy nhiên, cần phân biệt hai chế độ khi có dữ liệu:
+
+LIVE
+
+	
+
+HISTORICAL
+
+
+
+
+Theo dõi head hiện tại
+
+	
+
+Khóa vào sequence được chọn
+
+
+
+
+Cập nhật khi có event mới
+
+	
+
+Không tự nhảy về head
+
+
+
+
+Hiển thị trạng thái mới nhất
+
+	
+
+Hiển thị trạng thái tại seq=N
+
+
+
+
+Quay lại lịch sử khi người dùng chọn event
+
+	
+
+Có hành động Return to Live
+
+Tất cả phải dùng chung canonical replay builder. Không tạo một bộ trạng thái riêng trong frontend.
+
+4. So với các công cụ Replay/Trace
+
+So với Chrome DevTools Performance, Redux DevTools hoặc các trình quan sát execution, AXIOREN đã có ý tưởng điều hướng theo sequence phù hợp.
+
+Điểm còn thiếu trong cách trình bày là khả năng trả lời nhanh ba câu hỏi: sự kiện gì xảy ra, trạng thái thay đổi như thế nào và bằng chứng liên quan nằm ở đâu?
+
+Một timeline có chọn sự kiện, Inspector theo seq và khả năng liên kết sang Graph/Review sẽ hữu ích hơn việc thêm nhiều nút phát hoạt ảnh.
+
+5. Acceptance đề xuất cho coding agent
+
+ID
+
+	
+
+Ưu tiên
+
+	
+
+Điều kiện PASS
+
+
+
+
+UX-52-01
+
+	
+
+P0
+
+	
+
+Playback controls có nhãn, tooltip, disabled và keyboard state chính xác
+
+
+
+
+UX-52-02
+
+	
+
+P0
+
+	
+
+Timeline đọc canonical events, cho phép chọn seq=N
+
+
+
+
+UX-52-03
+
+	
+
+P0
+
+	
+
+Historical mode không tự động ghi đè bằng trạng thái LIVE
+
+
+
+
+UX-52-04
+
+	
+
+P1
+
+	
+
+Empty Replay tại head=0 dùng một empty state rõ ràng
+
+
+
+
+UX-52-05
+
+	
+
+P1
+
+	
+
+Selected Event hiển thị type, time, causation và transition khi có dữ liệu
+
+
+
+
+UX-52-06
+
+	
+
+P1
+
+	
+
+Inspector/Graph/Review cùng phản ánh historical sequence
+
+
+
+
+UX-52-07
+
+	
+
+P1
+
+	
+
+Light/Dark đạt WCAG AA qua đo lường, focus ring và hit targets hoạt động
+
+
+
+
+UX-52-08
+
+	
+
+P1
+
+	
+
+Playwright E2E với worker chạy, stopped, exited và replay lịch sử thật
+
+Không nên sửa riêng Replay Dark. Các thay đổi về typography, button states và Inspector cần dùng chung cho Light/Dark.
+
+6. Final Verdict — REVIEW-52
+
+Replay Light · R51
+
+6.0/10
+Conditional Pass
+
+Replay Dark · R52
+
+5.8/10
+Conditional Pass
+
+REVIEW-52: CONDITIONAL PASS về trình bày và kiến trúc thông tin. Chưa đủ bằng chứng để nghiệm thu khả năng Replay khi có events.
+
+Quyết định tiếp theo: Chuyển sang REVIEW-53 với graph-with-data-light.png. Đây là ảnh có giá trị kiểm chứng cao hơn nhiều ảnh empty state đã đánh giá, vì có thể xem xét trực tiếp node hierarchy, edge routing, mật độ sơ đồ, khả năng đọc và sự liên kết với Inspector.
+
+Sau lượt kiểm kê screenshot, cần dừng việc đánh giá lặp trên cùng build và thực hiện một remediation goal theo nguyên nhân gốc. Mục tiêu 9.5/10 chỉ nên được xác nhận sau khi có thay đổi thực tế, screenshot mới và kiểm thử tương tác với execution có dữ liệu.

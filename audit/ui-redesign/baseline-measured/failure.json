@@ -1,0 +1,40 @@
+{
+  "at": "2026-11-20T21:21:59.055Z",
+  "message": "TimeoutError: locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[data-composer-input][contenteditable=\"true\"]').first() to be visible\u001b[22m\n",
+  "checks": [
+    {
+      "name": "Host boots with the AXIOREN workspace plugin mounted",
+      "ok": true
+    },
+    {
+      "name": "Orchestrate workspace opens from the sidebar",
+      "ok": true
+    },
+    {
+      "name": "Narrow layout stacks the inspector under the main column",
+      "ok": true
+    },
+    {
+      "name": "Every workspace control shows a visible focus ring",
+      "ok": false,
+      "detail": {
+        "checked": 13,
+        "withoutRing": [
+          "Hide inspector",
+          "Open Direct chat",
+          "Work",
+          "Board",
+          "Graph",
+          "Review",
+          "Agents",
+          "Replay",
+          "Apps",
+          "",
+          "Close"
+        ]
+      }
+    }
+  ],
+  "consoleErrors": [],
+  "networkFailures": []
+}

@@ -1,0 +1,12 @@
+{
+  "spawns": 2,
+  "returnedTaskIds": [
+    "axio-duplicate-name-same",
+    "axio-duplicate-name-same"
+  ],
+  "storedTaskCount": 1,
+  "goalTaskIds": [
+    "axio-duplicate-name-same",
+    "axio-duplicate-name-same"
+  ]
+}

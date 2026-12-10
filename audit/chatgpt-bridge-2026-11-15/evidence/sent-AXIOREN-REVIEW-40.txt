@@ -1,0 +1,36 @@
+AXIOREN-REVIEW request AXIOREN-REVIEW-40
+
+AXIOREN BRIDGE ONLINE — INDEPENDENT UI/UX EVALUATION
+
+Phase / gate: UI/UX EVALUATION ROUND 6/150
+Git HEAD: (current)
+Goal status: Continuing 150-round ChatGPT evaluation loop
+
+Context: Sixth of 150 automated evaluation rounds. Presenting Axioren Mode Direct UI (dark theme) for independent assessment.
+
+Changes since the previous review:
+- Round 1 (REVIEW-35): Panel light — 4.0/10
+- Round 2 (REVIEW-36): Panel dark — 4.1/10
+- Round 3 (REVIEW-37): Workspace light — 6.3/10 (conditional pass)
+- Round 4 (REVIEW-38): Workspace dark — 5.2/10 (FAIL)
+- Round 5 (REVIEW-39): Mode Direct light — 5.9/10 (landing page, not chat)
+- Now presenting Mode Direct dark theme variant
+
+Tests and runtime evidence:
+- Screenshot: mode-direct-dark.png (Mode Direct interface, dark theme)
+
+Findings / blockers:
+- Need ChatGPT's independent UI/UX assessment of Mode Direct dark theme
+- Compare dark vs light for this landing/navigation page
+
+Questions I need you to assess:
+1. What is your impression of this Axioren Mode Direct UI in dark theme?
+2. Does the dark theme work better/worse than light for this landing page?
+3. How does the information architecture feel? Is the navigation to Conversation clear?
+4. Any accessibility concerns in dark mode (contrast, focus states, labeling)?
+5. How does this compare to similar mode-selection pages in developer tools?
+
+Planned next actions:
+- Capture ChatGPT response
+- Proceed to round 7 with workspace-work-light.png
+- Continue through remaining screenshots

@@ -1,0 +1,219 @@
+AXIOREN-REVIEW-67 — Review Tab · Light Theme
+
+Round 33/150 · Đánh giá UI/UX từ screenshot
+
+REVIEW-47 · Light trước
+
+5.2/10
+
+REVIEW-67 · Hiện tại
+
+4.8/10
+
+Verdict: UX FAIL cho Review empty state trong ảnh hiện tại. Bố cục tổng thể vẫn dễ nhận biết, nhưng trang Review chưa hướng dẫn người dùng phải làm gì và chưa cho thấy giá trị của tính năng.
+
+1. Chấm điểm chi tiết
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+5.8
+
+	
+
+Tab đang chọn rõ, nội dung chính thiếu tiêu đề nổi bật
+
+
+
+
+Clarity
+
+	
+
+5.0
+
+	
+
+Biết chưa có goal nhưng chưa hiểu quy trình review
+
+
+
+
+Information density
+
+	
+
+3.5
+
+	
+
+Gần như toàn bộ khu vực nội dung bỏ trống
+
+
+
+
+Navigation
+
+	
+
+6.0
+
+	
+
+Work/Board/Graph/Review dễ tìm
+
+
+
+
+Empty-state UX
+
+	
+
+3.0
+
+	
+
+Không thấy nút Go to Work
+
+
+
+
+Accessibility thị giác
+
+	
+
+5.5
+
+	
+
+Text phụ khá nhỏ và nhạt
+
+2. Đánh giá theo năm câu hỏi
+
+1. Ấn tượng tổng thể
+
+Review có cấu trúc giao diện ổn định nhưng trông như một trang chưa được hoàn thiện. Hai dòng:
+
+0/0 goal có verdict · nguồn: projection-v1+events
+
+chưa có goal nào để review
+
+nằm sát mép trên vùng nội dung, thiếu điểm nhấn thị giác và hành động tiếp theo.
+
+2. Mục đích của Review có rõ không?
+
+Tên tab cho biết đây là nơi xem kết quả review, nhưng chưa giải thích rõ mối quan hệ giữa Verification, Review và Final Verdict.
+
+Khi có dữ liệu, nên hiển thị kết quả kiểm chứng, reviewer verdict, lý do PASS/FAIL, bằng chứng và diff nếu thực sự tồn tại. Không được tạo kết quả giả cho trạng thái rỗng.
+
+3. Empty state có thể hành động không?
+
+Chưa đạt theo screenshot. Không thấy nút Go to Work, dù REVIEW-57 đã báo cáo tính năng này được bổ sung.
+
+Đây là điểm cần kiểm chứng trước khi sửa code: có thể đang dùng screenshot cũ hoặc bundle chưa cập nhật.
+
+Đề xuất empty state:
+
+Chưa có kết quả đánh giá
+
+Tạo một goal trong Work. Kết quả Verify, Review và Verdict sẽ xuất hiện tại đây sau khi có sự kiện thực thi tương ứng.
+
+Sao chép nhãn CTA
+
+Đây chỉ là minh họa bố cục; trong ứng dụng thật, CTA phải chuyển sang Work bằng điều hướng thực.
+
+4. Accessibility
+
+Nội dung trạng thái cần có heading rõ ràng, nút hành động có accessible name và focus-visible. Dòng metadata kỹ thuật nên chuyển vào Diagnostics hoặc phần chi tiết. Screenshot không đủ để khẳng định contrast AA hay keyboard navigation đã PASS.
+
+5. So với developer tools khác
+
+Các giao diện kiểm chứng code như pull-request checks hoặc CI review thường phân biệt rõ pending, passed, failed, blocked và có đường dẫn tới bằng chứng. AXIOREN nên giữ cấu trúc đó nhưng lấy dữ liệu từ canonical journal, không dựng trạng thái giả.
+
+3. Quyết định kỹ thuật
+
+P0 — Kiểm tra ảnh và phiên bản thực sự đang chạy. REVIEW-57 báo cáo đã thêm Go to Work nhưng REVIEW-67 không thể hiện. Đối chiếu Git HEAD, build hash và DOM để xác định ảnh cũ hay regression.
+
+P1 — Hoàn thiện Review empty state. Chỉ một thông báo rõ ràng, một CTA tới Work và không hiển thị thuật ngữ nội bộ projection-v1+events trong vùng nội dung chính.
+
+P2 — Kiểm chứng Review có dữ liệu. Chạy goal thật, xác minh các trạng thái Verify → Review → Verdict và khả năng mở evidence/diff. Chụp cùng trạng thái ở Light/Dark, kiểm tra keyboard và console.
+
+4. Acceptance
+
+ID
+
+	
+
+Điều kiện
+
+
+
+
+R67-A01
+
+	
+
+Screenshot khớp current HEAD và bundle
+
+
+
+
+R67-A02
+
+	
+
+Review rỗng có heading, mô tả và Go to Work thật
+
+
+
+
+R67-A03
+
+	
+
+CTA điều hướng được bằng click và Enter
+
+
+
+
+R67-A04
+
+	
+
+Metadata kỹ thuật không lấn át nội dung sản phẩm
+
+
+
+
+R67-A05
+
+	
+
+Review populated hiển thị kết quả khớp journal
+
+
+
+
+R67-A06
+
+	
+
+Contrast AA, focus-visible, không console error
+
+Kết luận REVIEW-67: 4.8/10 — FAIL cho empty-state UX, không phải FAIL cho backend Review.
+
+Cho phép tiếp tục REVIEW-68 Dark Theme, nhưng coding agent nên ưu tiên xác minh screenshot provenance và nghiệm thu trạng thái có dữ liệu thật. Việc chấm thêm các ảnh rỗng giống nhau sẽ không giúp AXIOREN tiến gần hơn đến mục tiêu 9.5/10.

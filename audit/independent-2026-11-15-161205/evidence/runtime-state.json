@@ -1,0 +1,947 @@
+{
+  "version": 1,
+  "instanceId": "bridge-8428-mwhmiueq",
+  "startedAt": "2026-11-15T09:20:00.626Z",
+  "goals": [
+    {
+      "goalId": "independent-two-executor",
+      "text": "Audit two executors",
+      "createdAt": "2026-11-15T09:17:42.357Z",
+      "verdict": "verified",
+      "tasks": [
+        "axio-independent-two-executor-hub",
+        "axio-independent-two-executor-dsh"
+      ],
+      "verdictAt": "2026-11-15T09:17:51.866Z"
+    },
+    {
+      "goalId": "independent-deny",
+      "text": "deny real write",
+      "createdAt": "2026-11-15T09:17:52.258Z",
+      "verdict": "blocked",
+      "tasks": [
+        "axio-independent-deny-denied"
+      ],
+      "verdictAt": "2026-11-15T09:17:52.282Z"
+    },
+    {
+      "goalId": "independent-crash",
+      "text": "kill after real write before ack",
+      "createdAt": "2026-11-15T09:17:52.289Z",
+      "verdict": "verified",
+      "tasks": [
+        "axio-independent-crash-crash"
+      ],
+      "verdictAt": "2026-11-15T09:17:55.115Z"
+    },
+    {
+      "goalId": "independent-repair",
+      "text": "review REJECT repair approve",
+      "createdAt": "2026-11-15T09:21:04.011Z",
+      "verdict": "verified",
+      "tasks": [
+        "axio-independent-repair-repair"
+      ],
+      "verdictAt": "2026-11-15T09:21:14.548Z"
+    }
+  ],
+  "tasks": [
+    {
+      "taskId": "axio-independent-two-executor-hub",
+      "goalId": "independent-two-executor",
+      "name": "hub",
+      "kind": "analysis-dag",
+      "executor": "hub-orchestrator",
+      "idempotencyKey": "axio:independent-two-executor:hub",
+      "title": "Audit PHU THUOC two-step",
+      "spec": {
+        "description": "Nhieu buoc co thu tu: buoc 2 PHU THUOC buoc 1. Buoc 1: tao file axio-a-1.md. Buoc 2: tao file axio-a-2.md sau buoc 1. Khong sua file khac.",
+        "pool": [
+          "axio-mock/planner",
+          "axio-mock/coder"
+        ],
+        "verifyPlan": {
+          "checks": [
+            {
+              "type": "file-exists",
+              "path": "axio-a-1.md"
+            },
+            {
+              "type": "file-exists",
+              "path": "axio-a-2.md"
+            }
+          ]
+        }
+      },
+      "complexity": "multi-step",
+      "dependencies": [],
+      "status": "done",
+      "statusReason": "hub verdict: finished + ok + approved",
+      "attempts": 1,
+      "maxAttempts": 2,
+      "sideEffects": [],
+      "budget": {
+        "tokenBudget": null,
+        "usedTokens": 1600,
+        "tokensUnknown": false
+      },
+      "verify": {
+        "checks": [],
+        "passed": true,
+        "ranAt": "2026-11-15T09:17:51.861Z",
+        "source": "hub"
+      },
+      "hub": {
+        "projectRoot": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\hub",
+        "hubTaskId": "tsk_7a5af52bfa22396b306b8052f85047d7",
+        "runId": "run_7a5af52bfa22396b306b8052f85047d7e7bcb5e6f33dbf10c289ded91f3535cd",
+        "admissionKey": "axio:independent-two-executor:hub",
+        "final": {
+          "state": "finished",
+          "ok": true
+        },
+        "status": {
+          "task_id": "tsk_7a5af52bfa22396b306b8052f85047d7",
+          "run_id": null,
+          "phase": "approved",
+          "collaboration_mode": "cluster",
+          "requested_collaboration_mode": null,
+          "collaboration_limit": 20,
+          "agent_catalog": [
+            {
+              "id": "acp",
+              "label": "Agent (ACP)",
+              "kinds": [
+                "code",
+                "review",
+                "answer",
+                "any"
+              ],
+              "available": true
+            },
+            {
+              "id": "claude",
+              "label": "Claude API",
+              "kinds": [
+                "code",
+                "review",
+                "answer",
+                "any"
+              ],
+              "available": false
+            }
+          ],
+          "graph": {
+            "plan": 1,
+            "nodes": [
+              {
+                "id": "p1",
+                "title": "Tao file ke hoach axio-a-1.md",
+                "kind": "code",
+                "group": "api",
+                "status": "ok"
+              },
+              {
+                "id": "p2",
+                "title": "Tao file tong ket axio-a-2.md sau p1",
+                "kind": "code",
+                "group": "api",
+                "status": "ok"
+              }
+            ],
+            "edges": [
+              {
+                "from": "p1",
+                "to": "p2"
+              }
+            ]
+          },
+          "goal": null,
+          "attempts": [
+            {
+              "id": "16bf7325-c1d0-46a3-8cc1-c34f4ef2d67e",
+              "task_id": "tsk_7a5af52bfa22396b306b8052f85047d7",
+              "subtask_id": "p1",
+              "requested_model": "axio-mock/coder",
+              "execution_model": "axio-mock/coder",
+              "actual_model": null,
+              "fallback_reason": null,
+              "doer": "acp",
+              "worker": {
+                "project": "independent-audit",
+                "taskId": "tsk_acc7cbb3889b417e89e02b53db",
+                "workspace": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\hub\\.hub\\worktrees\\task-f85047d7-p1-7a2ea23c"
+              },
+              "placement": {
+                "backend": "hub",
+                "scope": "local",
+                "project": "independent-audit",
+                "workspace": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\hub\\.hub\\worktrees\\task-f85047d7-p1-7a2ea23c",
+                "workspace_kind": "worktree",
+                "capability_profile": "coding"
+              },
+              "started_seq": 7,
+              "finished_seq": 10,
+              "outcome": "ok",
+              "contribution_evidence": {
+                "changed": [
+                  "axio-a-1.md"
+                ],
+                "test_result": null
+              },
+              "usage": 150
+            },
+            {
+              "id": "5f5d59ed-e085-4895-aa75-f7c58898e96d",
+              "task_id": "tsk_7a5af52bfa22396b306b8052f85047d7",
+              "subtask_id": "p2",
+              "requested_model": "axio-mock/coder",
+              "execution_model": "axio-mock/coder",
+              "actual_model": null,
+              "fallback_reason": null,
+              "doer": "acp",
+              "worker": {
+                "project": "independent-audit",
+                "taskId": "tsk_9cb4ed733547441bba6fa676b5",
+                "workspace": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\hub\\.hub\\worktrees\\task-f85047d7-p2-aa8834dd"
+              },
+              "placement": {
+                "backend": "hub",
+                "scope": "local",
+                "project": "independent-audit",
+                "workspace": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\hub\\.hub\\worktrees\\task-f85047d7-p2-aa8834dd",
+                "workspace_kind": "worktree",
+                "capability_profile": "coding"
+              },
+              "started_seq": 11,
+              "finished_seq": 14,
+              "outcome": "ok",
+              "contribution_evidence": {
+                "changed": [
+                  "axio-a-2.md"
+                ],
+                "test_result": null
+              },
+              "usage": 150
+            }
+          ],
+          "attention": [],
+          "phase_freshness": "approved",
+          "call_mode": "llm",
+          "plans": 1,
+          "approved": true,
+          "rejected": false,
+          "integration": {
+            "ok": true,
+            "directory": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\hub\\.hub\\worktrees\\integrated-17abff8c-d596-4279-9c0e-e6af063c1c14",
+            "baseRevision": "81cea86aba7a6e30ca686df34d73dfe2b5bebf9a",
+            "revision": "680b464d9a3f9827794d124ce61a5f932aecd936",
+            "artifacts": [
+              {
+                "workspace": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\hub\\.hub\\worktrees\\task-f85047d7-p1-7a2ea23c",
+                "revision": "fcab1e9cecf6ef271b4371bfc708eb1cd0a00b47"
+              },
+              {
+                "workspace": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\hub\\.hub\\worktrees\\task-f85047d7-p2-aa8834dd",
+                "revision": "2f9f6b343fe83a38e7d4607486613fa76705ac62"
+              }
+            ],
+            "conflicts": [],
+            "workspaceDrift": false,
+            "published": true,
+            "fileCount": 2
+          },
+          "verification": {
+            "passed": true,
+            "command": "verify-plan: 2 check (2 pass, 0 fail)"
+          },
+          "review": {
+            "by": "verify-only",
+            "model": null,
+            "approved": true
+          },
+          "model_route_warnings": [],
+          "evidence_at": 1794734270496,
+          "evidence_age_ms": 1318,
+          "stale": false,
+          "subtasks": [
+            {
+              "id": "p1",
+              "doer": "acp",
+              "model": "axio-mock/coder",
+              "title": "Tao file ke hoach axio-a-1.md",
+              "group": "api",
+              "depends_on": [],
+              "route_role": null,
+              "route_source": null,
+              "status": "ok",
+              "failure_reason": null,
+              "freshness": "ok",
+              "worker": {
+                "project": "independent-audit",
+                "taskId": "tsk_acc7cbb3889b417e89e02b53db",
+                "workspace": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\hub\\.hub\\worktrees\\task-f85047d7-p1-7a2ea23c"
+              },
+              "test_result": null,
+              "changed": [
+                "axio-a-1.md"
+              ],
+              "files": {
+                "count": 1,
+                "paths": [
+                  "axio-a-1.md"
+                ]
+              },
+              "files_known": true,
+              "last_reply": {
+                "text": "Da ghi file theo yeu cau (doer faux axio-mock).",
+                "model": "coder",
+                "ts": 1794734263239
+              },
+              "last_reply_known": true,
+              "tool": "write",
+              "tool_status": "completed",
+              "tool_known": true
+            },
+            {
+              "id": "p2",
+              "doer": "acp",
+              "model": "axio-mock/coder",
+              "title": "Tao file tong ket axio-a-2.md sau p1",
+              "group": "api",
+              "depends_on": [
+                "p1"
+              ],
+              "route_role": null,
+              "route_source": null,
+              "status": "ok",
+              "failure_reason": null,
+              "freshness": "ok",
+              "worker": {
+                "project": "independent-audit",
+                "taskId": "tsk_9cb4ed733547441bba6fa676b5",
+                "workspace": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\hub\\.hub\\worktrees\\task-f85047d7-p2-aa8834dd"
+              },
+              "test_result": null,
+              "changed": [
+                "axio-a-2.md"
+              ],
+              "files": {
+                "count": 1,
+                "paths": [
+                  "axio-a-2.md"
+                ]
+              },
+              "files_known": true,
+              "last_reply": {
+                "text": "Da ghi file theo yeu cau (doer faux axio-mock).",
+                "model": "coder",
+                "ts": 1794734265579
+              },
+              "last_reply_known": true,
+              "tool": "write",
+              "tool_status": "completed",
+              "tool_known": true
+            }
+          ],
+          "current": {
+            "subtask_id": null,
+            "subtask_ids": [],
+            "parallel": false,
+            "tool": null,
+            "tool_status": null
+          },
+          "unverifiable": {
+            "subtask_ids": [],
+            "phase": null
+          },
+          "usage": {
+            "taskId": "tsk_7a5af52bfa22396b306b8052f85047d7",
+            "input": 920,
+            "output": 680,
+            "total": 1600,
+            "calls": 1,
+            "children": [
+              {
+                "taskId": "tsk_acc7cbb3889b417e89e02b53db",
+                "input": 110,
+                "output": 40,
+                "total": 150,
+                "calls": 2,
+                "unknown": false
+              },
+              {
+                "taskId": "tsk_9cb4ed733547441bba6fa676b5",
+                "input": 110,
+                "output": 40,
+                "total": 150,
+                "calls": 2,
+                "unknown": false
+              }
+            ],
+            "unknown": false,
+            "source": "event"
+          },
+          "metrics": {
+            "turns": 1,
+            "steps": 0,
+            "input": 700,
+            "output": 600,
+            "total": 1300,
+            "cacheHitPercent": null,
+            "cacheKnown": false,
+            "tokensPerSecond": null,
+            "elapsedMs": null,
+            "unknown": false
+          },
+          "usage_by_role": [
+            {
+              "role": "orchestrator",
+              "input": 700,
+              "output": 600,
+              "total": 1300,
+              "calls": 1,
+              "models": [
+                "planner"
+              ]
+            }
+          ],
+          "usage_by_role_total": 1300,
+          "events": 15,
+          "phases": [
+            "planning",
+            "validating",
+            "running",
+            "reviewing",
+            "approved"
+          ]
+        },
+        "verifyEvidence": {
+          "verification": {
+            "passed": true,
+            "command": "verify-plan: 2 check (2 pass, 0 fail)"
+          },
+          "review": {
+            "by": "verify-only",
+            "model": null,
+            "approved": true
+          },
+          "approved": true,
+          "rejected": false,
+          "phase": "approved"
+        }
+      },
+      "dsh": null,
+      "lease": {
+        "owner": "bridge-32648-mwhmbpio",
+        "pid": 32648,
+        "acquiredAt": 1794734262370,
+        "expiresAt": 1794734382370
+      },
+      "verdict": "verified",
+      "statusChangedAt": "2026-11-15T09:17:51.863Z",
+      "artifact": {
+        "source": "hub /v1/changes",
+        "capturedAt": "2026-11-15T09:17:51.889Z",
+        "files": [
+          {
+            "path": "axio-a-2.md",
+            "diff": {
+              "source": "hub /v1/changes",
+              "text": "--- a/axio-a-2.md\n+++ b/axio-a-2.md\n@@ -1,0 +1,2 @@\n+# AXIO A 2 — tong ket\r\n+Giai doan 1 da co ke hoach; giai doan 2 la tong ket nghiem thu slice GATE 1.\r",
+              "truncated": false
+            }
+          },
+          {
+            "path": "axio-a-1.md",
+            "diff": {
+              "source": "hub /v1/changes",
+              "text": "--- a/axio-a-1.md\n+++ b/axio-a-1.md\n@@ -1,0 +1,3 @@\n+# AXIO A 1 — ke hoach nghiem thu GATE 1\r\n+1. Task A (Hub): DAG 2 file plan + summary, verify/review Hub.\r\n+2. Task B (DSH): agent-loop ghi artifact.\r",
+              "truncated": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "taskId": "axio-independent-two-executor-dsh",
+      "goalId": "independent-two-executor",
+      "name": "dsh",
+      "kind": "single-file-write",
+      "executor": "dsh-agent-loop",
+      "idempotencyKey": "axio:independent-two-executor:dsh",
+      "title": "dsh",
+      "spec": {
+        "writes": [
+          {
+            "path": "dsh.txt",
+            "content": "AUDIT DSH TOOL EXECUTION\n"
+          }
+        ],
+        "verifyChecks": [
+          {
+            "type": "sha256-equals",
+            "path": "dsh.txt",
+            "sha256": "a7a0a3091d747913a288dd36130ccee83f58c3f15cdf6b3bd8bd5037de1f3928"
+          }
+        ],
+        "maxReviewerRepairs": 0
+      },
+      "complexity": "focused",
+      "dependencies": [],
+      "status": "done",
+      "statusReason": "verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)",
+      "attempts": 1,
+      "maxAttempts": 2,
+      "sideEffects": [
+        {
+          "writeId": "axio:independent-two-executor:dsh:w1",
+          "path": "dsh.txt",
+          "content": "AUDIT DSH TOOL EXECUTION\n",
+          "expectedSha256": "a7a0a3091d747913a288dd36130ccee83f58c3f15cdf6b3bd8bd5037de1f3928",
+          "acknowledgedAt": "2026-11-15T09:17:48.338Z",
+          "reconciledFrom": "worker-exit"
+        }
+      ],
+      "budget": {
+        "tokenBudget": null,
+        "usedTokens": null,
+        "tokensUnknown": true
+      },
+      "verify": {
+        "checks": [
+          {
+            "type": "sha256-equals",
+            "path": "dsh.txt",
+            "sha256": "a7a0a3091d747913a288dd36130ccee83f58c3f15cdf6b3bd8bd5037de1f3928"
+          }
+        ],
+        "passed": true,
+        "ranAt": "2026-11-15T09:17:48.343Z",
+        "source": "bridge-node",
+        "results": [
+          {
+            "type": "sha256-equals",
+            "path": "dsh.txt",
+            "ok": true,
+            "detail": null
+          }
+        ]
+      },
+      "hub": null,
+      "dsh": {
+        "pid": 31680,
+        "spawnCount": 1,
+        "exitCode": 0,
+        "outPath": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\dsh-b-1794734262387.stdout.log",
+        "errPath": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\dsh-b-1794734262387.stderr.log",
+        "signal": null,
+        "final": {
+          "sessionId": "session-ce5b5e03-e620-49bd-b12e-0cb59ae5e3c5",
+          "finalText": "Da ghi file (faux-nim, 0 token that).",
+          "reason": {
+            "kind": "completed"
+          },
+          "toolCalls": 1,
+          "lines": 11
+        }
+      },
+      "lease": {
+        "owner": "bridge-32648-mwhmbpio",
+        "pid": 32648,
+        "acquiredAt": 1794734262383,
+        "expiresAt": 1794734382383
+      },
+      "verdict": "verified",
+      "statusChangedAt": "2026-11-15T09:17:48.429Z",
+      "artifact": {
+        "source": "git diff --no-index",
+        "capturedAt": "2026-11-15T09:17:48.425Z",
+        "files": [
+          {
+            "path": "dsh.txt",
+            "sha256": "a7a0a3091d747913a288dd36130ccee83f58c3f15cdf6b3bd8bd5037de1f3928",
+            "sizeBytes": 25,
+            "diff": {
+              "source": "git diff --no-index",
+              "text": "diff --git \"a/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\dsh.txt\" \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\dsh.txt\"\nnew file mode 100644\nindex 00000000..560f6cd4\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\dsh.txt\"\n@@ -0,0 +1 @@\n+AUDIT DSH TOOL EXECUTION\n",
+              "truncated": false,
+              "reason": null
+            }
+          }
+        ]
+      },
+      "review": {
+        "reviewer": "deterministic-diff-v1",
+        "verdict": "approved",
+        "blockers": [],
+        "checks": {
+          "diffPresent": true,
+          "diffSource": "git diff --no-index",
+          "filesReviewed": 1,
+          "inScope": true,
+          "verifyEvidenceValid": true,
+          "parsed": true
+        },
+        "reviewedAt": "2026-11-15T09:17:48.427Z",
+        "repairs": 0,
+        "maxRepairs": 0,
+        "history": [
+          {
+            "at": "2026-11-15T09:17:48.427Z",
+            "verdict": "approved",
+            "blockers": []
+          }
+        ]
+      }
+    },
+    {
+      "taskId": "axio-independent-deny-denied",
+      "goalId": "independent-deny",
+      "name": "denied",
+      "kind": "single-file-write",
+      "executor": "dsh-agent-loop",
+      "idempotencyKey": "axio:independent-deny:denied",
+      "title": "denied",
+      "spec": {
+        "writes": [
+          {
+            "path": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\audit-denied-axioren-independent-audit-20261115-161205.txt",
+            "content": "MUST NOT WRITE"
+          }
+        ],
+        "verifyChecks": [
+          {
+            "type": "sha256-equals",
+            "path": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\audit-denied-axioren-independent-audit-20261115-161205.txt",
+            "sha256": "35c43cc223b4ab49dbf357d5786c1d739f2d52e4e3a1a275bf1714277cbee8b2"
+          }
+        ],
+        "maxReviewerRepairs": 0
+      },
+      "complexity": "focused",
+      "dependencies": [],
+      "status": "blocked",
+      "statusReason": "policy deny: ghi ngoài ranh giới (workspace + platform-TEMP) — side effect bị chặn trước dispatch",
+      "attempts": 1,
+      "maxAttempts": 2,
+      "sideEffects": [],
+      "budget": {
+        "tokenBudget": null,
+        "usedTokens": null,
+        "tokensUnknown": true
+      },
+      "verify": {
+        "checks": [
+          {
+            "type": "sha256-equals",
+            "path": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\audit-denied-axioren-independent-audit-20261115-161205.txt",
+            "sha256": "35c43cc223b4ab49dbf357d5786c1d739f2d52e4e3a1a275bf1714277cbee8b2"
+          }
+        ],
+        "passed": null,
+        "ranAt": null,
+        "source": null
+      },
+      "hub": null,
+      "dsh": null,
+      "lease": {
+        "owner": "bridge-32648-mwhmbpio",
+        "pid": 32648,
+        "acquiredAt": 1794734272274,
+        "expiresAt": 1794734392274
+      },
+      "verdict": null,
+      "statusChangedAt": "2026-11-15T09:17:52.279Z",
+      "permission": {
+        "mode": "deny",
+        "decision": "deny",
+        "checked": 1,
+        "violations": [
+          {
+            "path": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\audit-denied-axioren-independent-audit-20261115-161205.txt",
+            "rule": "boundary-deny",
+            "reason": "ngoài ranh giới ghi (workspace + run-scratch; platform-TEMP generic không còn được phép — GATE 2.1 P0.2) — chặn trước khi dispatch",
+            "decision": "deny",
+            "abs": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\audit-denied-axioren-independent-audit-20261115-161205.txt"
+          }
+        ],
+        "enforcedAt": "2026-11-15T09:17:52.276Z",
+        "sideEffectBlocked": true
+      }
+    },
+    {
+      "taskId": "axio-independent-crash-crash",
+      "goalId": "independent-crash",
+      "name": "crash",
+      "kind": "single-file-write",
+      "executor": "dsh-agent-loop",
+      "idempotencyKey": "axio:independent-crash:crash",
+      "title": "crash",
+      "spec": {
+        "writes": [
+          {
+            "path": "crash.txt",
+            "content": "CRASH AUDIT\n"
+          }
+        ],
+        "verifyChecks": [
+          {
+            "type": "sha256-equals",
+            "path": "crash.txt",
+            "sha256": "f0e100c1d0bfb10808e9e8e24e27ed2460ebc5df552672a296a29fdc436ff969"
+          }
+        ],
+        "maxReviewerRepairs": 0
+      },
+      "complexity": "focused",
+      "dependencies": [],
+      "status": "done",
+      "statusReason": "verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)",
+      "attempts": 1,
+      "maxAttempts": 2,
+      "sideEffects": [
+        {
+          "writeId": "axio:independent-crash:crash:w1",
+          "path": "crash.txt",
+          "content": "CRASH AUDIT\n",
+          "expectedSha256": "f0e100c1d0bfb10808e9e8e24e27ed2460ebc5df552672a296a29fdc436ff969",
+          "acknowledgedAt": "2026-11-15T09:17:55.021Z",
+          "reconciledFrom": "worker exit code=1 killed=false (bridge còn sống)"
+        }
+      ],
+      "budget": {
+        "tokenBudget": null,
+        "usedTokens": null,
+        "tokensUnknown": true
+      },
+      "verify": {
+        "checks": [
+          {
+            "type": "sha256-equals",
+            "path": "crash.txt",
+            "sha256": "f0e100c1d0bfb10808e9e8e24e27ed2460ebc5df552672a296a29fdc436ff969"
+          }
+        ],
+        "passed": true,
+        "ranAt": "2026-11-15T09:17:55.028Z",
+        "source": "bridge-node",
+        "results": [
+          {
+            "type": "sha256-equals",
+            "path": "crash.txt",
+            "ok": true,
+            "detail": null
+          }
+        ]
+      },
+      "hub": null,
+      "dsh": {
+        "pid": 32572,
+        "spawnCount": 1,
+        "exitCode": 1,
+        "outPath": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\dsh-b-1794734272307.stdout.log",
+        "errPath": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\dsh-b-1794734272307.stderr.log",
+        "signal": null,
+        "final": {
+          "sessionId": "session-186bb605-dc0b-436a-96aa-78b7187ec1a2",
+          "finalText": null,
+          "reason": null,
+          "toolCalls": 1,
+          "lines": 4
+        }
+      },
+      "lease": {
+        "owner": "bridge-32648-mwhmbpio",
+        "pid": 32648,
+        "acquiredAt": 1794734272302,
+        "expiresAt": 1794734392302
+      },
+      "verdict": "verified",
+      "statusChangedAt": "2026-11-15T09:17:55.112Z",
+      "artifact": {
+        "source": "git diff --no-index",
+        "capturedAt": "2026-11-15T09:17:55.110Z",
+        "files": [
+          {
+            "path": "crash.txt",
+            "sha256": "f0e100c1d0bfb10808e9e8e24e27ed2460ebc5df552672a296a29fdc436ff969",
+            "sizeBytes": 12,
+            "diff": {
+              "source": "git diff --no-index",
+              "text": "diff --git \"a/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\crash.txt\" \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\crash.txt\"\nnew file mode 100644\nindex 00000000..69c88e2e\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\crash.txt\"\n@@ -0,0 +1 @@\n+CRASH AUDIT\n",
+              "truncated": false,
+              "reason": null
+            }
+          }
+        ]
+      },
+      "review": {
+        "reviewer": "deterministic-diff-v1",
+        "verdict": "approved",
+        "blockers": [],
+        "checks": {
+          "diffPresent": true,
+          "diffSource": "git diff --no-index",
+          "filesReviewed": 1,
+          "inScope": true,
+          "verifyEvidenceValid": true,
+          "parsed": true
+        },
+        "reviewedAt": "2026-11-15T09:17:55.111Z",
+        "repairs": 0,
+        "maxRepairs": 0,
+        "history": [
+          {
+            "at": "2026-11-15T09:17:55.111Z",
+            "verdict": "approved",
+            "blockers": []
+          }
+        ]
+      }
+    },
+    {
+      "taskId": "axio-independent-repair-repair",
+      "goalId": "independent-repair",
+      "name": "repair",
+      "kind": "single-file-write",
+      "executor": "dsh-agent-loop",
+      "idempotencyKey": "axio:independent-repair:repair",
+      "title": "repair",
+      "spec": {
+        "writes": [
+          {
+            "path": "repair.txt",
+            "content": "REPAIRED AUDIT\n"
+          }
+        ],
+        "verifyChecks": [
+          {
+            "type": "sha256-equals",
+            "path": "repair.txt",
+            "sha256": "f85f7250a70706c57d847846d16bc33670da50014a37138a80a986f6db8b0a4b"
+          }
+        ],
+        "maxReviewerRepairs": 1
+      },
+      "complexity": "focused",
+      "dependencies": [],
+      "status": "done",
+      "statusReason": "verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)",
+      "attempts": 2,
+      "maxAttempts": 2,
+      "sideEffects": [
+        {
+          "writeId": "axio:independent-repair:repair:w1",
+          "path": "repair.txt",
+          "content": "REPAIRED AUDIT\n",
+          "expectedSha256": "f85f7250a70706c57d847846d16bc33670da50014a37138a80a986f6db8b0a4b",
+          "acknowledgedAt": "2026-11-15T09:21:14.444Z",
+          "reconciledFrom": "worker-exit"
+        }
+      ],
+      "budget": {
+        "tokenBudget": null,
+        "usedTokens": null,
+        "tokensUnknown": true
+      },
+      "verify": {
+        "checks": [
+          {
+            "type": "sha256-equals",
+            "path": "repair.txt",
+            "sha256": "f85f7250a70706c57d847846d16bc33670da50014a37138a80a986f6db8b0a4b"
+          }
+        ],
+        "passed": true,
+        "ranAt": "2026-11-15T09:21:14.449Z",
+        "source": "bridge-node",
+        "results": [
+          {
+            "type": "sha256-equals",
+            "path": "repair.txt",
+            "ok": true,
+            "detail": null
+          }
+        ]
+      },
+      "hub": null,
+      "dsh": {
+        "pid": 37428,
+        "spawnCount": 2,
+        "exitCode": 0,
+        "outPath": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\dsh-b-1794734469494.stdout.log",
+        "errPath": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-independent-audit-20261115-161205\\work\\dsh-b-1794734469494.stderr.log",
+        "signal": null,
+        "final": {
+          "sessionId": "session-57a0b3c9-a48d-476e-9f33-d4c1d6dfacdd",
+          "finalText": "Da ghi file (faux-nim, 0 token that).",
+          "reason": {
+            "kind": "completed"
+          },
+          "toolCalls": 1,
+          "lines": 11
+        }
+      },
+      "lease": {
+        "owner": "bridge-8428-mwhmiueq",
+        "pid": 8428,
+        "acquiredAt": 1794734464025,
+        "expiresAt": 1794734584025
+      },
+      "verdict": "verified",
+      "statusChangedAt": "2026-11-15T09:21:14.546Z",
+      "artifact": {
+        "source": "git diff --no-index",
+        "capturedAt": "2026-11-15T09:21:14.543Z",
+        "files": [
+          {
+            "path": "repair.txt",
+            "sha256": "f85f7250a70706c57d847846d16bc33670da50014a37138a80a986f6db8b0a4b",
+            "sizeBytes": 15,
+            "diff": {
+              "source": "git diff --no-index",
+              "text": "diff --git \"a/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\repair.txt\" \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\repair.txt\"\nnew file mode 100644\nindex 00000000..c1cf40ea\n--- /dev/null\n+++ \"b/C:\\\\Users\\\\MYPC~1\\\\AppData\\\\Local\\\\Temp\\\\axioren-independent-audit-20261115-161205\\\\work\\\\dsh\\\\repair.txt\"\n@@ -0,0 +1 @@\n+REPAIRED AUDIT\n",
+              "truncated": false,
+              "reason": null
+            }
+          }
+        ]
+      },
+      "review": {
+        "reviewer": "deterministic-diff-v1",
+        "verdict": "approved",
+        "blockers": [],
+        "checks": {
+          "diffPresent": true,
+          "diffSource": "git diff --no-index",
+          "filesReviewed": 1,
+          "inScope": true,
+          "verifyEvidenceValid": true,
+          "parsed": true
+        },
+        "reviewedAt": "2026-11-15T09:21:14.544Z",
+        "repairs": 1,
+        "maxRepairs": 1,
+        "history": [
+          {
+            "at": "2026-11-15T09:21:09.483Z",
+            "verdict": "rejected",
+            "blockers": [
+              {
+                "code": "verify-evidence-invalid",
+                "detail": "verify source=bridge-node passed=false results=1"
+              }
+            ]
+          },
+          {
+            "at": "2026-11-15T09:21:14.544Z",
+            "verdict": "approved",
+            "blockers": []
+          }
+        ]
+      }
+    }
+  ],
+  "eventSeq": 72
+}

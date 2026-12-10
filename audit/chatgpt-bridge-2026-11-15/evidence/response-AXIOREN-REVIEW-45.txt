@@ -1,0 +1,321 @@
+AXIOREN-REVIEW-45 — Workspace Graph Light UI/UX
+CONDITIONAL PASS — 5.8/10
+
+Verdict: Graph Light có vị trí hợp lý trong kiến trúc AXIOREN, nhưng trải nghiệm trực quan chưa thể hiện được giá trị của một hệ thống điều phối AI Agent.
+
+Ở ảnh hiện tại, Graph có 0 nodes và 0 edges. Đây là empty state hợp lệ, không phải bằng chứng Graph Engine bị lỗi. Tuy nhiên, giao diện có hai khu vực trống liên tiếp, thiếu hành động tiếp theo và chưa giải thích rõ người dùng sẽ tương tác với sơ đồ như thế nào.
+
+1. UI/UX Scorecard
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+5.5/10
+
+	
+
+Hai khung trống làm mất trọng tâm
+
+
+
+
+Clarity
+
+	
+
+6.0/10
+
+	
+
+Hiểu Graph dùng để xem luồng điều phối
+
+
+
+
+Information density
+
+	
+
+4.5/10
+
+	
+
+Chưa có dữ liệu; phần trình bày empty state chưa tối ưu
+
+
+
+
+Information architecture
+
+	
+
+7.0/10
+
+	
+
+Graph có vai trò riêng, nằm đúng trong Orchestrate
+
+
+
+
+Accessibility
+
+	
+
+5.0/10
+
+	
+
+Legend nhỏ, nhạt; chưa kiểm chứng tương tác bàn phím
+
+
+
+
+Light theme
+
+	
+
+7.0/10
+
+	
+
+Sạch, trung tính và nhất quán với Workspace
+
+So sánh các Workspace Light đã đánh giá
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Work · R41
+Board · R43
+Graph · R45
+Work · R41: UI/UX score 6.5/10
+Board · R43: UI/UX score 6.1/10
+Graph · R45: UI/UX score 5.8/10
+Điểm từ screenshot, không phản ánh đầy đủ chức năng Graph khi có execution thật.
+2. Phát hiện riêng của Graph
+
+P0 — Empty state bị chia thành hai khung
+
+Ảnh có khung nét đứt “Chưa có gì để vẽ” phía trên và một khung chữ nhật rỗng phía dưới.
+
+Cách trình bày này khiến người dùng không biết đâu mới là Graph Canvas. Nên dùng một canvas duy nhất; khi 0 nodes, hiển thị empty state ngay bên trong canvas.
+
+P1 — Legend có edge types nhưng chưa có node semantics
+
+Graph liệt kê delegation, dependency, review, recovery, artifact. Đây là nền tảng tốt, nhưng chưa giải thích node Goal, Task, Executor, Worker và Verification.
+
+Legend nên hỗ trợ cả loại node lẫn quan hệ, chỉ hiển thị những loại mà graph implementation thực sự hỗ trợ.
+
+P1 — Không có điểm vào hành động
+
+Dòng “Graph dựng từ chính events của journal” giúp giải thích nguồn dữ liệu, nhưng người dùng cần một hành động đơn giản hơn: Create first goal, dẫn tới Work Composer.
+
+Không tạo nodes mẫu trong production chỉ để làm đẹp.
+
+P1 — kinds: UNKNOWN chưa hữu ích khi graph rỗng
+
+Khi có 0 nodes và 0 edges, nên hiển thị “No graph data yet”. UNKNOWN chỉ nên xuất hiện khi thật sự có dữ liệu nhưng không xác định được loại, hoặc khi backend trả trạng thái chưa biết.
+
+3. Graph nên thể hiện điều gì khác Board?
+
+Mình chọn mô hình Execution Graph hai cấp cho AXIOREN, giữ đúng định hướng Graph V2 đã được báo cáo ở các vòng runtime trước.
+
+Level 1 — Goal execution overview
+
+Goal
+
+Router
+
+Executor
+
+Verify
+
+Verdict
+
+Level 2 — Task execution detail
+
+Task → Worker/Model → Tool → Artifact → Review
+
+Sơ đồ logic minh họa, không phải các nodes đang tồn tại trong screenshot. Chỉ dựng nodes khi canonical events có bằng chứng tương ứng.
+
+Vai trò các tab nên khác nhau rõ ràng:
+
+Tab
+
+	
+
+Câu hỏi cần trả lời
+
+
+
+
+Work
+
+	
+
+Tôi muốn AXIOREN làm gì?
+
+
+
+
+Board
+
+	
+
+Goal/task nào đang chạy hoặc bị chặn?
+
+
+
+
+Graph
+
+	
+
+Tác vụ được điều phối qua những bước nào, quan hệ và bằng chứng ra sao?
+
+
+
+
+Review
+
+	
+
+Kết quả có được xác minh không?
+
+
+
+
+Agents
+
+	
+
+Executor nào có năng lực và đang hoạt động?
+
+4. So sánh với developer graph tools
+
+Các công cụ workflow như React Flow-based editors hoặc LangGraph Studio thường tập trung vào ba khả năng: đọc sơ đồ, điều hướng và xem chi tiết node.
+
+AXIOREN không nhất thiết cần graph editor cho phép kéo thả để sửa DAG. Vì routing và execution thuộc backend, Graph nên là một read-only execution visualization có tương tác chọn node, lọc trạng thái, zoom, fit và historical replay.
+
+Điều quan trọng không phải có thật nhiều đường nối đầy màu sắc mà là giúp người dùng tìm đúng nguyên nhân khi một worker bị BLOCKED hoặc một goal không VERIFIED.
+
+Ảnh hiện tại không có nodes, nên chưa thể đánh giá chất lượng automatic layout, edge routing, zoom/pan hoặc khả năng xử lý graph đông.
+
+5. Accessibility và acceptance
+
+Chưa thể đo chính xác contrast hoặc focus từ ảnh. Legend sử dụng các đường màu và nét khác nhau là một hướng tốt, nhưng cần kiểm tra khi có edge thực, nhất là khả năng phân biệt trên Dark Theme.
+
+ID
+
+	
+
+Yêu cầu nghiệm thu
+
+
+
+
+UX-45-01
+
+	
+
+Một Graph Canvas duy nhất, không hai khung trống
+
+
+
+
+UX-45-02
+
+	
+
+Empty Graph có CTA tới Work Composer
+
+
+
+
+UX-45-03
+
+	
+
+Có nodes/edges thật từ canonical journal, không synthetic execution
+
+
+
+
+UX-45-04
+
+	
+
+Node được chọn mở Inspector đúng task/worker/evidence
+
+
+
+
+UX-45-05
+
+	
+
+Có Fit, Zoom và điều hướng bàn phím khi graph có dữ liệu
+
+
+
+
+UX-45-06
+
+	
+
+Legend phản ánh đúng loại node/edge được hỗ trợ
+
+
+
+
+UX-45-07
+
+	
+
+Replay tại seq=N chỉ hiển thị dữ liệu tồn tại ở thời điểm N
+
+
+
+
+UX-45-08
+
+	
+
+Kiểm tra 0, 1 và nhiều tasks; Light/Dark, contrast và overflow
+
+Thay đổi nâng điểm nhiều nhất: hợp nhất hai empty containers thành một Graph Canvas có hướng dẫn rõ ràng và CTA hữu ích. Sau đó kiểm tra khả năng đọc Graph với execution thật, thay vì chỉ đánh giá empty state.
+
+6. Final Verdict
+
+Board Light · R43
+
+6.1/10
+Goal/task tracking
+
+Graph Light · R45
+
+5.8/10
+Execution visualization
+
+REVIEW-45: CONDITIONAL PASS về kiến trúc thông tin; chưa đủ bằng chứng nghiệm thu Graph interactions.
+
+Cho phép tiếp tục REVIEW-46 với workspace-graph-dark.png, nhưng không cần lặp lại các vấn đề chung như Pause/Resume, Runtime KPI hay branding đã được ghi nhận ở những vòng trước.
+
+Quyết định sản phẩm: Giữ Graph là công cụ quan sát execution từ canonical events, không biến nó thành orchestration engine thứ hai. Sau khi hoàn thành đánh giá các screenshot, ưu tiên kiểm tra Graph V2 có nodes thật, lựa chọn node, Inspector và Replay, rồi mới quyết định nâng cấp đồ họa hay animations.

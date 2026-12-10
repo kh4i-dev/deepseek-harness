@@ -1,0 +1,327 @@
+AXIOREN-REVIEW-46 — Workspace Graph Dark UI/UX
+CONDITIONAL PASS — 5.6/10
+
+Verdict: Graph Dark có nền màu phù hợp với một công cụ trực quan hóa AI Agent, nhưng chưa tận dụng được ưu thế của Dark Theme. So với Graph Light ở REVIEW-45 (5.8/10), bản Dark giảm nhẹ về khả năng đọc legend và các thông tin phụ.
+
+Tuy nhiên, 0 nodes và 0 edges là trạng thái dữ liệu hợp lệ, không phải lỗi Graph Engine. Screenshot này chỉ đủ để đánh giá giao diện khi Graph chưa có dữ liệu.
+
+1. UI/UX Scorecard
+
+Tiêu chí
+
+	
+
+Light R45
+
+	
+
+Dark R46
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+5.5
+
+	
+
+5.5
+
+	
+
+Hai vùng trống gây mất trọng tâm
+
+
+
+
+Clarity
+
+	
+
+6.0
+
+	
+
+5.5
+
+	
+
+Empty state rõ, metadata và legend khó đọc hơn
+
+
+
+
+Information density
+
+	
+
+4.5
+
+	
+
+4.5
+
+	
+
+Canvas chưa được sử dụng
+
+
+
+
+Information architecture
+
+	
+
+7.0
+
+	
+
+7.0
+
+	
+
+Graph nằm đúng trong Orchestrate
+
+
+
+
+Accessibility
+
+	
+
+5.0
+
+	
+
+4.5
+
+	
+
+Legend nhỏ, màu và kiểu nét cần kiểm tra
+
+
+
+
+Theme quality
+
+	
+
+7.0
+
+	
+
+7.0
+
+	
+
+Nền tối đồng nhất, phù hợp graph visualization
+
+Graph Light so với Dark
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Graph Light · R45
+Graph Dark · R46
+Graph Light · R45: UI/UX score 5.8/10
+Graph Dark · R46: UI/UX score 5.6/10
+Điểm chấm từ screenshot; chưa đánh giá hiệu năng hoặc thao tác trên graph có dữ liệu.
+2. Các phát hiện quan trọng
+
+P0 — Hai vùng Graph trống chồng chức năng
+
+Khung “Chưa có gì để vẽ” nằm phía trên một khung canvas rỗng. Đây là vấn đề giống bản Light và là lỗi bố cục rõ nhất.
+
+Nên đưa empty state vào bên trong Graph Canvas duy nhất, giữ cùng vị trí cho cả Light và Dark.
+
+P1 — Edge legend chưa đủ rõ
+
+Các kiểu delegation, dependency, review, recovery và artifact được liệt kê bằng những đoạn đường nhỏ. Một số loại có màu hoặc kiểu nét tương tự nhau.
+
+Khi graph có dữ liệu, cần kiểm tra liệu người dùng phân biệt được các loại liên kết mà không chỉ dựa vào màu hay không.
+
+P1 — kinds: UNKNOWN gây khó hiểu
+
+Screenshot ghi graph 0 node · 0 edge — kinds: UNKNOWN. Nếu thực tế chưa có graph, nên dùng “No graph data yet”.
+
+Chỉ sử dụng UNKNOWN khi backend thực sự không xác định được dữ liệu. Không được đổi UNKNOWN thành một giá trị mặc định nếu nguồn vẫn chưa biết.
+
+P1 — Empty state thiếu hành động
+
+Hiện chỉ có lời giải thích về canonical journal. Một nút Create first goal đưa người dùng sang Work Composer sẽ hữu ích hơn.
+
+Không thêm nodes mô phỏng vào Graph sản phẩm.
+
+3. Graph Dark so với Light
+
+Dark phù hợp cho Graph nhiều nodes hơn về mặt tiềm năng, vì các đường liên kết, trạng thái và nhóm executor có thể nổi bật trên nền tối.
+
+Nhưng screenshot này chưa thể chứng minh lợi thế đó.
+
+Để đánh giá thực tế cần ít nhất ba tình huống sử dụng cùng nguồn canonical events:
+
+Một goal với một task, một executor và verdict.
+
+Một goal với nhiều task, dependency và trạng thái khác nhau.
+
+Một worker bị lỗi, có recovery hoặc review evidence, sau đó xem lại tại seq=N.
+
+Không nên dựng graph 15 agents chỉ để trông ấn tượng nếu runtime chưa tạo những agents đó.
+
+4. So với các công cụ Graph/Flow
+
+Các giao diện như React Flow-based workflow editors hoặc LangGraph Studio thường có khu vực canvas chính rõ ràng, zoom/pan, lựa chọn node và panel chi tiết theo ngữ cảnh.
+
+AXIOREN có thể học từ cách tổ chức đó nhưng không cần biến Graph thành trình chỉnh sửa DAG. Điểm khác biệt quan trọng là Graph của AXIOREN phải giúp người dùng xem:
+
+Goal → Router → Executor → Worker/Tool → Verification → Review → Verdict
+
+Chỉ những thành phần thực sự tồn tại trong journal mới được hiển thị. Người dùng chọn một node thì mở Inspector tương ứng, không tạo thêm nguồn state mới.
+
+5. Accessibility
+
+Quan sát từ ảnh:
+
+Empty-state heading tương đối dễ đọc.
+
+Legend và graph 0 node có kích thước nhỏ.
+
+Các đường kẻ cần kiểm tra trên cả hai theme.
+
+Không thể xác nhận keyboard focus, accessible labels hoặc tỷ lệ contrast chính xác chỉ bằng screenshot.
+
+Với Graph có dữ liệu, cần bổ sung kiểm tra keyboard traversal giữa nodes và khả năng mở Inspector không cần chuột.
+
+6. Acceptance cho coding agent
+
+Mã
+
+	
+
+Ưu tiên
+
+	
+
+Điều kiện PASS
+
+
+
+
+UX-46-01
+
+	
+
+P0
+
+	
+
+Một Graph Canvas duy nhất, empty state nằm trong canvas
+
+
+
+
+UX-46-02
+
+	
+
+P1
+
+	
+
+Legend có nhãn và các kiểu đường phân biệt được trên Dark/Light
+
+
+
+
+UX-46-03
+
+	
+
+P1
+
+	
+
+Zero nodes không hiển thị UNKNOWN gây hiểu nhầm
+
+
+
+
+UX-46-04
+
+	
+
+P1
+
+	
+
+Empty-state CTA dẫn đến Work Composer thật
+
+
+
+
+UX-46-05
+
+	
+
+P1
+
+	
+
+Graph có dữ liệu hỗ trợ zoom, fit, chọn node và Inspector
+
+
+
+
+UX-46-06
+
+	
+
+P1
+
+	
+
+Keyboard navigation và contrast được kiểm tra bằng Playwright
+
+
+
+
+UX-46-07
+
+	
+
+P1
+
+	
+
+Replay seq=N và live graph dùng cùng canonical builder
+
+Thay đổi nâng điểm nhiều nhất: sử dụng một Canvas duy nhất với empty-state CTA có chức năng thật. Đây là cải tiến chung cho hai theme, không cần redesign toàn bộ Graph.
+
+7. Final verdict — REVIEW-46
+
+Graph Light · R45
+
+5.8/10
+Conditional Pass
+
+Graph Dark · R46
+
+5.6/10
+Conditional Pass
+
+REVIEW-46: CONDITIONAL PASS về giao diện empty Graph; chưa đủ bằng chứng nghiệm thu Graph khi có execution.
+
+Cho phép chuyển sang REVIEW-47 với workspace-review-light.png.
+
+Sau 12 vòng đánh giá, các lỗi lặp lại như Runtime KPI, Pause/Resume, empty-state CTA và duplicate containers nên được gom thành một backlog UX theo component, không cần sửa riêng theo từng screenshot.
+
+Quyết định sản phẩm: Giữ Graph V2 dựa trên canonical events, ưu tiên khả năng đọc và tương tác với execution thật. Không tạo graph engine thứ hai hoặc nodes giả để nâng điểm thẩm mỹ.

@@ -1,0 +1,70 @@
+=== P1 residue (2026-12-08) ===
+
+# user-surface src (apps/*/src, packages/client/*/src, installer, bundle src)
+packages/bundle\web-app\src\index.ts:222:          [DSH_WEB_URL]: { description: 'Advertised URL of the DeepSeek Harness Web GUI serving this session.' },
+packages/bundle\web-app\presets\cordis.patch.yml:17:                You help the user customize DeepSeek Harness itself.
+packages/client\ui-primitives\src\client\code-file-icon-artwork.manifest.json:3:  "owner": "DeepSeek Harness product design",
+packages/client\ui-brand-official\package.json:3:  "description": "Official DeepSeek Harness brand artwork and click-triggered home background",
+
+# remaining outside user surface (docs, tests, package.json descriptions, tooling)
+files: 311
+apps\desktop\docs\diagnostics\README.zh.md
+apps\desktop\docs\diagnostics\README.md
+apps\cli\tests\dsh-badge.expected.e2e.ts
+packages\workspace\workspace\package.json
+apps\cli\tests\web-agent-presets.e2e.ts
+apps\cli\tests\plugin.spec.ts
+docs\user\index.zh.md
+docs\user\index.md
+apps\cli\tests\profiles\cua-mcp\expected\instructions.txt
+docs\user\guide\providers.zh.md
+docs\user\guide\providers.md
+docs\user\guide\desktop-uninstall-cleanup.zh.md
+docs\user\guide\desktop-uninstall-cleanup.md
+scripts\dev-web.spec.ts
+apps\cli\tests\profiles\sdk\keyless-smoke.e2e.ts
+scripts\gen-third-party-notices.ts
+scripts\project-doc-site.spec.ts
+packages\web\web-search-deepseek\tests\deepseek.e2e.ts
+scripts\start-axioren.mjs
+packages\web\web-search-deepseek\package.json
+scripts\snapshots\translation-prompt-v4\request-response.expected.json
+packages\web\web-fetch-http\package.json
+apps\desktop\README.zh.md
+apps\desktop\README.md
+apps\web\tests\web-search-round.e2e.ts
+apps\desktop\scripts\electron-builder-config.mjs
+scripts\snapshots\python-sdk-single-exe\authoring\win-x64\model-visible.json
+apps\desktop\scripts\development-app.ts
+apps\desktop\scripts\native-package-builds.d.mts
+apps\desktop\scripts\native-package-builds.mjs
+scripts\snapshots\python-sdk-single-exe\authoring\model-visible.json
+packages\web\web-deepseek-api\package.json
+packages\web\web\README.zh.md
+packages\web\web\README.md
+packages\web\web\package.json
+packages\web\tool-web\tests\tool-web.spec.ts
+packages\web\tool-web\README.zh.md
+packages\web\tool-web\README.md
+packages\web\tool-web\package.json
+apps\web\tests\assembled-boot.ts
+packages\util\values\package.json
+apps\web\tests\bonus-notice.e2e.ts
+apps\web\tests\document-preview.e2e.ts
+apps\web\tests\creator-persona.e2e.ts
+apps\web\tests\desktop-onboarding.e2e.ts
+packages\util\ripgrep\tests\path.spec.ts
+apps\web\tests\smoke-real.e2e.ts
+apps\web\tests\fixtures\assembled-remote.fixture.json
+apps\web\tests\scaffold.ts
+apps\web\tests\replay-round-trip.e2e.ts
+apps\web\tests\remote-connection.e2e.ts
+apps\desktop\scripts\verify-retained-desktop.ts
+apps\desktop\scripts\uninstall-registration.ps1
+apps\desktop\scripts\smoke-packaged-runtime.ts
+apps\desktop\scripts\package-target.ts
+apps\desktop\scripts\package-macos.ts
+apps\web\tests\expected\device-pairing\coexistence.expected.md
+packages\credentials\credentials-local\package.json
+packages\util\launch-environment\package.json
+apps\web\tests\expected\desktop-onboarding\welcome.expected.md

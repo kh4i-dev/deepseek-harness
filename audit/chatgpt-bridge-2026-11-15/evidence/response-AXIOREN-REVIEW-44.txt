@@ -1,0 +1,303 @@
+AXIOREN-REVIEW-44 — Workspace Board Dark UI/UX
+CONDITIONAL PASS — 5.5/10
+
+Verdict: Board Dark có bố cục tương đối tốt, giữ được sự phân tách giữa navigation, khu vực theo dõi công việc và Runtime Inspector. Tuy nhiên, so với Board Light (6.1/10), bản Dark kém hơn về khả năng đọc các thông tin phụ và nhận biết hành động.
+
+Đáng chú ý, vấn đề chính không nằm ở màu nền mà ở việc trùng lặp điều khiển, thông tin và thiếu hành động trong empty state.
+
+1. Bảng chấm điểm REVIEW-44
+
+Tiêu chí
+
+	
+
+Light R43
+
+	
+
+Dark R44
+
+	
+
+Đánh giá
+
+
+
+
+Visual hierarchy
+
+	
+
+6.5
+
+	
+
+6.0
+
+	
+
+Board rõ ràng, nhưng các chức năng phụ chưa nổi bật
+
+
+
+
+Clarity
+
+	
+
+6.0
+
+	
+
+5.5
+
+	
+
+Empty state hiểu được; thông tin trạng thái khó quét
+
+
+
+
+Information density
+
+	
+
+5.5
+
+	
+
+5.0
+
+	
+
+Dữ liệu bị lặp dù chưa có goal
+
+
+
+
+Information architecture
+
+	
+
+7.0
+
+	
+
+7.0
+
+	
+
+Cấu trúc điều hướng giữ nguyên và tương đối hợp lý
+
+
+
+
+Accessibility
+
+	
+
+5.0
+
+	
+
+4.0
+
+	
+
+Chữ phụ nhỏ, tương phản thị giác yếu
+
+
+
+
+Dark theme quality
+
+	
+
+—
+
+	
+
+6.0
+
+	
+
+Màu nền đồng bộ, nhưng semantic text tokens cần cải thiện
+
+Board Light vs Dark
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Board Light · R43
+Board Dark · R44
+Board Light · R43: UI/UX score 6.1/10
+Board Dark · R44: UI/UX score 5.5/10
+Chấm điểm thị giác từ ảnh tĩnh, không phải chứng nhận WCAG.
+2. Những vấn đề rõ nhất trong ảnh
+
+P0 — Các thông tin phụ quá mờ
+
+Dòng goals 0 · tasks 0 ... projection-v1+events, các con số trong Runtime, chữ hướng dẫn và các nhãn phụ có độ tương phản thị giác yếu trên nền tối.
+
+Một số nội dung trông gần giống disabled, dù chúng là thông tin người dùng cần đọc.
+
+P0 — Dispatch controls bị lặp lại
+
+Pause dispatch và Resume dispatch xuất hiện ở cả Board header và Runtime panel: tổng cộng bốn nút nhìn thấy.
+
+Chưa thể xác định chúng có thực sự cùng khả dụng hay không từ ảnh. Tuy nhiên, giao diện nên có một vị trí điều khiển authoritative, với đúng hành động theo dispatch state.
+
+P1 — Empty Board chưa có CTA
+
+Thông báo “Chưa có goal nào” và hướng dẫn mở Work là chính xác. Nhưng không có nút Create first goal để thực hiện thao tác ngay.
+
+Khi chưa có dữ liệu, không gian trống là hợp lệ; thiếu một hành động hữu ích mới là vấn đề.
+
+P1 — Runtime statistics trùng lặp
+
+Sáu KPI xuất hiện ở header, trong Board và trong panel phải.
+
+Panel phải nên ưu tiên Inspector theo goal/task được chọn. Khi chưa có lựa chọn, có thể thu gọn để dành không gian cho Board.
+
+3. Dark Theme có phù hợp cho Board không?
+
+Có, đặc biệt khi Board có nhiều tasks và agents chạy đồng thời.
+
+Dark Theme phù hợp với ứng dụng orchestration vì có thể làm nổi bật running, blocked, failed, review và các đường liên kết Graph.
+
+Nhưng trong ảnh này, màu trạng thái chưa phát huy tác dụng vì chưa có task nào. Mình không coi việc 0 goals và vùng chính trống là lỗi.
+
+Điều đáng kiểm tra khi có dữ liệu thật là khả năng phân biệt RUNNING / STOPPING / BLOCKED / VERIFIED / FAILED bằng cả chữ và hình thức thể hiện, không dựa duy nhất vào màu.
+
+4. So sánh với developer tools
+
+Các giao diện như Visual Studio Code, Cursor và Windsurf thường giữ các hành động chính dễ tìm, còn thông tin kỹ thuật chi tiết được mở theo ngữ cảnh.
+
+AXIOREN đã làm đúng việc tách Work và Board. Tuy nhiên, Board hiện giống một màn hình runtime diagnostics hơn là nơi điều hành goal/task.
+
+Mình không đề xuất biến Board thành Kanban nhiều cột ngay. Cần xem nó hoạt động với 1 goal, nhiều tasks và nhiều executors thật trước khi quyết định kiểu hiển thị tối ưu.
+
+5. Acceptance cho coding agent
+
+ID
+
+	
+
+Ưu tiên
+
+	
+
+Yêu cầu
+
+
+
+
+UX-44-01
+
+	
+
+P0
+
+	
+
+Dark text và controls đo contrast đạt WCAG AA
+
+
+
+
+UX-44-02
+
+	
+
+P0
+
+	
+
+Một dispatch control theo authoritative state
+
+
+
+
+UX-44-03
+
+	
+
+P1
+
+	
+
+Empty Board có nút tạo goal hoạt động thật
+
+
+
+
+UX-44-04
+
+	
+
+P1
+
+	
+
+Không lặp Runtime KPI ở nhiều vị trí
+
+
+
+
+UX-44-05
+
+	
+
+P1
+
+	
+
+projection-v1+events chuyển sang Diagnostics
+
+
+
+
+UX-44-06
+
+	
+
+P1
+
+	
+
+Inspector chỉ mở rộng khi có ngữ cảnh hữu ích
+
+
+
+
+UX-44-07
+
+	
+
+P1
+
+	
+
+Playwright kiểm tra 0/1/nhiều tasks, keyboard, focus và Light/Dark
+
+Thay đổi có tác động lớn nhất đến usability: hợp nhất điều khiển dispatch và loại bỏ các trạng thái hành động mơ hồ. Sau đó nâng độ tương phản của các semantic tokens đang dùng chung cho Dark Theme.
+
+6. Final verdict
+
+REVIEW-43 · Board Light
+
+6.1/10
+Conditional Pass
+
+REVIEW-44 · Board Dark
+
+5.5/10
+Conditional Pass — readability debt
+
+REVIEW-44: CONDITIONAL PASS. Kiến trúc thông tin của Board tương đối hợp lý, nhưng Dark Theme cần cải thiện khả năng đọc và độ rõ ràng của các thao tác.
+
+Quyết định: Có thể tiếp tục REVIEW-45 với workspace-graph-light.png. Không yêu cầu sửa Board riêng ở vòng này; gom những lỗi đã phát hiện vào backlog chung của Workspace để sửa theo root cause rồi nghiệm thu Light/Dark cùng một build.
+
+Đặc biệt, sau 10 vòng đánh giá, nên tránh tiếp tục chấm lặp các lỗi đã biết nếu ảnh không có thay đổi. Vòng tiếp theo cần tập trung vào điều mới của Graph: node hierarchy, edge semantics, readability, tương tác và khả năng truy vết execution thật.

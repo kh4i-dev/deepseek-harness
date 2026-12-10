@@ -1,0 +1,193 @@
+$ vitest run --config vitest.web.config.ts turn-tail-actions
+The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+
+ RUN  v4.1.11 E:/Workspace/Projects/Axioren
+
+ ❯ apps/web/tests/turn-tail-actions.e2e.ts (11 tests | 9 failed | 1 skipped) 181253ms
+     ↓ records the narrate-then-call turn live through the composer
+     × matches the canonical persisted session 7389ms
+     × withholds the footer while the turn runs and grants it at turn/end 4906ms
+     × shows exact completed-Turn usage and expands its available facts 5623ms
+     × folds the Turn process after the completed reply becomes the answer 5070ms
+     × applies whole-Turn presentation in compact mode 35052ms
+     × applies whole-Turn presentation in standard mode 35456ms
+     × applies whole-Turn presentation in verbose mode 37418ms
+     × keeps a focused process member open when the completed reply arrives 46101ms
+     ✓ keeps a closed fixture inventory 12ms
+   × keeps copy tooltips hidden during a WebKit touch copy 4225ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > web e2e: assistant IconActions wait for the turn to end > matches the canonical persisted session
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > web e2e: assistant IconActions wait for the turn to end > shows exact completed-Turn usage and expands its available facts
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > web e2e: assistant IconActions wait for the turn to end > folds the Turn process after the completed reply becomes the answer
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > web e2e: assistant IconActions wait for the turn to end > applies whole-Turn presentation in compact mode
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > web e2e: assistant IconActions wait for the turn to end > applies whole-Turn presentation in standard mode
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > web e2e: assistant IconActions wait for the turn to end > applies whole-Turn presentation in verbose mode
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > web e2e: assistant IconActions wait for the turn to end > keeps a focused process member open when the completed reply arrives
+AssertionError: E:\Workspace\Projects\Axioren\snapshots\web\turn-tail-actions\session.v4.jsonl: persisted replay: expected '{"type":"session","id":"{{session:1}}…' to be '{"type":"session","id":"{{session:1}}…' // Object.is equality
+
+- Expected
++ Received
+
+@@ -7,20 +7,18 @@
+  {"type":"agent/inbox/spliced","data":{"target":"next-turn","start":0,"removedCount":1,"inserted":[]}}
+  {"type":"step/start","data":{"turn":1,"step":1}}
+  {"type":"system/message","data":{"turn":1,"step":1,"message":{"role":"system","content":[{"type":"text","text":"{{system}}"}],"source":{"kind":"system-prompt"},"id":"{{message:2}}"}},"surfaceOp":"append"}
+  {"type":"user/message","data":{"content":[{"type":"text","text":"Begin your reply with the plain sentence \"Reading the workspace now.\" as text, and in that same message call the bash tool with the command \"echo alpha\". After the tool result, reply with the single word DONE and stop."}],"source":{"kind":"user","rpcId":"{{rpc:1}}","clientTimeZone":"{{clientTimeZone}}"},"role":"user","id":"{{message:1}}"},"surfaceOp":"append"}
+  {"type":"user/message","data":{"content":[{"type":"text","text":"<system-reminder>\nThe following information describes your current session:\n\nCurrent working directory: \"{{cwd}}\".\n\nCurrent DSH file policy: workspace-write. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: \"{{cwd}}\". Some platform temporary areas may also be writable.\n\nApproval prompts are enabled in this session: operations that require approval may ask through the configured answerers; without an available answerer, the request fails closed.\n\nYou are the root agent. Your name is \"lead\".\n\nTo message other agents, use send_message({ agent: \"<agent-name>\", message: \"...\" }).\nUse list_agents({}) to find your collaborator agents and their names.\n\nCurrent DeepSeek Harness implementation checkout: \"{{sourceRoot}}\".\n\nCurrent DeepSeek Harness Web GUI URL: \"{{webUrl}}\".\n</system-reminder>"}],"source":{"kind":"runtime-context","form":"snapshot","sections":[{"name":"working-directory:current","text":"Current working directory: \"{{cwd}}\"."},{"name":"sandbox:policy","text":"Current DSH file policy: workspace-write. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: \"{{cwd}}\". Some platform temporary areas may also be writable."},{"name":"approval:policy","text":"Approval prompts are enabled in this session: operations that require approval may ask through the configured answerers; without an available answerer, the request fails closed."},{"name":"subagent:identity","text":"You are the root agent. Your name is \"lead\".\n\nTo message other agents, use send_message({ agent: \"<agent-name>\", message: \"...\" }).\nUse list_agents({}) to find your collaborator agents and their names."},{"name":"harness:source","text":"Current DeepSeek Harness implementation checkout: \"{{sourceRoot}}\"."},{"name":"app:web-surface","text":"Current DeepSeek Harness Web GUI URL: \"{{webUrl}}\"."}]},"role":"user","id":"{{message:3}}"},"surfaceOp":"append"}
+- {"type":"user/message","data":{"content":[{"type":"text","text":"<system-reminder>\nA skill is a reusable set of task-specific instructions. The following skills are available in this session:\n\n<available_skills>\n- `dsh-doc`: Use when a task needs facts about DeepSeek Harness (DSH) itself, such as how a feature, setting, plugin, agent preset, tool, or Cordis API of the running installation works; when the user asks to design, review, build, install, enable, or debug a DSH plugin, bundle, MCP connection, agent preset, plugin icon or detail page, or a DSH tool definition or skill; and when upgrading a plugin or profile to a newer DSH release. Loading it grants no permission to change files or the profile.\n- `office`: Create or edit Office files; inspect Office files and PDFs. Load before rendering, conversion, or recalculation to enable office_render, office_convert, and office_recalculate next step.\n- `office-docx`: Create, read, edit, and validate Word documents (.docx).\n- `office-pptx`: Create, read, edit, and validate PowerPoint presentations (.pptx).\n- `office-xlsx`: Read, create, edit, and validate Excel workbooks, data, and formulas (.xlsx).\n</available_skills>\n\nIf the user names a skill, or the task clearly matches a skill's description, call the `skill` tool with the exact skill name before taking task actions. Load all applicable skills, then follow their full instructions. This catalog contains summaries only; do not infer or follow a skill's instructions until it has been loaded.\nA user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.\n</system-reminder>"}],"source":{"kind":"skill-catalog","form":"catalog","entries":[{"name":"dsh-doc","description":"Use when a task needs facts about DeepSeek Harness (DSH) itself, such as how a feature, setting, plugin, agent preset, tool, or Cordis API of the running installation works; when the user asks to design, review, build, install, enable, or debug a DSH plugin, bundle, MCP connection, agent preset, plugin icon or detail page, or a DSH tool definition or skill; and when upgrading a plugin or profile to a newer DSH release. Loading it grants no permission to change files or the profile."},{"name":"office","description":"Create or edit Office files; inspect Office files and PDFs. Load before rendering, conversion, or recalculation to enable office_render, office_convert, and office_recalculate next step."},{"name":"office-docx","description":"Create, read, edit, and validate Word documents (.docx)."},{"name":"office-pptx","description":"Create, read, edit, and validate PowerPoint presentations (.pptx)."},{"name":"office-xlsx","description":"Read, create, edit, and validate Excel workbooks, data, and formulas (.xlsx)."}]},"role":"user","id":"{{message:4}}"},"surfaceOp":"append"}
++ {"type":"user/message","data":{"content":[{"type":"text","text":"<system-reminder>\nA skill is a reusable set of task-specific instructions. The following skills are available in this session:\n\n<available_skills>\n- `diagnose-windows-sandbox-acl`: Use on Windows for unexpected DSH sandbox access denials: workspace writes or listing fail, or an ordinarily readable path cannot be read. One bundled command inspects the path and every ancestor and repairs the ACL problems it proves in that same run. Expected confinement denials need no ACL repair.\n- `dsh-doc`: Use when a task needs facts about DeepSeek Harness (DSH) itself, such as how a feature, setting, plugin, agent preset, tool, or Cordis API of the running installation works; when the user asks to design, review, build, install, enable, or debug a DSH plugin, bundle, MCP connection, agent preset, plugin icon or detail page, or a DSH tool definition or skill; and when upgrading a plugin or profile to a newer DSH release. Loading it grants no permission to change files or the profile.\n- `office`: Create or edit Office files; inspect Office files and PDFs. Load before rendering, conversion, or recalculation to enable office_render, office_convert, and office_recalculate next step.\n- `office-docx`: Create, read, edit, and validate Word documents (.docx).\n- `office-pptx`: Create, read, edit, and validate PowerPoint presentations (.pptx).\n- `office-xlsx`: Read, create, edit, and validate Excel workbooks, data, and formulas (.xlsx).\n</available_skills>\n\nIf the user names a skill, or the task clearly matches a skill's description, call the `skill` tool with the exact skill name before taking task actions. Load all applicable skills, then follow their full instructions. This catalog contains summaries only; do not infer or follow a skill's instructions until it has been loaded.\nA user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.\n</system-reminder>"}],"source":{"kind":"skill-catalog","form":"catalog","entries":[{"name":"diagnose-windows-sandbox-acl","description":"Use on Windows for unexpected DSH sandbox access denials: workspace writes or listing fail, or an ordinarily readable path cannot be read. One bundled command inspects the path and every ancestor and repairs the ACL problems it proves in that same run. Expected confinement denials need no ACL repair."},{"name":"dsh-doc","description":"Use when a task needs facts about DeepSeek Harness (DSH) itself, such as how a feature, setting, plugin, agent preset, tool, or Cordis API of the running installation works; when the user asks to design, review, build, install, enable, or debug a DSH plugin, bundle, MCP connection, agent preset, plugin icon or detail page, or a DSH tool definition or skill; and when upgrading a plugin or profile to a newer DSH release. Loading it grants no permission to change files or the profile."},{"name":"office","description":"Create or edit Office files; inspect Office files and PDFs. Load before rendering, conversion, or recalculation to enable office_render, office_convert, and office_recalculate next step."},{"name":"office-docx","description":"Create, read, edit, and validate Word documents (.docx)."},{"name":"office-pptx","description":"Create, read, edit, and validate PowerPoint presentations (.pptx)."},{"name":"office-xlsx","description":"Read, create, edit, and validate Excel workbooks, data, and formulas (.xlsx)."}]},"role":"user","id":"{{message:4}}"},"surfaceOp":"append"}
+  {"type":"user/message","data":{"content":[{"type":"text","text":"Time sampled while preparing turn 1, step 1: {{timeContextTimestamp}}\nBrowser time zone for this request: {{clientTimeZone}}. Interpret otherwise-unqualified dates and times in this zone.\nElapsed since the preceding model-visible message: {{elapsed}}"}],"source":{"kind":"time-context","form":"snapshot","sections":[{"name":"time-context","text":"Time sampled while preparing turn 1, step 1: {{timeContextTimestamp}}\nBrowser time zone for this request: {{clientTimeZone}}. Interpret otherwise-unqualified dates and times in this zone.\nElapsed since the preceding model-visible message: {{elapsed}}"}]},"role":"user","id":"{{message:5}}"},"surfaceOp":"append"}
+  {"type":"request/header","data":{"header":{"config":{"provider":"deepseek-official","model":"deepseek-v4-flash"},"tools":"{{tools}}"},"reason":"initial"}}
+  {"type":"request/context","data":{"provider":"deepseek-official","model":"deepseek-v4-flash","contextWindow":128000}}
+  {"type":"session/title","data":{"title":"Begin your reply with the","messageSeqs":[8],"source":{"kind":"fallback"}}}
+  {"type":"assistant/message","data":{"turn":1,"step":1,"message":{"role":"assistant","content":[{"type":"reasoning","text":"The user wants me to begin with \"Reading the workspace now.\" and call bash with \"echo alpha\" in the same message. Then after the tool result, reply with the single word DONE and stop."},{"type":"text","text":"Reading the workspace now."},{"type":"tool-call","id":"call_00_1yZGg4XTqe0N5r1rnDLx5082","name":"bash","arguments":"{\"command\": \"echo alpha\", \"description\": \"Print alpha to stdout\"}"}],"source":{"kind":"model","provider":"deepseek-official","model":"deepseek-v4-flash"},"id":"{{message:6}}"},"usage":{"inputTokens":7788,"outputTokens":109,"totalTokens":7897,"cacheReadTokens":0,"reasoningTokens":42},"stream":[{"type":"chunk","time":0,"chunk":{"type":"block-start","index":0,"blockType":"reasoning"}},{"type":"reasoning-chunks","time0":0,"index":0,"dt":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"texts":["The"," user"," wants"," me"," to"," begin"," with"," \"","Reading"," the"," workspace"," now",".\""," and"," call"," bash"," with"," \"","echo"," alpha","\""," in"," the"," same"," message","."," Then"," after"," the"," tool"," result",","," reply"," with"," the"," single"," word"," D","ONE"," and"," stop","."]},{"type":"chunk","time":0,"chunk":{"type":"block-start","index":1,"blockType":"text"}},{"type":"text-chunks","time0":0,"index":1,"dt":[0,0,0,0],"texts":["Reading"," the"," workspace"," now","."]},{"type":"chunk","time":0,"chunk":{"type":"block-start","index":2,"blockType":"tool-call"}},{"type":"tool-call-chunks","time0":0,"index":2,"dt":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"id":"call_00_1yZGg4XTqe0N5r1rnDLx5082","name":"bash","args":["","{","\"","command","\"",": ","\"","echo"," alpha","\"",", ","\"","description","\"",": ","\"","Print"," alpha"," to"," stdout","\"","}"]},{"type":"chunk","time":0,"chunk":{"type":"block-end","index":0,"block":{"type":"reasoning","text":"The user wants me to begin with \"Reading the workspace now.\" and call bash with \"echo alpha\" in the same message. Then after the tool result, reply with the single word DONE and stop."}}},{"type":"chunk","time":0,"chunk":{"type":"block-end","index":1,"block":{"type":"text","text":"Reading the workspace now."}}},{"type":"chunk","time":0,"chunk":{"type":"block-end","index":2,"block":{"type":"tool-call","id":"call_00_1yZGg4XTqe0N5r1rnDLx5082","name":"bash","arguments":"{\"command\": \"echo alpha\", \"description\": \"Print alpha to stdout\"}"}}},{"type":"chunk","time":0,"chunk":{"type":"usage","usage":{"inputTokens":7788,"outputTokens":109,"totalTokens":7897,"cacheReadTokens":0,"reasoningTokens":42}}},{"type":"chunk","time":0,"chunk":{"type":"finish","reason":{"kind":"tool-calls"}}}]},"surfaceOp":"append"}
+  {"type":"tool/call","data":{"turn":1,"step":1,"callId":"call_00_1yZGg4XTqe0N5r1rnDLx5082","name":"bash","arguments":"{\"command\": \"echo alpha\", \"description\": \"Print alpha to stdout\"}"}}
+- {"type":"job/registered","data":{"jobId":"{{id:1}}","owner":"{{session:1}}","kind":"bash","label":"echo alpha","startedAt":0,"toolCall":{"callId":"call_00_1yZGg4XTqe0N5r1rnDLx5082","rootCallId":"call_00_1yZGg4XTqe0N5r1rnDLx5082"}}}
+- {"type":"job/settled","data":{"jobId":"{{id:1}}","owner":"{{session:1}}","kind":"bash","label":"echo alpha","startedAt":0,"toolCall":{"callId":"call_00_1yZGg4XTqe0N5r1rnDLx5082","rootCallId":"call_00_1yZGg4XTqe0N5r1rnDLx5082"},"finishedAt":0,"status":"completed","cause":"producer","producerReported":true,"detail":"exit code: 0"}}
+- {"type":"tool/result","data":{"turn":1,"step":1,"message":{"role":"tool","source":{"kind":"tool","callId":"call_00_1yZGg4XTqe0N5r1rnDLx5082"},"toolCallId":"call_00_1yZGg4XTqe0N5r1rnDLx5082","content":[{"type":"text","text":"alpha\n"}],"isError":false,"id":"{{message:7}}"},"meta":{"cwd":"{{cwd}}"}},"sourceEventSeqs":[16],"surfaceOp":"append"}
++ {"type":"tool/result","data":{"turn":1,"step":1,"message":{"role":"tool","source":{"kind":"tool","callId":"call_00_1yZGg4XTqe0N5r1rnDLx5082"},"toolCallId":"call_00_1yZGg4XTqe0N5r1rnDLx5082","content":[{"type":"text","text":"Error: unknown tool \"bash\""}],"isError":true,"id":"{{message:7}}"},"error":{"name":"ToolNotFoundError","code":"UNKNOWN_TOOL"}},"sourceEventSeqs":[16],"surfaceOp":"append"}
+  {"type":"step/end","data":{"turn":1,"step":1}}
+  {"type":"step/start","data":{"turn":1,"step":2}}
+  {"type":"assistant/message","data":{"turn":1,"step":2,"message":{"role":"assistant","content":[{"type":"text","text":"DONE"}],"source":{"kind":"model","provider":"deepseek-official","model":"deepseek-v4-flash"},"id":"{{message:8}}"},"usage":{"inputTokens":103,"outputTokens":3,"totalTokens":7914,"cacheReadTokens":7808,"reasoningTokens":0},"stream":[{"type":"chunk","time":0,"chunk":{"type":"block-start","index":0,"blockType":"text"}},{"type":"text-chunks","time0":0,"index":0,"dt":[0],"texts":["D","ONE"]},{"type":"chunk","time":0,"chunk":{"type":"block-end","index":0,"block":{"type":"text","text":"DONE"}}},{"type":"chunk","time":0,"chunk":{"type":"usage","usage":{"inputTokens":103,"outputTokens":3,"totalTokens":7914,"cacheReadTokens":7808,"reasoningTokens":0}}},{"type":"chunk","time":0,"chunk":{"type":"finish","reason":{"kind":"stop"}}}]},"surfaceOp":"append"}
+  {"type":"step/end","data":{"turn":1,"step":2}}
+  {"type":"turn/end","data":{"turn":1,"reason":{"kind":"completed"}}}
+
+ ❯ assertReplaySession apps/web/tests/scaffold.ts:1294:62
+    1292|   const expectedSnapshot = normalizeSessionSnapshots([normalizeWebSess…
+    1293|     ?.split(harnessHome).join('{{harnessHome}}')
+    1294|   expect(actualSnapshot, `${fixturePath}: persisted replay`).toBe(expe…
+       |                                                              ^
+    1295|
+    1296|   if (manifest.header?.pin !== true) return
+ ❯ Object.close apps/web/tests/scaffold.ts:1036:11
+ ❯ apps/web/tests/turn-tail-actions.e2e.ts:74:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯
+
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > web e2e: assistant IconActions wait for the turn to end > withholds the footer while the turn runs and grants it at turn/end
+AssertionError: expected '- banner:\n  - navigation "Session hi…' to be '- banner:\n  - navigation "Session hi…' // Object.is equality
+
+- Expected
++ Received
+
+@@ -8,16 +8,13 @@
+      - tab "Trajectory"
+    - button "More conversation views"
+  - text: Begin your reply with the plain sentence "Reading the workspace now." as text, and in that same message call the bash tool with the command "echo alpha". After the tool result, reply with the single word DONE and stop. {{clock}}
+  - button "Copy"
+  - tooltip "Copy"
+- - button "Context injection runtime-context"
+- - button "Context injection skill-catalog"
+- - button "Context injection time-context"
+- - button "Think The user wants me to begin with \"Reading the workspace now.\" and call bash with \"echo alpha\" in the same message. Then after the tool result, reply with the single word DONE and stop."
++ - button "Analysis completed"
+  - paragraph: Reading the workspace now.
+- - button "Bash Print alpha to stdout"
++ - button "Ran commands"
+  - paragraph: partial
+  - status: Working
+  - text: Working for {{duration}} ···
+  - textbox "Message or run a task, / commands, @ files or sessions"
+  - button "Add files or run commands"
+
+ ❯ compareOrRefreshGolden apps/web/tests/scaffold.ts:1769:19
+    1767|     throw new Error(`missing golden ${goldenPath} — run DSH_SNAPSHOT=r…
+    1768|   }
+    1769|   expect(payload).toBe(await readFile(goldenPath, 'utf8'))
+       |                   ^
+    1770| }
+    1771|
+ ❯ apps/web/tests/turn-tail-actions.e2e.ts:179:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/14]⎯
+
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > web e2e: assistant IconActions wait for the turn to end > applies whole-Turn presentation in compact mode
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > web e2e: assistant IconActions wait for the turn to end > applies whole-Turn presentation in standard mode
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > web e2e: assistant IconActions wait for the turn to end > applies whole-Turn presentation in verbose mode
+TimeoutError: locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByRole('dialog', { name: 'Settings' }).getByText('Work details', { exact: true }).locator('../..').getByRole('button', { name: 'Detailed', exact: true })
+
+ ❯ apps/web/tests/turn-tail-actions.e2e.ts:280:63
+    278|     const dialog = page.getByRole('dialog', { name: 'Settings' })
+    279|     await dialog.getByText('Work details', { exact: true }).locator('.…
+    280|       .getByRole('button', { name: 'Detailed', exact: true }).click()
+       |                                                               ^
+    281|     await page.getByRole('menuitem', { name: label, exact: true }).cli…
+    282|     await page.keyboard.press('Escape')
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/14]⎯
+
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > web e2e: assistant IconActions wait for the turn to end > keeps a focused process member open when the completed reply arrives
+TimeoutError: locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByRole('button', { name: 'Bash Print alpha to stdout' }) to be visible
+
+ ❯ apps/web/tests/turn-tail-actions.e2e.ts:326:16
+    324|     const tool = page.getByRole('button', { name: 'Bash Print alpha to…
+    325|     await expandOwningTurnProcess(page, page.locator('[data-sample="ba…
+    326|     await tool.waitFor({ timeout: 30_000 })
+       |                ^
+    327|     await tool.focus()
+    328|     expect(await tool.evaluate(element => element.ownerDocument.active…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/14]⎯
+
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > keeps copy tooltips hidden during a WebKit touch copy
+ FAIL  apps/web/tests/turn-tail-actions.e2e.ts > keeps copy tooltips hidden during a WebKit touch copy
+Error: browserType.launch: Executable doesn't exist at C:\Users\My PC\AppData\Local\ms-playwright\webkit-2311\Playwright.exe
+╔════════════════════════════════════════════════════════════╗
+║ Looks like Playwright was just installed or updated.       ║
+║ Please run the following command to download new browsers: ║
+║                                                            ║
+║     pnpm exec playwright install                           ║
+║                                                            ║
+║ <3 Playwright Team                                         ║
+╚════════════════════════════════════════════════════════════╝
+ ❯ apps/web/tests/turn-tail-actions.e2e.ts:354:33
+    352| it('keeps copy tooltips hidden during a WebKit touch copy', async () =…
+    353|   const scaffold = await launchWebScaffold({})
+    354|   const browserPromise = webkit.launch()
+       |                                 ^
+    355|   onTestFinished(async () => {
+    356|     try { await (await browserPromise).close() }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/14]⎯
+
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 1 unhandled error during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯ Unhandled Rejection ⎯⎯⎯⎯⎯
+SessionHandleClosedError: session "session-63379c68-0d5b-42b7-a78a-e7e84661077d": flush on a closed handle
+ ❯ JsonlSessionHandle.assertOpen packages/session/session-persistence-jsonl/lib/index.js:269:38
+ ❯ JsonlSessionHandle.run packages/session/session-persistence-jsonl/lib/index.js:262:8
+ ❯ JsonlSessionHandle.flush packages/session/session-persistence-jsonl/lib/index.js:133:15
+ ❯ packages/session/session-persistence-jsonl/lib/index.js:433:19
+ ❯ Proxy.flush packages/core/session/lib/index.js:2050:20
+    2048|    session
+    2049|   ]);
+    2050|   const failure = (await Promise.allSettled(callbacks.map((callback) =…
+       |                    ^
+    2051|    try {
+    2052|     return callback(...callbackArgs);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { sessionId: 'session-63379c68-0d5b-42b7-a78a-e7e84661077d' }
+This error originated in "apps/web/tests/turn-tail-actions.e2e.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The latest test that might've caused the error is "withholds the footer while the turn runs and grants it at turn/end". It might mean one of the following:
+- The error was thrown, while Vitest was running this test.
+- If the error occurred after the test had been completed, this was the last documented test before it was thrown.
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  1 failed (1)
+      Tests  9 failed | 1 passed | 1 skipped (11)
+     Errors  1 error
+   Start at  03:52:40
+   Duration  184.12s (transform 1.43s, setup 0ms, import 2.54s, tests 181.25s, environment 0ms)
+
+[ELIFECYCLE] Command failed with exit code 1.

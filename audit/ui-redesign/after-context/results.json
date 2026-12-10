@@ -1,0 +1,104 @@
+{
+  "at": "2026-11-21T13:00:23.850Z",
+  "head": "f0b9e6c093ede44e7a50a005cb717a81311a7a02",
+  "results": [
+    {
+      "name": "Host boots with workspace plugin mounted",
+      "ok": true
+    },
+    {
+      "name": "Product title is AXIOREN",
+      "ok": true
+    },
+    {
+      "name": "Orchestrate workspace opens with all seven tabs",
+      "ok": true
+    },
+    {
+      "name": "Overview renders before any click",
+      "ok": true
+    },
+    {
+      "name": "Overview renders in light theme",
+      "ok": true
+    },
+    {
+      "name": "At least one executor/app card present on Apps tab",
+      "ok": true
+    },
+    {
+      "name": "Clicking executor card opens ExecutorDetail panel (dark)",
+      "ok": true
+    },
+    {
+      "name": "Clicking executor card opens ExecutorDetail panel (light)",
+      "ok": true
+    },
+    {
+      "name": "Closing executor detail returns to overview",
+      "ok": true
+    },
+    {
+      "name": "At least one goal title visible on Board tab",
+      "ok": true
+    },
+    {
+      "name": "Clicking goal title opens GoalSummary panel (dark)",
+      "ok": true
+    },
+    {
+      "name": "Clicking goal title opens GoalSummary panel (light)",
+      "ok": true
+    },
+    {
+      "name": "Closing goal summary returns to overview",
+      "ok": true
+    },
+    {
+      "name": "At least one task row visible on Review tab",
+      "ok": true
+    },
+    {
+      "name": "Clicking task row opens TaskDetail panel (dark)",
+      "ok": true
+    },
+    {
+      "name": "Clicking task row opens TaskDetail panel (light)",
+      "ok": true
+    },
+    {
+      "name": "Closing task detail returns to overview",
+      "ok": true
+    },
+    {
+      "name": "At least one recent goal button visible in overview",
+      "ok": true
+    },
+    {
+      "name": "Clicking recent goal in overview opens GoalSummary (dark)",
+      "ok": true
+    },
+    {
+      "name": "Clicking recent goal in overview opens GoalSummary (light)",
+      "ok": true
+    },
+    {
+      "name": "Closing overview goal click returns to overview",
+      "ok": true
+    },
+    {
+      "name": "Inspector is back at overview after all interactions",
+      "ok": true
+    },
+    {
+      "name": "No browser console errors",
+      "ok": true
+    },
+    {
+      "name": "No failed HTTP responses",
+      "ok": true
+    }
+  ],
+  "errors": [],
+  "network": []
+}

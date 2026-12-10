@@ -1,0 +1,24 @@
+{
+  "at": "2026-11-20T21:07:00.482Z",
+  "message": "TimeoutError: locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('option').first()\u001b[22m\n",
+  "results": [
+    {
+      "name": "Host boots with the workspace plugin mounted",
+      "ok": true
+    },
+    {
+      "name": "Inspector collapses on demand",
+      "ok": true
+    },
+    {
+      "name": "Inspector reopens",
+      "ok": true
+    },
+    {
+      "name": "Narrow layout stacks the inspector under the main column",
+      "ok": true
+    }
+  ],
+  "errors": [],
+  "network": []
+}

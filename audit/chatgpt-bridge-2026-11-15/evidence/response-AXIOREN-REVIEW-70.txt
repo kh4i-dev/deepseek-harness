@@ -1,0 +1,240 @@
+AXIOREN-REVIEW-70 — Agents Tab · Dark Theme
+
+Round 36/150 · Đánh giá từ screenshot thực tế, chưa kiểm chứng DOM hoặc runtime
+
+Điểm UX tổng thể
+
+5.4/10
+
+Verdict
+
+CONDITIONAL
+
+Dark theme phù hợp với AXIOREN về mặt phong cách, nhưng màn Agents vẫn chưa thể hiện tốt chức năng quản lý agent. Các vấn đề cấu trúc ở REVIEW-69 còn nguyên, trong khi độ tương phản của metadata giảm so với light theme.
+
+1. Chấm điểm chi tiết
+
+Tiêu chí
+
+	
+
+Điểm
+
+
+
+
+Visual hierarchy
+
+	
+
+5.8
+
+
+
+
+Clarity
+
+	
+
+5.4
+
+
+
+
+Information density
+
+	
+
+4.5
+
+
+
+
+Navigation
+
+	
+
+6.5
+
+
+
+
+Contrast & readability
+
+	
+
+5.2
+
+
+
+
+Actionability
+
+	
+
+4.0
+
+2. So sánh Dark và Light
+
+Yếu tố
+
+	
+
+Light (69)
+
+	
+
+Dark (70)
+
+
+
+
+Tổng thể
+
+	
+
+5.7/10
+
+	
+
+5.4/10
+
+
+
+
+Thẩm mỹ
+
+	
+
+Sạch, trung tính
+
+	
+
+Đồng bộ hơn với developer tools
+
+
+
+
+Metadata
+
+	
+
+Dễ nhìn hơn
+
+	
+
+Quá nhỏ, độ tương phản yếu
+
+
+
+
+Empty state
+
+	
+
+Đọc được
+
+	
+
+Tiêu đề rõ, mô tả tương đối nhạt
+
+
+
+
+Khả năng thao tác
+
+	
+
+Thiếu CTA
+
+	
+
+Vẫn thiếu CTA
+
+Dark đẹp về cảm giác, Light tốt hơn về khả năng đọc. Vấn đề chính không nằm ở màu nền mà ở phân cấp nội dung và thiếu hành động hữu ích.
+
+3. Những vấn đề quan sát được
+
+P0 — Không có hành động tiếp theo. Người dùng thấy “Chưa có trao đổi giữa các agent” và “chưa có member nào”, nhưng không có nút đến Work hoặc Apps. Đây vẫn là màn hình đọc trạng thái, không phải màn hình quản lý.
+
+P0 — Nội dung kỹ thuật xuất hiện sai cấp. Chuỗi projection-v1+EXECUTORS catalog, Shared Agent Board GATE 3 và mô tả nguồn event nên nằm trong Diagnostics hoặc tooltip, không phải nội dung nổi bật của Agents.
+
+P1 — Hai khái niệm bị trộn lẫn. Agent Exchanges thể hiện lịch sử tương tác có cấu trúc; Executor Members thể hiện nguồn thực thi. Cần hai heading riêng, mô tả rõ sự khác biệt. Không nên gọi executor là agent đang hoạt động nếu runtime không xác nhận điều đó.
+
+P1 — Khả năng đọc trong Dark Mode. Dòng metadata trên cùng nhỏ và nhạt; đường viền các khối empty state yếu. Nên kiểm tra tương phản WCAG AA: ít nhất 4.5:1 cho văn bản thông thường và 3:1 cho các thành phần UI cần nhận diện.
+
+P1 — Không gian làm việc chưa tận dụng. Toàn bộ thông tin tập trung ở 1/4 phía trên màn hình. Khi có dữ liệu, nên dùng phần còn lại cho danh sách agent/executor, nhiệm vụ được giao, trạng thái, hoạt động gần nhất và Inspector.
+
+4. Hướng sửa đề xuất cho coding agent
+
+Ưu tiên
+
+	
+
+Acceptance
+
+
+
+
+P0
+
+	
+
+Empty state có nút Go to Work, điều hướng thật
+
+
+
+
+P0
+
+	
+
+Tách rõ Agent Activity và Available Executors
+
+
+
+
+P1
+
+	
+
+Ẩn metadata nội bộ khỏi nội dung chính
+
+
+
+
+P1
+
+	
+
+Cải thiện font, contrast và focus ring
+
+
+
+
+P1
+
+	
+
+Khi có dữ liệu thật: chọn agent/executor mở Inspector
+
+
+
+
+P1
+
+	
+
+Nghiệm thu bằng một goal thực có executor và lifecycle events, cả Light/Dark
+
+Không tạo agent giả, exchanges giả hoặc trạng thái hoạt động giả để làm giao diện có vẻ đầy đặn.
+
+5. So với VS Code / Cursor và các developer tools
+
+AXIOREN có thanh điều hướng tương đối ổn và nền giao diện nhất quán. Nhưng so với các công cụ lập trình trưởng thành, tab Agents thiếu ba khả năng quan trọng: nhìn thấy đối tượng đang hoạt động, hiểu đối tượng đang làm gì, và đi đến hành động liên quan.
+
+Screenshot này chỉ chứng minh empty state; chưa thể kết luận khả năng quản lý agent khi hệ thống có dữ liệu thật.
+
+Kết luận REVIEW-70: 5.4/10 — CONDITIONAL, thấp hơn REVIEW-69 (5.7/10).
+
+Có thể tiếp tục REVIEW-71 (Replay Light), nhưng không nên dùng thêm hàng chục vòng đánh giá screenshot trống giống nhau để hướng tới 9.5/10. Nên chuyển sang một lượt sửa UX theo nhóm, sau đó kiểm chứng bằng Playwright với goal/agent/executor thực, có sự kiện và tương tác thật.

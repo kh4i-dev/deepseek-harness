@@ -1,0 +1,1695 @@
+{
+  "schema": "axioren.mission-control.acceptance/v1",
+  "startedAt": "2026-11-15T13:58:32.842Z",
+  "finishedAt": "2026-11-15T13:58:50.563Z",
+  "runner": {
+    "file": "extensions/mission-control/test/acceptance/run-acceptance.mjs",
+    "argv": [
+      "--out=audit/mc-final"
+    ]
+  },
+  "environment": {
+    "node": "v24.22.1",
+    "platform": "win32-x64",
+    "osRelease": "10.0.26200",
+    "hostname": "G14-2024",
+    "cpuCount": 16
+  },
+  "target": {
+    "extension": "extensions/mission-control",
+    "branch": "master",
+    "baseCommit": "a118b0a11147f88ee9f44a97a8202f54ecc04ccd",
+    "worktree": "E:/Workspace/Projects/Axioren"
+  },
+  "limitations": [
+    "Mission Control được mount qua đúng seam sản phẩm (Cordis apply(ctx) trong src/index.js) trong process con riêng; chưa boot toàn bộ DSH host vì worktree này không có node_modules/build artifacts.",
+    "Command plane (dispatch theo requestId, owner contention, fencing token, handoff theo heartbeat) chưa tồn tại trong backend — các mục đó ghi BLOCKED, không dùng mock để lấy PASS.",
+    "API.md do Integrator cung cấp chưa có trong worktree tại thời điểm viết; hợp đồng được đọc từ src/index.js, src/observe.js và src/panel.html."
+  ],
+  "cases": [
+    {
+      "id": "01-auth-fences",
+      "title": "Auth/Origin/Host lạ và command không được phép bị chặn trước side effect",
+      "kind": "runtime",
+      "covers": [
+        "auth-missing",
+        "auth-wrong",
+        "origin-foreign",
+        "host-foreign",
+        "cross-site",
+        "command-not-allowed"
+      ],
+      "status": "PASS",
+      "counts": {
+        "pass": 27,
+        "fail": 0,
+        "blocked": 0,
+        "skip": 0
+      },
+      "startedAt": "2026-11-15T13:58:33.056Z",
+      "elapsedMs": 2500,
+      "checks": [
+        {
+          "name": "GET /api/observe không token => 401",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.008Z"
+        },
+        {
+          "name": "body lỗi auth chỉ nêu rule, không lộ dữ liệu task",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.008Z"
+        },
+        {
+          "name": "401 vẫn no-store",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.008Z"
+        },
+        {
+          "name": "401 không chứa projection/task",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.008Z"
+        },
+        {
+          "name": "token sai => 401",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.010Z"
+        },
+        {
+          "name": "thiếu scheme Bearer => 401",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.011Z"
+        },
+        {
+          "name": "Origin lạ => 403",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.013Z"
+        },
+        {
+          "name": "rule bị từ chối là origin",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.013Z"
+        },
+        {
+          "name": "Sec-Fetch-Site cross-site => 403",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.014Z"
+        },
+        {
+          "name": "rule bị từ chối là cross-site",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.014Z"
+        },
+        {
+          "name": "Host không loopback (DNS rebinding) => 403",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.019Z"
+        },
+        {
+          "name": "rule bị từ chối là host-loopback",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.019Z"
+        },
+        {
+          "name": "Origin đúng profile => 200",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.734Z"
+        },
+        {
+          "name": "dữ liệu quan sát đánh dấu read-only",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.734Z"
+        },
+        {
+          "name": "đường dẫn lạ => 404",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.736Z"
+        },
+        {
+          "name": "POST khi có token => 405",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.737Z"
+        },
+        {
+          "name": "405 nêu rõ không dispatch",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.737Z"
+        },
+        {
+          "name": "405 quảng cáo đúng method cho phép",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.737Z"
+        },
+        {
+          "name": "POST không token bị chặn ở auth trước (401)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.739Z"
+        },
+        {
+          "name": "PUT khi có token => 405",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.740Z"
+        },
+        {
+          "name": "trang panel không phục vụ cho Host lạ",
+          "status": "pass",
+          "detail": {
+            "status": 403
+          },
+          "at": "2026-11-15T13:58:34.742Z"
+        },
+        {
+          "name": "trang panel phục vụ ở Host loopback",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.743Z"
+        },
+        {
+          "name": "panel không nhúng token",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.743Z"
+        },
+        {
+          "name": "panel có CSP chặn frame",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.743Z"
+        },
+        {
+          "name": "chuỗi request bị chặn không đổi byte nào trong repo/evidence/journal",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.879Z"
+        },
+        {
+          "name": "trạng thái Git của repo không đổi (không có file rác được tạo)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.879Z"
+        },
+        {
+          "name": "repo kiểm chứng vẫn sạch sau loạt request",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:34.879Z"
+        }
+      ],
+      "evidence": {
+        "statuses": {
+          "unauthenticated": 401,
+          "wrongToken": 401,
+          "foreignOrigin": 403,
+          "crossSite": 403,
+          "foreignHost": 403,
+          "postWithToken": 405,
+          "putWithToken": 405,
+          "unknownPath": 404
+        },
+        "origin": "http://127.0.0.1:50341",
+        "descendants-after-dispose": []
+      },
+      "artifacts": [],
+      "scratch": {
+        "root": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-01-auth-fenc-HdQO8S",
+        "cleaned": true
+      }
+    },
+    {
+      "id": "02-command-plane-absent",
+      "title": "Command plane (requestId/owner/fencing/handoff) chưa tồn tại — BLOCKED có bằng chứng",
+      "kind": "runtime",
+      "covers": [
+        "request-id-dedupe",
+        "owner-contention",
+        "fencing-token",
+        "heartbeat-handoff"
+      ],
+      "status": "PARTIAL",
+      "counts": {
+        "pass": 6,
+        "fail": 0,
+        "blocked": 4,
+        "skip": 0
+      },
+      "startedAt": "2026-11-15T13:58:35.562Z",
+      "elapsedMs": 1407,
+      "checks": [
+        {
+          "name": "mọi đường command/lease/handoff đều bị từ chối (405 khi có token, 404 khi GET)",
+          "status": "pass",
+          "detail": {
+            "/api/dispatch": {
+              "post": 405,
+              "get": 404,
+              "postError": "Command adapter unavailable; no action dispatched"
+            },
+            "/api/command": {
+              "post": 405,
+              "get": 404,
+              "postError": "Command adapter unavailable; no action dispatched"
+            },
+            "/api/tasks": {
+              "post": 405,
+              "get": 404,
+              "postError": "Command adapter unavailable; no action dispatched"
+            },
+            "/api/lease": {
+              "post": 405,
+              "get": 404,
+              "postError": "Command adapter unavailable; no action dispatched"
+            },
+            "/api/handoff": {
+              "post": 405,
+              "get": 404,
+              "postError": "Command adapter unavailable; no action dispatched"
+            }
+          },
+          "at": "2026-11-15T13:58:36.338Z"
+        },
+        {
+          "name": "observation tự khai read-only",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:36.958Z"
+        },
+        {
+          "name": "không có trường owner/lease/fencingToken trong task projection",
+          "status": "pass",
+          "detail": {
+            "taskKeys": [
+              "taskId",
+              "goalId",
+              "name",
+              "kind",
+              "status",
+              "statusReason",
+              "verdict",
+              "dependencies",
+              "executor",
+              "attempts",
+              "review",
+              "recovery",
+              "usage",
+              "verify",
+              "hubSubtasks",
+              "gates"
+            ]
+          },
+          "at": "2026-11-15T13:58:36.958Z"
+        },
+        {
+          "name": "không có heartbeat thật (null = UNKNOWN, không bịa)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:36.958Z"
+        },
+        {
+          "name": "trạng thái worker khai UNKNOWN thay vì đoán",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:36.958Z"
+        },
+        {
+          "name": "message 405 nói rõ chưa có command adapter",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:36.958Z"
+        },
+        {
+          "name": "RequestId trùng không dispatch hai lần",
+          "status": "blocked",
+          "detail": "Không có endpoint dispatch nào (POST /api/dispatch,/api/command,/api/tasks đều 405 \"Command adapter unavailable; no action dispatched\"). Không thể kiểm chứng dedupe requestId ở runtime; không thay bằng mock.",
+          "at": "2026-11-15T13:58:36.958Z"
+        },
+        {
+          "name": "Hai owner tranh cùng task: writer thứ hai bị từ chối",
+          "status": "blocked",
+          "detail": "Không có endpoint assign/claim/owner; task projection không có trường owner. Không có bề mặt để tranh chấp.",
+          "at": "2026-11-15T13:58:36.958Z"
+        },
+        {
+          "name": "Fencing token cũ không được ghi hoặc chuyển trạng thái",
+          "status": "blocked",
+          "detail": "Không có đường ghi trạng thái (mọi method khác GET đều 405) và payload không có fencingToken; không có gì để so token cũ/mới.",
+          "at": "2026-11-15T13:58:36.958Z"
+        },
+        {
+          "name": "Worker mất heartbeat/stop: handoff bị chặn tới khi xác minh ngừng ghi",
+          "status": "blocked",
+          "detail": "Heartbeat luôn null (process tồn tại ≠ heartbeat) và không có endpoint handoff. Không thể kiểm chứng điều kiện chặn handoff.",
+          "at": "2026-11-15T13:58:36.958Z"
+        }
+      ],
+      "evidence": {
+        "commandEndpointProbes": {
+          "/api/dispatch": {
+            "post": 405,
+            "get": 404,
+            "postError": "Command adapter unavailable; no action dispatched"
+          },
+          "/api/command": {
+            "post": 405,
+            "get": 404,
+            "postError": "Command adapter unavailable; no action dispatched"
+          },
+          "/api/tasks": {
+            "post": 405,
+            "get": 404,
+            "postError": "Command adapter unavailable; no action dispatched"
+          },
+          "/api/lease": {
+            "post": 405,
+            "get": 404,
+            "postError": "Command adapter unavailable; no action dispatched"
+          },
+          "/api/handoff": {
+            "post": 405,
+            "get": 404,
+            "postError": "Command adapter unavailable; no action dispatched"
+          }
+        },
+        "observationContract": {
+          "topLevelKeys": [
+            "errors",
+            "evidence",
+            "fleet",
+            "integration",
+            "observedAt",
+            "readOnly",
+            "registry",
+            "worktrees"
+          ],
+          "taskKeys": [
+            "taskId",
+            "goalId",
+            "name",
+            "kind",
+            "status",
+            "statusReason",
+            "verdict",
+            "dependencies",
+            "executor",
+            "attempts",
+            "review",
+            "recovery",
+            "usage",
+            "verify",
+            "hubSubtasks",
+            "gates"
+          ],
+          "fleetKeys": [
+            "worker",
+            "processes",
+            "availability",
+            "status",
+            "model",
+            "quota",
+            "heartbeat"
+          ],
+          "heartbeatValues": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "taskStatuses": [
+            "running",
+            "accepted",
+            "done"
+          ]
+        }
+      },
+      "artifacts": [],
+      "scratch": {
+        "root": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-02-command-p-d2i6k0",
+        "cleaned": true
+      }
+    },
+    {
+      "id": "06-restart-no-duplicate",
+      "title": "Restart/reconnect không tạo task hoặc dispatch trùng",
+      "kind": "runtime",
+      "covers": [
+        "restart-idempotent",
+        "no-duplicate-task",
+        "no-duplicate-dispatch"
+      ],
+      "status": "PARTIAL",
+      "counts": {
+        "pass": 12,
+        "fail": 0,
+        "blocked": 1,
+        "skip": 0
+      },
+      "startedAt": "2026-11-15T13:58:36.975Z",
+      "elapsedMs": 2274,
+      "checks": [
+        {
+          "name": "lần chạy đầu quan sát được",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:38.361Z"
+        },
+        {
+          "name": "lần chạy đầu thấy đủ 3 task",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:38.361Z"
+        },
+        {
+          "name": "lần chạy đầu thấy registry từ journal cấu hình",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:38.361Z"
+        },
+        {
+          "name": "listener cũ đã đóng sau khi dừng (không còn cổng mồ côi)",
+          "status": "pass",
+          "detail": {
+            "status": null,
+            "error": "ECONNREFUSED"
+          },
+          "at": "2026-11-15T13:58:38.376Z"
+        },
+        {
+          "name": "sau restart vẫn quan sát được",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:39.233Z"
+        },
+        {
+          "name": "tập task sau restart trùng khít lần đầu",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:39.233Z"
+        },
+        {
+          "name": "eventSeq của projection không tăng sau restart",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:39.233Z"
+        },
+        {
+          "name": "số goal không tăng sau restart",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:39.233Z"
+        },
+        {
+          "name": "journal giữ nguyên byte-for-byte sau restart",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:39.234Z"
+        },
+        {
+          "name": "không có bản ghi event nào được thêm",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:39.234Z"
+        },
+        {
+          "name": "restart cấp port mới (không tái sử dụng listener cũ đang treo)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:39.234Z"
+        },
+        {
+          "name": "sau restart vẫn không có đường dispatch",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:39.236Z"
+        },
+        {
+          "name": "RequestId trùng không dispatch hai lần",
+          "status": "blocked",
+          "detail": "Backend Mission Control chưa có command plane (POST chỉ trả 405 \"Command adapter unavailable; no action dispatched\") — không thể kiểm chứng dedupe theo requestId ở runtime; xem case 02.",
+          "at": "2026-11-15T13:58:39.236Z"
+        }
+      ],
+      "evidence": {
+        "journal": {
+          "path": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-06-restart-n-UXdiZd\\journal\\events.jsonl",
+          "sha256": "4c4a3330a6a75d637fc55eb2bfe229186976e614bc74f537818faa763c4c1b7b",
+          "bytes": 1218,
+          "lines": 2
+        },
+        "taskIds": [
+          "task-acceptance-done",
+          "task-acceptance-queued",
+          "task-acceptance-running"
+        ],
+        "ports": {
+          "first": 50367,
+          "second": 62940
+        },
+        "postAfterRestart": {
+          "status": 405,
+          "error": "Command adapter unavailable; no action dispatched"
+        }
+      },
+      "artifacts": [],
+      "scratch": {
+        "root": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-06-restart-n-UXdiZd",
+        "cleaned": true
+      }
+    },
+    {
+      "id": "07-corrupt-receipt",
+      "title": "Một receipt JSON hỏng không làm mất các receipt hợp lệ",
+      "kind": "runtime",
+      "covers": [
+        "receipt-isolation"
+      ],
+      "status": "PASS",
+      "counts": {
+        "pass": 10,
+        "fail": 0,
+        "blocked": 0,
+        "skip": 0
+      },
+      "startedAt": "2026-11-15T13:58:39.255Z",
+      "elapsedMs": 1384,
+      "checks": [
+        {
+          "name": "quan sát vẫn thành công dù có receipt hỏng",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:40.628Z"
+        },
+        {
+          "name": "chỉ trả các receipt đọc được",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:40.628Z"
+        },
+        {
+          "name": "receipt hỏng không nằm trong danh sách hợp lệ",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:40.628Z"
+        },
+        {
+          "name": "receipt đọc được giữ nguyên nội dung",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:40.628Z"
+        },
+        {
+          "name": "receipt thứ hai cũng còn nguyên",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:40.628Z"
+        },
+        {
+          "name": "lỗi được báo theo đúng filename của receipt hỏng",
+          "status": "pass",
+          "detail": {
+            "errors": [
+              {
+                "source": "evidence/broken.json",
+                "message": "Unexpected end of JSON input"
+              }
+            ]
+          },
+          "at": "2026-11-15T13:58:40.628Z"
+        },
+        {
+          "name": "thông điệp lỗi nêu nguyên nhân parse",
+          "status": "pass",
+          "detail": {
+            "message": "Unexpected end of JSON input"
+          },
+          "at": "2026-11-15T13:58:40.628Z"
+        },
+        {
+          "name": "file không khớp filter (.txt) không sinh lỗi nhiễu",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:40.628Z"
+        },
+        {
+          "name": "file hoa không khớp filter không bị đọc",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:40.628Z"
+        },
+        {
+          "name": "đúng một lỗi receipt được báo",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:40.628Z"
+        }
+      ],
+      "evidence": {
+        "evidenceNames": [
+          "probe-one.json",
+          "probe-two.json"
+        ],
+        "errors": [
+          {
+            "source": "evidence/broken.json",
+            "message": "Unexpected end of JSON input"
+          }
+        ]
+      },
+      "artifacts": [],
+      "scratch": {
+        "root": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-07-corrupt-r-mxUywT",
+        "cleaned": true
+      }
+    },
+    {
+      "id": "08-unload-observe",
+      "title": "Unload khi đang observe chờ child process và listener đóng, không mồ côi",
+      "kind": "runtime",
+      "covers": [
+        "unload-waits-children",
+        "no-orphan-process",
+        "listener-closed"
+      ],
+      "status": "PASS",
+      "counts": {
+        "pass": 12,
+        "fail": 0,
+        "blocked": 0,
+        "skip": 0
+      },
+      "startedAt": "2026-11-15T13:58:40.646Z",
+      "elapsedMs": 2214,
+      "checks": [
+        {
+          "name": "fixture child đang sống trước khi abort",
+          "status": "pass",
+          "detail": {
+            "childPid": 33772
+          },
+          "at": "2026-11-15T13:58:41.231Z"
+        },
+        {
+          "name": "abort làm lời gọi kết thúc bằng lỗi (không treo)",
+          "status": "pass",
+          "detail": {
+            "error": "AbortError"
+          },
+          "at": "2026-11-15T13:58:41.237Z"
+        },
+        {
+          "name": "tại thời điểm promise kết thúc, child process đã chết",
+          "status": "pass",
+          "detail": {
+            "childPid": 33772,
+            "aliveAtSettle": false
+          },
+          "at": "2026-11-15T13:58:41.237Z"
+        },
+        {
+          "name": "không để child process mồ côi sau khi đóng",
+          "status": "pass",
+          "detail": {
+            "childPid": 33772
+          },
+          "at": "2026-11-15T13:58:41.237Z"
+        },
+        {
+          "name": "A. runObservationCommand không kết thúc trước khi child process đóng",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:41.237Z"
+        },
+        {
+          "name": "dispose không kết thúc khi child process quan sát còn sống",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:42.212Z"
+        },
+        {
+          "name": "host thoát sạch (exit code 0) sau dispose",
+          "status": "pass",
+          "detail": {
+            "disposeMs": 0,
+            "totalMs": 11,
+            "exitCode": 0
+          },
+          "at": "2026-11-15T13:58:42.223Z"
+        },
+        {
+          "name": "request đang bay không nhận dữ liệu live sau khi runtime dừng",
+          "status": "pass",
+          "detail": {
+            "status": 200,
+            "error": null,
+            "errorBody": null
+          },
+          "at": "2026-11-15T13:58:42.223Z"
+        },
+        {
+          "name": "không còn child process nào sống sau dispose",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:42.223Z"
+        },
+        {
+          "name": "không còn descendant nào của host sau khi thoát",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:42.859Z"
+        },
+        {
+          "name": "listener đã đóng: không nhận request mới",
+          "status": "pass",
+          "detail": {
+            "status": null,
+            "error": "ECONNREFUSED"
+          },
+          "at": "2026-11-15T13:58:42.860Z"
+        },
+        {
+          "name": "B. dispose khi /api/observe đang chạy chờ child process và đóng listener",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:42.860Z"
+        }
+      ],
+      "evidence": {
+        "observationCommand": {
+          "childPid": 33772,
+          "abortToSettleMs": 6,
+          "aliveAtSettle": false
+        },
+        "childrenDuringObserve": [
+          {
+            "pid": 11928,
+            "parentPid": 30900,
+            "name": "pwsh.exe"
+          }
+        ],
+        "dispose": {
+          "disposeMs": 0,
+          "totalMs": 11,
+          "exitCode": 0
+        },
+        "inflightResponse": {
+          "status": 200,
+          "elapsedMs": 640,
+          "error": null
+        }
+      },
+      "artifacts": [],
+      "scratch": {
+        "root": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-08-unload-ob-qSM8i0",
+        "cleaned": true
+      }
+    },
+    {
+      "id": "09-journal-ambiguous",
+      "title": "Journal thiếu dòng cuối / lệch seq / JSON hỏng thì registry fail-closed",
+      "kind": "runtime",
+      "covers": [
+        "journal-fail-closed",
+        "no-fabricated-tasks"
+      ],
+      "status": "PASS",
+      "counts": {
+        "pass": 27,
+        "fail": 0,
+        "blocked": 0,
+        "skip": 0
+      },
+      "startedAt": "2026-11-15T13:58:42.866Z",
+      "elapsedMs": 4931,
+      "checks": [
+        {
+          "name": "[valid] API vẫn trả observation (không sập)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:44.246Z"
+        },
+        {
+          "name": "[valid] registry đọc được",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:44.246Z"
+        },
+        {
+          "name": "[valid] số task không bị bịa thêm",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:44.246Z"
+        },
+        {
+          "name": "[incomplete-append] API vẫn trả observation (không sập)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:45.157Z"
+        },
+        {
+          "name": "[incomplete-append] registry là null (fail-closed)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:45.157Z"
+        },
+        {
+          "name": "[incomplete-append] có lỗi registry tường minh",
+          "status": "pass",
+          "detail": {
+            "errors": [
+              {
+                "source": "registry",
+                "message": "Journal append is incomplete; retry observation"
+              }
+            ]
+          },
+          "at": "2026-11-15T13:58:45.157Z"
+        },
+        {
+          "name": "[incomplete-append] thông điệp khớp loại lỗi",
+          "status": "pass",
+          "detail": {
+            "message": "Journal append is incomplete; retry observation"
+          },
+          "at": "2026-11-15T13:58:45.157Z"
+        },
+        {
+          "name": "[incomplete-append] không trả task nào thay cho registry",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:45.157Z"
+        },
+        {
+          "name": "[incomplete-append] nguồn độc lập (fleet) vẫn có mặt",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:45.157Z"
+        },
+        {
+          "name": "[sequence-gap] API vẫn trả observation (không sập)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:46.023Z"
+        },
+        {
+          "name": "[sequence-gap] registry là null (fail-closed)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:46.023Z"
+        },
+        {
+          "name": "[sequence-gap] có lỗi registry tường minh",
+          "status": "pass",
+          "detail": {
+            "errors": [
+              {
+                "source": "registry",
+                "message": "Journal sequence is ambiguous"
+              }
+            ]
+          },
+          "at": "2026-11-15T13:58:46.023Z"
+        },
+        {
+          "name": "[sequence-gap] thông điệp khớp loại lỗi",
+          "status": "pass",
+          "detail": {
+            "message": "Journal sequence is ambiguous"
+          },
+          "at": "2026-11-15T13:58:46.023Z"
+        },
+        {
+          "name": "[sequence-gap] không trả task nào thay cho registry",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:46.023Z"
+        },
+        {
+          "name": "[sequence-gap] nguồn độc lập (fleet) vẫn có mặt",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:46.023Z"
+        },
+        {
+          "name": "[duplicate-sequence] API vẫn trả observation (không sập)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:46.924Z"
+        },
+        {
+          "name": "[duplicate-sequence] registry là null (fail-closed)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:46.924Z"
+        },
+        {
+          "name": "[duplicate-sequence] có lỗi registry tường minh",
+          "status": "pass",
+          "detail": {
+            "errors": [
+              {
+                "source": "registry",
+                "message": "Journal sequence is ambiguous"
+              }
+            ]
+          },
+          "at": "2026-11-15T13:58:46.924Z"
+        },
+        {
+          "name": "[duplicate-sequence] thông điệp khớp loại lỗi",
+          "status": "pass",
+          "detail": {
+            "message": "Journal sequence is ambiguous"
+          },
+          "at": "2026-11-15T13:58:46.924Z"
+        },
+        {
+          "name": "[duplicate-sequence] không trả task nào thay cho registry",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:46.924Z"
+        },
+        {
+          "name": "[duplicate-sequence] nguồn độc lập (fleet) vẫn có mặt",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:46.924Z"
+        },
+        {
+          "name": "[invalid-json] API vẫn trả observation (không sập)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:47.786Z"
+        },
+        {
+          "name": "[invalid-json] registry là null (fail-closed)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:47.786Z"
+        },
+        {
+          "name": "[invalid-json] có lỗi registry tường minh",
+          "status": "pass",
+          "detail": {
+            "errors": [
+              {
+                "source": "registry",
+                "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+              }
+            ]
+          },
+          "at": "2026-11-15T13:58:47.786Z"
+        },
+        {
+          "name": "[invalid-json] thông điệp khớp loại lỗi",
+          "status": "pass",
+          "detail": {
+            "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+          },
+          "at": "2026-11-15T13:58:47.786Z"
+        },
+        {
+          "name": "[invalid-json] không trả task nào thay cho registry",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:47.786Z"
+        },
+        {
+          "name": "[invalid-json] nguồn độc lập (fleet) vẫn có mặt",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:47.786Z"
+        }
+      ],
+      "evidence": {
+        "variants": {
+          "valid": {
+            "status": 200,
+            "registry": {
+              "source": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-09-journal-a-9uaC6H\\journal\\events-valid.jsonl",
+              "projection": {
+                "version": 1,
+                "source": "events.jsonl",
+                "generatedAt": "2026-11-15T13:58:43.670Z",
+                "eventSeq": 2,
+                "eventCount": 2,
+                "goals": [
+                  {
+                    "goalId": "goal-acceptance-1",
+                    "text": "goal acceptance",
+                    "createdAt": "2026-11-15T10:00:00.000Z",
+                    "verdict": null,
+                    "verdictAt": null,
+                    "taskCount": 3,
+                    "tasks": [
+                      "task-acceptance-running",
+                      "task-acceptance-queued",
+                      "task-acceptance-done"
+                    ],
+                    "verdictIssueCount": 0
+                  }
+                ],
+                "tasks": [
+                  {
+                    "taskId": "task-acceptance-running",
+                    "goalId": "goal-acceptance-1",
+                    "name": "running-task",
+                    "kind": "code",
+                    "status": "running",
+                    "statusReason": null,
+                    "verdict": null,
+                    "dependencies": [],
+                    "executor": {
+                      "id": "dsh-agent-loop",
+                      "identity": {
+                        "kind": "dsh",
+                        "pid": null,
+                        "spawnCount": 0,
+                        "patchFile": null
+                      }
+                    },
+                    "attempts": {
+                      "count": null,
+                      "max": null,
+                      "dispatchCount": 1,
+                      "spawnCount": 0
+                    },
+                    "review": {
+                      "reviewer": null,
+                      "verdict": null,
+                      "blockers": [],
+                      "repairCount": 0,
+                      "maxRepairs": null,
+                      "repairsUsed": 0,
+                      "history": []
+                    },
+                    "recovery": {
+                      "interruptedCount": 0,
+                      "recoveringCount": 0,
+                      "reconcileCount": 0,
+                      "lastReconcileCause": null,
+                      "recovered": false
+                    },
+                    "usage": {
+                      "tokenBudget": null,
+                      "usedTokens": null,
+                      "tokensUnknown": true
+                    },
+                    "verify": {
+                      "source": null,
+                      "passed": null,
+                      "ranAt": null
+                    },
+                    "hubSubtasks": null,
+                    "gates": {
+                      "isolation": {
+                        "blocked": false,
+                        "code": null,
+                        "at": null
+                      },
+                      "permission": {
+                        "blocked": false,
+                        "decision": null,
+                        "at": null
+                      }
+                    }
+                  },
+                  {
+                    "taskId": "task-acceptance-queued",
+                    "goalId": "goal-acceptance-1",
+                    "name": "queued-task",
+                    "kind": "code",
+                    "status": "accepted",
+                    "statusReason": null,
+                    "verdict": null,
+                    "dependencies": [],
+                    "executor": {
+                      "id": "dsh-agent-loop",
+                      "identity": {
+                        "kind": "dsh",
+                        "pid": null,
+                        "spawnCount": 0,
+                        "patchFile": null
+                      }
+                    },
+                    "attempts": {
+                      "count": 0,
+                      "max": null,
+                      "dispatchCount": 0,
+                      "spawnCount": 0
+                    },
+                    "review": {
+                      "reviewer": null,
+                      "verdict": null,
+                      "blockers": [],
+                      "repairCount": 0,
+                      "maxRepairs": null,
+                      "repairsUsed": 0,
+                      "history": []
+                    },
+                    "recovery": {
+                      "interruptedCount": 0,
+                      "recoveringCount": 0,
+                      "reconcileCount": 0,
+                      "lastReconcileCause": null,
+                      "recovered": false
+                    },
+                    "usage": {
+                      "tokenBudget": null,
+                      "usedTokens": null,
+                      "tokensUnknown": true
+                    },
+                    "verify": {
+                      "source": null,
+                      "passed": null,
+                      "ranAt": null
+                    },
+                    "hubSubtasks": null,
+                    "gates": {
+                      "isolation": {
+                        "blocked": false,
+                        "code": null,
+                        "at": null
+                      },
+                      "permission": {
+                        "blocked": false,
+                        "decision": null,
+                        "at": null
+                      }
+                    }
+                  },
+                  {
+                    "taskId": "task-acceptance-done",
+                    "goalId": "goal-acceptance-1",
+                    "name": "done-task",
+                    "kind": "review",
+                    "status": "done",
+                    "statusReason": null,
+                    "verdict": null,
+                    "dependencies": [],
+                    "executor": {
+                      "id": "hub-orchestrator",
+                      "identity": {
+                        "kind": "hub",
+                        "hubTaskId": null,
+                        "runId": null,
+                        "admissionKey": "goal-acceptance-1:done-task"
+                      }
+                    },
+                    "attempts": {
+                      "count": 0,
+                      "max": null,
+                      "dispatchCount": 0,
+                      "spawnCount": 0
+                    },
+                    "review": {
+                      "reviewer": null,
+                      "verdict": null,
+                      "blockers": [],
+                      "repairCount": 0,
+                      "maxRepairs": null,
+                      "repairsUsed": 0,
+                      "history": []
+                    },
+                    "recovery": {
+                      "interruptedCount": 0,
+                      "recoveringCount": 0,
+                      "reconcileCount": 0,
+                      "lastReconcileCause": null,
+                      "recovered": false
+                    },
+                    "usage": {
+                      "tokenBudget": null,
+                      "usedTokens": null,
+                      "tokensUnknown": true
+                    },
+                    "verify": {
+                      "source": null,
+                      "passed": null,
+                      "ranAt": null
+                    },
+                    "hubSubtasks": {
+                      "count": null,
+                      "nodes": null,
+                      "source": null
+                    },
+                    "gates": {
+                      "isolation": {
+                        "blocked": false,
+                        "code": null,
+                        "at": null
+                      },
+                      "permission": {
+                        "blocked": false,
+                        "decision": null,
+                        "at": null
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "errors": []
+          },
+          "incomplete-append": {
+            "status": 200,
+            "registry": null,
+            "errors": [
+              {
+                "source": "registry",
+                "message": "Journal append is incomplete; retry observation"
+              }
+            ]
+          },
+          "sequence-gap": {
+            "status": 200,
+            "registry": null,
+            "errors": [
+              {
+                "source": "registry",
+                "message": "Journal sequence is ambiguous"
+              }
+            ]
+          },
+          "duplicate-sequence": {
+            "status": 200,
+            "registry": null,
+            "errors": [
+              {
+                "source": "registry",
+                "message": "Journal sequence is ambiguous"
+              }
+            ]
+          },
+          "invalid-json": {
+            "status": 200,
+            "registry": null,
+            "errors": [
+              {
+                "source": "registry",
+                "message": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+              }
+            ]
+          }
+        }
+      },
+      "artifacts": [],
+      "scratch": {
+        "root": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-09-journal-a-9uaC6H",
+        "cleaned": true
+      }
+    },
+    {
+      "id": "10-gui-panel",
+      "title": "GUI khớp API, mất auth không giữ dữ liệu cũ, Light/Dark và control disabled",
+      "kind": "runtime-gui",
+      "covers": [
+        "gui-data-parity",
+        "gui-auth-loss",
+        "gui-theme-contrast",
+        "gui-disabled-controls"
+      ],
+      "status": "PASS",
+      "counts": {
+        "pass": 46,
+        "fail": 0,
+        "blocked": 0,
+        "skip": 0
+      },
+      "startedAt": "2026-11-15T13:58:47.803Z",
+      "elapsedMs": 2632,
+      "checks": [
+        {
+          "name": "panel render dữ liệu quan sát trong 20s",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.785Z"
+        },
+        {
+          "name": "tiêu đề panel đúng",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.789Z"
+        },
+        {
+          "name": "token bị xoá khỏi URL sau khi load",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.790Z"
+        },
+        {
+          "name": "token không xuất hiện trong DOM",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.791Z"
+        },
+        {
+          "name": "token không nằm trong localStorage",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.792Z"
+        },
+        {
+          "name": "số worker hiển thị bằng dữ liệu API",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.792Z"
+        },
+        {
+          "name": "tên worker hiển thị đúng thứ tự API",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.792Z"
+        },
+        {
+          "name": "availability hiển thị đúng API",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.792Z"
+        },
+        {
+          "name": "Integration Queue hiển thị checkout của API",
+          "status": "pass",
+          "detail": {
+            "gitText": "Checkout: C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-10-gui-panel-1dWJ0t\\repo\nCommit gần nhất:\n1aeebd7 scratch baseline\nReview required; current changes have not all been verified"
+          },
+          "at": "2026-11-15T13:58:49.793Z"
+        },
+        {
+          "name": "Integration Queue hiển thị commit thật của API",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.793Z"
+        },
+        {
+          "name": "worktree của API được liệt kê thành bảng",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.794Z"
+        },
+        {
+          "name": "board ghi rõ nguồn canonical từ API",
+          "status": "pass",
+          "detail": {
+            "registryText": "Nguồn canonical: C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-10-gui-panel-1dWJ0t\\journal\\events.jsonl (v1, 2 events)"
+          },
+          "at": "2026-11-15T13:58:49.794Z"
+        },
+        {
+          "name": "số task trên board bằng projection API",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.795Z"
+        },
+        {
+          "name": "mỗi task hiển thị đúng nhãn của API",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.795Z"
+        },
+        {
+          "name": "mỗi task hiển thị đúng status của API",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.795Z"
+        },
+        {
+          "name": "receipt hiển thị đúng các receipt hợp lệ của API",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.795Z"
+        },
+        {
+          "name": "receipt hỏng hiện thành cảnh báo riêng, không mất receipt khác",
+          "status": "pass",
+          "detail": {
+            "errorText": "[evidence/broken.json] Unexpected end of JSON input"
+          },
+          "at": "2026-11-15T13:58:49.796Z"
+        },
+        {
+          "name": "textarea Goal/prompt bị disabled",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.797Z"
+        },
+        {
+          "name": "control \"Assign\" bị disabled",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.797Z"
+        },
+        {
+          "name": "control \"Pause dispatch\" bị disabled",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.797Z"
+        },
+        {
+          "name": "control \"Resume dispatch\" bị disabled",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.797Z"
+        },
+        {
+          "name": "control \"Stop worker\" bị disabled",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.797Z"
+        },
+        {
+          "name": "control \"Release desktop\" bị disabled",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.797Z"
+        },
+        {
+          "name": "control \"Emergency stop\" bị disabled",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.797Z"
+        },
+        {
+          "name": "nút Reassign trên task card cũng bị disabled khi chưa có command adapter",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.797Z"
+        },
+        {
+          "name": "nút Cập nhật vẫn dùng được",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.797Z"
+        },
+        {
+          "name": "nút đổi giao diện vẫn dùng được",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.797Z"
+        },
+        {
+          "name": "mặc định là Light",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.798Z"
+        },
+        {
+          "name": "tương phản chữ chính ở Light ≥ 4.5:1",
+          "status": "pass",
+          "detail": {
+            "selector": "body",
+            "color": "rgb(17, 24, 39)",
+            "background": "rgb(244, 246, 250)",
+            "ratio": 16.396019358514263
+          },
+          "at": "2026-11-15T13:58:49.798Z"
+        },
+        {
+          "name": "tương phản chữ phụ (muted) ở Light ≥ 4.5:1",
+          "status": "pass",
+          "detail": {
+            "selector": "#time-indicator",
+            "color": "rgb(17, 24, 39)",
+            "background": "rgba(0, 0, 0, 0)",
+            "ratio": 16.396019358514263
+          },
+          "at": "2026-11-15T13:58:49.798Z"
+        },
+        {
+          "name": "đổi sang Dark được",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.857Z"
+        },
+        {
+          "name": "tương phản chữ chính ở Dark ≥ 4.5:1",
+          "status": "pass",
+          "detail": {
+            "selector": "body",
+            "color": "rgb(17, 24, 39)",
+            "background": "rgb(244, 246, 250)",
+            "ratio": 16.396019358514263
+          },
+          "at": "2026-11-15T13:58:49.857Z"
+        },
+        {
+          "name": "tương phản chữ phụ (muted) ở Dark ≥ 4.5:1",
+          "status": "pass",
+          "detail": {
+            "selector": "#time-indicator",
+            "color": "rgb(17, 24, 39)",
+            "background": "rgba(0, 0, 0, 0)",
+            "ratio": 16.396019358514263
+          },
+          "at": "2026-11-15T13:58:49.857Z"
+        },
+        {
+          "name": "quay lại Light được",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:49.943Z"
+        },
+        {
+          "name": "server khởi động lại dùng token phiên khác",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:50.254Z"
+        },
+        {
+          "name": "mất quyền/kết nối hiện trạng thái thất bại rõ ràng",
+          "status": "pass",
+          "detail": "CHƯA XÁC THỰCXác thực bị từ chối (401 - token). Polling đã dừng.",
+          "at": "2026-11-15T13:58:50.364Z"
+        },
+        {
+          "name": "lỗi auth được nêu là HTTP 401 từ server còn sống",
+          "status": "pass",
+          "detail": {
+            "timeAfterLoss": "CHƯA XÁC THỰCXác thực bị từ chối (401 - token). Polling đã dừng."
+          },
+          "at": "2026-11-15T13:58:50.364Z"
+        },
+        {
+          "name": "banner nêu rõ phiên không còn hợp lệ",
+          "status": "pass",
+          "detail": {
+            "staleBanner": "Mất quyền xác thực (HTTP 401 — rule: token). Phiên yêu cầu URL mang token hợp lệ (#token=...). Không có quan sát nào được giữ lại như dữ liệu live."
+          },
+          "at": "2026-11-15T13:58:50.366Z"
+        },
+        {
+          "name": "không còn card worker cũ nào",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:50.366Z"
+        },
+        {
+          "name": "fleet thay bằng thông báo không có quan sát mới",
+          "status": "pass",
+          "detail": {
+            "fleetAfterLoss": "Không có quan sát runtime mới."
+          },
+          "at": "2026-11-15T13:58:50.367Z"
+        },
+        {
+          "name": "board bị xoá (không giữ task cũ)",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:50.367Z"
+        },
+        {
+          "name": "receipt cũ bị xoá khỏi màn hình",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:50.367Z"
+        },
+        {
+          "name": "Integration Queue không còn hiển thị dữ liệu cũ",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:50.368Z"
+        },
+        {
+          "name": "bảng worktree cũ cũng bị xoá",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:50.368Z"
+        },
+        {
+          "name": "registry báo chưa kết nối thay vì để trống",
+          "status": "pass",
+          "detail": {
+            "registryAfterLoss": "Registry chưa kết nối. Không tạo task giả hoặc nguồn dữ liệu thay thế."
+          },
+          "at": "2026-11-15T13:58:50.368Z"
+        },
+        {
+          "name": "control điều phối vẫn disabled sau khi mất auth",
+          "status": "pass",
+          "detail": null,
+          "at": "2026-11-15T13:58:50.369Z"
+        }
+      ],
+      "evidence": {
+        "browser": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        "browserVersion": "Chrome/157.0.8103.51",
+        "authLoss": {
+          "samePort": true,
+          "time": "CHƯA XÁC THỰCXác thực bị từ chối (401 - token). Polling đã dừng.",
+          "registry": "Registry chưa kết nối. Không tạo task giả hoặc nguồn dữ liệu thay thế.",
+          "fleet": "Không có quan sát runtime mới.",
+          "staleBanner": "Mất quyền xác thực (HTTP 401 — rule: token). Phiên yêu cầu URL mang token hợp lệ (#token=...). Không có quan sát nào được giữ lại như dữ liệu live."
+        }
+      },
+      "artifacts": [
+        {
+          "name": "gui-light",
+          "path": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-10-gui-panel-1dWJ0t\\artifacts\\gui-light.png",
+          "copiedTo": "E:\\Workspace\\Projects\\Axioren\\audit\\mc-final\\artifacts\\10-gui-panel-gui-light.png"
+        },
+        {
+          "name": "gui-dark",
+          "path": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-10-gui-panel-1dWJ0t\\artifacts\\gui-dark.png",
+          "copiedTo": "E:\\Workspace\\Projects\\Axioren\\audit\\mc-final\\artifacts\\10-gui-panel-gui-dark.png"
+        },
+        {
+          "name": "gui-auth-lost",
+          "path": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-10-gui-panel-1dWJ0t\\artifacts\\gui-auth-lost.png",
+          "copiedTo": "E:\\Workspace\\Projects\\Axioren\\audit\\mc-final\\artifacts\\10-gui-panel-gui-auth-lost.png"
+        }
+      ],
+      "scratch": {
+        "root": "C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\axioren-mc-accept-10-gui-panel-1dWJ0t",
+        "cleaned": true
+      }
+    }
+  ],
+  "summary": {
+    "pass": 140,
+    "fail": 0,
+    "blocked": 5,
+    "skip": 0,
+    "cases": 7,
+    "caseStatus": {
+      "PASS": 5,
+      "PARTIAL": 2
+    },
+    "verdict": "BLOCKED"
+  }
+}

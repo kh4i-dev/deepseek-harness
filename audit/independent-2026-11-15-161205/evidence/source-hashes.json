@@ -1,0 +1,146 @@
+[
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\artifact-diff.js",
+    "Hash": "365BD6DB7F50EFC592173FF1C33CC39C835D052C4E456DC951AD93BBDA73F56A"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\bridge-auth.js",
+    "Hash": "CDD4275F50182DCA5F7213DE1FE2939EFA6A4758484564A2162E68CF1B9F1FE3"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\contract.js",
+    "Hash": "37CB34F8C4D6C8D9382A6C5EB9130D92E6A3FBA720693A422B5A0358479EBD4B"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\dsh-executor.js",
+    "Hash": "BFB65D45F7F2C0C8EAD9B8E4433106AD2730EC3E00B5501BD40FB17A0DEBB067"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\engine.js",
+    "Hash": "30C9C8F2F18110A0E0DE8585C903E4195466D59909AAF166AAAAB890B578877F"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\faux-llm.js",
+    "Hash": "E5D675DDD997A1E43F182A240B34C0E6AF799995D4C1EB358285F270A80E0BAB"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\http-server.js",
+    "Hash": "02DD4F5A0BC72FFFDECF06138499B55B9E97F4911E21DA5C7AED0EEFCF7D3158"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\hub-executor.js",
+    "Hash": "C56402D89B5A80D10A5431005B7CB1BDD191B555F53B2A3B239742D5C7709E0C"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\index.js",
+    "Hash": "CC815B8C95C5C4C5FB708F9B6040FE5F205737A2B6EC8405093B6D49446446E4"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\isolation.js",
+    "Hash": "9CF6A8F537F12D915D6827BC236AFBDC7FDC4F10A46F4EDC139B03CBBD37B440"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\nim-client.js",
+    "Hash": "D66BCD743E3ED5676140B6AC13CFBA00700C97F0B459DF7FF965D7117E139B82"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\orchestration-views.js",
+    "Hash": "1D01208BB66AA8D16957298492F552AC10F231404AD50949EE150D086B921AB4"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\policy.js",
+    "Hash": "1D1803EC35F685FF4FEA0C7A5DADDC75036933FEF3FA8FDDF51E0F95B937C3D0"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\projection.js",
+    "Hash": "9525B9B5FD81C951C3C42059F58E09FB83A997942425B3AD7D8FBC929382F08D"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\reviewer-llm.js",
+    "Hash": "06404F1FF62FBF2561F5901F9598931EC64B1FA34317D24785BC06EC7838FDA2"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\reviewer.js",
+    "Hash": "146B4A525A7FF0418568ACE21B3FC80FA146EB8FF060D191AEB6414C65DB76B3"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\store.js",
+    "Hash": "E813E788F02A5B9DE5393D405FA8B73F0711F7849994E72F7910FAA084C879B7"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\dispatcher\\adapters.js",
+    "Hash": "402DD89185BC1AD75CFF6F13174F75347844DA04C827E301C0A3055E3EE40822"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\dispatcher\\dispatcher.js",
+    "Hash": "CDD6E00C5F44D43BD75D5A5394AF8619EAC3246F3CA5D59913F958C2857B15F2"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\dispatcher\\policy-engine.js",
+    "Hash": "2F9ED9D2F9CDACF2E218E6218B21DD5C6974DB4E263D1C3F3456F79BDD57DDFA"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\src\\dispatcher\\schema-validator.js",
+    "Hash": "2BBEB12D26EB65046A13DE97CB009C7C8A95604BE32C80E2F32E759E56EE1CE8"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\bridge-auth.test.js",
+    "Hash": "4AC7161D9E8523BA5932FDE13B98696597B33BC55C7F7EC30F893291F61A3AB0"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\contract.test.js",
+    "Hash": "19A44F605BB7CD6CA0CB8D6EC3C49EBE07D7BC9F4A95BFF26F7FA661A0063ADE"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\dispatcher.test.js",
+    "Hash": "4F04F00E5C2FE52C9B4A2109582FE9D7B6C84AA1DE5FEB66A01540EBED150486"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\exactly-once.test.js",
+    "Hash": "3BAC8612C06FD4BACB26BCD5143A8CB6E6331D238B37B03374BB7D76CB533043"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\http-server.test.js",
+    "Hash": "2E71A8A9130CF33DF060FD612FFB9C9BC10D94040B25422B70E46FDD01578D8F"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\isolation.test.js",
+    "Hash": "B4FBF92AD43A154CA9842994EE16866986C8CCECFFDC8BABEFA13F6F576133E1"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\orchestration-views.test.js",
+    "Hash": "0E4C2A7815F7B79489D30E556D32292D1135C09B59BB8BC303130A2706964164"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\policy.test.js",
+    "Hash": "9C0C24DF40787BB5D852F750EA2047734428559041127C824E3427F16D9BCD03"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\projection-recovery.test.js",
+    "Hash": "B6CF4CFF037A8B6F9E53A385FD37129D8988C4DD63B06A45DD5B868F1387598A"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\projection.test.js",
+    "Hash": "7F256C9FA8472B9ECF22DCA20741E506BFBDDA8E048339030785A45723C6780B"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\recover.test.js",
+    "Hash": "402524C80D99C029AEA74BE9F514B101245FA6B329E7C72872B99D3E2694A929"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\review-repair.test.js",
+    "Hash": "6BEA167C43B06861471EDECCFB281C1C4B0218DFF8B0FF50C8DF93BD950B774F"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\reviewer-llm.test.js",
+    "Hash": "C706AE3E80C0FD7580B57BE3F102BFDF7BA83697C4191AAB3BA66CFAD90C0ACB"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\reviewer.test.js",
+    "Hash": "AA040B4160D04FA698AE4EDB64740E03ACD776BD7AAABF57E466E83DAA0075E2"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\test\\verify-independence.test.js",
+    "Hash": "4191E249F452437867CB48D16B56B58F6BC741DA22262DD962E67DE72D3DD1DD"
+  }
+]

@@ -1,0 +1,272 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AXIOREN — Quiet Workspace before/after (measured)</title>
+<style>
+body{margin:0;background:#14161a;color:#edf0f5;font:15px/1.6 system-ui}
+main{max-width:1720px;margin:auto;padding:32px}
+h1,h2{font-weight:500}
+a{color:#a9c4ff}
+table{border-collapse:collapse;margin:16px 0;font-variant-numeric:tabular-nums}
+td,th{border:1px solid #40434a;padding:6px 12px;text-align:left}
+figure{margin:0}
+img{width:100%;display:block;border:1px solid #40434a;border-radius:8px}
+figcaption{padding:8px 0;color:#c7ccd4}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:28px 0}
+nav a{margin-right:14px;white-space:nowrap}
+@media(max-width:900px){.pair{grid-template-columns:1fr}}
+</style>
+<main>
+<h1>AXIOREN · Quiet Workspace redesign — before/after (measured)</h1>
+<p>Before: <code>baseline-measured/</code> · After: <code>after-final/</code> · Both captured from the real app (recorded live-NIM journal; no new model calls). Measurements: <code>measurements.json</code> in each directory; harness: <code>audit-current.mjs</code>.</p>
+<h2>Measured summary</h2>
+<table>
+<tr><th>Metric</th><th>Before</th><th>After</th></tr>
+<tr><td>Orchestrate contrast failures (AA)</td><td>116</td><td><b>0</b></td></tr>
+<tr><td>Orchestrate worst contrast</td><td>2.28:1</td><td><b>5.21:1</b></td></tr>
+<tr><td>Orchestrate smallest font</td><td>8px</td><td><b>12px</b></td></tr>
+<tr><td>Direct contrast failures (AA)</td><td>39</td><td><b>0</b></td></tr>
+<tr><td>Direct worst contrast</td><td>2.13:1</td><td><b>5.55:1</b></td></tr>
+</table>
+<p>System: <a href="design-system.md">design-system.md</a> · Delivery: <a href="DELIVERY.md">DELIVERY.md</a> · Audit: <a href="audit-2026-11-21.md">audit-2026-11-21.md</a></p>
+<h2>Surfaces</h2>
+<nav><a href="#work-light-1600x900">work</a><a href="#board-light-1600x900">board</a><a href="#graph-light-1600x900">graph</a><a href="#review-light-1600x900">review</a><a href="#agents-light-1600x900">agents</a><a href="#replay-light-1600x900">replay</a><a href="#apps-light-1600x900">apps</a><a href="#direct-light-1600x900">direct</a></nav>
+
+  <section class="pair" id="work-light-1366x768">
+    <figure><a href="baseline-measured/work-light-1366x768.png"><img src="baseline-measured/work-light-1366x768.png" alt="Before — work light 1366x768" loading="lazy"></a><figcaption>Before · work · light · 1366x768</figcaption></figure>
+    <figure><a href="after-final/work-light-1366x768.png"><img src="after-final/work-light-1366x768.png" alt="After — work light 1366x768" loading="lazy"></a><figcaption>After · work · light · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="work-light-1600x900">
+    <figure><a href="baseline-measured/work-light-1600x900.png"><img src="baseline-measured/work-light-1600x900.png" alt="Before — work light 1600x900" loading="lazy"></a><figcaption>Before · work · light · 1600x900</figcaption></figure>
+    <figure><a href="after-final/work-light-1600x900.png"><img src="after-final/work-light-1600x900.png" alt="After — work light 1600x900" loading="lazy"></a><figcaption>After · work · light · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="work-light-1920x1080">
+    <figure><a href="baseline-measured/work-light-1920x1080.png"><img src="baseline-measured/work-light-1920x1080.png" alt="Before — work light 1920x1080" loading="lazy"></a><figcaption>Before · work · light · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/work-light-1920x1080.png"><img src="after-final/work-light-1920x1080.png" alt="After — work light 1920x1080" loading="lazy"></a><figcaption>After · work · light · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="work-dark-1366x768">
+    <figure><a href="baseline-measured/work-dark-1366x768.png"><img src="baseline-measured/work-dark-1366x768.png" alt="Before — work dark 1366x768" loading="lazy"></a><figcaption>Before · work · dark · 1366x768</figcaption></figure>
+    <figure><a href="after-final/work-dark-1366x768.png"><img src="after-final/work-dark-1366x768.png" alt="After — work dark 1366x768" loading="lazy"></a><figcaption>After · work · dark · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="work-dark-1600x900">
+    <figure><a href="baseline-measured/work-dark-1600x900.png"><img src="baseline-measured/work-dark-1600x900.png" alt="Before — work dark 1600x900" loading="lazy"></a><figcaption>Before · work · dark · 1600x900</figcaption></figure>
+    <figure><a href="after-final/work-dark-1600x900.png"><img src="after-final/work-dark-1600x900.png" alt="After — work dark 1600x900" loading="lazy"></a><figcaption>After · work · dark · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="work-dark-1920x1080">
+    <figure><a href="baseline-measured/work-dark-1920x1080.png"><img src="baseline-measured/work-dark-1920x1080.png" alt="Before — work dark 1920x1080" loading="lazy"></a><figcaption>Before · work · dark · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/work-dark-1920x1080.png"><img src="after-final/work-dark-1920x1080.png" alt="After — work dark 1920x1080" loading="lazy"></a><figcaption>After · work · dark · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="board-light-1366x768">
+    <figure><a href="baseline-measured/board-light-1366x768.png"><img src="baseline-measured/board-light-1366x768.png" alt="Before — board light 1366x768" loading="lazy"></a><figcaption>Before · board · light · 1366x768</figcaption></figure>
+    <figure><a href="after-final/board-light-1366x768.png"><img src="after-final/board-light-1366x768.png" alt="After — board light 1366x768" loading="lazy"></a><figcaption>After · board · light · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="board-light-1600x900">
+    <figure><a href="baseline-measured/board-light-1600x900.png"><img src="baseline-measured/board-light-1600x900.png" alt="Before — board light 1600x900" loading="lazy"></a><figcaption>Before · board · light · 1600x900</figcaption></figure>
+    <figure><a href="after-final/board-light-1600x900.png"><img src="after-final/board-light-1600x900.png" alt="After — board light 1600x900" loading="lazy"></a><figcaption>After · board · light · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="board-light-1920x1080">
+    <figure><a href="baseline-measured/board-light-1920x1080.png"><img src="baseline-measured/board-light-1920x1080.png" alt="Before — board light 1920x1080" loading="lazy"></a><figcaption>Before · board · light · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/board-light-1920x1080.png"><img src="after-final/board-light-1920x1080.png" alt="After — board light 1920x1080" loading="lazy"></a><figcaption>After · board · light · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="board-dark-1366x768">
+    <figure><a href="baseline-measured/board-dark-1366x768.png"><img src="baseline-measured/board-dark-1366x768.png" alt="Before — board dark 1366x768" loading="lazy"></a><figcaption>Before · board · dark · 1366x768</figcaption></figure>
+    <figure><a href="after-final/board-dark-1366x768.png"><img src="after-final/board-dark-1366x768.png" alt="After — board dark 1366x768" loading="lazy"></a><figcaption>After · board · dark · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="board-dark-1600x900">
+    <figure><a href="baseline-measured/board-dark-1600x900.png"><img src="baseline-measured/board-dark-1600x900.png" alt="Before — board dark 1600x900" loading="lazy"></a><figcaption>Before · board · dark · 1600x900</figcaption></figure>
+    <figure><a href="after-final/board-dark-1600x900.png"><img src="after-final/board-dark-1600x900.png" alt="After — board dark 1600x900" loading="lazy"></a><figcaption>After · board · dark · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="board-dark-1920x1080">
+    <figure><a href="baseline-measured/board-dark-1920x1080.png"><img src="baseline-measured/board-dark-1920x1080.png" alt="Before — board dark 1920x1080" loading="lazy"></a><figcaption>Before · board · dark · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/board-dark-1920x1080.png"><img src="after-final/board-dark-1920x1080.png" alt="After — board dark 1920x1080" loading="lazy"></a><figcaption>After · board · dark · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="graph-light-1366x768">
+    <figure><a href="baseline-measured/graph-light-1366x768.png"><img src="baseline-measured/graph-light-1366x768.png" alt="Before — graph light 1366x768" loading="lazy"></a><figcaption>Before · graph · light · 1366x768</figcaption></figure>
+    <figure><a href="after-final/graph-light-1366x768.png"><img src="after-final/graph-light-1366x768.png" alt="After — graph light 1366x768" loading="lazy"></a><figcaption>After · graph · light · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="graph-light-1600x900">
+    <figure><a href="baseline-measured/graph-light-1600x900.png"><img src="baseline-measured/graph-light-1600x900.png" alt="Before — graph light 1600x900" loading="lazy"></a><figcaption>Before · graph · light · 1600x900</figcaption></figure>
+    <figure><a href="after-final/graph-light-1600x900.png"><img src="after-final/graph-light-1600x900.png" alt="After — graph light 1600x900" loading="lazy"></a><figcaption>After · graph · light · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="graph-light-1920x1080">
+    <figure><a href="baseline-measured/graph-light-1920x1080.png"><img src="baseline-measured/graph-light-1920x1080.png" alt="Before — graph light 1920x1080" loading="lazy"></a><figcaption>Before · graph · light · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/graph-light-1920x1080.png"><img src="after-final/graph-light-1920x1080.png" alt="After — graph light 1920x1080" loading="lazy"></a><figcaption>After · graph · light · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="graph-dark-1366x768">
+    <figure><a href="baseline-measured/graph-dark-1366x768.png"><img src="baseline-measured/graph-dark-1366x768.png" alt="Before — graph dark 1366x768" loading="lazy"></a><figcaption>Before · graph · dark · 1366x768</figcaption></figure>
+    <figure><a href="after-final/graph-dark-1366x768.png"><img src="after-final/graph-dark-1366x768.png" alt="After — graph dark 1366x768" loading="lazy"></a><figcaption>After · graph · dark · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="graph-dark-1600x900">
+    <figure><a href="baseline-measured/graph-dark-1600x900.png"><img src="baseline-measured/graph-dark-1600x900.png" alt="Before — graph dark 1600x900" loading="lazy"></a><figcaption>Before · graph · dark · 1600x900</figcaption></figure>
+    <figure><a href="after-final/graph-dark-1600x900.png"><img src="after-final/graph-dark-1600x900.png" alt="After — graph dark 1600x900" loading="lazy"></a><figcaption>After · graph · dark · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="graph-dark-1920x1080">
+    <figure><a href="baseline-measured/graph-dark-1920x1080.png"><img src="baseline-measured/graph-dark-1920x1080.png" alt="Before — graph dark 1920x1080" loading="lazy"></a><figcaption>Before · graph · dark · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/graph-dark-1920x1080.png"><img src="after-final/graph-dark-1920x1080.png" alt="After — graph dark 1920x1080" loading="lazy"></a><figcaption>After · graph · dark · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="review-light-1366x768">
+    <figure><a href="baseline-measured/review-light-1366x768.png"><img src="baseline-measured/review-light-1366x768.png" alt="Before — review light 1366x768" loading="lazy"></a><figcaption>Before · review · light · 1366x768</figcaption></figure>
+    <figure><a href="after-final/review-light-1366x768.png"><img src="after-final/review-light-1366x768.png" alt="After — review light 1366x768" loading="lazy"></a><figcaption>After · review · light · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="review-light-1600x900">
+    <figure><a href="baseline-measured/review-light-1600x900.png"><img src="baseline-measured/review-light-1600x900.png" alt="Before — review light 1600x900" loading="lazy"></a><figcaption>Before · review · light · 1600x900</figcaption></figure>
+    <figure><a href="after-final/review-light-1600x900.png"><img src="after-final/review-light-1600x900.png" alt="After — review light 1600x900" loading="lazy"></a><figcaption>After · review · light · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="review-light-1920x1080">
+    <figure><a href="baseline-measured/review-light-1920x1080.png"><img src="baseline-measured/review-light-1920x1080.png" alt="Before — review light 1920x1080" loading="lazy"></a><figcaption>Before · review · light · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/review-light-1920x1080.png"><img src="after-final/review-light-1920x1080.png" alt="After — review light 1920x1080" loading="lazy"></a><figcaption>After · review · light · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="review-dark-1366x768">
+    <figure><a href="baseline-measured/review-dark-1366x768.png"><img src="baseline-measured/review-dark-1366x768.png" alt="Before — review dark 1366x768" loading="lazy"></a><figcaption>Before · review · dark · 1366x768</figcaption></figure>
+    <figure><a href="after-final/review-dark-1366x768.png"><img src="after-final/review-dark-1366x768.png" alt="After — review dark 1366x768" loading="lazy"></a><figcaption>After · review · dark · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="review-dark-1600x900">
+    <figure><a href="baseline-measured/review-dark-1600x900.png"><img src="baseline-measured/review-dark-1600x900.png" alt="Before — review dark 1600x900" loading="lazy"></a><figcaption>Before · review · dark · 1600x900</figcaption></figure>
+    <figure><a href="after-final/review-dark-1600x900.png"><img src="after-final/review-dark-1600x900.png" alt="After — review dark 1600x900" loading="lazy"></a><figcaption>After · review · dark · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="review-dark-1920x1080">
+    <figure><a href="baseline-measured/review-dark-1920x1080.png"><img src="baseline-measured/review-dark-1920x1080.png" alt="Before — review dark 1920x1080" loading="lazy"></a><figcaption>Before · review · dark · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/review-dark-1920x1080.png"><img src="after-final/review-dark-1920x1080.png" alt="After — review dark 1920x1080" loading="lazy"></a><figcaption>After · review · dark · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="agents-light-1366x768">
+    <figure><a href="baseline-measured/agents-light-1366x768.png"><img src="baseline-measured/agents-light-1366x768.png" alt="Before — agents light 1366x768" loading="lazy"></a><figcaption>Before · agents · light · 1366x768</figcaption></figure>
+    <figure><a href="after-final/agents-light-1366x768.png"><img src="after-final/agents-light-1366x768.png" alt="After — agents light 1366x768" loading="lazy"></a><figcaption>After · agents · light · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="agents-light-1600x900">
+    <figure><a href="baseline-measured/agents-light-1600x900.png"><img src="baseline-measured/agents-light-1600x900.png" alt="Before — agents light 1600x900" loading="lazy"></a><figcaption>Before · agents · light · 1600x900</figcaption></figure>
+    <figure><a href="after-final/agents-light-1600x900.png"><img src="after-final/agents-light-1600x900.png" alt="After — agents light 1600x900" loading="lazy"></a><figcaption>After · agents · light · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="agents-light-1920x1080">
+    <figure><a href="baseline-measured/agents-light-1920x1080.png"><img src="baseline-measured/agents-light-1920x1080.png" alt="Before — agents light 1920x1080" loading="lazy"></a><figcaption>Before · agents · light · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/agents-light-1920x1080.png"><img src="after-final/agents-light-1920x1080.png" alt="After — agents light 1920x1080" loading="lazy"></a><figcaption>After · agents · light · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="agents-dark-1366x768">
+    <figure><a href="baseline-measured/agents-dark-1366x768.png"><img src="baseline-measured/agents-dark-1366x768.png" alt="Before — agents dark 1366x768" loading="lazy"></a><figcaption>Before · agents · dark · 1366x768</figcaption></figure>
+    <figure><a href="after-final/agents-dark-1366x768.png"><img src="after-final/agents-dark-1366x768.png" alt="After — agents dark 1366x768" loading="lazy"></a><figcaption>After · agents · dark · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="agents-dark-1600x900">
+    <figure><a href="baseline-measured/agents-dark-1600x900.png"><img src="baseline-measured/agents-dark-1600x900.png" alt="Before — agents dark 1600x900" loading="lazy"></a><figcaption>Before · agents · dark · 1600x900</figcaption></figure>
+    <figure><a href="after-final/agents-dark-1600x900.png"><img src="after-final/agents-dark-1600x900.png" alt="After — agents dark 1600x900" loading="lazy"></a><figcaption>After · agents · dark · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="agents-dark-1920x1080">
+    <figure><a href="baseline-measured/agents-dark-1920x1080.png"><img src="baseline-measured/agents-dark-1920x1080.png" alt="Before — agents dark 1920x1080" loading="lazy"></a><figcaption>Before · agents · dark · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/agents-dark-1920x1080.png"><img src="after-final/agents-dark-1920x1080.png" alt="After — agents dark 1920x1080" loading="lazy"></a><figcaption>After · agents · dark · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="replay-light-1366x768">
+    <figure><a href="baseline-measured/replay-light-1366x768.png"><img src="baseline-measured/replay-light-1366x768.png" alt="Before — replay light 1366x768" loading="lazy"></a><figcaption>Before · replay · light · 1366x768</figcaption></figure>
+    <figure><a href="after-final/replay-light-1366x768.png"><img src="after-final/replay-light-1366x768.png" alt="After — replay light 1366x768" loading="lazy"></a><figcaption>After · replay · light · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="replay-light-1600x900">
+    <figure><a href="baseline-measured/replay-light-1600x900.png"><img src="baseline-measured/replay-light-1600x900.png" alt="Before — replay light 1600x900" loading="lazy"></a><figcaption>Before · replay · light · 1600x900</figcaption></figure>
+    <figure><a href="after-final/replay-light-1600x900.png"><img src="after-final/replay-light-1600x900.png" alt="After — replay light 1600x900" loading="lazy"></a><figcaption>After · replay · light · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="replay-light-1920x1080">
+    <figure><a href="baseline-measured/replay-light-1920x1080.png"><img src="baseline-measured/replay-light-1920x1080.png" alt="Before — replay light 1920x1080" loading="lazy"></a><figcaption>Before · replay · light · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/replay-light-1920x1080.png"><img src="after-final/replay-light-1920x1080.png" alt="After — replay light 1920x1080" loading="lazy"></a><figcaption>After · replay · light · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="replay-dark-1366x768">
+    <figure><a href="baseline-measured/replay-dark-1366x768.png"><img src="baseline-measured/replay-dark-1366x768.png" alt="Before — replay dark 1366x768" loading="lazy"></a><figcaption>Before · replay · dark · 1366x768</figcaption></figure>
+    <figure><a href="after-final/replay-dark-1366x768.png"><img src="after-final/replay-dark-1366x768.png" alt="After — replay dark 1366x768" loading="lazy"></a><figcaption>After · replay · dark · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="replay-dark-1600x900">
+    <figure><a href="baseline-measured/replay-dark-1600x900.png"><img src="baseline-measured/replay-dark-1600x900.png" alt="Before — replay dark 1600x900" loading="lazy"></a><figcaption>Before · replay · dark · 1600x900</figcaption></figure>
+    <figure><a href="after-final/replay-dark-1600x900.png"><img src="after-final/replay-dark-1600x900.png" alt="After — replay dark 1600x900" loading="lazy"></a><figcaption>After · replay · dark · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="replay-dark-1920x1080">
+    <figure><a href="baseline-measured/replay-dark-1920x1080.png"><img src="baseline-measured/replay-dark-1920x1080.png" alt="Before — replay dark 1920x1080" loading="lazy"></a><figcaption>Before · replay · dark · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/replay-dark-1920x1080.png"><img src="after-final/replay-dark-1920x1080.png" alt="After — replay dark 1920x1080" loading="lazy"></a><figcaption>After · replay · dark · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="apps-light-1366x768">
+    <figure><a href="baseline-measured/apps-light-1366x768.png"><img src="baseline-measured/apps-light-1366x768.png" alt="Before — apps light 1366x768" loading="lazy"></a><figcaption>Before · apps · light · 1366x768</figcaption></figure>
+    <figure><a href="after-final/apps-light-1366x768.png"><img src="after-final/apps-light-1366x768.png" alt="After — apps light 1366x768" loading="lazy"></a><figcaption>After · apps · light · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="apps-light-1600x900">
+    <figure><a href="baseline-measured/apps-light-1600x900.png"><img src="baseline-measured/apps-light-1600x900.png" alt="Before — apps light 1600x900" loading="lazy"></a><figcaption>Before · apps · light · 1600x900</figcaption></figure>
+    <figure><a href="after-final/apps-light-1600x900.png"><img src="after-final/apps-light-1600x900.png" alt="After — apps light 1600x900" loading="lazy"></a><figcaption>After · apps · light · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="apps-light-1920x1080">
+    <figure><a href="baseline-measured/apps-light-1920x1080.png"><img src="baseline-measured/apps-light-1920x1080.png" alt="Before — apps light 1920x1080" loading="lazy"></a><figcaption>Before · apps · light · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/apps-light-1920x1080.png"><img src="after-final/apps-light-1920x1080.png" alt="After — apps light 1920x1080" loading="lazy"></a><figcaption>After · apps · light · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="apps-dark-1366x768">
+    <figure><a href="baseline-measured/apps-dark-1366x768.png"><img src="baseline-measured/apps-dark-1366x768.png" alt="Before — apps dark 1366x768" loading="lazy"></a><figcaption>Before · apps · dark · 1366x768</figcaption></figure>
+    <figure><a href="after-final/apps-dark-1366x768.png"><img src="after-final/apps-dark-1366x768.png" alt="After — apps dark 1366x768" loading="lazy"></a><figcaption>After · apps · dark · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="apps-dark-1600x900">
+    <figure><a href="baseline-measured/apps-dark-1600x900.png"><img src="baseline-measured/apps-dark-1600x900.png" alt="Before — apps dark 1600x900" loading="lazy"></a><figcaption>Before · apps · dark · 1600x900</figcaption></figure>
+    <figure><a href="after-final/apps-dark-1600x900.png"><img src="after-final/apps-dark-1600x900.png" alt="After — apps dark 1600x900" loading="lazy"></a><figcaption>After · apps · dark · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="apps-dark-1920x1080">
+    <figure><a href="baseline-measured/apps-dark-1920x1080.png"><img src="baseline-measured/apps-dark-1920x1080.png" alt="Before — apps dark 1920x1080" loading="lazy"></a><figcaption>Before · apps · dark · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/apps-dark-1920x1080.png"><img src="after-final/apps-dark-1920x1080.png" alt="After — apps dark 1920x1080" loading="lazy"></a><figcaption>After · apps · dark · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="direct-light-1366x768">
+    <figure><a href="baseline-measured/direct-light-1366x768.png"><img src="baseline-measured/direct-light-1366x768.png" alt="Before — direct light 1366x768" loading="lazy"></a><figcaption>Before · direct · light · 1366x768</figcaption></figure>
+    <figure><a href="after-final/direct-light-1366x768.png"><img src="after-final/direct-light-1366x768.png" alt="After — direct light 1366x768" loading="lazy"></a><figcaption>After · direct · light · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="direct-light-1600x900">
+    <figure><a href="baseline-measured/direct-light-1600x900.png"><img src="baseline-measured/direct-light-1600x900.png" alt="Before — direct light 1600x900" loading="lazy"></a><figcaption>Before · direct · light · 1600x900</figcaption></figure>
+    <figure><a href="after-final/direct-light-1600x900.png"><img src="after-final/direct-light-1600x900.png" alt="After — direct light 1600x900" loading="lazy"></a><figcaption>After · direct · light · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="direct-light-1920x1080">
+    <figure><a href="baseline-measured/direct-light-1920x1080.png"><img src="baseline-measured/direct-light-1920x1080.png" alt="Before — direct light 1920x1080" loading="lazy"></a><figcaption>Before · direct · light · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/direct-light-1920x1080.png"><img src="after-final/direct-light-1920x1080.png" alt="After — direct light 1920x1080" loading="lazy"></a><figcaption>After · direct · light · 1920x1080</figcaption></figure>
+  </section>
+
+  <section class="pair" id="direct-dark-1366x768">
+    <figure><a href="baseline-measured/direct-dark-1366x768.png"><img src="baseline-measured/direct-dark-1366x768.png" alt="Before — direct dark 1366x768" loading="lazy"></a><figcaption>Before · direct · dark · 1366x768</figcaption></figure>
+    <figure><a href="after-final/direct-dark-1366x768.png"><img src="after-final/direct-dark-1366x768.png" alt="After — direct dark 1366x768" loading="lazy"></a><figcaption>After · direct · dark · 1366x768</figcaption></figure>
+  </section>
+
+  <section class="pair" id="direct-dark-1600x900">
+    <figure><a href="baseline-measured/direct-dark-1600x900.png"><img src="baseline-measured/direct-dark-1600x900.png" alt="Before — direct dark 1600x900" loading="lazy"></a><figcaption>Before · direct · dark · 1600x900</figcaption></figure>
+    <figure><a href="after-final/direct-dark-1600x900.png"><img src="after-final/direct-dark-1600x900.png" alt="After — direct dark 1600x900" loading="lazy"></a><figcaption>After · direct · dark · 1600x900</figcaption></figure>
+  </section>
+
+  <section class="pair" id="direct-dark-1920x1080">
+    <figure><a href="baseline-measured/direct-dark-1920x1080.png"><img src="baseline-measured/direct-dark-1920x1080.png" alt="Before — direct dark 1920x1080" loading="lazy"></a><figcaption>Before · direct · dark · 1920x1080</figcaption></figure>
+    <figure><a href="after-final/direct-dark-1920x1080.png"><img src="after-final/direct-dark-1920x1080.png" alt="After — direct dark 1920x1080" loading="lazy"></a><figcaption>After · direct · dark · 1920x1080</figcaption></figure>
+  </section>
+</main>

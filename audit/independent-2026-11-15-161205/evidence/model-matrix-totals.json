@@ -1,0 +1,79 @@
+{
+  "matrixFiles": 123,
+  "grouped": {
+    "z-ai/glm-5.3-flash": {
+      "calls": 21,
+      "statuses": {
+        "200": 14,
+        "400": 5,
+        "403": 1,
+        "404": 1
+      },
+      "toolResponses": 9,
+      "streamRequests": 1,
+      "tokens": 3744
+    },
+    "minimaxai/minimax-m3.1-flash": {
+      "calls": 18,
+      "statuses": {
+        "200": 8,
+        "400": 3,
+        "403": 1,
+        "404": 1,
+        "429": 4,
+        "503": 1
+      },
+      "toolResponses": 6,
+      "streamRequests": 1,
+      "tokens": 4144
+    },
+    "nvidia/nemotron-3.5-bolt-e4b": {
+      "calls": 21,
+      "statuses": {
+        "200": 15,
+        "400": 4,
+        "403": 1,
+        "404": 1
+      },
+      "toolResponses": 9,
+      "streamRequests": 1,
+      "tokens": 1915
+    },
+    "nvidia/nemotron-3.5-lightning-30b-a3b": {
+      "calls": 21,
+      "statuses": {
+        "200": 15,
+        "400": 4,
+        "403": 1,
+        "404": 1
+      },
+      "toolResponses": 8,
+      "streamRequests": 1,
+      "tokens": 6004
+    },
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+      "calls": 21,
+      "statuses": {
+        "200": 15,
+        "400": 4,
+        "403": 1,
+        "404": 1
+      },
+      "toolResponses": 8,
+      "streamRequests": 1,
+      "tokens": 6031
+    },
+    "mistralai/mistral-large-4-1t-a52b": {
+      "calls": 21,
+      "statuses": {
+        "200": 15,
+        "400": 4,
+        "403": 1,
+        "404": 1
+      },
+      "toolResponses": 9,
+      "streamRequests": 1,
+      "tokens": 3107
+    }
+  }
+}

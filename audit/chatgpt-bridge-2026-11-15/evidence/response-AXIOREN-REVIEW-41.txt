@@ -1,0 +1,248 @@
+AXIOREN-REVIEW-41 — Workspace Work Light UI/UX
+CONDITIONAL PASS — 6.5/10
+
+Verdict: Tab Work có mục đích rõ ràng hơn các màn hình trước: người dùng có thể mô tả goal, chọn độ phức tạp, bật xác minh độc lập và tạo công việc.
+
+Tuy nhiên, trình tạo goal vẫn giống một biểu mẫu kỹ thuật thu nhỏ ở góc trên, chưa giống một trải nghiệm giao nhiệm vụ cho AI Agent chuyên nghiệp.
+
+1. Bảng chấm điểm
+
+Tiêu chí
+
+	
+
+Điểm
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.5/10
+
+	
+
+Có composer chính nhưng chưa đủ nổi bật
+
+
+
+
+Clarity
+
+	
+
+6.0/10
+
+	
+
+Biết cách tạo goal, nhưng nhiều thuật ngữ nội bộ
+
+
+
+
+Information density
+
+	
+
+5.5/10
+
+	
+
+Form nhỏ, phần lớn workspace chưa được tận dụng
+
+
+
+
+Information architecture
+
+	
+
+7.5/10
+
+	
+
+Work → Board → Graph → Review là luồng hợp lý
+
+
+
+
+Accessibility
+
+	
+
+5.5/10
+
+	
+
+Chữ phụ và controls khá nhỏ
+
+
+
+
+Light theme
+
+	
+
+7.5/10
+
+	
+
+Sạch, nhất quán, dễ đọc hơn các ảnh Dark trước
+
+Điểm tổng thể 6.5/10, nhỉnh hơn Workspace Light ở REVIEW-37 (6.3/10), vì màn hình này đã có hành động chính thay vì chỉ có empty state.
+
+2. Những điểm đang làm tốt
+
+Work có chức năng riêng rõ ràng. Người dùng hiểu đây là nơi tạo goal, còn Board theo dõi công việc, Graph mô tả quan hệ và Review phục vụ nghiệm thu.
+
+Việc không cho UI tự chọn executor cũng phù hợp định hướng AXIOREN: routing thuộc về orchestration core, không phải một lựa chọn giả trên giao diện.
+
+Nút Tạo goal đang mờ khi textarea chưa có nội dung. Đây có thể là hành vi disabled hợp lý, không thể kết luận là lỗi từ ảnh tĩnh.
+
+3. Những vấn đề cần ưu tiên
+
+P0 — Goal Composer chưa có phân cấp thị giác tốt
+
+Textarea nằm sát đầu trang, chiều cao nhỏ và nút Tạo goal lẫn với các tùy chọn kỹ thuật.
+
+Nên tạo một khu vực composer rõ ràng, có heading “Bạn muốn AXIOREN thực hiện điều gì?”, textarea lớn hơn và nút tạo goal nổi bật.
+
+P1 — Nội dung lộ implementation details
+
+POST /goal, same-origin, Peer auth, routing contract và R1 → Hub orchestrator không phải thông tin người dùng cần đọc mỗi khi giao việc.
+
+Chuyển chúng sang Diagnostics hoặc tooltip kỹ thuật.
+
+P1 — Các tùy chọn chưa được giải thích
+
+complexity: multi-step và verify độc lập có ý nghĩa đối với engine, nhưng thiếu mô tả ngắn về tác động.
+
+Nên dùng nhãn “Độ phức tạp” và “Xác minh độc lập”, có trợ giúp khi cần. Không thêm lựa chọn nếu backend chưa hỗ trợ.
+
+P1 — Runtime panel chưa theo ngữ cảnh
+
+Khi chưa tạo goal, panel bên phải chỉ có hàng loạt số 0 và hai nút Pause/Resume. Nó chưa giúp người dùng hoàn thành thao tác hiện tại.
+
+Có thể thu gọn panel lúc chưa có run, sau đó mở để hiển thị goal vừa tạo, receipt và trạng thái thực thi.
+
+4. So với VS Code, Cursor và Windsurf
+
+Tab Work có lợi thế về khả năng giao nhiệm vụ nhiều bước, nhưng trải nghiệm nhập yêu cầu còn khô và mang dáng dấp biểu mẫu quản trị.
+
+Các developer tools hiện đại thường dành vị trí dễ nhìn cho editor hoặc composer, còn cấu hình nâng cao được trình bày như tùy chọn phụ.
+
+AXIOREN không cần sao chép giao diện IDE. Cấu trúc phù hợp hơn là:
+
+Create Goal
+
+Mô tả mục tiêu bạn muốn AXIOREN thực hiện
+
+Ví dụ: Kiểm tra lỗi trong dự án, sửa mã nguồn và chạy toàn bộ bài kiểm thử...
+
+Multi-step · Xác minh độc lập
+
+Create Goal
+
+Minh họa cấu trúc đề xuất, không phải giao diện đang hoạt động.
+
+Phần bên dưới có thể dành cho goal gần đây hoặc một số ví dụ thao tác, nhưng chỉ dùng dữ liệu thật và tránh thêm một dashboard trùng Board.
+
+5. Accessibility và acceptance đề xuất
+
+Từ ảnh, chưa thể kiểm chứng keyboard focus, aria labels hoặc tỷ lệ tương phản chính xác. Nhưng các controls nhỏ, chữ mô tả nhạt và mật độ thao tác ở đầu form đáng được đo.
+
+Mã
+
+	
+
+Yêu cầu nghiệm thu
+
+
+
+
+UX-41-01
+
+	
+
+Goal composer là hành động chính rõ nhất
+
+
+
+
+UX-41-02
+
+	
+
+Textarea có accessible name và focus state
+
+
+
+
+UX-41-03
+
+	
+
+Nút Tạo goal chỉ enable khi input hợp lệ
+
+
+
+
+UX-41-04
+
+	
+
+Tên tùy chọn dễ hiểu, không lộ API internals
+
+
+
+
+UX-41-05
+
+	
+
+Sau khi tạo goal, hiển thị receipt/trạng thái từ backend thật
+
+
+
+
+UX-41-06
+
+	
+
+Inspector theo ngữ cảnh, không nhân đôi thống kê
+
+
+
+
+UX-41-07
+
+	
+
+Playwright kiểm tra submit, loading, error, retry, keyboard và Light/Dark
+
+
+
+
+UX-41-08
+
+	
+
+Không tạo second command plane hoặc second goal state owner
+
+Ưu tiên cao nhất: UX-41-01 và UX-41-05. Một composer đẹp hơn chỉ có ý nghĩa nếu người dùng tạo goal xong biết ngay yêu cầu đã được chấp nhận, đang chạy hay bị từ chối.
+
+6. Final verdict
+
+AXIOREN-REVIEW-41: 6.5/10 — CONDITIONAL PASS.
+
+Đây là màn hình có nền tảng information architecture tốt, nhưng chưa có trải nghiệm tạo goal đủ mạnh và rõ ràng.
+
+Cho phép tiếp tục REVIEW-42 với workspace-work-dark.png để kiểm tra chất lượng Dark Theme. Không cần tạo thêm vòng redesign ngay lúc này; nên tích lũy các lỗi theo cùng component rồi sửa một lần, có kiểm thử trước/sau.
+
+Quyết định sản phẩm: Giữ Work là nơi giao goal, Board là nơi theo dõi, Graph là nơi hiểu luồng điều phối, Review là nơi nghiệm thu. Tập trung nâng cấp composer và phản hồi sau submit, không thay đổi orchestration architecture.

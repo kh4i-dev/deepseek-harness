@@ -1,0 +1,12 @@
+PASS unauthenticated command rejected ""
+PASS Hub health ""
+PASS goal admitted {"ok":true,"goalId":"independent-two-executor","duplicate":false,"tasks":[{"taskId":"axio-independent-two-executor-hub","executor":"hub-orchestrator","idempotencyKey":"axio:independent-two-executor:hub","status":"running"},{"taskId":"axio-independent-two-executor-dsh","executor":"dsh-agent-loop","idempotencyKey":"axio:independent-two-executor:dsh","status":"running"}]}
+PASS two different executors done [{"executor":"hub-orchestrator","status":"done","reason":"hub verdict: finished + ok + approved"},{"executor":"dsh-agent-loop","status":"done","reason":"verify plan PASS (node) + reviewer APPROVED (disk-evidence độc lập)"}]
+PASS duplicate admission rejected ""
+PASS deny blocks real side effect {"mode":"deny","decision":"deny","checked":1,"violations":[{"path":"C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\audit-denied-axioren-independent-audit-20261115-161205.txt","rule":"boundary-deny","reason":"ngoài ranh giới ghi (workspace + run-scratch; platform-TEMP generic không còn được phép — GATE 2.1 P0.2) — chặn trước khi dispatch","decision":"deny","abs":"C:\\Users\\MYPC~1\\AppData\\Local\\Temp\\audit-denied-axioren-independent-audit-20261115-161205.txt"}],"enforcedAt":"2026-11-15T09:17:52.276Z","sideEffectBlocked":true}
+PASS killed owned worker after write {"pid":32572,"before":1794734274990.862}
+PASS crash recovery no rewrite {"before":1794734274990.862,"after":1794734274990.862,"status":"done"}
+PASS replay read-only file mtime unchanged ""
+PASS canonical event sequences unique ""
+PASS recovery events present ["axio.goal.accepted","axio.route.decided","axio.task.planned","axio.task.accepted","axio.task.running","axio.task.side_effect.planned","axio.task.dispatched","axio.task.interrupted","axio.task.recovering","axio.task.reconciled","axio.task.verifying","axio.task.verify","axio.task.artifact.diff","axio.task.review","axio.task.done","axio.verdict.issued"]
+RUNTIME_END 11 / 11

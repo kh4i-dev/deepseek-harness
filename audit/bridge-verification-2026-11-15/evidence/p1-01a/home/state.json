@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "instanceId": null,
+  "startedAt": null,
+  "goals": [
+    {
+      "goalId": "probe-dep",
+      "text": "dependency gating",
+      "createdAt": "2026-11-16T10:30:00.081Z",
+      "verdict": "rejected",
+      "tasks": [
+        "axio-probe-dep-first",
+        "axio-probe-dep-second"
+      ],
+      "verdictAt": "2026-11-16T10:30:00.144Z"
+    }
+  ],
+  "tasks": [
+    {
+      "taskId": "axio-probe-dep-first",
+      "goalId": "probe-dep",
+      "name": "first",
+      "executor": "dsh-agent-loop",
+      "idempotencyKey": "axio:probe-dep:first",
+      "title": "first",
+      "spec": {
+        "writes": []
+      },
+      "complexity": "focused",
+      "dependencies": [],
+      "status": "failed",
+      "statusReason": "probe: prerequisite failed",
+      "attempts": 1,
+      "maxAttempts": 2,
+      "sideEffects": [],
+      "budget": {
+        "tokenBudget": null,
+        "usedTokens": null,
+        "tokensUnknown": true
+      },
+      "verify": {
+        "checks": [],
+        "passed": null,
+        "ranAt": null,
+        "source": null
+      },
+      "hub": null,
+      "dsh": {
+        "attempt": 1,
+        "pid": 900001,
+        "spawnCount": 1,
+        "exitCode": null,
+        "outPath": null,
+        "errPath": null
+      },
+      "lease": {
+        "owner": null,
+        "pid": 28556,
+        "acquiredAt": 1794825000119,
+        "expiresAt": 1794825120119
+      },
+      "verdict": null,
+      "statusChangedAt": "2026-11-16T10:30:00.134Z",
+      "workspaceBefore": {
+        "root": "E:\\Workspace\\Projects\\Axioren\\audit\\bridge-verification-2026-11-15\\evidence\\p1-01a\\work",
+        "complete": true,
+        "files": {},
+        "issues": [],
+        "outsideEffects": "UNKNOWN"
+      },
+      "spawnIntent": {
+        "attempt": 1
+      },
+      "workerExited": false
+    },
+    {
+      "taskId": "axio-probe-dep-second",
+      "goalId": "probe-dep",
+      "name": "second",
+      "executor": "dsh-agent-loop",
+      "idempotencyKey": "axio:probe-dep:second",
+      "title": "second",
+      "spec": {
+        "writes": []
+      },
+      "complexity": "focused",
+      "dependencies": [
+        "first"
+      ],
+      "status": "blocked",
+      "statusReason": "prerequisite did not verify",
+      "attempts": 0,
+      "maxAttempts": 2,
+      "sideEffects": [],
+      "budget": {
+        "tokenBudget": null,
+        "usedTokens": null,
+        "tokensUnknown": true
+      },
+      "verify": {
+        "checks": [],
+        "passed": null,
+        "ranAt": null,
+        "source": null
+      },
+      "hub": null,
+      "dsh": null,
+      "lease": null,
+      "verdict": null,
+      "statusChangedAt": "2026-11-16T10:30:00.138Z"
+    }
+  ],
+  "eventSeq": 15
+}

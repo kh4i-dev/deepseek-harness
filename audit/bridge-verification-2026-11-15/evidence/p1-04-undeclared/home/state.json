@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "instanceId": null,
+  "startedAt": null,
+  "goals": [],
+  "tasks": [
+    {
+      "executor": "dsh-agent-loop",
+      "taskId": "review",
+      "goalId": "review-goal",
+      "status": "failed",
+      "attempts": 1,
+      "maxAttempts": 1,
+      "spec": {
+        "writes": [
+          {
+            "path": "allowed.txt",
+            "content": "OK"
+          }
+        ],
+        "maxReviewerRepairs": 0
+      },
+      "sideEffects": [
+        {
+          "path": "allowed.txt"
+        }
+      ],
+      "verify": {
+        "checks": [
+          {
+            "type": "contains",
+            "path": "allowed.txt",
+            "text": "OK"
+          }
+        ],
+        "passed": true,
+        "results": [
+          {
+            "type": "contains",
+            "path": "allowed.txt",
+            "ok": true,
+            "detail": null
+          }
+        ],
+        "ranAt": "2026-11-16T10:30:00.178Z",
+        "source": "bridge-node"
+      },
+      "workspaceBefore": {
+        "root": "E:\\Workspace\\Projects\\Axioren\\audit\\bridge-verification-2026-11-15\\evidence\\p1-04-undeclared\\work",
+        "complete": true,
+        "files": {},
+        "issues": [],
+        "outsideEffects": "UNKNOWN"
+      },
+      "statusReason": "reviewer REJECT (diff-out-of-scope) — hết ngân sách repair (0/0), fail-closed",
+      "statusChangedAt": "2026-11-16T10:30:00.277Z",
+      "artifact": {
+        "source": "git diff --no-index",
+        "capturedAt": "2026-11-16T10:30:00.273Z",
+        "files": [
+          {
+            "path": "allowed.txt",
+            "sizeBytes": 2,
+            "diff": {
+              "source": "git diff --no-index",
+              "text": "diff --git \"a/E:\\\\Workspace\\\\Projects\\\\Axioren\\\\audit\\\\bridge-verification-2026-11-15\\\\evidence\\\\p1-04-undeclared\\\\work\\\\allowed.txt\" \"b/E:\\\\Workspace\\\\Projects\\\\Axioren\\\\audit\\\\bridge-verification-2026-11-15\\\\evidence\\\\p1-04-undeclared\\\\work\\\\allowed.txt\"\nnew file mode 100644\nindex 0000000..a0aba93\n--- /dev/null\n+++ \"b/E:\\\\Workspace\\\\Projects\\\\Axioren\\\\audit\\\\bridge-verification-2026-11-15\\\\evidence\\\\p1-04-undeclared\\\\work\\\\allowed.txt\"\n@@ -0,0 +1 @@\n+OK\n\\ No newline at end of file\n",
+              "truncated": false,
+              "reason": null
+            }
+          }
+        ],
+        "workspace": {
+          "complete": true,
+          "changes": [
+            {
+              "path": "allowed.txt",
+              "kind": "created",
+              "before": null,
+              "after": {
+                "kind": "file",
+                "sha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3",
+                "bytes": 2
+              }
+            },
+            {
+              "path": "undeclared.txt",
+              "kind": "created",
+              "before": null,
+              "after": {
+                "kind": "file",
+                "sha256": "e37bafbee79929e524e24a93ecf4c60b0bf7be1fb235f4d0c496c21fa9fe80e6",
+                "bytes": 12
+              }
+            }
+          ],
+          "outOfScope": [
+            {
+              "path": "undeclared.txt",
+              "kind": "created",
+              "before": null,
+              "after": {
+                "kind": "file",
+                "sha256": "e37bafbee79929e524e24a93ecf4c60b0bf7be1fb235f4d0c496c21fa9fe80e6",
+                "bytes": 12
+              }
+            }
+          ],
+          "outsideEffects": "UNKNOWN"
+        }
+      },
+      "review": {
+        "reviewer": "deterministic-diff-v1",
+        "verdict": "rejected",
+        "blockers": [
+          {
+            "code": "diff-out-of-scope",
+            "detail": "created: undeclared.txt"
+          }
+        ],
+        "checks": {
+          "diffPresent": true,
+          "diffSource": "git diff --no-index",
+          "filesReviewed": 1,
+          "inScope": true,
+          "verifyEvidenceValid": true,
+          "parsed": true
+        },
+        "reviewedAt": "2026-11-16T10:30:00.275Z",
+        "repairs": 0,
+        "maxRepairs": 0,
+        "history": [
+          {
+            "seq": 5,
+            "at": "2026-11-16T10:30:00.275Z",
+            "verdict": "rejected",
+            "blockers": [
+              {
+                "code": "diff-out-of-scope",
+                "detail": "created: undeclared.txt"
+              }
+            ]
+          }
+        ]
+      },
+      "verdict": "rejected"
+    }
+  ],
+  "eventSeq": 6
+}

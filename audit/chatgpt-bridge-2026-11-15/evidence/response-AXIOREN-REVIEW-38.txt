@@ -1,0 +1,272 @@
+AXIOREN-REVIEW-38 — Workspace Dark UI/UX Evaluation
+DARK THEME FAIL — 5.2/10
+
+Quyết định: Dark Workspace chưa đạt chất lượng UI/UX để nghiệm thu. Bố cục đã tốt hơn sidebar cũ, nhưng khả năng đọc và phân biệt trạng thái suy giảm rõ rệt so với Light Theme.
+
+Vấn đề lớn nhất không phải nền quá tối mà là chữ, navigation và empty state quá mờ. Một số nội dung quan trọng trông gần giống trạng thái disabled, khiến người dùng khó xác định chức năng nào có thể thao tác.
+
+1. Bảng chấm điểm Round 4
+
+Tiêu chí
+
+	
+
+Light R37
+
+	
+
+Dark R38
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.5
+
+	
+
+5.5
+
+	
+
+Active tab nổi bật, nhưng các thành phần còn lại chìm
+
+
+
+
+Clarity
+
+	
+
+6.5
+
+	
+
+4.5
+
+	
+
+Khó đọc hướng dẫn và trạng thái
+
+
+
+
+Information density
+
+	
+
+5.0
+
+	
+
+5.0
+
+	
+
+Không gian trống hợp lệ, empty state chưa hữu ích
+
+
+
+
+Information architecture
+
+	
+
+7.0
+
+	
+
+7.0
+
+	
+
+Cấu trúc giữ nguyên, hợp lý hơn sidebar cũ
+
+
+
+
+Accessibility
+
+	
+
+5.5
+
+	
+
+3.5
+
+	
+
+Tương phản thị giác đáng lo ngại
+
+
+
+
+Theme quality
+
+	
+
+7.0
+
+	
+
+5.5
+
+	
+
+Nền ổn, typography và trạng thái chưa đạt
+
+So sánh bốn vòng UI/UX
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+R35 Panel Light
+R36 Panel Dark
+R37 Workspace Light
+R38 Workspace Dark
+R35 Panel Light: Điểm UI/UX 4/10
+R36 Panel Dark: Điểm UI/UX 4.1/10
+R37 Workspace Light: Điểm UI/UX 6.3/10
+R38 Workspace Dark: Điểm UI/UX 5.2/10
+Điểm đánh giá thị giác từ screenshot, không phải số đo WCAG hoặc kiểm thử thao tác.
+2. Các lỗi quan trọng nhất
+
+P0 — Độ tương phản rất thấp
+
+Các tab Work, Graph, Review, Agents, dòng trạng thái goals/tasks và hướng dẫn “Chưa có goal nào” đều khó đọc. Dark mode đang làm nội dung quan trọng giống disabled text.
+
+Cần đo thực tế theo WCAG AA: tối thiểu 4.5:1 cho chữ thông thường và 3:1 cho thành phần UI cần nhận biết.
+
+P0 — Empty state không hướng dẫn thao tác đủ rõ
+
+Nội dung tạo goal nằm trong một khung nét đứt nhưng thiếu CTA. Nên có nút Create first goal chuyển sang Work và focus composer thật.
+
+P1 — Pause/Resume vẫn gây nhầm lẫn
+
+Hai nút cùng xuất hiện. Từ ảnh không xác định chắc chúng có đang disabled hay không, nhưng cần hiển thị một hành động theo authoritative dispatch state; nếu state chưa biết, dùng trạng thái không khả dụng kèm giải thích.
+
+P1 — Inspector chiếm chiều rộng nhưng không có ngữ cảnh
+
+Khi 0 goals và chưa chọn task, Inspector trống với lời hướng dẫn mờ. Nên thu gọn hoặc hiển thị onboarding phù hợp; chỉ mở chi tiết khi có đối tượng thực.
+
+P1 — Brand và debug metadata chưa sạch
+
+Sidebar vẫn mang DSH Local Build, còn main header là AXIOREN. Dòng projection-v1+events và kiểm tra số executor nên nằm trong Diagnostics, không phải Board tiêu chuẩn.
+
+3. Dark so với Light — nên chọn theme nào?
+
+Giữ cả hai theme. Nhưng hiện Light tốt hơn về usability.
+
+Dark Theme có nền trung tính khá hợp developer tools, tuy nhiên phải ưu tiên semantic color tokens: text-primary, text-secondary, text-disabled, interactive, border, surface và màu trạng thái có độ tương phản thích hợp.
+
+So với Visual Studio Code, Cursor và Windsurf, AXIOREN đã có bố cục workbench hợp lý hơn trước. Điểm yếu là navigation phụ chưa đủ rõ, thiếu một hành động chính ở màn hình trống, và khó phân biệt thông tin với trạng thái disabled.
+
+Các vấn đề keyboard focus, accessible names và hit targets phải được kiểm tra trong runtime; không thể kết luận từ ảnh tĩnh.
+
+4. Quyết định cho coding agent
+
+Không tạo redesign mới. Sửa chung component/design tokens cho cả Light và Dark, tập trung vào khả năng đọc và hành động chính.
+
+Mã
+
+	
+
+Acceptance bắt buộc
+
+
+
+
+UX-D01
+
+	
+
+Contrast AA đạt ở tất cả text/control được đo trên Dark
+
+
+
+
+UX-D02
+
+	
+
+Inactive tabs vẫn đọc rõ; disabled state khác biệt có chủ đích
+
+
+
+
+UX-D03
+
+	
+
+Empty Board có Create first goal hoạt động thật
+
+
+
+
+UX-D04
+
+	
+
+Pause/Resume không đồng thời biểu diễn hai hành động khả dụng
+
+
+
+
+UX-D05
+
+	
+
+Empty Inspector không chiếm diện tích vô ích
+
+
+
+
+UX-D06
+
+	
+
+Debug metadata được đưa sang Diagnostics
+
+
+
+
+UX-D07
+
+	
+
+AXIOREN product profile có branding thống nhất
+
+
+
+
+UX-D08
+
+	
+
+Playwright xác nhận focus, keyboard, controls, Dark/Light và không regression
+
+Một thay đổi có khả năng nâng điểm nhiều nhất: sửa hệ thống semantic text tokens của Dark Mode. Điều này cải thiện đồng thời navigation, empty state, labels và Inspector mà không cần viết lại layout.
+
+5. Final Verdict — REVIEW-38
+
+Workspace Light
+
+6.3/10
+
+Workspace Dark
+
+5.2/10
+
+REVIEW-38: Dark UI FAIL về khả năng đọc; Information Architecture CONDITIONAL PASS. Đây là đánh giá của screenshot hiện tại, không phủ nhận các runtime/backend gates đã hoàn thành.
+
+Có thể tiếp tục REVIEW-39 với mode-direct-light.png để đánh giá surface khác. Tuy nhiên, không nên dùng 150 lượt lặp ảnh cũ để thay thế việc sửa root cause. Sau vòng so sánh các surfaces, cần tổng hợp issue backlog, sửa theo nhóm nguyên nhân và đo lại trên build mới.

@@ -1,0 +1,300 @@
+AXIOREN-REVIEW-42 — Workspace Work Dark UI/UX
+UX CONDITIONAL PASS — 5.8/10
+
+Verdict: Work Dark giữ được cấu trúc điều hướng hợp lý của bản Light, nhưng kém hơn về khả năng đọc, mức độ nổi bật của Goal Composer và khả năng nhận biết hành động.
+
+So với REVIEW-41 (Light: 6.5/10), Dark giảm 0.7 điểm. Đây là đánh giá từ screenshot, không phải kết quả kiểm thử accessibility hoặc backend.
+
+1. Bảng chấm điểm
+
+Tiêu chí
+
+	
+
+Light R41
+
+	
+
+Dark R42
+
+	
+
+Nhận xét
+
+
+
+
+Visual hierarchy
+
+	
+
+6.5
+
+	
+
+6.0
+
+	
+
+Form chính chưa đủ nổi bật
+
+
+
+
+Clarity
+
+	
+
+6.0
+
+	
+
+5.5
+
+	
+
+Placeholder và nhãn phụ quá mờ
+
+
+
+
+Information density
+
+	
+
+5.5
+
+	
+
+5.0
+
+	
+
+Nội dung tập trung ở phần đầu, còn nhiều diện tích chưa sử dụng
+
+
+
+
+Information architecture
+
+	
+
+7.5
+
+	
+
+7.5
+
+	
+
+Work/Board/Graph/Review vẫn được phân tách hợp lý
+
+
+
+
+Accessibility
+
+	
+
+5.5
+
+	
+
+4.5
+
+	
+
+Các control nhỏ và tương phản yếu
+
+
+
+
+Theme quality
+
+	
+
+7.5
+
+	
+
+6.5
+
+	
+
+Nền tối nhất quán nhưng phân cấp màu chưa tốt
+
+So sánh Work Light / Dark
+
+0/10
+2.5/10
+5/10
+7.5/10
+10/10
+Work Light
+Work Dark
+Work Light: Điểm UI/UX 6.5/10
+Work Dark: Điểm UI/UX 5.8/10
+2. Các vấn đề nhìn thấy trong ảnh
+
+P0 — Goal Composer bị chìm vào nền
+
+Textarea gần như cùng màu với nền workspace. Placeholder “Mô tả goal cần orchestrate...” rất mờ. Với một ứng dụng AI Agent, đây phải là thành phần dễ nhận biết nhất trên trang.
+
+P0 — Hành động tạo goal thiếu độ nổi bật
+
+Nút Tạo goal nằm sát checkbox và dropdown, kích thước nhỏ. Nút có vẻ đang disabled vì textarea trống — điều này có thể đúng. Nhưng khi nhập nội dung hợp lệ, cần một primary button rõ ràng, có trạng thái loading và phản hồi thành công/thất bại.
+
+P1 — Thông tin backend nằm trên composer
+
+POST /goal, same-origin, Peer auth, routing contract và R1 → Hub orchestrator là những chi tiết dành cho Diagnostics. Chúng làm trải nghiệm tạo goal trông giống màn hình kiểm thử API.
+
+P1 — Runtime panel không hỗ trợ công việc hiện tại
+
+Panel phải hiển thị sáu chỉ số đều bằng 0, cùng Pause dispatch và Resume dispatch. Khi chưa có goal, nó chiếm diện tích mà chưa mang lại nhiều giá trị. Nên thu gọn hoặc thay bằng thông tin hướng dẫn tạo goal.
+
+3. Dark Theme có vấn đề accessibility gì?
+
+Mình nhận thấy placeholder, nhãn complexity, mô tả routing và các control phụ thiếu độ nổi bật. Tuy nhiên, không thể xác nhận tỷ lệ WCAG chỉ bằng screenshot.
+
+Cần đo trong trình duyệt với tiêu chí:
+
+Text thông thường đạt tương phản tối thiểu 4.5:1.
+
+UI controls và focus indicators đạt các yêu cầu tương phản tương ứng, thường tối thiểu 3:1 với thành phần cần nhận biết.
+
+Textarea có accessible name; placeholder không thay thế label.
+
+Keyboard có thể đi theo thứ tự: mô tả goal → complexity → verify → tạo goal.
+
+Trạng thái enabled/disabled phải nhận biết được ở cả Light và Dark.
+
+4. So với các developer tools hiện đại
+
+Về information architecture, AXIOREN đã có hướng riêng hợp lý. Work chuyên tạo goal, Board để theo dõi, Graph để hiểu luồng, Review để kiểm tra kết quả.
+
+Tuy nhiên, so với các giao diện giao nhiệm vụ của Cursor và Windsurf, màn hình này còn thiếu một composer trung tâm đủ mạnh.
+
+Người dùng muốn nhập mục tiêu và bắt đầu thực hiện, không muốn phải đọc cấu hình backend trước khi thao tác. Các thiết lập nâng cao có thể nằm bên dưới hoặc mở khi cần.
+
+5. Quyết định cải tiến sau REVIEW-42
+
+Mã
+
+	
+
+Ưu tiên
+
+	
+
+Acceptance
+
+
+
+
+UX-42-01
+
+	
+
+P0
+
+	
+
+Goal Composer có semantic surface/border rõ trên Dark
+
+
+
+
+UX-42-02
+
+	
+
+P0
+
+	
+
+Placeholder, labels và controls đạt WCAG AA khi đo
+
+
+
+
+UX-42-03
+
+	
+
+P0
+
+	
+
+Nút tạo goal nổi bật khi hợp lệ, trạng thái disabled/loading phân biệt rõ
+
+
+
+
+UX-42-04
+
+	
+
+P1
+
+	
+
+Các mô tả API/routing chuyển sang Diagnostics
+
+
+
+
+UX-42-05
+
+	
+
+P1
+
+	
+
+Runtime panel thu gọn hoặc hiển thị ngữ cảnh có ích khi chưa có goal
+
+
+
+
+UX-42-06
+
+	
+
+P1
+
+	
+
+Pause/Resume chỉ biểu diễn hành động hợp lệ theo dispatch state
+
+
+
+
+UX-42-07
+
+	
+
+P1
+
+	
+
+Playwright xác minh submit, focus, navigation và receipt từ backend
+
+Thay đổi có tác động lớn nhất: nâng cấp chung Goal Composer của Light/Dark thành một thành phần trung tâm rõ ràng, có nút submit nổi bật và các tùy chọn nâng cao phân cấp hợp lý. Không cần viết lại logic tạo goal.
+
+6. Final verdict — REVIEW-42
+
+Work Light · R41
+
+6.5/10
+Conditional Pass
+
+Work Dark · R42
+
+5.8/10
+Conditional Pass — cần cải thiện legibility
+
+REVIEW-42: CONDITIONAL PASS cho cấu trúc Work, chưa đạt nghiệm thu cuối về khả năng đọc và trải nghiệm tạo goal.
+
+Có thể tiếp tục REVIEW-43 với workspace-board-light.png. Nhưng các vấn đề composer, typography và runtime panel nên được đưa vào backlog chung để sửa một lần cho cả hai theme, thay vì phát sinh thêm nhiều vòng chỉnh CSS riêng lẻ.
+
+Quyết định sản phẩm: Giữ kiến trúc Work hiện tại. Ưu tiên giúp người dùng giao goal nhanh, hiểu rõ trạng thái submit và nhận được feedback thực, không mở thêm UI framework hoặc backend trùng lặp.

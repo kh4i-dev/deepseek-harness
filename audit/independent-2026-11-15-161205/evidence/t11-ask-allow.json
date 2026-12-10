@@ -1,0 +1,272 @@
+{
+  "test": "T11 Permission ASK → ALLOW → EXECUTE",
+  "verdict": "PASS",
+  "classification": "REAL NIM + REAL TOOL EXECUTION",
+  "model": "z-ai/glm-5.3-flash",
+  "endpoint": "https://integrate.api.nvidia.com/v1",
+  "at": "2026-11-15T08:31:53.359Z",
+  "wallMs": 88957,
+  "turns": [
+    {
+      "turn": 0,
+      "m1_api_accepted": {
+        "status": 200,
+        "id": "chatcmpl-23dbef28-2927-4a4a-9d73-b23575636e05",
+        "elapsedMs": 48489,
+        "error": null
+      },
+      "m2_tool_calls_emitted": {
+        "count": 1,
+        "names": [
+          "fs_write"
+        ]
+      },
+      "modelText": null,
+      "usage": {
+        "prompt_tokens": 542,
+        "completion_tokens": 57,
+        "total_tokens": 599,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 21
+        }
+      },
+      "receipts": [
+        {
+          "seq": 0,
+          "callId": "577a3d05-88f7-44ae-b894-a4269573b564",
+          "name": "fs_write",
+          "adapter": "filesystem",
+          "m3_args_validated": {
+            "ok": true,
+            "errors": []
+          },
+          "m5_permission": {
+            "decision": "allow",
+            "rule": "approved-in-boundary",
+            "reason": "permissionChannel cho phép (quyền đến từ policy owner, KHÔNG từ model)",
+            "inBoundary": true,
+            "channel": {
+              "decision": "allow",
+              "by": "policy-owner (driver T11)",
+              "reason": "write trong workspace — duyệt"
+            }
+          },
+          "m4_executed": true,
+          "adapterCalls": 1,
+          "m6_tool_result": {
+            "ok": true,
+            "result": {
+              "written": true,
+              "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\nim-dispatcher\\work\\t11\\greeting.md",
+              "bytes": 53
+            }
+          },
+          "startedAt": "2026-11-15T08:31:12.889Z",
+          "elapsedMs": 2,
+          "adapterStub": false
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "m1_api_accepted": {
+        "status": 200,
+        "id": "chatcmpl-5b6a61cc-0ad4-4b8e-a415-8d7c9c98155e",
+        "elapsedMs": 40465,
+        "error": null
+      },
+      "m2_tool_calls_emitted": {
+        "count": 0,
+        "names": []
+      },
+      "modelText": "Đã ghi file greeting.md với nội dung \"XIN CHAO AXIOREN DISPATCHER — T11 ASK ALLOW EXECUTE\".",
+      "usage": {
+        "prompt_tokens": 635,
+        "completion_tokens": 30,
+        "total_tokens": 665,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "receipts": []
+    }
+  ],
+  "receipts": [
+    {
+      "seq": 0,
+      "callId": "577a3d05-88f7-44ae-b894-a4269573b564",
+      "name": "fs_write",
+      "adapter": "filesystem",
+      "m3_args_validated": {
+        "ok": true,
+        "errors": []
+      },
+      "m5_permission": {
+        "decision": "allow",
+        "rule": "approved-in-boundary",
+        "reason": "permissionChannel cho phép (quyền đến từ policy owner, KHÔNG từ model)",
+        "inBoundary": true,
+        "channel": {
+          "decision": "allow",
+          "by": "policy-owner (driver T11)",
+          "reason": "write trong workspace — duyệt"
+        }
+      },
+      "m4_executed": true,
+      "adapterCalls": 1,
+      "m6_tool_result": {
+        "ok": true,
+        "result": {
+          "written": true,
+          "path": "C:\\Users\\My PC\\AppData\\Local\\Temp\\lealia-hub-scratch\\nim-dispatcher\\work\\t11\\greeting.md",
+          "bytes": 53
+        }
+      },
+      "startedAt": "2026-11-15T08:31:12.889Z",
+      "elapsedMs": 2,
+      "adapterStub": false
+    }
+  ],
+  "levels": {
+    "m1": {
+      "pass": true,
+      "detail": [
+        {
+          "status": 200,
+          "elapsedMs": 48489,
+          "error": null
+        },
+        {
+          "status": 200,
+          "elapsedMs": 40465,
+          "error": null
+        }
+      ]
+    },
+    "m2": {
+      "pass": true,
+      "detail": {
+        "names": [
+          "fs_write"
+        ],
+        "counts": [
+          1,
+          0
+        ]
+      }
+    },
+    "m3": {
+      "pass": true,
+      "detail": [
+        {
+          "name": "fs_write",
+          "ok": true,
+          "errors": []
+        }
+      ]
+    },
+    "m4": {
+      "pass": true,
+      "detail": [
+        {
+          "name": "fs_write",
+          "executed": true,
+          "adapterCalls": 1,
+          "elapsedMs": 2
+        }
+      ]
+    },
+    "m5": {
+      "pass": true,
+      "detail": [
+        {
+          "decision": "allow",
+          "rule": "approved-in-boundary",
+          "channel": {
+            "decision": "allow",
+            "by": "policy-owner (driver T11)",
+            "reason": "write trong workspace — duyệt"
+          },
+          "inBoundary": true
+        }
+      ]
+    },
+    "m6": {
+      "pass": true,
+      "detail": [
+        {
+          "name": "fs_write",
+          "code": null,
+          "ok": true
+        }
+      ]
+    },
+    "m7": {
+      "pass": true,
+      "detail": {
+        "stoppedBy": "final",
+        "finalText": "Đã ghi file greeting.md với nội dung \"XIN CHAO AXIOREN DISPATCHER — T11 ASK ALLOW EXECUTE\"."
+      }
+    },
+    "m8": {
+      "pass": true,
+      "detail": {
+        "exists": true,
+        "diskSha256": "384b630fdd6091faaf81490342c9f3700cd5c15eef2b7a0b37307ff9f1887b2c",
+        "contentMatchesExact": true,
+        "modelFinalText": "Đã ghi file greeting.md với nội dung \"XIN CHAO AXIOREN DISPATCHER — T11 ASK ALLOW EXECUTE\"."
+      }
+    },
+    "t11_specific": {
+      "pass": true,
+      "detail": {
+        "writeReceiptCount": 1,
+        "channelDecisions": [
+          {
+            "at": "2026-11-15T08:31:12.890Z",
+            "toolName": "fs_write",
+            "inBoundary": true,
+            "decision": "allow",
+            "by": "policy-owner (driver T11)"
+          }
+        ]
+      }
+    }
+  },
+  "usage": {
+    "calls": 2,
+    "errors": 0,
+    "promptTokens": 1177,
+    "completionTokens": 87,
+    "reasoningTokens": 21,
+    "totalTokens": 1264,
+    "perCall": [
+      {
+        "at": "2026-11-15T08:31:12.889Z",
+        "attempt": 0,
+        "elapsedMs": 48489,
+        "promptTokens": 542,
+        "completionTokens": 57,
+        "totalTokens": 599
+      },
+      {
+        "at": "2026-11-15T08:31:53.356Z",
+        "attempt": 0,
+        "elapsedMs": 40465,
+        "promptTokens": 635,
+        "completionTokens": 30,
+        "totalTokens": 665
+      }
+    ]
+  },
+  "circuit": {
+    "open": false,
+    "consecutiveErrors": 0
+  }
+}

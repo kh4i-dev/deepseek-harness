@@ -1,0 +1,182 @@
+[
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\REPORT.md",
+    "Hash": "F20A10DC240991FEE1A339BA2A8DCB88ED5CD89DA339F4FDAAB1641E8EECCDEE"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\bridge-tests-explicit.log",
+    "Hash": "6899AF880BF7979D663B5E64C56F095BEE122D330E3D01096C8B86CE3DADDBEF"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\bridge-tests.log",
+    "Hash": "A1ED593B04C1EC7A6120260B275F3C407A058071D48DB4C29652B829256B81E7"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\cleanup.json",
+    "Hash": "9D7ABDF767BDB74A904C4492D610D4FB2713C4C761CE3731123B632F596D0E46"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\duplicate-name.json",
+    "Hash": "D3436C009F22EA8544273F84A8821AAB78F03139E4687527ACC8B72264A3B4C3"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\final-validation.json",
+    "Hash": "9E1A68C9BFFCB5E6D339A1E28A060B5BB338E8C40843AC8550ED6D7268E6A07E"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\git-after-ui.txt",
+    "Hash": "EF6C7864E804D3A5465E8097A5FB2A39A5FECF8FB8B6274291F73197262CD831"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\git-before.txt",
+    "Hash": "EF6C7864E804D3A5465E8097A5FB2A39A5FECF8FB8B6274291F73197262CD831"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\git-final.txt",
+    "Hash": "13613EBCB7CF563F323D43D9256BBC9DC95FD5A699554F7386374DF7AB69DB70"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\hub.log",
+    "Hash": "1BD72985B8F3957EA11B00276F0FEB8D10080410D0C9E6FFEA9B48DF07F6054D"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\independent-audit-console-after-reload.txt",
+    "Hash": "E441BD67DF5F7EB854FA91719B640EC7BAFFF8248E47D14E048E08C1672B35CF"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\independent-audit-console.txt",
+    "Hash": "E441BD67DF5F7EB854FA91719B640EC7BAFFF8248E47D14E048E08C1672B35CF"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\independent-audit-network.txt",
+    "Hash": "A1D4A9B5D883AA277D1CF7478610B3422CF4812DDEE6BB4A1EF3A274CDEA2BBE"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\independent-probes.json",
+    "Hash": "AB3B956D77CF4B4DC393D9E214C9FD74F5F5713FD272EE8F771EACA11C1A4FBD"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\mock.log",
+    "Hash": "6BE0C17FBF93CE6AF69940877538A71D0336DD5B0739AC1AF5B7A8F0E2ACF437"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\model-matrix-raw.json",
+    "Hash": "D4FAD83C58FFC0FFFA9F7C3CFABD0B6DC2AF55DCAF5BED4FCC964EFB71D21224"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\model-matrix-totals.json",
+    "Hash": "A0F3FB2E748BD99257F82D88283C3AB445313656F0A55D0F14925C0AA449D264"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\model-offline-audit.json",
+    "Hash": "35BC21DFC086E652FCBE8B5035180D323EA3AA30A25D8EA89226AB525109639A"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\restart-before.json",
+    "Hash": "9BD63EF97D422B8D07A0FDE32E097F852059194CBDEDB706B37C2CE4976D8841"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\restart-repair.json",
+    "Hash": "1CC074BB981E9B427E0CFC4D3E8CC92B6D6DB180E196EF9D1272D624EDAE8B0B"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\runtime-acceptance.json",
+    "Hash": "45FA3A0FD60DE3FD51B34E2BE4A9761D34AF73C029A00A97CD40B4C31837CBD0"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\runtime-acceptance.log",
+    "Hash": "E30D14E50F5A425DD8D6559B9EF146C52F8E578A4534694F6D4559AAF8BB4B4D"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\runtime-events.jsonl",
+    "Hash": "211C43E660D19291E687F4D1C4ED42C87D31562155BF7EC32522D6551285CDA1"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\runtime-state.json",
+    "Hash": "0D5F98752825AADAD2C488536ED91A9FD815922F9F87BA170B2CCFBFFA5CFE13"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\source-hashes.json",
+    "Hash": "C4F89443584482968E2861BFE9909861A377CC49919647FBC0131678E552DCD6"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\t11-ask-allow.json",
+    "Hash": "5E6FEE6CB4B9505388FBAC9F03923E7DCE4F377BEBB2550C5CF126C4C24A300D"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\t12-deny.json",
+    "Hash": "63990DC5328645F70BB255BE86FDB08290F384752FF8570974DE9CD99856527C"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\t14-error-recovery.json",
+    "Hash": "4C25F8959FC4A92F9C6D3A063E2386E46B1EBAB6EEE1AEB77C6A11B0E3E93A6A"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\evidence\\web.log",
+    "Hash": "92B1B70F0BA013E5D5E9DFC569F8DD9552CC11001E9F39EDC770E0153C57A698"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\reproduce\\archive-model-evidence.mjs",
+    "Hash": "EF6A5F80B10E35CAC8007209B24322A9240CAD6CAE2E3E75C1AF9E11E29641FA"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\reproduce\\boot-hub.mjs",
+    "Hash": "74AB6C4DC7C2D66D491843F6684CA3BFD2A4E83845B215960E2EB99847931944"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\reproduce\\boot.mjs",
+    "Hash": "444E845526CF50080DB61D1CD035FF3F785D8232D964CF69B49D5334A18F125C"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\reproduce\\duplicate-name.mjs",
+    "Hash": "A6141417ED99F72ECA21F7CB68BB27401C0E7A0587DF8BD19CA5AB33574F347C"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\reproduce\\independent-probes.mjs",
+    "Hash": "DE2C83DFECBC6DE3C84383EFED0171245B866344BABFDD73756AE0956ECDFCFE"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\reproduce\\model-offline-audit.mjs",
+    "Hash": "8D8114DEFDDA98F6786A1B1D2FDBCDED0D9A8AA5D7FB53EB8EBEFD0F64A195FE"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\reproduce\\model-totals.mjs",
+    "Hash": "D24E28194A08608AE3CEA1E19087F30BC8DE57D52DE6392C9304478E2E046A1F"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\reproduce\\restart-repair.mjs",
+    "Hash": "FA110139482E16C009DED382E93982BA89EABD0B0FBE3BB52FB663E0FAC87153"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\reproduce\\runtime-acceptance.mjs",
+    "Hash": "634C6491570346FA991C29863EA48D576A3D6CE12B20BBC08DE420FC8C387787"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\screenshots\\independent-audit-board-light.png",
+    "Hash": "A3978F48FA8D4DF2ACD0E0ABD6DA5F3633DB88C87DCA2BEDB5E8EED6AF9DCF29"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\screenshots\\independent-audit-final-board.png",
+    "Hash": "90E6690D27C20C3616EE8C530F79CE29D5AC63B3B5D1BD7D89BD682DC5D6453D"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\screenshots\\independent-audit-graph-light.png",
+    "Hash": "4E9B659E587E2127F97535EF6CBDF0073D8792D8F067AD933686188556D8C0E8"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\screenshots\\independent-audit-members-light.png",
+    "Hash": "BFAF51FB4CA025AFA0C7C09AD4820BEB014DB34F74EEFB014E461D96988E982E"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\screenshots\\independent-audit-mobile.png",
+    "Hash": "68ACFD84A1CB8E96B9C911BE4026772EAC908542109116869BE0C35DD76AF14D"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\screenshots\\independent-audit-node-inspector.png",
+    "Hash": "AE6DAB5AC757CE88ACB6C543C9529D81CE28D79F862CDAAB8B269ADFFEB7BBDF"
+  },
+  {
+    "Path": "E:\\Workspace\\Projects\\Axioren\\audit\\independent-2026-11-15-161205\\screenshots\\independent-audit-replay-dark.png",
+    "Hash": "A0E557B1E5A9CA4065FAEB7771DF0568360FDC846517DCBD1EA4C1C623852444"
+  }
+]

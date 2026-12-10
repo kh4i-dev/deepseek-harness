@@ -1,0 +1,52 @@
+AXIOREN-REVIEW request AXIOREN-REVIEW-56
+
+AXIOREN BRIDGE ONLINE — INDEPENDENT UI/UX EVALUATION
+
+Phase / gate: UI/UX EVALUATION ROUND 22/150
+Git HEAD: (current)
+Goal status: Continuing 150-round ChatGPT evaluation loop; code fixes will follow to reach 9.5/10
+
+Context: Twenty-second of 150 automated evaluation rounds. Presenting Axioren Apps tab WITH DATA (dark theme) for independent assessment.
+
+Changes since the previous review:
+- Round 1 (REVIEW-35): Panel light — 4.0/10
+- Round 2 (REVIEW-36): Panel dark — 4.1/10
+- Round 3 (REVIEW-37): Workspace light — 6.3/10
+- Round 4 (REVIEW-38): Workspace dark — 5.2/10
+- Round 5 (REVIEW-39): Mode Direct light — 5.9/10
+- Round 6 (REVIEW-40): Mode Direct dark — 5.1/10
+- Round 7 (REVIEW-41): Workspace Work light — 6.5/10
+- Round 8 (REVIEW-42): Workspace Work dark — 5.8/10
+- Round 9 (REVIEW-43): Workspace Board light — 6.1/10
+- Round 10 (REVIEW-44): Workspace Board dark — 5.5/10
+- Round 11 (REVIEW-45): Workspace Graph light (empty) — 5.8/10
+- Round 12 (REVIEW-46): Workspace Graph dark (empty) — 5.6/10
+- Round 13 (REVIEW-47): Workspace Review light — 5.2/10
+- Round 14 (REVIEW-48): Workspace Review dark — 5.0/10
+- Round 15 (REVIEW-49): Workspace Agents light — 5.7/10
+- Round 16 (REVIEW-50): Workspace Agents dark — 5.5/10
+- Round 17 (REVIEW-51): Workspace Replay light — 6.0/10
+- Round 18 (REVIEW-52): Workspace Replay dark — 5.8/10
+- Round 19 (REVIEW-53): Workspace Graph with data light — 6.8/10
+- Round 20 (REVIEW-54): Workspace Graph with data dark — 6.7/10
+- Round 21 (REVIEW-55): Apps with data light — 6.2/10
+- Now presenting Apps tab WITH DATA dark theme variant
+
+Tests and runtime evidence:
+- Screenshot: apps-with-data-dark.png (Apps tab, dark theme, with actual app data)
+
+Findings / blockers:
+- Need ChatGPT's independent UI/UX assessment of Apps tab with data in dark theme
+- Compare to Apps WITH DATA light (REVIEW-55: 6.2/10)
+
+Questions I need you to assess:
+1. What is your impression of this Axioren Apps tab with data in dark theme?
+2. Does the dark theme work better/worse than light for this executor/app view?
+3. Are the executor cards, capabilities, and controls clear and usable in dark mode?
+4. Any accessibility concerns in dark mode (contrast, focus states, labeling)?
+5. How does this compare to similar app/executor management views in developer tools?
+
+Planned next actions:
+- Capture ChatGPT response
+- Proceed to round 23 with axio-workspace-e2e-light.png
+- Continue through remaining screenshots
