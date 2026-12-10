@@ -440,6 +440,25 @@ function applyEventToState(state, e) {
       if (goal) { goal.verdict = p.verdict ?? goal.verdict; goal.verdictAt = e.at }
       break
     }
+    case 'axio.run.eval': {
+      // R8 eval per-run: eval tổng hợp của run fold vào goal — replay tái lập
+      // đúng số liệu mà không cần đọc lại toàn bộ event để đếm.
+      if (goal) {
+        goal.eval = {
+          version: p.version ?? 1,
+          verdict: p.verdict ?? null,
+          tasks: p.tasks ?? null,
+          repairs: p.repairs ?? 0,
+          attempts: p.attempts ?? 0,
+          dispatches: p.dispatches ?? null,
+          gates: p.gates ?? 0,
+          tokensUsed: p.tokensUsed ?? null,
+          tokensKnown: p.tokensKnown ?? false,
+          at: e.at,
+        }
+      }
+      break
+    }
     default: {
       if (e.type?.startsWith('axio.task.')) {
         const to = e.type.slice('axio.task.'.length)

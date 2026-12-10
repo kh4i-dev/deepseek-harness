@@ -19,6 +19,7 @@ import { createDispatcherPolicy } from './dispatcher/policy-engine.js'
 import { createFilesystemAdapter } from './dispatcher/adapters.js'
 import { createDispatcherExecutionAdapter, declareCapabilities } from './dispatcher/agent-execution-adapter.js'
 import { NimClient, nimCallModel } from './nim-client.js'
+import { buildDispatcherSections, checkPromptTokenBudget, joinSections } from './prompt-sections.js'
 import { ROOT_KINDS, toLongPath, withinDir } from './policy.js'
 
 function scopePolicyToDir(basePolicy, workDir) {
@@ -151,14 +152,19 @@ export class DispatcherExecutor {
    * @param {Function|null} [o.callModel] — seam test: thay NIM bằng callModel giả
    *   (cùng shape { httpStatus, id, message, usage, elapsedMs }). Production
    *   KHÔNG bao giờ truyền — chỉ unit test loop với model deterministic.
+   * @param {number} [o.promptTokenBudget] — budget token ước lượng của system
+   *   prompt mỗi run (R8): vượt ⇒ run chết sớm stoppedBy='prompt-budget', không
+   *   đốt token. Mặc định 32768.
    * @param {(line: string) => void} [o.log]
    */
-  constructor({ policy, workDir, nim = null, callModel = null, maxTokens = 8192, log = () => {} }) {
+  constructor({ policy, workDir, nim = null, callModel = null, maxTokens = 8192, promptTokenBudget = 32768, log = () => {} }) {
+    if (!Number.isSafeInteger(promptTokenBudget) || promptTokenBudget < 1) throw new Error('promptTokenBudget phải là số nguyên dương')
     this.policy = policy
     this.workDir = workDir
     this.nim = nim
     this.callModel = callModel
     this.maxTokens = maxTokens
+    this.promptTokenBudget = promptTokenBudget
     this.log = log
     this.activeRuns = new Map() // taskId → execution adapter của vòng đang chạy (G1.4 cancel seam)
     this._nimByModel = new Map()
@@ -361,49 +367,27 @@ export class DispatcherExecutor {
       return call
     }
 
-    const contractWrites = task.spec?.writes ?? []
-    const fallbackChecks = contractWrites.length === 0
-      ? (task.spec?.verifyChecks ?? []).filter((c) => typeof c?.path === 'string' && c.path.trim())
-      : []
-    const writeContract = contractWrites.length > 0
-      ? contractWrites.map((w) => (
-        w.content
-          ? `- ${w.path}: file PHẢI tồn tại và PHẢI chứa nguyên văn dòng: "${String(w.content).slice(0, 200)}"`
-          : `- ${w.path}: file PHẢI tồn tại và có nội dung hoàn chỉnh trong workspace`
-      )).join('\n')
-      : (fallbackChecks.length > 0
-        ? fallbackChecks.map((c) => `- ${c.path}: file PHẢI tồn tại theo tiêu chí verify trong workspace`).join('\n')
-        : '- (không có khai báo write cụ thể — hãy ghi artifact mô tả kết quả vào output.md)')
-    const failedChecks = (task.verify?.results ?? []).filter((r) => r && r.ok === false)
-    const reviewBlockers = task.review?.blockers ?? []
-    const isRepair = (task.review?.repairs ?? 0) > 0 || failedChecks.length > 0 || reviewBlockers.length > 0
-    const repairLines = []
-    if (isRepair && (failedChecks.length > 0 || reviewBlockers.length > 0)) {
-      repairLines.push(
-        '',
-        'REPAIR FEEDBACK (bắt buộc sửa dứt điểm các lỗi kiểm thử/duyệt dưới đây rồi ghi lại file hoàn chỉnh):',
-      )
-      for (const fc of failedChecks) {
-        repairLines.push(`- [verify:${fc.type}] ${fc.path}: ${fc.detail ?? 'failed'}`)
+    // R8: system prompt ghép từ các section có order cố định (nguyên tắc 3.3) +
+    // token budget fail-loud — run vượt budget chết sớm, không đốt token.
+    const { sections, repairLines } = buildDispatcherSections({ task, swarm })
+    const systemPrompt = joinSections(sections)
+    const budget = checkPromptTokenBudget(sections, this.promptTokenBudget)
+    if (budget.ok !== true) {
+      this.log?.(`axio-dispatcher: prompt budget exceeded for ${task.taskId}: ~${budget.tokens} tokens > ${this.promptTokenBudget}`)
+      return {
+        ok: false,
+        stoppedBy: 'prompt-budget',
+        usedTokens: null,
+        turns: 0,
+        toolCalls: 0,
+        receipts: [],
+        error: `system prompt ~${budget.tokens} tokens vượt budget ${this.promptTokenBudget} (sections over: ${budget.over.map((s) => s.name).join(',')})`,
       }
-      for (const b of reviewBlockers) {
-        repairLines.push(`- [reviewer:${b.code}] ${b.detail ?? ''}`)
-      }
-      repairLines.push(
-        'Hướng dẫn sửa: Đọc lại các file hiện có trong workspace (ví dụ bằng fs_read). Nếu HTML nạp <script src="app.js"> thường (không có type="module"), KHÔNG dùng `export`/`import`; nếu dùng `type="module"`, phải đảm bảo không gọi hàm module-scope từ inline HTML handler mà không gắn `window.*`. Đảm bảo DOM ID/selector khớp giữa HTML và JS.',
-      )
     }
     const messages = [
       {
         role: 'system',
-        content: [
-          'Bạn là executor tool-loop của AXIOREN. Workspace là thư mục hiện hành; mọi path tool là TƯƠNG ĐỐI trong workspace.',
-          'Hợp đồng write đã khai (bắt buộc tuân thủ):',
-          writeContract,
-          ...(swarm ? ['Swarm board khả dụng: gọi swarm_read để đọc interface/ID/export từ worker khác trước khi viết và gọi swarm_post chia sẻ hợp đồng bạn vừa tạo.'] : []),
-          'Viết code đầy đủ sẵn sàng chạy thực tế (KHÔNG viết stub/placeholder tối giản), đảm bảo cú pháp JS hợp lệ và khớp chính xác DOM ID / class / script links giữa các file.',
-          'Hãy hoàn thành bằng fs_write rồi kết thúc bằng câu trả lời không còn tool_call. KHÔNG ghi ra ngoài workspace.',
-        ].join('\n'),
+        content: systemPrompt,
       },
       { role: 'user', content: `${task.spec?.description ?? task.title ?? 'hoàn thành task'}${repairLines.join('\n')}` },
     ]
@@ -446,5 +430,7 @@ export function buildDispatcherExecutor({ policy, workDir, env = process.env, lo
   const nim = new NimClient({ apiKey, model: env.AXIO_DISPATCHER_MODEL ?? 'z-ai/glm-5.3-flash', log })
   const maxTokens = env.AXIO_DISPATCHER_MAX_TOKENS === undefined ? 8192 : Number(env.AXIO_DISPATCHER_MAX_TOKENS)
   if (!Number.isSafeInteger(maxTokens) || maxTokens < 1) throw new Error('AXIO_DISPATCHER_MAX_TOKENS must be a positive integer')
-  return new DispatcherExecutor({ policy, workDir, nim, maxTokens, log })
+  const promptTokenBudget = env.AXIO_PROMPT_TOKEN_BUDGET === undefined ? 32768 : Number(env.AXIO_PROMPT_TOKEN_BUDGET)
+  if (!Number.isSafeInteger(promptTokenBudget) || promptTokenBudget < 1) throw new Error('AXIO_PROMPT_TOKEN_BUDGET must be a positive integer')
+  return new DispatcherExecutor({ policy, workDir, nim, maxTokens, promptTokenBudget, log })
 }

@@ -2188,7 +2188,45 @@ export class BridgeEngine {
           })),
         },
       })
+      // R8 eval per-run: mỗi run chốt một bản eval tổng hợp (thống kê run + bằng
+      // chứng repair/gate/dispatch) — phát MỘT LẦN khi verdict lần đầu chốt.
+      this.#emitRunEval(goal, tasks, verdict)
     }
+  }
+
+  /**
+   * R8 eval per-run: tổng hợp số liệu của run (task theo trạng thái, repair,
+   * attempt, token đã dùng, gate/dispatch từ journal) thành event
+   * `axio.run.eval` durable — replay/rebuild tái lập được mà không đọc state.
+   * @param {object} goal
+   * @param {Array<object>} tasks
+   * @param {string} verdict
+   */
+  #emitRunEval(goal, tasks, verdict) {
+    const goalDispatches = this.store.eventsSince(0).filter((e) => e.type === 'team/dispatch' && e.goalId === goal.goalId)
+    const goalGates = this.store.eventsSince(0).filter((e) => e.type === 'team/gate' && e.goalId === goal.goalId)
+    const byStatus = {}
+    for (const t of tasks) byStatus[t.status] = (byStatus[t.status] ?? 0) + 1
+    const repairs = tasks.reduce((sum, t) => sum + (t.review?.repairs ?? 0), 0)
+    const attempts = tasks.reduce((sum, t) => sum + (t.attempts ?? 1), 0)
+    const tokensKnown = tasks.every((t) => t.budget?.usedTokens == null || typeof t.budget?.usedTokens === 'number')
+    const tokensUsed = tokensKnown
+      ? tasks.reduce((sum, t) => sum + (typeof t.budget?.usedTokens === 'number' ? t.budget.usedTokens : 0), 0)
+      : null
+    this.ev('axio.run.eval', {
+      goalId: goal.goalId,
+      payload: {
+        version: 1,
+        verdict,
+        tasks: { total: tasks.length, byStatus },
+        repairs,
+        attempts,
+        dispatches: { total: goalDispatches.length, settled: goalDispatches.filter((e) => e.payload?.status === 'settled').length },
+        gates: goalGates.length,
+        tokensUsed,
+        tokensKnown,
+      },
+    })
   }
 
   refreshGoalVerdict(goalId) {
