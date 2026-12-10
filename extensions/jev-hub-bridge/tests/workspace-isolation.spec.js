@@ -4,7 +4,7 @@
  * code chưa allocated (đã chứng minh 3 lần chạy runtime), GREEN sau vá.
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -163,6 +163,11 @@ describe('worktree-mode dispatch (P2)', () => {
     try {
       const task = store.getTask('t1')
       await engine.dispatchTask(task)
+      // Đợi repair loop chấm dứt (maxAttempts) trước khi stop — tránh tracked
+      // rejection đuổi theo store đã đóng.
+      await vi.waitFor(() => {
+        expect(['blocked', 'failed']).toContain(store.getTask('t1').status)
+      }, { timeout: 20_000 })
 
       const retained = store.eventsSince(0).filter((event) => event.type === 'axio.task.workspace.retained')
       expect(retained.length).toBeGreaterThanOrEqual(1)

@@ -155,7 +155,9 @@ describe('R3 dispatch ledger (default-on)', () => {
     const repo = path.join(home, 'repo')
     fs.mkdirSync(repo, { recursive: true })
     git(repo, ['init'])
-    git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example', 'commit', '--allow-empty', '-m', 'init'])
+    fs.writeFileSync(path.join(repo, 'config.ts'), 'timeout = 3000\n')
+    git(repo, ['add', '.'])
+    git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example', 'commit', '-m', 'seed config'])
     const dirs = { workRoot: path.join(home, 'work'), dshWork: repo }
 
     // 2 tasks cùng goal, cùng path ghi: A chạy trước, B sẽ đụng conflict.
@@ -186,7 +188,7 @@ describe('R3 dispatch ledger (default-on)', () => {
         },
       },
       dirs,
-      workspaceMode: 'shared',
+      workspaceMode: 'worktree',
       log: () => {},
       maxWorkers: 1,
     })
@@ -210,8 +212,13 @@ describe('R3 dispatch ledger (default-on)', () => {
       expect(rawGateEvents.length).toBe(1)
       expect(rawGateEvents[0].payload.status).toBe('open')
       expect(rawGateEvents[0].payload.type).toBe('answer_conflict')
-      // File không bị B ghi đè trước resolution (không lost update).
-      expect(fs.readFileSync(path.join(repo, 'config.ts'), 'utf8')).toBe('A')
+      // Worktree mode: mỗi worker giữ diff riêng trong worktree của nó — repo
+      // gốc vẫn seed content; 2 diff nguyên vẹn cho resolver đối chiếu.
+      const wtA = store.eventsSince(0).filter((e) => e.type === 'axio.task.workspace.allocated' && e.taskId === 't-a').at(-1)?.payload?.dir
+      const wtB = store.eventsSince(0).filter((e) => e.type === 'axio.task.workspace.allocated' && e.taskId === 't-b').at(-1)?.payload?.dir
+      expect(fs.readFileSync(path.join(wtA, 'config.ts'), 'utf8')).toBe('A')
+      expect(fs.readFileSync(path.join(wtB, 'config.ts'), 'utf8')).toBe('B')
+      expect(fs.readFileSync(path.join(repo, 'config.ts'), 'utf8')).toBe('timeout = 3000\n')
 
       // Negative: finalize/gate đã resolved → resolution thứ hai bị từ chối.
       const first = engine.resolveGate({ gateId: taskB.gate.gateId, resolution: 'merge both fields' })

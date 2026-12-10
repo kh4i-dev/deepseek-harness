@@ -471,6 +471,7 @@ export class BridgeStore {
 
   /** Release this store's readiness or legacy writer ownership, never the sidecar process. */
   close() {
+    this.closed = true
     if (this.sidecar) {
       this.sidecarReady = false
       return
@@ -531,7 +532,9 @@ export class BridgeStore {
     const tmp = `${this.statePath}.tmp`
     let fd
     try { fd = fs.openSync(tmp, 'w') } catch (error) {
-      if (error?.code === 'ENOENT') return // home/state dir đã bị dọn — không còn gì để flush
+      // R4 FIX_PROMPT: chỉ nuốt ENOENT khi store ĐÃ close/disposed (dọn sau
+      // phiên); một session đang sống mà mất dir là lỗi thật — ném lại fail-loud.
+      if (error?.code === 'ENOENT' && this.closed === true) return
       throw error
     }
     try { fs.writeFileSync(fd, JSON.stringify(this.state, null, 2), 'utf8'); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }

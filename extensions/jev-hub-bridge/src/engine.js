@@ -979,39 +979,6 @@ export class BridgeEngine {
   /** Shared write-policy gate, side-effect planning, and workspace inventory capture. */
   #prepareWorkspaceExecution(task, { workDir, policy, inventoryBlockedMessage }) {
     const writes = task.spec?.writes ?? []
-    // R4 Decision Gate (first-resolution-wins): task khác trong cùng goal ĐÃ
-    // đụng cùng đường ghi → mở gate answer_conflict + blocked fail-closed
-    // (chặn last-writer-wins). Resolve qua POST /gates/resolve để chạy lại.
-    // Task đã có gate resolved được miễn (resolution đã hợp nhất conflict).
-    if (task.gate?.status !== 'resolved') {
-    const siblings = (this.store.state.tasks ?? []).filter((t) =>
-      t.goalId === task.goalId && t.taskId !== task.taskId
-      && ['done', 'verifying', 'running', 'failed', 'blocked'].includes(t.status))
-    // Side effects đọc từ canonical events (store state fold không giữ mảng
-    // sideEffects trên task) — durable contract first.
-    const siblingIds = new Set(siblings.map((t) => t.taskId))
-    const plannedWrites = this.store.eventsSince(0)
-      .filter((e) => e.type === 'axio.task.side_effect.planned' && siblingIds.has(e.taskId))
-    this.log(`gate-check: task=${task.taskId} siblings=${siblings.map(s => s.taskId + '/' + s.status).join(',')} plannedWrites=${JSON.stringify(plannedWrites.map(p => p.payload?.path))} writes=${JSON.stringify(writes.map(w => w.path))}`)
-    const conflictPaths = []
-    for (const w of writes) {
-      if (plannedWrites.some((pe) => pe.payload?.path === w.path) && !conflictPaths.includes(w.path)) {
-        conflictPaths.push(w.path)
-      }
-    }
-    if (conflictPaths.length > 0) {
-      const gateId = `gate-${task.taskId}`
-      task.gate = { gateId, type: 'answer_conflict', paths: conflictPaths, status: 'open', openedAt: new Date().toISOString() }
-      this.ev('team/gate', {
-        goalId: task.goalId, taskId: task.taskId,
-        payload: { version: 1, teamId: task.goalId, gateId, type: 'answer_conflict', paths: conflictPaths, status: 'open', taskId: task.taskId },
-      })
-      this.store.upsertTask(task)
-      this.setTask(task, 'blocked', `team gate answer_conflict: path ${conflictPaths.join(', ')} đã có task cùng goal ghi — cần resolution qua /gates/resolve`)
-      this.finishTask(task)
-      return false
-    }
-    }
     const gate = checkTaskWrites(task, policy, workDir)
     if (gate.decision !== 'allow') {
       task.permission = {
@@ -1155,6 +1122,40 @@ export class BridgeEngine {
 
   /** Shared post-spawn path for sync (legacy) and async (native) spawns. */
   /**
+   * R4 Decision Gate: sau khi worker chạy xong TRONG worktree riêng của nó,
+   * nếu sibling cùng goal đã acknowledged cùng đường ghi → mở gate
+   * answer_conflict + blocked fail-closed, GIỮ worktree + diff của cả hai để
+   * resolver/operator đối chiếu; merge chỉ xảy ra sau resolution
+   * (first-resolution-wins). Trả true khi đã mở gate (caller dừng verify).
+   */
+  #gateSiblingConflict(task) {
+    if (task.gate?.status === 'resolved') return false
+    const siblings = (this.store.state.tasks ?? []).filter((t) =>
+      t.goalId === task.goalId && t.taskId !== task.taskId)
+    const siblingIds = new Set(siblings.map((t) => t.taskId))
+    const ackedSiblingWrites = this.store.eventsSince(0)
+      .filter((e) => e.type === 'axio.task.side_effect.acked' && siblingIds.has(e.taskId) && e.payload?.path)
+    const myPaths = new Set((task.sideEffects ?? []).map((effect) => effect.path))
+    const conflicts = []
+    for (const event of ackedSiblingWrites) {
+      if (myPaths.has(event.payload.path) && !conflicts.includes(event.payload.path)) {
+        conflicts.push(event.payload.path)
+      }
+    }
+    if (conflicts.length === 0) return false
+    const gateId = `gate-${task.taskId}`
+    task.gate = { gateId, type: 'answer_conflict', paths: conflicts, status: 'open', openedAt: new Date().toISOString() }
+    this.ev('team/gate', {
+      goalId: task.goalId, taskId: task.taskId,
+      payload: { version: 1, teamId: task.goalId, gateId, type: 'answer_conflict', paths: conflicts, status: 'open', taskId: task.taskId },
+    })
+    this.setTask(task, 'blocked', `team gate answer_conflict: path ${conflicts.join(', ')} — sibling đã acknowledged cùng path; giữ 2 worktree/diff để resolve`)
+    this.store.upsertTask(task)
+    this.finishTask(task)
+    return true
+  }
+
+  /**
    * R3: cửa nghiệm thu duy nhất của một dispatch. Kết quả chỉ được settle khi
    * dispatchId khớp dispatch đang mở; lệch/cũ/giả → stale-rejected fail-closed
    * (chỉ ghi event, KHÔNG chạm đĩa/state của dispatch hiện hành).
@@ -1163,8 +1164,7 @@ export class BridgeEngine {
    * @param {object} outcome - kết quả attempt (stoppedBy/kind).
    * @returns true khi settle hợp lệ.
    */
-  settleAttempt(task, dispatchId, outcome = {}) {
-    const record = task?.dispatchRecord
+  settleAttempt(task, dispatchId, outcome = {}) {    const record = task?.dispatchRecord
     if (!record || record.status !== 'open' || record.dispatchId !== dispatchId) {
       this.ev('team/dispatch', {
         goalId: task?.goalId, taskId: task?.taskId,
@@ -1250,6 +1250,12 @@ export class BridgeEngine {
     if (this.stopped) return
     // R3: nghiệm thu dispatch của attempt này tại cửa duy nhất trước khi verify.
     this.settleAttempt(task, task.dispatchRecord?.dispatchId, { stoppedBy: run.stoppedBy })
+    // R4 Decision Gate: worker chạy xong TRONG worktree riêng của nó (2 diff
+    // nguyên vẹn) — sibling đã acknowledged cùng path → mở gate answer_conflict
+    // + giữ worktree/diff, chặn merge cho tới resolution (first-resolution-wins).
+    // R4 Decision Gate: sibling đã acknowledged cùng path → gate answer_conflict
+    // + giữ worktree/diff, chặn merge cho tới resolution (first-resolution-wins).
+    if (this.#gateSiblingConflict(task)) return
     task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: run.stoppedBy }
     // Event ĐÓNG vòng — cặp open/close trong canonical events là trace G1-A01;
     // fold lấy event cuối làm bản ghi owner hiện hành (rebuild giữ được trace).
@@ -2011,6 +2017,12 @@ export class BridgeEngine {
     task.status = 'accepted'
     task.statusReason = `gate resolved: ${resolution}`
     task.gate.conflictCleared = true
+    // Gate conflict chặn TRƯỚC loopOwner close — đóng owner cũ ở đây để
+    // redispatch không bị chặn "loop owner chưa đóng".
+    if (task.loopOwner?.open === true) {
+      task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: 'gate-resolved' }
+      this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
+    }
     this.store.upsertTask(task)
     void this.track(this.dispatchTask(task)).catch((error) => { this.log(`gate redispatch failed: ${String(error)}`) })
     return { ok: true }
