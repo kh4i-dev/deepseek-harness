@@ -87,16 +87,29 @@ describe('Team journal durability', () => {
     }
   })
 
-  it('async mode drains the tracked flush at teardown before the process could die', async () => {
+  it('async mode confirms the task append on disk immediately (R5 sync barrier)', async () => {
     const { ctx, lead, root } = await stack({ durabilityMode: 'async' })
     try {
-      await ctx.agentTeams.createTask(lead, { subject: 'async task', description: 'drained at teardown' })
-      // Async does not block the caller: the event may or may not be on disk yet.
-      await ctx.fiber.dispose()
-      // Teardown drains pending flushes; the task event must be durable after.
+      await ctx.agentTeams.createTask(lead, { subject: 'async task', description: 'sync barrier applies to every write' })
+      // R5: mọi write qua journal là state-committing — sync barrier flush ngay
+      // cả ở mode async; SIGKILL sau createTask không mất event.
       expect(durableTeamTaskEvents(root)).toBeGreaterThanOrEqual(1)
     } finally {
       contexts.delete(ctx)
+      await ctx.fiber.dispose()
+      await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+      roots.pop()
+    }
+  })
+
+  it('exit mode confirms the task append on disk immediately (R5 sync barrier)', async () => {
+    const { ctx, lead, root } = await stack({ durabilityMode: 'exit' })
+    try {
+      await ctx.agentTeams.createTask(lead, { subject: 'exit task', description: 'sync barrier applies to every write' })
+      expect(durableTeamTaskEvents(root)).toBeGreaterThanOrEqual(1)
+    } finally {
+      contexts.delete(ctx)
+      await ctx.fiber.dispose()
       await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
       roots.pop()
     }

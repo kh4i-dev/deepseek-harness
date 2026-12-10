@@ -7,27 +7,23 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { TeamProjectionState, TeamState } from './projection.ts'
 
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { DurabilityMode, TeamId } from './types.ts'
+import type { TeamId } from './types.ts'
 import { TeamError } from './error.ts'
 import type { TeamDispatchSnapshot, TeamGateSnapshot, TeamTaskSnapshot } from './types.ts'
 
 /** Owns per-Lead transaction order and committed Team event publication. */
 export class TeamJournal {
   private readonly tails = new Map<SessionId, Promise<void>>()
-  private readonly durabilityMode: DurabilityMode
   private readonly pendingFlushes = new Set<Promise<void>>()
 
   /**
    * @param ctx - Team service context with the injected Session service.
    * @param teamProjectionHandle - Team state registration owned by the Team service.
-   * @param durabilityMode - controls how eagerly the journal flushes to persistence.
    */
   constructor(
     private readonly ctx: Context,
     private readonly teamProjectionHandle: ProjectionHandle<TeamProjectionState>,
-    durabilityMode: DurabilityMode = 'sync',
   ) {
-    this.durabilityMode = durabilityMode
   }
 
   /**
@@ -92,23 +88,16 @@ export class TeamJournal {
   }
 
   /**
-   * Durability barrier: flush the Lead Session per the configured durability mode.
-   * `sync` blocks until the persistence layer confirms; `async` fires-and-forgets the
-   * flush but tracks it for teardown; `exit` only flushes when the journal is disposed.
+   * R5 durability sync barrier: dispatch/gate/task events là state-committing —
+   * LUÔN sync flush bất kể durabilityMode; SIGKILL sau khi append không được
+   * mất bằng chứng ledger. Chỉ event tần suất cao (text delta, log stream)
+   * mới được phép async/exit.
    * @param root - live tree root.
    * @param subject - human-readable subject for the error message.
    * @param retryHint - tells the caller what to read before retrying.
    */
   private async flushBarrier(root: Agent, subject: string, retryHint: string): Promise<void> {
-    if (this.durabilityMode === 'exit') return
-    const flush = this.doFlush(root, subject, retryHint)
-    if (this.durabilityMode === 'sync') {
-      await flush
-      return
-    }
-    // `async` mode: track the flush but do not block the caller.
-    const tracked = flush.finally(() => this.pendingFlushes.delete(tracked))
-    this.pendingFlushes.add(tracked)
+    await this.doFlush(root, subject, retryHint)
   }
 
   /**

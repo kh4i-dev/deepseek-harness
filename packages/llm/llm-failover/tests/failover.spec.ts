@@ -200,6 +200,21 @@ describe('llm-failover waterfall listener', () => {
     expect(selected).toEqual([])
   })
 
+  it('R5 negative (failover outermost): settle trước không đổi kết quả — failover vẫn chọn route + retry-in-turn', async () => {
+    // Khi failover là outermost: nó settleDownstream TRƯỚC → không có retry
+    // innermost → failover được quyền quyết route ngay, trả retry-in-turn
+    // (hợp đồng R4b). Test chốt contract để mọi thứ tự mount khác không âm
+    // thầm đổi kết quả recovery.
+    const { listener } = await installCaptured({
+      routes: [{ from: selectionOf('mock', 'a'), to: [selectionOf('mock', 'b')] }],
+      codes: ['SERVER'],
+    })
+    const { agent, selected } = stubAgent(selectionOf('mock', 'a'))
+    const decision = await listener(payloadOf(agent, failureOf('SERVER')), async () => undefined)
+    expect(decision).toEqual({ kind: 'retry', selection: selectionOf('mock', 'b') })
+    expect(selected).toEqual([selectionOf('mock', 'b')])
+  })
+
   it('reports a thrown downstream recovery and declines', async () => {
     const { listener, warnings } = await installCaptured({
       routes: [{ from: selectionOf('mock', 'a'), to: [selectionOf('mock', 'b')] }],
