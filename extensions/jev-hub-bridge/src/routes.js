@@ -287,14 +287,36 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
     if (method === 'GET' && pathname === '/health') {
       return json(200, { ok: true, bridge: 'jev-hub-bridge', instanceId, pid: process.pid, startedAt: store.state.startedAt, eventSeq: store.eventSeq })
     }
+    if (method === 'GET' && pathname === '/metrics') {
+      const dispatcherStats = engine?.dispatcher?.getNimCacheStats?.() ?? { hits: 0, misses: 0, totalRequests: 0, hitRate: 0, cachedModels: [] }
+      const processMem = process.memoryUsage()
+      return json(200, {
+        ok: true,
+        timestamp: Date.now(),
+        bridge: 'jev-hub-bridge',
+        instanceId,
+        pid: process.pid,
+        nimClientCache: dispatcherStats,
+        memory: {
+          rss: processMem.rss,
+          heapUsed: processMem.heapUsed,
+          heapTotal: processMem.heapTotal,
+          external: processMem.external,
+        },
+        uptimeSec: process.uptime(),
+      })
+    }
     if (method === 'POST' && pathname === '/plan') {
       if (typeof body.text !== 'string' || body.text.trim() === '') return json(400, { ok: false, error: 'thiếu text' })
       const syncRes = syncRequestedProjectDir(engine, body)
       if (!syncRes.ok) return json(syncRes.status ?? 422, { ok: false, code: syncRes.code, error: syncRes.error })
+      const plannerModel = body.plannerModel
+      const nimForPlanner = engine?.dispatcher?.getNimClientForModel?.(plannerModel)
       const planned = await planGoalWithModel({
         text: body.text,
         workDir: engine?.dirs?.dshWork ?? null,
-        nim: resolvePlannerNim(engine, body.plannerModel),
+        nim: nimForPlanner,
+        callModel: null,
         availableModels: Array.isArray(body.models) ? body.models : [],
         maxParts: Number.isInteger(body.maxParts) && body.maxParts > 0 ? body.maxParts : 6,
       })
@@ -629,6 +651,22 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       // R1: dọn các retained worktree (task blocked/failed/rejected) khi operator xác nhận.
       const released = engine.gcRetainedWorktrees()
       return json(200, { ok: true, released })
+    }
+    if (method === 'POST' && pathname === '/gates/resolve') {
+      // R4 Decision Gate: first-resolution-wins — resolution hợp lệ mở lại task
+      // (pending) để dispatchTask chạy lại; resolution thứ hai vào cùng gate bị
+      // từ chối (409) mà không ghi đè quyết định đầu tiên.
+      const gateId = typeof body.gateId === 'string' ? body.gateId : ''
+      const resolution = typeof body.resolution === 'string' ? body.resolution : ''
+      if (!gateId.trim() || !resolution.trim()) return json(400, { ok: false, error: 'thiếu gateId/resolution' })
+      let outcome
+      try {
+        outcome = engine.resolveGate({ gateId, resolution })
+      } catch (error) {
+        return json(error?.status ?? 500, { ok: false, code: error?.code ?? 'GATE_RESOLVE_FAILED', error: String(error?.message ?? error) })
+      }
+      if (outcome.ok === false) return json(outcome.status ?? 409, { ok: false, code: outcome.code, error: outcome.error })
+      return json(200, { ok: true, gateId, resolution })
     }
     if (method === 'GET' && pathname === '/swarm/messages') {
       const goalId = query.get('goalId') ?? ''

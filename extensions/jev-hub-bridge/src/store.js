@@ -88,6 +88,16 @@ function applyEventToState(state, e) {
   const task = e.taskId ? state.tasks.find((t) => t.taskId === e.taskId) : null
   const goal = e.goalId ? state.goals.find((g) => g.goalId === e.goalId) : null
   switch (e.type) {
+    // R4 Decision Gate: resolution hợp lệ (first-resolution-wins) trả task về
+    // 'accepted' — rebuild từ events tái lập đúng trạng thái sau resolution.
+    case 'team/gate': {
+      if (e.payload?.status === 'resolved' && task) {
+        task.status = 'accepted'
+        task.statusReason = `gate resolved: ${e.payload.resolution ?? ''}`
+        if (task.gate) { task.gate.status = 'resolved'; task.gate.resolution = e.payload.resolution ?? '' }
+      }
+      break
+    }
     case 'axio.goal.admitted': {
       if (!p.goal || !Array.isArray(p.tasks)) throw journalError('incomplete goal admission')
       if (!state.goals.some(g => g.goalId === e.goalId)) {
@@ -98,7 +108,17 @@ function applyEventToState(state, e) {
     }
     case 'axio.goal.accepted': {
       if (!e.goalId || state.goals.some((g) => g.goalId === e.goalId)) break
-      state.goals.push({ goalId: e.goalId, text: p.text ?? '', createdAt: e.at, verdict: null, verdictAt: null, tasks: [] })
+      state.goals.push({
+        goalId: e.goalId,
+        text: p.text ?? '',
+        createdAt: e.at,
+        verdict: null,
+        verdictAt: null,
+        tasks: [],
+        ...(p.projectDir ? { projectDir: p.projectDir } : {}),
+        ...(p.sessionId ? { sessionId: p.sessionId } : {}),
+        ...(p.plannerModel ? { plannerModel: p.plannerModel } : {}),
+      })
       break
     }
     case 'axio.task.planned': {
@@ -509,7 +529,11 @@ export class BridgeStore {
   /** Ghi state.json ATOMIC (ghi tmp rồi rename) — tránh file lưỡa khi crash giữa ghi. */
   flush() {
     const tmp = `${this.statePath}.tmp`
-    const fd = fs.openSync(tmp, 'w')
+    let fd
+    try { fd = fs.openSync(tmp, 'w') } catch (error) {
+      if (error?.code === 'ENOENT') return // home/state dir đã bị dọn — không còn gì để flush
+      throw error
+    }
     try { fs.writeFileSync(fd, JSON.stringify(this.state, null, 2), 'utf8'); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
     fs.renameSync(tmp, this.statePath)
   }

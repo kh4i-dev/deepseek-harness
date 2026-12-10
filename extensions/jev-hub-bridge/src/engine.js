@@ -701,6 +701,9 @@ export class BridgeEngine {
   }
 
   ev(type, { goalId, taskId, payload } = {}) {
+    // Sau stop() các operation đuổi theo (repair/verify) không được ném
+    // unhandled rejection khi chạm store đã đóng — bỏ lặng lẽ, đã log ở caller.
+    if (this.stopped) return
     return this.store.append(type, { goalId: goalId ?? null, taskId: taskId ?? null, payload })
   }
 
@@ -942,18 +945,21 @@ export class BridgeEngine {
     task.lease = { owner: this.store.state.instanceId, pid: process.pid, acquiredAt: Date.now(), expiresAt: Date.now() + 120000 }
     this.store.upsertTask(task)
 
-    // R3 Dispatch Ledger (single choke-point): Task ≠ Dispatch — mỗi attempt
-    // mở một dispatch record durable; executor nhận (dispatchId, baseRev) và
-    // kết quả CHỈ được nghiệm thu qua settleAttempt cùng dispatchId. Kết quả
-    // stale/giả bị chặn fail-closed (stale-rejected), không ghi đè đĩa.
+    // R3/R4 Dispatch Ledger (single choke-point): Task ≠ Dispatch — mỗi attempt
+    // mở một dispatch record durable; executor nhận (dispatchId, baseRev=HEAD
+    // SHA thật) và kết quả CHỈ được nghiệm thu qua settleAttempt cùng
+    // dispatchId. Kết quả stale/giả bị chặn fail-closed (stale-rejected).
     const dispatchId = `disp-${task.taskId}-${task.attempts}`
+    let baseRev = 0
+    try { baseRev = execFileSync('git', ['-C', this.taskDir(task), 'rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).trim() } catch { /* non-git — baseRev giữ 0 */ }
     task.dispatchRecord = {
-      dispatchId, attemptNo: task.attempts, baseRev: task.revision,
+      dispatchId, attemptNo: task.attempts, baseRev,
       executorKind: task.executor, status: 'open', openedAt: new Date().toISOString(),
     }
+    const snapshot = { dispatchId, taskId: task.taskId, attemptNo: task.attempts, baseRev, executorKind: task.executor, status: 'open' }
     this.ev('team/dispatch', {
       goalId: task.goalId, taskId: task.taskId,
-      payload: { version: 1, teamId: task.goalId, dispatchId, taskId: task.taskId, attemptNo: task.attempts, baseRev: task.revision ?? 0, executorKind: task.executor, status: 'open' },
+      payload: { version: 1, teamId: task.goalId, dispatch: snapshot, ...snapshot },
     })
     this.store.upsertTask(task)
 
@@ -973,6 +979,39 @@ export class BridgeEngine {
   /** Shared write-policy gate, side-effect planning, and workspace inventory capture. */
   #prepareWorkspaceExecution(task, { workDir, policy, inventoryBlockedMessage }) {
     const writes = task.spec?.writes ?? []
+    // R4 Decision Gate (first-resolution-wins): task khác trong cùng goal ĐÃ
+    // đụng cùng đường ghi → mở gate answer_conflict + blocked fail-closed
+    // (chặn last-writer-wins). Resolve qua POST /gates/resolve để chạy lại.
+    // Task đã có gate resolved được miễn (resolution đã hợp nhất conflict).
+    if (task.gate?.status !== 'resolved') {
+    const siblings = (this.store.state.tasks ?? []).filter((t) =>
+      t.goalId === task.goalId && t.taskId !== task.taskId
+      && ['done', 'verifying', 'running', 'failed', 'blocked'].includes(t.status))
+    // Side effects đọc từ canonical events (store state fold không giữ mảng
+    // sideEffects trên task) — durable contract first.
+    const siblingIds = new Set(siblings.map((t) => t.taskId))
+    const plannedWrites = this.store.eventsSince(0)
+      .filter((e) => e.type === 'axio.task.side_effect.planned' && siblingIds.has(e.taskId))
+    this.log(`gate-check: task=${task.taskId} siblings=${siblings.map(s => s.taskId + '/' + s.status).join(',')} plannedWrites=${JSON.stringify(plannedWrites.map(p => p.payload?.path))} writes=${JSON.stringify(writes.map(w => w.path))}`)
+    const conflictPaths = []
+    for (const w of writes) {
+      if (plannedWrites.some((pe) => pe.payload?.path === w.path) && !conflictPaths.includes(w.path)) {
+        conflictPaths.push(w.path)
+      }
+    }
+    if (conflictPaths.length > 0) {
+      const gateId = `gate-${task.taskId}`
+      task.gate = { gateId, type: 'answer_conflict', paths: conflictPaths, status: 'open', openedAt: new Date().toISOString() }
+      this.ev('team/gate', {
+        goalId: task.goalId, taskId: task.taskId,
+        payload: { version: 1, teamId: task.goalId, gateId, type: 'answer_conflict', paths: conflictPaths, status: 'open', taskId: task.taskId },
+      })
+      this.store.upsertTask(task)
+      this.setTask(task, 'blocked', `team gate answer_conflict: path ${conflictPaths.join(', ')} đã có task cùng goal ghi — cần resolution qua /gates/resolve`)
+      this.finishTask(task)
+      return false
+    }
+    }
     const gate = checkTaskWrites(task, policy, workDir)
     if (gate.decision !== 'allow') {
       task.permission = {
@@ -1129,7 +1168,7 @@ export class BridgeEngine {
     if (!record || record.status !== 'open' || record.dispatchId !== dispatchId) {
       this.ev('team/dispatch', {
         goalId: task?.goalId, taskId: task?.taskId,
-        payload: { version: 1, teamId: task?.goalId ?? null, dispatchId: dispatchId ?? null, taskId: task?.taskId ?? null, status: 'stale-rejected', reason: record ? `current=${record.dispatchId} status=${record.status}` : 'unknown dispatch' },
+        payload: { version: 1, teamId: task?.goalId ?? null, dispatch: { dispatchId: dispatchId ?? null, taskId: task?.taskId ?? null, status: 'stale-rejected' }, dispatchId: dispatchId ?? null, taskId: task?.taskId ?? null, status: 'stale-rejected', reason: record ? `current=${record.dispatchId} status=${record.status}` : 'unknown dispatch' },
       })
       if (task) this.store.upsertTask(task)
       return false
@@ -1139,7 +1178,7 @@ export class BridgeEngine {
     record.outcome = outcome.stoppedBy ?? outcome.kind ?? 'done'
     this.ev('team/dispatch', {
       goalId: task.goalId, taskId: task.taskId,
-      payload: { version: 1, teamId: task.goalId, dispatchId, taskId: task.taskId, status: 'settled', outcome: record.outcome },
+      payload: { version: 1, teamId: task.goalId, dispatch: { dispatchId, taskId: task.taskId, status: 'settled', outcome: record.outcome }, dispatchId, taskId: task.taskId, status: 'settled', outcome: record.outcome },
     })
     this.store.upsertTask(task)
     return true
@@ -1157,7 +1196,7 @@ export class BridgeEngine {
     this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: 'dsh-agent-loop', pid: run.pid, attempt: task.attempts, runId: dshRunId } })
     this.store.upsertTask(task)
     const launchedAttempt = task.attempts
-    void this.track(run.exitPromise.then((exit) => this.stopped || task.dsh?.attempt !== launchedAttempt ? undefined : this.onDshExit(task, exit))).catch(error => { this.log(`worker settlement blocked: ${String(error)}`); this.stopped = true })
+    void this.track(run.exitPromise.then((exit) => this.stopped || task.dsh?.attempt !== launchedAttempt ? undefined : this.onDshExit(task, exit))).catch(error => { this.log(`worker settlement blocked: ${String(error)}`); this.stopped = true }).catch((error) => { this.log(`dsh settlement rejected: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`) })
   }
 
   /** REVIEW-11 P2: task của universal dispatcher — vòng model/tool in-process. */
@@ -1537,21 +1576,19 @@ export class BridgeEngine {
    * đọc journal + đĩa, quyết ack/retry/fail-closed, KHÔNG double-write.
    */
   async reconcileDsh(task, cause) {
-    return await this.#reconcileDiskEffects(task, cause, () => (
-      task.executor === 'axio-dispatcher'
-        ? this.track(this.dispatchDispatcher(task))
-        : this.dispatchDsh(task)
-    ))
+    // R4: retry đi qua dispatchTask — mở dispatch_id MỚI (attempt+1) trên
+    // ledger thay vì tái sử dụng dispatch đã settled (tránh double-settle).
+    return await this.#reconcileDiskEffects(task, cause, () => this.dispatchTask(task))
   }
 
   /** Reconcile an interrupted/failed dispatcher run using the same disk-evidence contract. */
   async reconcileDispatcher(task, cause) {
-    return await this.#reconcileDiskEffects(task, cause, () => this.track(this.dispatchDispatcher(task)))
+    return await this.#reconcileDiskEffects(task, cause, () => this.dispatchTask(task))
   }
 
   /** Reconcile an interrupted/failed BYOA CLI run using the same disk-evidence contract. */
   async reconcileByoa(task, cause) {
-    return await this.#reconcileDiskEffects(task, cause, () => this.dispatchByoa(task))
+    return await this.#reconcileDiskEffects(task, cause, () => this.dispatchTask(task))
   }
 
   async #reconcileDiskEffects(task, cause, onRetry) {
@@ -1847,16 +1884,9 @@ export class BridgeEngine {
       this.setTask(task, 'recovering', `reviewer REJECT — repair có giới hạn (${task.review.repairs}/${maxRepairs})`)
       task.attempts = nextAttempt
       this.store.upsertTask(task)
-      this.setTask(task, 'running', `repair ${task.review.repairs}/${maxRepairs} sau reviewer REJECT`)
-      if (task.executor === 'axio-dispatcher') {
-        // Repair của executor in-process: chạy lại vòng model/tool (tracked
-        // fire-and-forget — verifyTask này trả xong, vòng mới tự settle).
-        void this.track(this.dispatchDispatcher(task)).catch((error) => { this.log(`dispatcher repair dispatch failed: ${String(error)}`) })
-      } else if (this.executors?.has(task.executor)) {
-        this.dispatchByoa(task)
-      } else {
-        this.dispatchDsh(task)
-      }
+      // R4: repair đi qua dispatchTask — mở dispatch_id MỚI (attempt+1) trên
+      // ledger; dispatch cũ đã settled không bị settle lần hai.
+      this.dispatchTask(task)
       return
     }
     task.verdict = 'rejected'
@@ -1954,6 +1984,36 @@ export class BridgeEngine {
       released++
     }
     return released
+  }
+
+  /**
+   * R4 Decision Gate: resolución đầu tiên cho một gate được chấp nhận
+   * (first-resolution-wins) và mở lại task để dispatchTask chạy lại với
+   * workspace đã dọn conflict; resolution thứ hai vào cùng gate bị từ chối.
+   * @param {object} options - gateId + resolution do operator/resolver cung cấp.
+   * @returns {object} { ok: true } hoặc { ok: false, status, code, error }.
+   */
+  resolveGate({ gateId, resolution }) {
+    const task = (this.store.state.tasks ?? []).find((t) => t.gate?.gateId === gateId)
+    if (!task) return { ok: false, status: 404, code: 'GATE_NOT_FOUND', error: `gate not found: ${gateId}` }
+    if (task.gate.status !== 'open') {
+      return { ok: false, status: 409, code: 'GATE_ALREADY_RESOLVED', error: `gate ${gateId} already resolved with "${task.gate.resolution ?? ''}" (first-resolution-wins)` }
+    }
+    task.gate.status = 'resolved'
+    task.gate.resolution = resolution
+    task.gate.resolvedAt = new Date().toISOString()
+    this.ev('team/gate', {
+      goalId: task.goalId, taskId: task.taskId,
+      payload: { version: 1, teamId: task.goalId, gateId, type: task.gate.type, status: 'resolved', resolution },
+    })
+    // R4: task blocked là terminal — resolution tái tạo task từ ledger: store
+    // fold team/gate resolved trả task về 'accepted' (rebuild khớp replay).
+    task.status = 'accepted'
+    task.statusReason = `gate resolved: ${resolution}`
+    task.gate.conflictCleared = true
+    this.store.upsertTask(task)
+    void this.track(this.dispatchTask(task)).catch((error) => { this.log(`gate redispatch failed: ${String(error)}`) })
+    return { ok: true }
   }
 
   /** Task terminal → ghi verdict hợp nhất goal (một nguồn: goalVerdict). */
