@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v1.0.0-rc1/axioren-orchestrator-hardening/guide.md
+/:
+  en: 6558f5fcc8af8a5a
+  zh: ff7b11712f07b4a2
+/axioren-orchestrator-hardening-in-v1-0-0-rc1:
+  en: 983f325b9756c189
+  zh: dcb79fe3cc0f4b15
+/axioren-orchestrator-hardening-in-v1-0-0-rc1/change:
+  en: 3af1b6deeb573136
+  zh: e58f30c33cb2610a
+/axioren-orchestrator-hardening-in-v1-0-0-rc1/migration:
+  en: fc59d3f705bf703b
+  zh: 6afcdbcbdb07d6f0

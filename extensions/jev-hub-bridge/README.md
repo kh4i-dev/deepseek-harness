@@ -60,6 +60,7 @@ BYOA CLI adapters (`claude-code`, `codex`, `opencode`, `gemini-cli`) probe local
 | `AXIO_MAX_WORKERS` | Positive worker cap, default 2 |
 | `AXIO_POLICY_MODE`, `AXIO_POLICY_EXTRA_ROOTS` | Declared-write checks, not arbitrary CLI containment |
 | `AXIO_BRIDGE_TOKEN` | Command-token override; never print it in logs |
+| `AXIO_PROMPT_TOKEN_BUDGET` | Estimated-token budget for the composed dispatcher system prompt; an over-budget run stops before the first model call (`prompt-budget`), default 32768 |
 
 Launch both modes locally without manual wiring via `node ../../scripts/start-axioren.mjs --workdir <repo> --open` (or `--mode direct` for Mode 1).
 
@@ -69,7 +70,7 @@ Authentication resolves before engine/timer/writer acquisition. Plugin disable s
 
 ## Tests and evidence scope
 
-Run `npm test` (or `pnpm test`) in the package directory (`node --test --test-concurrency=1`, currently 366/366 tests passing). Tests cover P1-P7 including admission/DAG, AI Auto-Planner, Swarm Shared Message Board, canonical journal and process-crash windows, workspace scope, grants, auth, lifecycle, recovery, projection and replay. Live multi-model NIM Swarm Auto-Pilot verification (`scripts/live-nim-swarm-autopilot.mjs`) runs against `NENE_KEY_NVIDIA` when present, while Playwright E2E and Desktop acceptance remain separate.
+Run `npm test` (or `pnpm test`) in the package directory (`node --test --test-concurrency=1`, currently 366/366 tests passing). Tests cover P1-P7 including admission/DAG, AI Auto-Planner, Swarm Shared Message Board, canonical journal and process-crash windows, workspace scope, grants, auth, lifecycle, recovery, projection and replay. The Vitest orchestration suites (`npx vitest run --config vitest.config.mts --root .`, 26 tests across 8 spec files) cover the R4-R10 contracts, including the real-repo swarm soak in `tests/swarm-soak.spec.js`. Live multi-model NIM Swarm Auto-Pilot verification (`scripts/live-nim-swarm-autopilot.mjs`) runs against `NENE_KEY_NVIDIA` when present, while Playwright E2E and Desktop acceptance remain separate.
 
 The faux adapter invokes real DSH tools but is not model-live. Saved NIM matrix/T11/T12/T14 evidence does not establish host integration of NIM reviewer, budget, role registry or streaming. EXE/Electron/GUI remote control, Tailscale, Telegram and Discord remain planned until independently accepted.
 
@@ -86,3 +87,15 @@ Direct offers a mode switch in the conversation header. Its Orchestrate action s
 One authoritative loop owner per execution attempt is enforced structurally and in the journal: `AgentExecutionAdapter` refuses a second start on a live attempt (`LoopOwnerError`), the engine writes the `axio.task.loop.owner` open/close pair around every run, and the command plane refuses concurrent writers (fencing/lease tests AC1–AC4). The recorded journal shows no attempt with two open owners.
 
 What is NOT unified: the `axio-dispatcher` executor runs its model/tool loop in-process (`ToolDispatcher.runLoop`), beside the DSH `AgentLoop` service that `dsh-agent-loop` executor workers run. Routing the dispatcher's model calls through the shared AgentLoop service — so every executor path converges on one loop implementation — is open architectural work (ARCH-01). Until then, both paths keep the same ownership contract and the same single-writer journal, but they are two loop implementations. Streaming and live usage signals stay unsupported on the dispatcher path (see the capability declarations); live-model acceptance (ARCH-07) remains blocked on credentials.
+
+## Orchestration hardening (v1.0.0-rc1)
+
+Headless chaos verification needs no model key: `node scripts/chaos-gate.mjs` runs scenarios T1-T5 (journal gaps, stale fences, crash windows, gate conflicts, double resolve) and reports GO/NO-GO, with evidence under `audit/`.
+
+When `autoCheckpoint` is enabled, settle, verify and review each commit a durable `axio.task.checkpoint`, and verification claims are durable journal events (`axio.task.verify.started`/`axio.task.verify.abandoned`) fenced by `bootSeq`, so a restart neither re-runs a settled node nor double-verifies a live one.
+
+Dispatcher prompts are composed from ordered sections (`src/prompt-sections.js`); the joined system prompt is measured against `AXIO_PROMPT_TOKEN_BUDGET` (default 32768 estimated tokens) and an over-budget run stops before the first model call (`prompt-budget`, fail-closed). Each verdict transition emits one aggregate `axio.run.eval` event folded into `goal.eval`.
+
+With `spec.dispatcher.architect: true` the dispatcher makes one tool-less model call before the editor tool loop; the plan enters the `ARCHITECT_PLAN` prompt section and is recorded as the durable `axio.task.architect.plan` event, and a failed or empty plan stops the run (`architect-plan-failed`) without a silent fallback.
+
+`tests/swarm-soak.spec.js` soaks the orchestrator on a real temporary Git repo: 4 goals x 2 tasks in parallel worktrees, a real `answer_conflict` gate on a shared path, first-resolution-wins resolution (the stale second resolve gets 409 with `currentHeadSeq`), merged writes with no lost update, per-goal verdicts and evals, and journal replay from disk.

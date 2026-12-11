@@ -60,6 +60,7 @@ BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通�
 | `AXIO_MAX_WORKERS` | 正整数 worker 上限，默认 2 |
 | `AXIO_POLICY_MODE`, `AXIO_POLICY_EXTRA_ROOTS` | 已声明写入检查，不是任意 CLI 隔离 |
 | `AXIO_BRIDGE_TOKEN` | 命令 token 覆盖值；不得打印到日志 |
+| `AXIO_PROMPT_TOKEN_BUDGET` | 组装后的 dispatcher system prompt 预估 token 预算；超预算的 run 在首次模型调用前停止（`prompt-budget`），默认 32768 |
 
 本地可通过 `node ../../scripts/start-axioren.mjs --workdir <repo> --open`（或 `--mode direct` 启动 Mode 1）直接拉起双模式运行。
 
@@ -69,7 +70,7 @@ BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通�
 
 ## 测试与证据范围
 
-在包目录运行 `pnpm test`。入口使用 Node discovery，并可在当前 Windows/Node 环境运行。测试覆盖 admission/DAG、canonical journal、进程崩溃窗口、工作区范围、grants、auth、生命周期、恢复、projection 和 replay。真实运行验收及 JEV-R-008 与测试 fixture 分开保存。
+在包目录运行 `pnpm test`。入口使用 Node discovery，并可在当前 Windows/Node 环境运行。测试覆盖 admission/DAG、canonical journal、进程崩溃窗口、工作区范围、grants、auth、生命周期、恢复、projection 和 replay。编排类 Vitest 套件（`npx vitest run --config vitest.config.mts --root .`，8 个 spec 共 26 个测试）覆盖 R4-R10 契约，包括 `tests/swarm-soak.spec.js` 中的真实仓库 swarm 浸泡测试。真实运行验收及 JEV-R-008 与测试 fixture 分开保存。
 
 faux adapter 调用真实 DSH tools，但不是 model-live。已有 NIM matrix/T11/T12/T14 证据不证明 host 已集成 NIM reviewer、budget、role registry 或 streaming。EXE/Electron/GUI 远程控制、Tailscale、Telegram 和 Discord 仍是计划能力，需单独验收。
 
@@ -79,4 +80,22 @@ faux adapter 调用真实 DSH tools，但不是 model-live。已有 NIM matrix/T
 
 `axio.dispatcher.run` 日志事件记录配置的供应商与模型、实测用量、轮次、工具调用、停止原因和错误。Board 任务详情与 Members 读取重建后的投影；Replay 只在该运行事件之后显示这些字段。缺少标识的历史运行保持未知。当前 NIM 适配器使用非流式响应，支持超时、有界重试和熔断；尚未启用流式输出与模型发现。
 
+## 执行循环所有权 — 范围限制
+
+每个执行 attempt 在结构上和 journal 中都强制实施唯一的权威 loop owner：`AgentExecutionAdapter` 拒绝在存活 attempt 上第二次启动（`LoopOwnerError`），engine 在每次运行前后写入 `axio.task.loop.owner` 的 open/close 事件对，命令平面拒绝并发写入者（fencing/lease 测试 AC1-AC4）。记录的 journal 中没有任何 attempt 同时拥有两个 open owner。
+
+尚未统一的是：`axio-dispatcher` executor 在进程内运行自己的模型/工具循环（`ToolDispatcher.runLoop`），与 `dsh-agent-loop` executor worker 运行的 DSH `AgentLoop` 服务并列。将 dispatcher 的模型调用路由到共享 AgentLoop 服务——使所有 executor 路径汇聚到同一个 loop 实现——仍是未完成的架构工作（ARCH-01）。在此之前，两条路径保持相同的 ownership 契约和同一个 single-writer journal，但它们是两个 loop 实现。dispatcher 路径仍不支持 streaming 与实时用量信号（见 capability 声明）；活模型验收（ARCH-07）仍受凭据阻塞。
+
 Direct 在会话标题区提供模式切换。Orchestrate 操作选择现有 AXIOREN 工作区面板；返回 Direct 时选择现有 Conversation，不创建新会话。
+
+## 编排加固（v1.0.0-rc1）
+
+无模型密钥即可做无头混沌验证：`node scripts/chaos-gate.mjs` 运行 T1-T5 场景（日志缺口、过期围栏、崩溃窗口、gate 冲突、重复 resolve）并输出 GO/NO-GO，证据保存在 `audit/` 下。
+
+启用 `autoCheckpoint` 时，settle、verify 和 review 每个节点都会提交持久的 `axio.task.checkpoint`；验证声明是持久的 journal 事件（`axio.task.verify.started`/`axio.task.verify.abandoned`），以 `bootSeq` 作为围栏，重启既不会重跑已完成的节点，也不会对存活节点重复验证。
+
+dispatcher 提示词由有序 section 组装（`src/prompt-sections.js`）；组装后的 system prompt 按 `AXIO_PROMPT_TOKEN_BUDGET`（默认 32768 预估 token）计量，超预算的 run 在首次模型调用前停止（`prompt-budget`，fail-closed）。每个 verdict 变迁发出一个聚合 `axio.run.eval` 事件，并折叠进 `goal.eval`。
+
+设置 `spec.dispatcher.architect: true` 时，dispatcher 在 editor 工具循环之前先做一次无工具的模型调用；计划注入 `ARCHITECT_PLAN` 提示词 section，并记录为持久的 `axio.task.architect.plan` 事件；计划失败或为空则停止运行（`architect-plan-failed`），不做静默回退。
+
+`tests/swarm-soak.spec.js` 在真实的临时 Git 仓库上做压力浸泡：4 个 goal × 2 个任务在并行 worktree 中运行，共享路径触发真实的 `answer_conflict` gate，首个 resolution 生效（过期的第二次 resolve 返回 409 并带 `currentHeadSeq`），合并写入不丢字段，逐 goal 的 verdict 与 eval 正确，journal 可从磁盘重放。
