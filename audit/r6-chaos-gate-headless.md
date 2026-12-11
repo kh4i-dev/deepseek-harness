@@ -1,10 +1,10 @@
 # R6 Chaos Gate Headless — Go/No-Go #1 (T1–T5 headless)
 
-Chạy: `2026-12-11T03:29:02.444Z` · Runner: `node scripts/chaos-gate.mjs` · Không cần live model.
+Chạy: `2026-12-11T04:53:20.245Z` · Runner: `node scripts/chaos-gate.mjs` · Không cần live model.
 
 | # | Kịch bản | Suite | Pass | Fail | Exit |
 |---|---|---|---|---|---|
-| T1 | Swarm conflict → decision gate (answer_conflict) → worktree thật → replanned → reviewer fail-closed | `extensions/jev-hub-bridge tests/ (vitest)` | 32 | 0 | 0 |
+| T1 | Swarm conflict → decision gate (answer_conflict) → worktree thật → replanned → reviewer fail-closed | `extensions/jev-hub-bridge tests/ (vitest)` | 33 | 0 | 0 |
 | T2 | Worktree escape → Policy Engine deny pre-dispatch (boundary-deny, path traversal, out-of-scope quarantine) | `test/policy.test.js + test/p1-worktree-engine.test.js` | 16 | 0 | 0 |
 | T3 | Fault injection 503 thật → retry budget → failover turn-recovery + durable selection | `packages/llm/{llm-retry,llm-failover}/tests` | 61 | 0 | 0 |
 | T5 | SIGKILL crash recovery: journal nguyên vẹn, torn tail cắt an toàn, boot reconcile không re-run | `test/g3-crash-recovery.test.js + test/journal.test.js + agent-team durability.spec.ts` | 11 | 0 | 0 |
@@ -12,7 +12,7 @@ Chạy: `2026-12-11T03:29:02.444Z` · Runner: `node scripts/chaos-gate.mjs` · K
 
 | T4 | Instruction drift ở phiên dài | LIVE-ONLY (soft constraint — chất lượng model; evidence gốc: audit/stress-tests-2026-12-09/test4-instruction-drift.md PASS 5/5) | — | — | skip |
 
-Tổng: **123 pass / 0 fail** — Kết luận Go/No-Go #1: **GO**
+Tổng: **124 pass / 0 fail** — Kết luận Go/No-Go #1: **GO**
 
 
 ## Ánh xạ kịch bản live → suite headless

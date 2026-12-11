@@ -40,7 +40,9 @@ export function resolveToolTimeoutMs(args, { defaultTimeoutMs = DEFAULT_TOOL_TIM
   }
   const requested = args.timeoutMs
   if (typeof requested !== 'number' || !Number.isInteger(requested) || requested <= 0) {
-    return { ok: false, code: 'invalid-timeout', error: `timeoutMs phải là số nguyên dương (ms), nhận được: ${JSON.stringify(requested) ?? String(requested)}`, requestedTimeoutMs: requested, maxTimeoutMs }
+    // String() thay vì JSON.stringify để NaN/Infinity vẫn đọc được trong lỗi trả model.
+    const shown = typeof requested === 'number' ? String(requested) : JSON.stringify(requested)
+    return { ok: false, code: 'invalid-timeout', error: `timeoutMs phải là số nguyên dương nguyên (ms) trong khoảng [1, ${maxTimeoutMs}]; nhận được: ${shown}`, requestedTimeoutMs: requested, maxTimeoutMs }
   }
   if (requested > maxTimeoutMs) {
     return { ok: false, code: 'timeout-over-cap', error: `timeoutMs ${requested} vượt hard-cap của bridge ${maxTimeoutMs} (AXIO_TOOL_TIMEOUT_MAX_MS) — process KHÔNG được spawn`, requestedTimeoutMs: requested, maxTimeoutMs }
@@ -334,6 +336,7 @@ export function createGrantedCli({
     }
 
     let execResult
+    const t0 = Date.now()
     try {
       execResult = await resolvedProvider.execute({
         executable: args.command[0],
@@ -344,7 +347,7 @@ export function createGrantedCli({
         env: safeEnv,
       })
     } catch (error) {
-      return failure('UNSUPPORTED_CONTAINMENT', `Containment execution failed: ${String(error?.message ?? error)}`)
+      return failure('UNSUPPORTED_CONTAINMENT', `Containment execution failed: ${String(error?.message ?? error)}`, { elapsedMs: Date.now() - t0, timeoutMs: effectiveTimeoutMs })
     }
     if (closed) return failure('adapter-stopped', 'Adapter stopped during contained execution')
     if (!execResult || typeof execResult !== 'object') {
@@ -359,6 +362,9 @@ export function createGrantedCli({
       accessMode: 'restricted',
       sandboxed: true,
       timeoutMs: effectiveTimeoutMs,
+      // Model thấy ngay ở tool result lượt kế tiếp (không cần đọc journal):
+      // thời gian thực của lệnh vừa chạy + timeout đã áp dụng.
+      elapsedMs: Date.now() - t0,
     }
     if (typeof audit === 'function') {
       try {
@@ -427,6 +433,7 @@ export function createGrantedCli({
       if (closed || grant.expiresAt <= Date.now()) return failure('grant-expired-or-stopped', 'Grant expired or adapter stopped before launch')
       if (fs.realpathSync.native(executable) !== executable || digest(fs.readFileSync(executable)) !== hash) return failure('executable-changed', 'Executable identity changed while awaiting authorization')
       return await new Promise((resolve) => {
+        const t0 = Date.now()
         let startedAudit = Promise.resolve()
         let child, stdout = '', stderr = '', timedOut = false, settled = false, auditFailed = false
         const finish = async (result) => {
@@ -442,7 +449,7 @@ export function createGrantedCli({
         child.stdout?.on('data', (d) => { if (stdout.length < 8000) stdout += String(d).slice(0, 8000 - stdout.length) })
         child.stderr?.on('data', (d) => { if (stderr.length < 4000) stderr += String(d).slice(0, 4000 - stderr.length) })
         child.once('error', (error) => { void finish(failure('spawn-error', String(error.message))) })
-        child.once('close', (code) => { void finish({ ok: code === 0 && !timedOut, result: { exitCode: code, timedOut, stdout, stderr, spawned: true, accessMode: 'full-access', sandboxed: false, externalEffects: 'UNKNOWN', descendantCleanup: 'UNKNOWN', timeoutMs: effectiveTimeoutMs } }) })
+        child.once('close', (code) => { void finish({ ok: code === 0 && !timedOut, result: { exitCode: code, timedOut, stdout, stderr, spawned: true, accessMode: 'full-access', sandboxed: false, externalEffects: 'UNKNOWN', descendantCleanup: 'UNKNOWN', timeoutMs: effectiveTimeoutMs, elapsedMs: Date.now() - t0 } }) })
       })
     },
     /** Terminate only live handles acquired by this adapter, never an arbitrary PID. */

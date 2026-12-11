@@ -101,4 +101,4 @@ dispatcher 提示词由有序 section 组装（`src/prompt-sections.js`）；组
 
 `tests/swarm-soak.spec.js` 在真实的临时 Git 仓库上做压力浸泡：4 个 goal × 2 个任务在并行 worktree 中运行，共享路径触发真实的 `answer_conflict` gate，首个 resolution 生效（过期的第二次 resolve 返回 409 并带 `currentHeadSeq`），合并写入不丢字段，逐 goal 的 verdict 与 eval 正确，journal 可从磁盘重放。
 
-worker 可以在每次 `cli_run` 调用上指定 `timeoutMs`，但受 bridge 硬上限 `AXIO_TOOL_TIMEOUT_MAX_MS` 约束（默认 300000 ms，单次默认 30000 ms）；超上限的请求在 spawn 任何进程前被拒绝。每个 dispatcher turn 都会记录遥测——`axio.dispatcher.run` 中的 `turnTelemetry` 与每条 receipt 的 `elapsedMs`——让 model 和 operator 看到每次模型调用与工具调用的真实耗时。
+worker 可以在每次 `cli_run` 调用上指定 `timeoutMs`，但受 bridge 硬上限 `AXIO_TOOL_TIMEOUT_MAX_MS` 约束（默认 300000 ms，单次默认 30000 ms）；超上限的请求在 spawn 任何进程前被拒绝，且拒绝信息会写明当前上限值，model 无需猜测递减。每条 `cli_run` 结果都带上实际生效的 `timeoutMs` 与实测 `elapsedMs`，model 在下一条 tool result 里就能看到自己命令的真实耗时；每个 dispatcher turn 还会额外记录遥测——`axio.dispatcher.run` 中的 `turnTelemetry` 与每条 receipt 的 `elapsedMs`——供审计与重放。

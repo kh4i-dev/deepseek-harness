@@ -57,19 +57,26 @@ function fullAccessCli(root, extra = {}) {
 }
 
 describe('Freehand #1 — model chọn timeoutMs, bridge hard-cap fail-closed', () => {
-  it('resolveToolTimeoutMs: thiếu ⇒ default; hợp lệ ⇒ pass; sai kiểu/âm ⇒ invalid-timeout; vượt cap ⇒ timeout-over-cap', () => {
+  it('resolveToolTimeoutMs: thiếu ⇒ default; hợp lệ ⇒ pass; sai kiểu/âm/NaN/Infinity/thập phân ⇒ invalid-timeout kèm cap trong thông điệp; vượt cap ⇒ timeout-over-cap kèm cap', () => {
     expect(resolveToolTimeoutMs({}, {})).toEqual({ ok: true, timeoutMs: DEFAULT_TOOL_TIMEOUT_MS })
     expect(resolveToolTimeoutMs({ timeoutMs: 5000 }, { maxTimeoutMs: 60_000 })).toEqual({ ok: true, timeoutMs: 5000 })
-    for (const bad of [0, -5, 1.5, 'abc', true]) {
+    // Biên bị chặn chặt: 0, âm, thập phân, NaN, ±Infinity, chuỗi, boolean.
+    for (const bad of [0, -5, 1.5, NaN, Infinity, -Infinity, 'abc', '5000', true, null]) {
+      if (bad === null) continue // null = không truyền ⇒ default (đã cover ở trên)
       const r = resolveToolTimeoutMs({ timeoutMs: bad }, { maxTimeoutMs: 60_000 })
       expect(r.ok).toBe(false)
       expect(r.code).toBe('invalid-timeout')
+      // Tự khám phá: model đọc được giá trị cap thật trong thông điệp lỗi, không phải đoán mò.
+      expect(r.error).toContain('60000')
+      expect(r.maxTimeoutMs).toBe(60_000)
     }
     const over = resolveToolTimeoutMs({ timeoutMs: 60_001 }, { maxTimeoutMs: 60_000 })
     expect(over.ok).toBe(false)
     expect(over.code).toBe('timeout-over-cap')
     expect(over.maxTimeoutMs).toBe(60_000)
     expect(over.requestedTimeoutMs).toBe(60_001)
+    expect(over.error).toContain('60000')
+    expect(over.error).toContain('60001')
   })
 
   it('vượt cap: trả timeout-over-cap TRƯỚC khi consume grant và spawn — không process nào chạy', async () => {
@@ -80,6 +87,8 @@ describe('Freehand #1 — model chọn timeoutMs, bridge hard-cap fail-closed', 
       expect(res.ok).toBe(false)
       expect(res.code).toBe('timeout-over-cap')
       expect(res.maxTimeoutMs).toBe(DEFAULT_TOOL_TIMEOUT_MAX_MS)
+      // Thông điệp lỗi phải nói rõ cap hiện hành để model tự điều chỉnh, không đoán giảm dần.
+      expect(res.error).toContain(String(DEFAULT_TOOL_TIMEOUT_MAX_MS))
       // Fail-closed: grant CHƯA bị consume, audit chưa ghi privileged.*, không spawn.
       expect(grants.length).toBe(0)
       expect(actions.some((e) => e.type?.startsWith('privileged.'))).toBe(false)
@@ -97,6 +106,11 @@ describe('Freehand #1 — model chọn timeoutMs, bridge hard-cap fail-closed', 
       expect(res.ok).toBe(false)
       expect(res.result.timedOut).toBe(true)
       expect(res.result.timeoutMs).toBe(400)
+      // Telemetry phản hồi cho model: tool result mang elapsedMs thật (~400ms) để model
+      // thấy độ trễ của chính lệnh mình ở ngay lượt kế tiếp, không cần đọc journal.
+      expect(typeof res.result.elapsedMs).toBe('number')
+      expect(res.result.elapsedMs).toBeGreaterThanOrEqual(350)
+      expect(res.result.elapsedMs).toBeLessThan(20_000)
       expect(actions.find((e) => e.type === 'privileged.authorized')?.timeoutMs).toBe(400)
     } finally {
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 })
@@ -110,6 +124,8 @@ describe('Freehand #1 — model chọn timeoutMs, bridge hard-cap fail-closed', 
       const res = await cli.execute({ name: 'cli_run' }, { command: [process.execPath, '-e', "console.log('ok')"], cwd: root })
       expect(res.ok).toBe(true)
       expect(res.result.timeoutMs).toBe(DEFAULT_TOOL_TIMEOUT_MS)
+      expect(typeof res.result.elapsedMs).toBe('number')
+      expect(res.result.elapsedMs).toBeGreaterThanOrEqual(0)
     } finally {
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 })
     }
@@ -133,6 +149,56 @@ describe('Freehand #1 — model chọn timeoutMs, bridge hard-cap fail-closed', 
       if (prev === undefined) delete process.env.AXIO_TOOL_TIMEOUT_MAX_MS
       else process.env.AXIO_TOOL_TIMEOUT_MAX_MS = prev
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 })
+    }
+  })
+})
+
+describe('Freehand #3 — ranh giới với cơ chế khóa/giám sát (lease) của bridge', () => {
+  it('task axio-dispatcher đang chạy KHÔNG bị tick() gắn cờ treo/thu hồi kể cả khi lease (120s) đã hết hạn — cli_run hợp lệ tới 300s an toàn', async () => {
+    const ctx = seedRepo('axio-lease-')
+    const store = new BridgeStore(path.join(ctx.home, 'bridge'))
+    store.load()
+    store.acquireWriter()
+    store.append('axio.goal.accepted', { goalId: 'g1', payload: { text: 'lease goal' } })
+    store.append('axio.task.planned', {
+      goalId: 'g1', taskId: 't-a',
+      payload: { taskId: 't-a', name: 't-a', executor: 'axio-dispatcher', idempotencyKey: 'axio:g1:t-a', status: 'accepted',
+        spec: { description: 'build lâu', dispatcher: {}, writes: [{ path: 'out.txt', content: 'x\n' }] },
+        verifyChecks: [{ type: 'file-exists', path: 'out.txt' }] },
+    })
+    store.close()
+
+    const store2 = new BridgeStore(path.join(ctx.home, 'bridge'))
+    store2.load()
+    store2.acquireWriter()
+    const engine = new BridgeEngine({
+      store: store2,
+      dshExecutor: { isAlive: () => false, dispose() {} },
+      dispatcherExecutor: { available: true, async execute() { return { ok: true, stoppedBy: 'final', usedTokens: 1, turns: 1, toolCalls: 0, receipts: [] } } },
+      dirs: ctx.dirs,
+      workspaceMode: 'worktree',
+      log: () => {},
+      maxWorkers: 1,
+    })
+    try {
+      const task = store2.getTask('t-a')
+      engine.setTask(task, 'running', 'test: dispatcher loop đang chạy')
+      // Giả lập lease của engine (120s) đã HẾT HẠN nhưng process vẫn chạy hợp lệ.
+      task.lease = { owner: store2.state.instanceId, pid: process.pid, acquiredAt: Date.now() - 300_000, expiresAt: Date.now() - 180_000 }
+      store2.upsertTask(task)
+      await engine.tick()
+      const after = store2.getTask('t-a')
+      // tick() chỉ kiểm pid của dsh-agent-loop; dispatcher in-process không bị đụng tới
+      // khi lease hết hạn — không interrupted, không quarantine, không thu hồi.
+      expect(after.status).toBe('running')
+      const events = store2.eventsSince(0, 100000)
+      expect(events.some((e) => e.type === 'axio.workspace.quarantined' && e.taskId === 't-a')).toBe(false)
+      expect(events.some((e) => e.type === 'axio.task.interrupted' && e.taskId === 't-a')).toBe(false)
+      expect(events.some((e) => e.type === 'axio.task.workspace.released' && e.taskId === 't-a')).toBe(false)
+    } finally {
+      await engine.stop?.()
+      store2.close?.()
+      fs.rmSync(ctx.home, { recursive: true, force: true, maxRetries: 3 })
     }
   })
 })
