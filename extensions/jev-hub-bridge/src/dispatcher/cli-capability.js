@@ -5,7 +5,48 @@ import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 
 const digest = (value) => createHash('sha256').update(value).digest('hex')
-const failure = (code, error) => ({ ok: false, code, error })
+const failure = (code, error, extra = {}) => ({ ok: false, code, error, ...extra })
+
+/** Timeout mặc định của một cli_run khi model không chỉ định (ms). */
+export const DEFAULT_TOOL_TIMEOUT_MS = 30_000
+/** Hard-cap mặc định của bridge cho timeoutMs mà model được chọn (ms). */
+export const DEFAULT_TOOL_TIMEOUT_MAX_MS = 300_000
+
+/**
+ * Đọc hard-cap từ option hoặc env AXIO_TOOL_TIMEOUT_MAX_MS; cấu hình sai là lỗi
+ * lúc dựng adapter (fail loud), không fallback âm thầm.
+ */
+function readTimeoutCap(maxTimeoutMs) {
+  if (maxTimeoutMs !== undefined) {
+    if (!Number.isInteger(maxTimeoutMs) || maxTimeoutMs <= 0) throw new Error(`maxTimeoutMs phải là số nguyên dương (ms), nhận được: ${String(maxTimeoutMs)}`)
+    return maxTimeoutMs
+  }
+  const raw = process.env.AXIO_TOOL_TIMEOUT_MAX_MS
+  if (raw === undefined || raw === '') return DEFAULT_TOOL_TIMEOUT_MAX_MS
+  const n = Number(raw)
+  if (!Number.isInteger(n) || n <= 0) throw new Error(`AXIO_TOOL_TIMEOUT_MAX_MS không hợp lệ: ${JSON.stringify(raw)} (cần số nguyên dương ms)`)
+  return n
+}
+
+/**
+ * Resolve timeoutMs theo từng call từ args của model: không truyền ⇒ default;
+ * phải là số nguyên dương ≤ hard-cap của bridge. Vượt cap ⇒ fail-closed
+ * (trả lỗi TRƯỚC khi spawn/consume grant — không process nào được chạy).
+ * @returns {{ok: true, timeoutMs: number} | {ok: false, code: string, error: string, requestedTimeoutMs: unknown, maxTimeoutMs: number}}
+ */
+export function resolveToolTimeoutMs(args, { defaultTimeoutMs = DEFAULT_TOOL_TIMEOUT_MS, maxTimeoutMs = DEFAULT_TOOL_TIMEOUT_MAX_MS } = {}) {
+  if (args == null || args.timeoutMs === undefined || args.timeoutMs === null) {
+    return { ok: true, timeoutMs: defaultTimeoutMs }
+  }
+  const requested = args.timeoutMs
+  if (typeof requested !== 'number' || !Number.isInteger(requested) || requested <= 0) {
+    return { ok: false, code: 'invalid-timeout', error: `timeoutMs phải là số nguyên dương (ms), nhận được: ${JSON.stringify(requested) ?? String(requested)}`, requestedTimeoutMs: requested, maxTimeoutMs }
+  }
+  if (requested > maxTimeoutMs) {
+    return { ok: false, code: 'timeout-over-cap', error: `timeoutMs ${requested} vượt hard-cap của bridge ${maxTimeoutMs} (AXIO_TOOL_TIMEOUT_MAX_MS) — process KHÔNG được spawn`, requestedTimeoutMs: requested, maxTimeoutMs }
+  }
+  return { ok: true, timeoutMs: requested }
+}
 const SAFE_ENV_KEYS = ['PATH', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'LANG']
 const DEFAULT_WINDOWS_ACL_URL = new URL('../../../../packages/sandbox/sandbox-windows-acl/lib/index.js', import.meta.url).href
 
@@ -228,7 +269,8 @@ export function createGrantedCli({
   executionMode = 'restricted',
   allowlist = [],
   workspaceDir,
-  timeoutMs = 30000,
+  timeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
+  maxTimeoutMs,
   grantHome,
   authorizeFullAccess,
   audit,
@@ -241,8 +283,10 @@ export function createGrantedCli({
   let closed = false
   const safeEnv = Object.fromEntries(Object.entries(env).filter(([key]) => SAFE_ENV_KEYS.includes(key)))
   const resolvedProvider = containmentProvider ?? (enableWindowsAcl === true ? createWindowsAclContainmentProvider({ tempDir }) : null)
+  // Hard-cap của bridge cho timeoutMs do model chọn; sai ⇒ lỗi ngay lúc dựng.
+  const toolTimeoutCapMs = readTimeoutCap(maxTimeoutMs)
 
-  async function executeRestricted(args) {
+  async function executeRestricted(args, effectiveTimeoutMs) {
     if (!resolvedProvider) {
       return failure('UNSUPPORTED_CONTAINMENT', 'Restricted CLI has no OS containment provider; execution blocked')
     }
@@ -296,7 +340,7 @@ export function createGrantedCli({
         args: args.command.slice(1),
         cwd: realCwd,
         workspaceDir: realWorkspace,
-        timeoutMs,
+        timeoutMs: effectiveTimeoutMs,
         env: safeEnv,
       })
     } catch (error) {
@@ -314,6 +358,7 @@ export function createGrantedCli({
       ...(execResult.result ?? {}),
       accessMode: 'restricted',
       sandboxed: true,
+      timeoutMs: effectiveTimeoutMs,
     }
     if (typeof audit === 'function') {
       try {
@@ -327,6 +372,7 @@ export function createGrantedCli({
           workspaceDir: realWorkspace,
           ok: execResult.ok === true,
           exitCode: normalizedResult.exitCode ?? null,
+          timeoutMs: effectiveTimeoutMs,
         })
       } catch {
         return failure('audit-outcome-unknown', 'Restricted process ran before action auditing failed; do not retry automatically')
@@ -348,8 +394,15 @@ export function createGrantedCli({
     async execute(tool, args) {
       if (closed) return failure('adapter-stopped', 'Adapter has stopped')
       if (tool.name !== 'cli_run') return failure('unknown-cli-tool', 'CLI accepts cli_run only')
+      // Model được chọn timeoutMs cho từng call nhưng bị chặn ở hard-cap của
+      // bridge; vượt cap ⇒ fail-closed TRƯỚC khi spawn hoặc consume grant.
+      const resolvedTimeout = resolveToolTimeoutMs(args, { defaultTimeoutMs: timeoutMs, maxTimeoutMs: toolTimeoutCapMs })
+      if (!resolvedTimeout.ok) {
+        return failure(resolvedTimeout.code, resolvedTimeout.error, { requestedTimeoutMs: resolvedTimeout.requestedTimeoutMs ?? null, maxTimeoutMs: toolTimeoutCapMs })
+      }
+      const effectiveTimeoutMs = resolvedTimeout.timeoutMs
       if (executionMode === 'restricted') {
-        return await executeRestricted(args ?? {})
+        return await executeRestricted(args ?? {}, effectiveTimeoutMs)
       }
       if (executionMode !== 'full-access') return failure('UNSUPPORTED_CONTAINMENT', 'Restricted CLI has no OS containment provider; execution blocked')
       if (typeof authorizeFullAccess !== 'function' || typeof audit !== 'function' || !path.isAbsolute(grantHome ?? '')) return failure('full-access-not-authorized', 'Full access requires an owner channel, durable grants and action auditing')
@@ -370,7 +423,7 @@ export function createGrantedCli({
         const fd = fs.openSync(path.join(grantHome, digest(grant.id) + '.used'), 'wx')
         try { fs.writeFileSync(fd, JSON.stringify({ commandSha256, owner: grant.owner, at: new Date().toISOString() })); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
       } catch (error) { return failure(error.code === 'EEXIST' ? 'grant-replayed' : 'grant-record-failed', 'Grant cannot be durably consumed; no process launched') }
-      try { await audit({ type: 'privileged.authorized', grantId: grant.id, owner: grant.owner, commandSha256, accessMode: 'full-access', sandboxed: false }) } catch { return failure('audit-unavailable', 'Action audit failed before execution; grant remains consumed') }
+      try { await audit({ type: 'privileged.authorized', grantId: grant.id, owner: grant.owner, commandSha256, accessMode: 'full-access', sandboxed: false, timeoutMs: effectiveTimeoutMs }) } catch { return failure('audit-unavailable', 'Action audit failed before execution; grant remains consumed') }
       if (closed || grant.expiresAt <= Date.now()) return failure('grant-expired-or-stopped', 'Grant expired or adapter stopped before launch')
       if (fs.realpathSync.native(executable) !== executable || digest(fs.readFileSync(executable)) !== hash) return failure('executable-changed', 'Executable identity changed while awaiting authorization')
       return await new Promise((resolve) => {
@@ -384,12 +437,12 @@ export function createGrantedCli({
         }
         let timer
         try { child = spawn(executable, args.command.slice(1), { cwd, env: safeEnv, shell: false, windowsHide: true }); active.add(child) } catch (error) { void finish(failure('spawn-failed', String(error.message))); return }
-        timer = setTimeout(() => { timedOut = true; if (active.has(child)) child.kill('SIGKILL') }, timeoutMs)
+        timer = setTimeout(() => { timedOut = true; if (active.has(child)) child.kill('SIGKILL') }, effectiveTimeoutMs)
         child.once('spawn', () => { startedAudit = Promise.resolve().then(() => audit({ type: 'privileged.started', grantId: grant.id, pid: child.pid, accessMode: 'full-access', sandboxed: false })).catch(() => { auditFailed = true; if (active.has(child)) child.kill('SIGKILL') }) })
         child.stdout?.on('data', (d) => { if (stdout.length < 8000) stdout += String(d).slice(0, 8000 - stdout.length) })
         child.stderr?.on('data', (d) => { if (stderr.length < 4000) stderr += String(d).slice(0, 4000 - stderr.length) })
         child.once('error', (error) => { void finish(failure('spawn-error', String(error.message))) })
-        child.once('close', (code) => { void finish({ ok: code === 0 && !timedOut, result: { exitCode: code, timedOut, stdout, stderr, spawned: true, accessMode: 'full-access', sandboxed: false, externalEffects: 'UNKNOWN', descendantCleanup: 'UNKNOWN' } }) })
+        child.once('close', (code) => { void finish({ ok: code === 0 && !timedOut, result: { exitCode: code, timedOut, stdout, stderr, spawned: true, accessMode: 'full-access', sandboxed: false, externalEffects: 'UNKNOWN', descendantCleanup: 'UNKNOWN', timeoutMs: effectiveTimeoutMs } }) })
       })
     },
     /** Terminate only live handles acquired by this adapter, never an arbitrary PID. */

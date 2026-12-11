@@ -61,6 +61,7 @@ BYOA CLI adapters (`claude-code`, `codex`, `opencode`, `gemini-cli`) probe local
 | `AXIO_POLICY_MODE`, `AXIO_POLICY_EXTRA_ROOTS` | Declared-write checks, not arbitrary CLI containment |
 | `AXIO_BRIDGE_TOKEN` | Command-token override; never print it in logs |
 | `AXIO_PROMPT_TOKEN_BUDGET` | Estimated-token budget for the composed dispatcher system prompt; an over-budget run stops before the first model call (`prompt-budget`), default 32768 |
+| `AXIO_TOOL_TIMEOUT_MAX_MS` | Hard cap (ms) for the per-call `timeoutMs` a model may request on `cli_run`; an over-cap request fails closed before any process spawns, default 300000 |
 
 Launch both modes locally without manual wiring via `node ../../scripts/start-axioren.mjs --workdir <repo> --open` (or `--mode direct` for Mode 1).
 
@@ -88,7 +89,7 @@ One authoritative loop owner per execution attempt is enforced structurally and 
 
 What is NOT unified: the `axio-dispatcher` executor runs its model/tool loop in-process (`ToolDispatcher.runLoop`), beside the DSH `AgentLoop` service that `dsh-agent-loop` executor workers run. Routing the dispatcher's model calls through the shared AgentLoop service — so every executor path converges on one loop implementation — is open architectural work (ARCH-01). Until then, both paths keep the same ownership contract and the same single-writer journal, but they are two loop implementations. Streaming and live usage signals stay unsupported on the dispatcher path (see the capability declarations); live-model acceptance (ARCH-07) remains blocked on credentials.
 
-## Orchestration hardening (v1.0.0-rc1)
+## Orchestration hardening (v1.0.0-rc1 and later)
 
 Headless chaos verification needs no model key: `node scripts/chaos-gate.mjs` runs scenarios T1-T5 (journal gaps, stale fences, crash windows, gate conflicts, double resolve) and reports GO/NO-GO, with evidence under `audit/`.
 
@@ -99,3 +100,5 @@ Dispatcher prompts are composed from ordered sections (`src/prompt-sections.js`)
 With `spec.dispatcher.architect: true` the dispatcher makes one tool-less model call before the editor tool loop; the plan enters the `ARCHITECT_PLAN` prompt section and is recorded as the durable `axio.task.architect.plan` event, and a failed or empty plan stops the run (`architect-plan-failed`) without a silent fallback.
 
 `tests/swarm-soak.spec.js` soaks the orchestrator on a real temporary Git repo: 4 goals x 2 tasks in parallel worktrees, a real `answer_conflict` gate on a shared path, first-resolution-wins resolution (the stale second resolve gets 409 with `currentHeadSeq`), merged writes with no lost update, per-goal verdicts and evals, and journal replay from disk.
+
+Workers may pass `timeoutMs` per `cli_run` call, capped by the bridge hard cap `AXIO_TOOL_TIMEOUT_MAX_MS` (default 300000 ms; per-call default 30000 ms); over-cap requests are rejected before any process spawns. Every dispatcher turn records telemetry — `turnTelemetry` plus per-receipt `elapsedMs` in `axio.dispatcher.run` — so the model and operators see the real time cost of each model call and tool call.

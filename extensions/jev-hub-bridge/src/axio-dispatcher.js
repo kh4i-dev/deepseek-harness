@@ -277,7 +277,7 @@ export class DispatcherExecutor {
    * correlation khớp canonical journal (G1.3).
    * @param {object} task
    * @param {{runId?: string|null, cwd?: string|null, policy?: object|null}} [ids] — correlation + per-task workspace cwd do engine cấp.
-   * @returns {Promise<{ok: boolean, runId: string|null, stoppedBy: string, usedTokens: number|null, turns: number, toolCalls: number, receipts: Array, finalText: string|null, error: string|null}>}
+   * @returns {Promise<{ok: boolean, runId: string|null, stoppedBy: string, usedTokens: number|null, turns: number, toolCalls: number, receipts: Array, turnTelemetry?: Array, finalText: string|null, error: string|null}>}
    */
   async execute(task, { runId = null, cwd = null, policy = null, swarm = null } = {}) {
     if (this.nim === null && this.callModel === null) return { ok: false, runId: null, stoppedBy: 'unavailable', usedTokens: 0, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: 'axio-dispatcher không có model: thiếu NIM key (không fallback faux)' }
@@ -439,6 +439,15 @@ export class DispatcherExecutor {
       const receipts = run.turns.flatMap((t) => t.receipts)
       const toolCalls = receipts.length
       const finalText = typeof run.finalMessage?.content === 'string' ? run.finalMessage.content : null
+      // Telemetry per-turn (Freehand follow-up): model tự điều chỉnh chiến lược
+      // khi thấy elapsed mỗi model call + tổng elapsed các tool của turn.
+      const turnTelemetry = run.turns.map((t) => ({
+        turn: t.turn,
+        modelElapsedMs: typeof t.m1_api_accepted?.elapsedMs === 'number' ? t.m1_api_accepted.elapsedMs : null,
+        usage: t.usage ?? null,
+        toolCalls: Array.isArray(t.receipts) ? t.receipts.length : 0,
+        toolElapsedMs: (Array.isArray(t.receipts) ? t.receipts : []).reduce((sum, r) => sum + (typeof r.elapsedMs === 'number' ? r.elapsedMs : 0), 0),
+      }))
       if (budgetStopped) {
         return { ok: false, runId: run.loopId, model: returnedModel, stoppedBy: 'budget', ...architectOut, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: `token budget ${tokenBudget}: no further model calls admitted` }
       }
@@ -452,7 +461,7 @@ export class DispatcherExecutor {
         const firstError = run.turns.find((t) => t.m1_api_accepted?.error)?.m1_api_accepted?.error ?? 'model call error'
         return { ok: false, runId: run.loopId, model: returnedModel, stoppedBy: run.stoppedBy, ...architectOut, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: String(firstError).slice(0, 300) }
       }
-      return { ok: true, runId: run.loopId, model: returnedModel, stoppedBy: run.stoppedBy, ...architectOut, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, finalText, error: null }
+      return { ok: true, runId: run.loopId, model: returnedModel, stoppedBy: run.stoppedBy, ...architectOut, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, turnTelemetry, finalText, error: null }
     } catch (error) {
       return { ok: false, runId: execution.loopId, stoppedBy: 'executor-error', usedTokens: usageKnown ? usedTokens : null, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: String(error?.message ?? error).slice(0, 300) }
     } finally {

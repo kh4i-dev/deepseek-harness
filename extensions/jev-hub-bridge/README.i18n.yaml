@@ -21,8 +21,8 @@
   en: ac484b365a442e06
   zh: c57a8725476d8ec3
 /jev-hub-bridge-experimental-axioren-orchestration/configuration-and-transport:
-  en: f7d8dd48363c481b
-  zh: 8bcc9e252ee7a4ea
+  en: 5d0dfced6adb4f47
+  zh: bf7638271cb0c65b
 /jev-hub-bridge-experimental-axioren-orchestration/tests-and-evidence-scope:
   en: f0039b17d88b7446
   zh: 240792f34dd7abe6
@@ -32,6 +32,6 @@
 /jev-hub-bridge-experimental-axioren-orchestration/execution-loop-ownership-scope-limitation:
   en: a832a79ec4356db4
   zh: 76a3474922ba7c0c
-/jev-hub-bridge-experimental-axioren-orchestration/orchestration-hardening-v1-0-0-rc1:
-  en: b0f9e5b82d3c5cdc
-  zh: 6034cd0f9926be64
+/jev-hub-bridge-experimental-axioren-orchestration/orchestration-hardening-v1-0-0-rc1-and-later:
+  en: 1cd2f8131bcd9414
+  zh: a2901dce5d75f1ac

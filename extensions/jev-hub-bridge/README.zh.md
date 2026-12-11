@@ -61,6 +61,7 @@ BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通�
 | `AXIO_POLICY_MODE`, `AXIO_POLICY_EXTRA_ROOTS` | 已声明写入检查，不是任意 CLI 隔离 |
 | `AXIO_BRIDGE_TOKEN` | 命令 token 覆盖值；不得打印到日志 |
 | `AXIO_PROMPT_TOKEN_BUDGET` | 组装后的 dispatcher system prompt 预估 token 预算；超预算的 run 在首次模型调用前停止（`prompt-budget`），默认 32768 |
+| `AXIO_TOOL_TIMEOUT_MAX_MS` | bridge 对 model 在 `cli_run` 上请求的单次 `timeoutMs` 的硬上限（ms）；超上限的请求在 spawn 任何进程前 fail-closed 拒绝，默认 300000 |
 
 本地可通过 `node ../../scripts/start-axioren.mjs --workdir <repo> --open`（或 `--mode direct` 启动 Mode 1）直接拉起双模式运行。
 
@@ -88,7 +89,7 @@ faux adapter 调用真实 DSH tools，但不是 model-live。已有 NIM matrix/T
 
 Direct 在会话标题区提供模式切换。Orchestrate 操作选择现有 AXIOREN 工作区面板；返回 Direct 时选择现有 Conversation，不创建新会话。
 
-## 编排加固（v1.0.0-rc1）
+## 编排加固（v1.0.0-rc1 及后续）
 
 无模型密钥即可做无头混沌验证：`node scripts/chaos-gate.mjs` 运行 T1-T5 场景（日志缺口、过期围栏、崩溃窗口、gate 冲突、重复 resolve）并输出 GO/NO-GO，证据保存在 `audit/` 下。
 
@@ -99,3 +100,5 @@ dispatcher 提示词由有序 section 组装（`src/prompt-sections.js`）；组
 设置 `spec.dispatcher.architect: true` 时，dispatcher 在 editor 工具循环之前先做一次无工具的模型调用；计划注入 `ARCHITECT_PLAN` 提示词 section，并记录为持久的 `axio.task.architect.plan` 事件；计划失败或为空则停止运行（`architect-plan-failed`），不做静默回退。
 
 `tests/swarm-soak.spec.js` 在真实的临时 Git 仓库上做压力浸泡：4 个 goal × 2 个任务在并行 worktree 中运行，共享路径触发真实的 `answer_conflict` gate，首个 resolution 生效（过期的第二次 resolve 返回 409 并带 `currentHeadSeq`），合并写入不丢字段，逐 goal 的 verdict 与 eval 正确，journal 可从磁盘重放。
+
+worker 可以在每次 `cli_run` 调用上指定 `timeoutMs`，但受 bridge 硬上限 `AXIO_TOOL_TIMEOUT_MAX_MS` 约束（默认 300000 ms，单次默认 30000 ms）；超上限的请求在 spawn 任何进程前被拒绝。每个 dispatcher turn 都会记录遥测——`axio.dispatcher.run` 中的 `turnTelemetry` 与每条 receipt 的 `elapsedMs`——让 model 和 operator 看到每次模型调用与工具调用的真实耗时。
