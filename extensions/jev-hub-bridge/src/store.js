@@ -465,6 +465,18 @@ function applyEventToState(state, e) {
       }
       break
     }
+    // R5: heartbeat gia hạn task lease — fold last-wins để replay journal tái lập
+    // đúng lease đã gia hạn; fold cùng event nhiều lần cho cùng một kết quả (idempotent).
+    case 'axio.task.lease.heartbeat': {
+      if (task && p.lease && typeof p.lease === 'object') task.lease = { ...p.lease }
+      break
+    }
+    // R5 reaper: đánh dấu mốc lease hết hạn không heartbeat (trạng thái interrupted
+    // được fold qua event axio.task.interrupted ở default bên dưới).
+    case 'axio.task.lease.expired': {
+      if (task) task.leaseExpiredAt = e.at
+      break
+    }
     default: {
       if (e.type?.startsWith('axio.task.')) {
         const to = e.type.slice('axio.task.'.length)

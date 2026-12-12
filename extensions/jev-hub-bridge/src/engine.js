@@ -91,6 +91,18 @@ export class BridgeEngine {
     // sẽ hiện ngay tại đây (log chạy một lần mỗi instance).
     this.log(`BridgeEngine created: tag=${this.engineTag} pid=${process.pid} dshWork=${dirs?.dshWork} workRoot=${dirs?.workRoot} envMode=${env?.AXIO_WORKSPACE_MODE ?? 'unset'} envDshWork=${env?.AXIO_DSH_WORK ?? 'unset'} envHome=${env?.AXIO_HOME ?? 'unset'}`)
     this.env = env
+    // R5: task lease TTL có thể cấu hình (mặc định 120s giữ nguyên back-compat);
+    // cấu hình sai là lỗi loud lúc dựng engine (cùng khuôn với AXIO_TOOL_TIMEOUT_MAX_MS).
+    this.taskLeaseTtlMs = 120000
+    const leaseTtlRaw = env?.AXIO_TASK_LEASE_TTL_MS
+    if (leaseTtlRaw !== undefined && leaseTtlRaw !== '') {
+      const parsed = Number(leaseTtlRaw)
+      if (!Number.isInteger(parsed) || parsed <= 0) throw new AdmissionError(`AXIO_TASK_LEASE_TTL_MS không hợp lệ: ${JSON.stringify(leaseTtlRaw)} (cần số nguyên dương ms)`)
+      this.taskLeaseTtlMs = parsed
+    }
+    // R5 reaper MẶC ĐỊNH TẮT (bật khi AXIO_TASK_LEASE_REAPER=1): pha này khép hợp đồng
+    // heartbeat + kiểm tra bất biến; điều kiện bật reaper ghi trong audit/r5-lease-heartbeat.md.
+    this.leaseReaperEnabled = env?.AXIO_TASK_LEASE_REAPER === '1'
     this.isAlive = isAlive ?? ((pid) => this.dsh?.isAlive(pid) ?? false)
     this.timers = []
     this.retainWorktree = Boolean(retainWorktree)
@@ -729,6 +741,25 @@ export class BridgeEngine {
     return task
   }
 
+  /** R5: gia hạn lease của task đang chạy qua heartbeat journal (single writer ev()).
+   * Chỉ gia hạn lease thuộc owner hiện hành và task đang running; ngược lại bỏ qua
+   * (fail-closed: không bao giờ gia hạn lease không thuộc về mình). Idempotent khi
+   * replay journal: heartbeat là event append-only, fold lấy heartbeat cuối cùng.
+   * @param {object} task Task đang chạy.
+   * @param {number} [now] Mốc thời gian (ms), mặc định Date.now() — test truyền vào để deterministic.
+   * @returns {object|null} Lease đã gia hạn, hoặc null nếu không được gia hạn.
+   */
+  heartbeatTaskLease(task, now = Date.now()) {
+    if (task.status !== 'running') return null
+    const lease = task.lease
+    if (!lease || lease.owner !== this.store.state.instanceId) return null
+    const renewed = { ...lease, expiresAt: now + this.taskLeaseTtlMs, heartbeatAt: new Date(now).toISOString() }
+    task.lease = renewed
+    this.ev('axio.task.lease.heartbeat', { goalId: task.goalId, taskId: task.taskId, payload: { lease: renewed } })
+    this.store.upsertTask(task)
+    return renewed
+  }
+
   /**
    * Nhận goal → route → tạo tasks + route decisions → dispatch từng task.
    * IDEMPOTENT THEO goalId (hardening GATE 1.5): caller retry POST /goal cùng
@@ -949,7 +980,7 @@ export class BridgeEngine {
     }
     this.setTask(task, 'running', 'dispatch')
     task.attempts = (task.attempts ?? 0) + 1
-    task.lease = { owner: this.store.state.instanceId, pid: process.pid, acquiredAt: Date.now(), expiresAt: Date.now() + 120000 }
+    task.lease = { owner: this.store.state.instanceId, pid: process.pid, acquiredAt: Date.now(), expiresAt: Date.now() + this.taskLeaseTtlMs, heartbeatAt: new Date().toISOString() }
     this.store.upsertTask(task)
 
     // R3/R4 Dispatch Ledger (single choke-point): Task ≠ Dispatch — mỗi attempt
@@ -1753,6 +1784,25 @@ export class BridgeEngine {
           this.store.upsertTask(task)
           await this.reconcileDsh(task, `worker pid ${task.dsh.pid} mat`)
         }
+      }
+      // R5: executor in-process (dispatcher/BYOA) không có pid ngoài để kiểm liveness,
+      // nên lease của nó được gia hạn bằng heartbeat khi loop owner còn mở — task CÓ
+      // heartbeat thì không bao giờ bị reaper thu hồi (cli_run hợp lệ tới cap 300s an toàn).
+      const inProcessExecutor = task.executor !== 'dsh-agent-loop'
+      if (task.status === 'running' && inProcessExecutor && task.lease?.owner === this.store.state.instanceId && task.loopOwner?.open === true) {
+        this.heartbeatTaskLease(task)
+      }
+      // R5 reaper (MẶC ĐỊNH TẮT — bật bằng AXIO_TASK_LEASE_REAPER=1): task in-process đang
+      // running mà lease đã hết hạn KHÔNG có heartbeat gia hạn ⇒ fail-closed: interrupted
+      // + quarantine workspace (worktree giữ lại để forensics, không release). Idempotent:
+      // chỉ tác động khi status còn running; mọi thay đổi đi qua ev() single-writer nên
+      // replay journal cho cùng trạng thái cuối. dsh-agent-loop giữ cơ chế pid liveness ở trên.
+      if (this.leaseReaperEnabled && task.status === 'running' && inProcessExecutor && task.lease?.owner === this.store.state.instanceId && task.lease.expiresAt <= Date.now()) {
+        this.ev('axio.task.lease.expired', { goalId: task.goalId, taskId: task.taskId, payload: { lease: task.lease, reaper: 'axio-task-lease-reaper' } })
+        this.setTask(task, 'interrupted', `task lease het han luc ${new Date(task.lease.expiresAt).toISOString()} ma khong co heartbeat (reaper bat)`)
+        this.store.upsertTask(task)
+        if (task.workspace?.dir) this.quarantineWorkspace(task, 'lease expired without heartbeat (reaper)')
+        this.releaseTaskWorkspace(task, 'lease-expired-no-heartbeat')
       }
     }
     } finally { this.ticking = false }

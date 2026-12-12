@@ -94,7 +94,8 @@ test('a missing adapter capability is UNSUPPORTED and never dispatched', async (
 test('every API.md §3 operation is mapped or explicitly unsupported', () => {
   const mapped = Object.keys(API_OPERATION_MAP)
   const refused = Object.keys(API_UNSUPPORTED_OPERATIONS)
-  assert.equal(mapped.length + refused.length, 8)
+  // R5 thêm 'POST /api/task/:id/heartbeat' ⇒ tổng 9 operation được accounted for.
+  assert.equal(mapped.length + refused.length, 9)
   for (const command of Object.values(API_OPERATION_MAP)) assert.ok(COMMAND_NAMES.includes(command), `${command} must exist`)
   assert.equal(commandForOperation('POST /api/task/:id/assign'), 'task.assign')
   assert.equal(commandForOperation('POST /api/task/:id/pause'), null)
@@ -235,6 +236,48 @@ test('the plane exposes heartbeat renewal for the existing runtime timer', async
   const out = await plane.heartbeat({ taskId: 't1', fence: 1 })
   assert.equal(out.ok, true)
   assert.ok(out.lease.expiresAt > fakes.now.value)
+})
+
+test('task.heartbeat renews a live lease through the serialised plane; requestId replay is DUPLICATE with the recorded result', async () => {
+  const { fakes, plane } = build()
+  await run(plane, 'task.assign', { requestId: 'req-00000030', taskId: 't1' })
+  fakes.tasks.get('t1').status = 'running'
+  fakes.now.value += 20000
+  // ttlMs 300s = hard-cap cli_run (AXIO_TOOL_TIMEOUT_MAX_MS): lease gia hạn đủ phủ,
+  // cancel/status update sau đó không đụng LEASE_EXPIRED giữa chừng.
+  const out = await run(plane, 'task.heartbeat', { requestId: 'req-00000031', taskId: 't1', expectedFence: 1, ttlMs: 300000 })
+  assert.equal(out.ok, true)
+  assert.equal(out.data.heartbeat, true)
+  assert.equal(out.data.lease.expiresAt, fakes.now.value + 300000)
+  // replay đúng payload (cùng fingerprint) ⇒ DUPLICATE trả lại kết quả đã ghi
+  const dup = await run(plane, 'task.heartbeat', { requestId: 'req-00000031', taskId: 't1', expectedFence: 1, ttlMs: 300000 })
+  assert.equal(dup.code, 'DUPLICATE')
+  assert.equal(dup.ok, true)
+  assert.equal(dup.data.lease.expiresAt, out.data.lease.expiresAt)
+})
+
+test('task.heartbeat fail-closed: wrong fence STALE_FENCE, truly expired LEASE_EXPIRED, non-running BLOCKED, ttlMs out of clamp INVALID_COMMAND', async () => {
+  const { fakes, plane } = build()
+  await run(plane, 'task.assign', { requestId: 'req-00000032', taskId: 't1' })
+  fakes.tasks.get('t1').status = 'running'
+  const wrongFence = await run(plane, 'task.heartbeat', { requestId: 'req-00000033', taskId: 't1', expectedFence: 99 })
+  assert.equal(wrongFence.code, 'STALE_FENCE')
+  // heartbeat kịp trong hạn ⇒ renew OK
+  fakes.now.value += 30000
+  const okRenew = await run(plane, 'task.heartbeat', { requestId: 'req-00000034', taskId: 't1', expectedFence: 1 })
+  assert.equal(okRenew.ok, true)
+  // lease hết hạn THẬT (không heartbeat kịp) ⇒ LEASE_EXPIRED fail-closed
+  fakes.now.value += 120000
+  const expired = await run(plane, 'task.heartbeat', { requestId: 'req-00000035', taskId: 't1', expectedFence: 1 })
+  assert.equal(expired.code, 'LEASE_EXPIRED')
+  // task không running ⇒ BLOCKED
+  fakes.tasks.get('t1').status = 'accepted'
+  const notRunning = await run(plane, 'task.heartbeat', { requestId: 'req-00000036', taskId: 't1', expectedFence: 1 })
+  assert.equal(notRunning.code, 'BLOCKED')
+  // ttlMs ngoài clamp [5s, 600s] bị contract từ chối TRƯỚC khi chạm lease
+  fakes.tasks.get('t1').status = 'running'
+  const badTtl = await run(plane, 'task.heartbeat', { requestId: 'req-00000037', taskId: 't1', expectedFence: 1, ttlMs: 999 })
+  assert.equal(badTtl.code, 'INVALID_COMMAND')
 })
 
 test('an engine failure releases the lease instead of leaving it stuck', async () => {

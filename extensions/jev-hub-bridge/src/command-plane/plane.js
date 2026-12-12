@@ -82,6 +82,7 @@ export function createCommandPlane(options = {}) {
       case 'task.reassign': return handleReassign(ctx, payload)
       case 'task.resume': return handleResume(ctx, payload)
       case 'task.cancel': return handleCancel(ctx, payload)
+      case 'task.heartbeat': return handleHeartbeat(ctx, payload)
       case 'task.checkpoint': return handleCheckpoint(ctx, payload)
       case 'task.rollback': return handleRollback(ctx, payload)
       case 'task.merge': return handleMerge(ctx, payload)
@@ -328,6 +329,25 @@ async function handleCancel(ctx, payload) {
     return fail(CommandCode.BLOCKED, 'the engine did not confirm the cancellation with evidence', { engine: out ?? null })
   }
   return ok({ taskId: task.taskId, status: task.status, evidence: out.evidence })
+}
+
+/** R5: heartbeat có kiểm soát — gia hạn command-plane lease của task đang chạy.
+ * Đi qua pipeline serialize + requestId claim như mọi command (idempotent với
+ * replay, không race chính nó). Đúng owner/fence và lease còn hạn ⇒ renew OK với
+ * ttlMs trong clamp [5s, 600s] (đủ phủ một cli_run dài tới hard-cap 300s khi được
+ * heartbeat đều). Sai fence/owner ⇒ STALE_FENCE; lease hết hạn thật (không heartbeat
+ * kịp) ⇒ LEASE_EXPIRED — fail-closed giữ nguyên.
+ */
+async function handleHeartbeat(ctx, payload) {
+  const loaded = await loadTask(ctx, payload.taskId)
+  if (!loaded.ok) return loaded.result
+  const task = loaded.task
+  if (task.status !== 'running') {
+    return fail(CommandCode.BLOCKED, `task ${task.taskId} is ${task.status}; heartbeat chỉ gia hạn lease của task đang chạy`, { status: task.status })
+  }
+  const renewed = await ctx.leaseManager.renew({ taskId: payload.taskId, fence: payload.expectedFence, ttlMs: payload.ttlMs })
+  if (!renewed.ok) return renewed
+  return ok({ taskId: task.taskId, status: task.status, lease: renewed.lease, heartbeat: true })
 }
 
 async function handleCheckpoint(ctx, payload) {

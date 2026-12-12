@@ -21,6 +21,7 @@ const SPECS = Object.freeze({
   'task.reassign': { allowed: [...COMMON, 'taskId', 'expectedFence', 'executor', 'ttlMs', 'reason'], required: ['taskId', 'expectedFence'] },
   'task.resume': { allowed: [...COMMON, 'taskId', 'expectedFence', 'ttlMs', 'reason'], required: ['taskId', 'expectedFence'] },
   'task.cancel': { allowed: [...COMMON, 'taskId', 'reason'], required: ['taskId'] },
+  'task.heartbeat': { allowed: [...COMMON, 'taskId', 'expectedFence', 'ttlMs', 'reason'], required: ['taskId', 'expectedFence'] },
   'task.checkpoint': { allowed: [...COMMON, 'taskId', 'expectedFence', 'message'], required: ['taskId'] },
   'task.rollback': { allowed: [...COMMON, 'taskId', 'expectedFence', 'toCheckpoint', 'sha'], required: ['taskId', 'expectedFence'] },
   'task.merge': { allowed: [...COMMON, 'taskId', 'expectedFence', 'targetBranch'], required: ['taskId'] },
@@ -43,6 +44,7 @@ export const COMMAND_NAMES = Object.freeze(Object.keys(SPECS))
 /** API.md §3 operations that map to an implemented command (API.md v1.0 has no command section). */
 export const API_OPERATION_MAP = Object.freeze({
   'POST /api/task/:id/assign': 'task.assign',
+  'POST /api/task/:id/heartbeat': 'task.heartbeat',
   'POST /api/task/:id/stop': 'worker.stop',
   'POST /api/desktop/release': 'desktop.release',
   'POST /api/emergency/stop': 'runtime.emergencyStop',
