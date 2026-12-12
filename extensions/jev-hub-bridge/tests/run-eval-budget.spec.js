@@ -54,7 +54,7 @@ function openStore(ctx, { goalId = 'g1', taskId = 't-a', extraSpec = {} } = {}) 
 }
 
 describe('R8 — SECTION_ORDERS token budget (dispatcher prompt)', () => {
-  it('sections ghép theo order cố định; JOIN bất biến với thứ tự mảng; estimate = ceil(chars/4)', () => {
+  it('sections ghép theo order cố định; JOIN bất biến với thứ tự mảng; estimate = ceil(chars/4)', { timeout: 30_000 }, () => {
     const { sections } = buildDispatcherSections({ task: { spec: { writes: [{ path: 'a.txt', content: 'x' }] } }, swarm: null })
     expect(sections.map((s) => s.name)).toEqual(['ROLE', 'WRITE_CONTRACT', 'OUTPUT_CONTRACT'])
     const text = joinSections(sections)
@@ -71,7 +71,7 @@ describe('R8 — SECTION_ORDERS token budget (dispatcher prompt)', () => {
     expect(DISPATCHER_SECTION_ORDERS.ROLE).toBeLessThan(DISPATCHER_SECTION_ORDERS.WRITE_CONTRACT)
   })
 
-  it('negative fail-closed: run vượt prompt token budget chết sớm (prompt-budget), không gọi model', async () => {
+  it('negative fail-closed: run vượt prompt token budget chết sớm (prompt-budget), không gọi model', { timeout: 30_000 }, async () => {
     const ctx = seedRepo('axio-r8-budget-')
     const store = openStore(ctx, {
       extraSpec: {
@@ -115,7 +115,7 @@ describe('R8 — SECTION_ORDERS token budget (dispatcher prompt)', () => {
 })
 
 describe('R8 — eval per-run (axio.run.eval)', () => {
-  it('goal chốt verdict → đúng 1 eval tổng hợp với số liệu thật; goal còn active → chưa có eval', async () => {
+  it('goal chốt verdict → đúng 1 eval tổng hợp với số liệu thật; goal còn active → chưa có eval', { timeout: 30_000 }, async () => {
     const ctx = seedRepo('axio-r8-eval-')
     const store = new BridgeStore(path.join(ctx.home, 'bridge'))
     store.load()

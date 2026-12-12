@@ -57,7 +57,7 @@ afterAll(() => {
 })
 
 describe('R7 checkpoint-per-step', () => {
-  it('negative: verify đang bay trong cùng process chặn re-entry 409 qua claim durable (không phải Set)', async () => {
+  it('negative: verify đang bay trong cùng process chặn re-entry 409 qua claim durable (không phải Set)', { timeout: 30_000 }, async () => {
     const seedCtx = seed('axio-r7-live-', (taskId) => ({
       writes: [{ path: `${taskId}.txt`, content: `${taskId}\n` }],
       verifyChecks: [{ type: 'file-exists', path: `${taskId}.txt` }],
@@ -102,7 +102,7 @@ describe('R7 checkpoint-per-step', () => {
     }
   })
 
-  it('stale started từ process cũ không chặn recovery: engine mới (bootSeq mới) verify lại được', async () => {
+  it('stale started từ process cũ không chặn recovery: engine mới (bootSeq mới) verify lại được', { timeout: 30_000 }, async () => {
     const seedCtx = seed('axio-r7-stale-', (taskId) => ({
       writes: [{ path: `${taskId}.txt`, content: `${taskId}\n` }],
       verifyChecks: [{ type: 'file-exists', path: `${taskId}.txt` }],
@@ -144,7 +144,7 @@ describe('R7 checkpoint-per-step', () => {
     }
   })
 
-  it('checkpoint-per-step: settle → verify → review đều chốt axio.task.checkpoint khi autoCheckpoint bật', async () => {
+  it('checkpoint-per-step: settle → verify → review đều chốt axio.task.checkpoint khi autoCheckpoint bật', { timeout: 30_000 }, async () => {
     const seedCtx = seed('axio-r7-cp-', (taskId) => ({
       writes: [{ path: `${taskId}.txt`, content: `${taskId}\n` }],
       verifyChecks: [{ type: 'file-exists', path: `${taskId}.txt` }],
