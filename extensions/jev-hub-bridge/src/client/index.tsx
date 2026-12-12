@@ -132,8 +132,18 @@ function WorkspaceStatusStrip({ wide = true, onOpenInspector }: { wide?: boolean
   const latestGoal = goals.at(-1) ?? null
   const latestTasks = latestGoal?.tasks ?? []
   const activeCount = latestTasks.filter((t) => t.status === 'running' || t.status === 'verifying').length
-  const latestBlockedCount = latestTasks.filter((t) => t.status === 'blocked' || t.status === 'failed' || t.status === 'merge_conflict').length
   const summary = snapshot.data?.views?.board?.summary
+  // Số đếm lấy từ views.board.summary — CÙNG nguồn với board (toàn bộ lịch sử),
+  // không đếm riêng goal mới nhất (tránh lệch giữa strip và board). Board tách
+  // blocked/failed nên strip cũng tách khi có failed.
+  const blockedCount = summary?.blocked ?? 0
+  const failedCount = summary?.failed ?? 0
+  const needsAttention = blockedCount + failedCount
+  const attentionLabel = blockedCount > 0 && failedCount > 0
+    ? `${blockedCount} blocked · ${failedCount} failed`
+    : blockedCount > 0
+      ? `${blockedCount} blocked`
+      : `${failedCount} failed`
   const anyActive = (summary?.active ?? 0) > 0 || activeCount > 0
   const state = snapshot.error
     ? 'disconnected'
@@ -141,10 +151,10 @@ function WorkspaceStatusStrip({ wide = true, onOpenInspector }: { wide?: boolean
       ? 'connecting'
       : anyActive
         ? `${Math.max(activeCount, summary?.active ?? 0)} active`
-        : latestBlockedCount > 0
-          ? `${latestBlockedCount} blocked`
+        : needsAttention > 0
+          ? attentionLabel
           : 'ready'
-  const dotKind = snapshot.error ? 'error' : anyActive ? 'ongoing' : latestBlockedCount > 0 ? 'warning' : 'done'
+  const dotKind = snapshot.error ? 'error' : anyActive ? 'ongoing' : needsAttention > 0 ? 'warning' : 'done'
 
   const byoa = catalog.byoaAgents ?? []
   const readyCli = byoa.filter((a) => a.available).length

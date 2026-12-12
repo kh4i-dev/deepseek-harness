@@ -49,6 +49,26 @@ export function replayProjection(events, uptoSeq, opts = {}) {
 const TERMINAL = ['done', 'blocked', 'failed', 'cancelled']
 
 /**
+ * Executor group key LUÔN là string không rỗng: projection lưu executor dạng
+ * {id, identity} (id có thể null/chuỗi rỗng khi task chưa gán worker) — fallback
+ * về cả object sẽ biến key thành object và client render object làm React child
+ * (React error #31). identity là runtime evidence (pid/runId), không phải tên
+ * định danh, nên không dùng nó làm key.
+ */
+function executorKeyOfTask(t) {
+  const ex = t.executor
+  if (typeof ex === 'string') {
+    const trimmed = ex.trim()
+    if (trimmed) return trimmed
+  }
+  if (ex && typeof ex.id === 'string') {
+    const trimmed = ex.id.trim()
+    if (trimmed) return trimmed
+  }
+  return 'unknown'
+}
+
+/**
  * Compute admission state from the latest recorded pause/resume event.
  * No such event means the recorded state is unknown.
  */
@@ -576,7 +596,7 @@ export function buildCensusView(projection, events, { uptoSeq = null } = {}) {
   // Members = nhóm theo executor id — CÙNG luật nhóm với buildMembersView (một nguồn luật).
   const groups = new Map()
   for (const t of tasks) {
-    const key = t.executor?.id ?? t.executor ?? 'unknown'
+    const key = executorKeyOfTask(t)
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(t.taskId)
   }
@@ -622,12 +642,12 @@ export function buildCensusView(projection, events, { uptoSeq = null } = {}) {
 export function buildAppsView(projection, events, { uptoSeq = null } = {}) {
   const tasksByExecutor = new Map()
   for (const t of projection.tasks ?? []) {
-    const key = t.executor?.id ?? t.executor ?? 'unknown'
+    const key = executorKeyOfTask(t)
     if (!tasksByExecutor.has(key)) tasksByExecutor.set(key, [])
     tasksByExecutor.get(key).push(t)
   }
   const executorOfTask = new Map()
-  for (const t of projection.tasks ?? []) executorOfTask.set(t.taskId, t.executor?.id ?? t.executor ?? 'unknown')
+  for (const t of projection.tasks ?? []) executorOfTask.set(t.taskId, executorKeyOfTask(t))
   const declaredByExecutor = new Map()
   for (const e of events) {
     if (e.type !== 'axio.task.budget.declared') continue

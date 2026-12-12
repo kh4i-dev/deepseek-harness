@@ -19,6 +19,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildBoardView,
+  buildAppsView,
+  buildCensusView,
   dispatchStateOf,
   buildGraphView,
   buildOrchestrationViews,
@@ -383,4 +385,40 @@ test('V9d (apps) — catalog + điều budget executor TỰ khai + system facts 
   const dshBefore = replay.views.apps.executors.find((e) => e.id === 'dsh-agent-loop')
   assert.equal(dshBefore.declared, null, 'replay tại seq trước declared ⇒ UNKNOWN')
   assert.equal(replay.views.apps.system.budgetDeclarations, 0)
+})
+
+// Regression (UI bug B1): task có executor dạng object {id: null, identity} —
+// executor key PHẢI là string; nếu key là object thì client render object làm
+// React child (React error #31) trong sidebar.footer.action.
+test('B1 regression - executor group key luôn là string, không bao giờ là object {id, identity}', () => {
+  const projection = {
+    generatedAt: 'X',
+    eventSeq: 1,
+    goals: [{ goalId: 'g1', tasks: ['t1', 't2', 't3'] }],
+    tasks: [
+      { taskId: 't1', goalId: 'g1', status: 'blocked', executor: { id: null, identity: { kind: 'dsh', pid: 1 } } },
+      { taskId: 't2', goalId: 'g1', status: 'running', executor: { id: 'axio-dispatcher', identity: { kind: 'dispatcher', runId: 'r1' } } },
+      { taskId: 't3', goalId: 'g1', status: 'done', executor: 'dsh-agent-loop' },
+      { taskId: 't4', goalId: 'g1', status: 'done', executor: { id: '   ', identity: null } },
+      { taskId: 't5', goalId: 'g1', status: 'done', executor: '  ' },
+    ],
+  }
+  const events = [{ seq: 1, at: 'X', type: 'axio.task.blocked', goalId: 'g1', taskId: 't1', payload: {} }]
+
+  const apps = buildAppsView(projection, events)
+  for (const e of apps.executors) {
+    assert.equal(typeof e.id, 'string', `apps.executors id phải là string, nhận được: ${JSON.stringify(e.id)}`)
+  }
+  assert.ok(apps.executors.some((e) => e.id === 'unknown'), 'task executor {id:null} gom vào nhóm unknown')
+  assert.ok(apps.executors.some((e) => e.id === 'axio-dispatcher'))
+  assert.ok(apps.executors.some((e) => e.id === 'dsh-agent-loop'))
+
+  const census = buildCensusView(projection, events)
+  for (const m of census.memberOwnership) {
+    assert.equal(typeof m.executorId, 'string', `census memberOwnership executorId phải là string, nhận được: ${JSON.stringify(m.executorId)}`)
+  }
+  assert.deepEqual(
+    [...census.memberOwnership].map((m) => m.executorId).sort(),
+    ['axio-dispatcher', 'dsh-agent-loop', 'unknown'],
+  )
 })
