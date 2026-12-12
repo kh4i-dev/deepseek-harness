@@ -40,7 +40,7 @@ const BYOA_META = Object.freeze({
 })
 
 /** Danh mục adapter đóng — id khớp executor id mà routeGoal/dispatchTask dùng. */
-export const ADAPTER_IDS = Object.freeze(['dsh-agent-loop', 'axio-dispatcher', ...BYOA_EXECUTORS])
+export const ADAPTER_IDS = Object.freeze(['dsh-agent-loop', 'axio-dispatcher', 'axio-core', ...BYOA_EXECUTORS])
 
 /** Adapter id lạ ⇒ lỗi có cấu trúc (routes trả 404-equivalent, không crash Apps). */
 export class UnknownAdapterError extends Error {
@@ -78,24 +78,26 @@ export function adapterDisabledState(events) {
  */
 export function describeAdapter({ id, executor = null, disabled, disabledMeta, engine = null }) {
   const byoaMeta = BYOA_META[id] ?? null
-  const resolvedExecutor = executor ?? (byoaMeta ? engine?.executors?.get?.(id) ?? null : null)
+  const resolvedExecutor = executor ?? (byoaMeta ? engine?.executors?.get?.(id) ?? null : (id === 'axio-core' ? engine?.axioCore ?? null : null))
   const budget = resolvedExecutor?.budgetCapability ?? null
   const describe = typeof resolvedExecutor?.describeCapabilities === 'function' ? resolvedExecutor.describeCapabilities() : null
-  const model = id === 'axio-dispatcher' ? resolvedExecutor?.modelIdentity ?? null : null
+  const model = id === 'axio-dispatcher' || id === 'axio-core' ? resolvedExecutor?.modelIdentity ?? null : null
   return {
     id,
     kind: id === 'dsh-agent-loop' ? 'coding-cli'
-      : id === 'axio-dispatcher' ? 'in-process-model-loop'
+      : id === 'axio-dispatcher' || id === 'axio-core' ? 'in-process-model-loop'
         : byoaMeta?.kind ?? 'unknown',
     displayName: id === 'dsh-agent-loop' ? 'DSH agent loop'
       : id === 'axio-dispatcher' ? 'Universal dispatcher'
-        : resolvedExecutor?.label ?? byoaMeta?.displayName ?? id,
+        : id === 'axio-core' ? 'axio-core standalone loop'
+          : resolvedExecutor?.label ?? byoaMeta?.displayName ?? id,
     description: id === 'dsh-agent-loop' ? 'DSH CLI headless (child process, real agent loop)'
       : id === 'axio-dispatcher' ? 'In-workspace NIM model + tool loop (AgentExecutionAdapter)'
-        : byoaMeta?.description ?? null,
+        : id === 'axio-core' ? 'Standalone direct/orchestrated loop, đúng 3 primitive exec/run_plan/subloop (opt-in)'
+          : byoaMeta?.description ?? null,
     ...(byoaMeta ? { binary: resolvedExecutor?.binary ?? null } : {}),
     available: resolvedExecutor ? resolvedExecutor.available !== false : false,
-    configured: id === 'axio-dispatcher'
+    configured: id === 'axio-dispatcher' || id === 'axio-core'
       ? (resolvedExecutor?.modelIdentity != null || resolvedExecutor?.available === true)
       : Boolean(resolvedExecutor),
     model: model,
@@ -116,19 +118,21 @@ export function describeAdapter({ id, executor = null, disabled, disabledMeta, e
 export async function probeAdapter(engine, id) {
   const measuredAt = new Date().toISOString()
   const executor = id === 'dsh-agent-loop' ? engine.dsh
-    : id === 'axio-dispatcher' ? engine.dispatcher : null
+    : id === 'axio-dispatcher' ? engine.dispatcher
+      : id === 'axio-core' ? engine.axioCore : null
   if (id === 'dsh-agent-loop') {
     const ok = Boolean(executor && executor.cliEntry) && engine.isolation?.ok === true
     return ok
       ? { ok: true, state: 'HEALTHY', source: 'spawn gate config (cliEntry + isolation)', detail: `cliEntry=${String(executor.cliEntry)}; isolation ok; spawn probe deferred to dispatch`, measuredAt }
       : { ok: false, state: executor ? 'OFFLINE' : 'UNSUPPORTED', source: 'spawn gate config (cliEntry + isolation)', detail: executor ? 'isolation chưa ok — spawn bị chặn' : 'dsh executor không được cấu hình', measuredAt }
   }
-  if (id === 'axio-dispatcher') {
+  if (id === 'axio-dispatcher' || id === 'axio-core') {
+    const source = id === 'axio-core' ? 'axio-core model config' : 'dispatcher model config'
     if (!executor || executor.available !== true) {
-      return { ok: false, state: 'UNSUPPORTED', source: 'dispatcher model config', detail: 'không có model key (NENE_KEY_NVIDIA) — executor unavailable, không faux', measuredAt }
+      return { ok: false, state: 'UNSUPPORTED', source, detail: 'không có model key (NENE_KEY_NVIDIA) — executor unavailable, không faux', measuredAt }
     }
     const model = executor.modelIdentity
-    return { ok: true, state: 'HEALTHY', source: 'dispatcher model config', detail: `model ${model?.model ?? 'unknown'} cấu hình qua NIM; live ping không chạy trong probe (tránh tốn quota)`, measuredAt }
+    return { ok: true, state: 'HEALTHY', source, detail: `model ${model?.model ?? 'unknown'} cấu hình qua NIM; live ping không chạy trong probe (tránh tốn quota)`, measuredAt }
   }
   if (BYOA_META[id]) {
     const adapter = engine?.executors?.get?.(id) ?? null

@@ -77,6 +77,8 @@ export function buildOrchestrationProjection(rawEvents, { generatedAt = new Date
       executorIdentity = { kind: 'dsh', pid: t.dsh?.pid ?? null, spawnCount: t.dsh?.spawnCount ?? 0, patchFile: t.dsh?.patchFile ?? null }
     } else if (t.executor === 'axio-dispatcher') {
       executorIdentity = { kind: 'dispatcher', runId: t.dispatcher?.runId ?? t.loopOwner?.runId ?? null }
+    } else if (t.executor === 'axio-core') {
+      executorIdentity = { kind: 'axio-core', runId: t.dispatcher?.runId ?? t.loopOwner?.runId ?? null }
     }
 
     return {

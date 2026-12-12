@@ -1,0 +1,306 @@
+/**
+ * Pha 2 axio-core — adapter 1 chiều jev-hub-bridge → axio-core + parity & fail-closed.
+ * 6 kịch bản bắt buộc:
+ *  1. direct fast-path: không worktree/lease thừa; biên timeoutMs fail-closed TRƯỚC spawn + TRƯỚC grant.
+ *  2. orchestrated happy path + R5 heartbeat: lease ngắn vẫn giữ running, done với skippedLlmCalls=3.
+ *  3. crash/restart replay idempotent: bước đã PASS không chạy lại (side-effect counter = 1).
+ *  4. fail-closed circuit breaker: vượt maxPlanWakes ⇒ blocked, worktree quarantine giữ nguyên, 0 timer leak.
+ *  5. UI/projection parity (B1/B2): apps.executors có id 'axio-core' (string), board.summary đếm đúng.
+ *  6. rollback: task không phải 'axio-core' đi đúng luồng cũ, không đụng axioCore.
+ */
+import { afterAll, describe, expect, it } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync, spawn } from 'node:child_process'
+import { BridgeStore } from '../src/store.js'
+import { BridgeEngine } from '../src/engine.js'
+import { createAxioCoreAdapter, AXIO_CORE_EXECUTOR_ID } from '../src/dispatcher/axio-core-adapter.js'
+import { buildOrchestrationProjection } from '../src/projection.js'
+import { buildAppsView, buildBoardView } from '../src/orchestration-views.js'
+
+const cleanup = []
+afterAll(() => { for (const d of cleanup.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3 }) })
+
+const tc = (id, name, args) => ({ id, function: { name, arguments: JSON.stringify(args) } })
+
+function stubProvider(script) {
+  let i = 0
+  return {
+    model: 'stub-model',
+    async complete() {
+      const s = script[Math.min(i, script.length - 1)]
+      i += 1
+      return {
+        text: s.text ?? '',
+        assistantMessage: { role: 'assistant', content: s.text ?? null, tool_calls: s.toolCalls ?? [] },
+        toolCalls: s.toolCalls ?? [],
+        usage: s.usage ?? { total_tokens: 100, costUsd: 0.001 },
+      }
+    },
+  }
+}
+
+function git(dir, args) {
+  return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+}
+
+function seed(homeName, { executor = AXIO_CORE_EXECUTOR_ID, spec = {} } = {}) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), homeName))
+  cleanup.push(home)
+  const repo = path.join(home, 'repo')
+  fs.mkdirSync(repo, { recursive: true })
+  git(repo, ['init'])
+  fs.writeFileSync(path.join(repo, 'app.js'), 'module.exports = 1\n')
+  git(repo, ['add', '.'])
+  git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example', 'commit', '-m', 'seed'])
+  const store = new BridgeStore(path.join(home, 'bridge'))
+  store.load()
+  store.acquireWriter()
+  const goalId = 'g1'
+  const taskId = 't-axio'
+  if (!store.state.goals.some((g) => g.goalId === goalId)) store.append('axio.goal.accepted', { goalId, payload: { text: 'pha2' } })
+  if (!store.state.tasks.some((t) => t.taskId === taskId)) {
+    store.append('axio.task.planned', {
+      goalId, taskId,
+      payload: { taskId, name: taskId, executor, idempotencyKey: `axio:${goalId}:${taskId}`, status: 'accepted', spec: { description: taskId, ...spec }, verifyChecks: [] },
+    })
+  }
+  const engine = new BridgeEngine({
+    store,
+    dshExecutor: { isAlive: () => false, dispose() {} },
+    dispatcherExecutor: { available: true, async execute() { return { ok: true, stoppedBy: 'final', usedTokens: 1, turns: 1, toolCalls: 0, receipts: [] } } },
+    dirs: { workRoot: path.join(home, 'work'), dshWork: repo },
+    workspaceMode: 'worktree',
+    env: { AXIO_TASK_LEASE_TTL_MS: '600' },
+    log: () => {},
+    maxWorkers: 1,
+  })
+  return { home, repo, store, engine, taskId, goalId }
+}
+
+/** Đưa task vào trạng thái đang chạy với lease thuộc instance hiện hành (giống dispatchTask). */
+function runningTask(engine, store, taskId) {
+  const task = store.getTask(taskId)
+  task.status = 'accepted'
+  engine.setTask(task, 'running', 'test')
+  task.attempts = 1
+  task.lease = { owner: store.state.instanceId, pid: process.pid, acquiredAt: Date.now(), expiresAt: Date.now() + engine.taskLeaseTtlMs, heartbeatAt: new Date().toISOString() }
+  store.upsertTask(task)
+  return task
+}
+
+const SLEEP_STEP = (ms) => `node -e "setTimeout(()=>{},${ms})"`
+const APPEND = (ch) => `node -e "require('fs').appendFileSync('c.txt','${ch}')"`
+
+describe('Pha 2 axio-core adapter — 6 kịch bản', () => {
+  it('1. direct fast-path: không worktree/lease thừa; timeoutMs sai fail-closed TRƯỚC spawn và TRƯỚC grant', { timeout: 30_000 }, async () => {
+    const { store, engine, taskId } = seed('axio-p2-direct-')
+    try {
+      let spawns = 0
+      const provider = stubProvider([
+        { toolCalls: [tc('c1', 'exec', { cmd: 'node -e "1"', timeoutMs: 1.5 })] }, // biên xấu
+        { toolCalls: [tc('c2', 'exec', { cmd: 'node -e "console.log(1)"', timeoutMs: 999_999 })] }, // vượt cap
+        { toolCalls: [tc('c3', 'exec', { cmd: 'node -e "console.log(42)"' })] }, // hợp lệ
+        { text: 'xong' },
+      ])
+      engine.axioCore = createAxioCoreAdapter({ engine, provider, env: {} })
+      const task = store.getTask(taskId)
+      const work = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-direct-'))
+      cleanup.push(work)
+      const origGrant = engine.ev.bind(engine)
+      let grantEvents = 0
+      engine.ev = (type, args) => { if (type === 'axio.core.grant') grantEvents += 1; return origGrant(type, args) }
+      const run = await engine.axioCore.execute(task, {
+        runId: 'run-direct-1', cwd: work, mode: 'direct',
+        stubProvider: provider,
+        spawnImpl: (...a) => { spawns += 1; return spawn(...a) },
+      })
+      expect(run.ok).toBe(true)
+      expect(run.mode).toBe('direct')
+      // 2 lệnh lỗi bị từ chối TRƯỚC spawn: chỉ 1 spawn thật (lệnh hợp lệ)
+      expect(spawns).toBe(1)
+      // grant chỉ được consume cho lệnh hợp lệ (1 lần), không phải cho 2 lệnh fail-closed
+      expect(grantEvents).toBe(1)
+      const events = store.eventsSince(0)
+      // journal event tool.exec chỉ mang {turn, ok}; full result (errorCode/maxTimeoutMs/_meta) nằm trong messages
+      const journalTool = events.filter((e) => e.type === 'axio.core.tool.exec')
+      expect(journalTool.map((e) => e.payload.ok)).toEqual([false, false, true])
+      const toolMsgs = (run.messages ?? []).filter((m) => m.role === 'tool')
+      expect(toolMsgs.length).toBe(3)
+      const r0 = JSON.parse(toolMsgs[0].content)
+      expect(r0.errorCode).toBe('invalid-timeout')
+      expect(r0.maxTimeoutMs).toBe(300_000)
+      const r1 = JSON.parse(toolMsgs[1].content)
+      expect(r1.errorCode).toBe('timeout-over-cap')
+      expect(r1.maxTimeoutMs).toBe(300_000)
+      const r2 = JSON.parse(toolMsgs[2].content)
+      expect(r2.ok).toBe(true)
+      expect(r2._meta.timeoutMs).toBe(30_000) // mặc định khi model không chỉ định
+      // direct: không alloc worktree, không heartbeat timer
+      expect(events.some((e) => e.type === 'axio.task.workspace.allocated')).toBe(false)
+      expect(engine.timers.length).toBe(0)
+    } finally {
+      await engine.stop?.()
+      store.close?.()
+    }
+  })
+
+  it('2. orchestrated happy path + R5 heartbeat: lease 600ms, plan 4 bước sleep 400ms vẫn giữ running và done với skippedLlmCalls=3', { timeout: 60_000 }, async () => {
+    const { store, engine, taskId } = seed('axio-p2-orch-', { spec: { runPlanId: 'p-orch', axioMode: 'orchestrated' } })
+    try {
+      const plan = {
+        planId: 'p-orch',
+        steps: ['s1', 's2', 's3', 's4'].map((id) => ({ id, cmd: SLEEP_STEP(400), check: { type: 'exit0' } })),
+      }
+      const provider = stubProvider([
+        { toolCalls: [tc('c1', 'run_plan', plan)] },
+        { text: 'hoàn tất 4 bước' },
+      ])
+      engine.axioCore = createAxioCoreAdapter({ engine, provider, env: {} })
+      engine.verifyTask = async (t) => { engine.setTask(t, 'done', 'axio-core done (test)') } // cô lập verify pipeline
+      const task = runningTask(engine, store, taskId)
+      const origExpiresAt = task.lease.expiresAt
+      const workDir = engine.ensureTaskWorkspace(task) // worktree thật
+      expect(fs.existsSync(workDir)).toBe(true)
+      const timersBefore = engine.timers.length
+      await engine.dispatchAxioCore(task)
+      const events = store.eventsSince(0)
+      // heartbeat R5: lease 600ms, chạy ~1.6s ⇒ phải có heartbeat gia hạn beyond lease gốc
+      const heartbeats = events.filter((e) => e.type === 'axio.task.lease.heartbeat')
+      expect(heartbeats.length).toBeGreaterThanOrEqual(1)
+      expect(heartbeats[heartbeats.length - 1].payload.lease.expiresAt).toBeGreaterThan(origExpiresAt)
+      expect(task.lease.expiresAt).toBeGreaterThan(origExpiresAt)
+      // journal đủ event axio.core.*
+      expect(events.filter((e) => e.type === 'axio.core.plan.step.pass').length).toBe(4)
+      expect(events.some((e) => e.type === 'axio.core.plan.pass')).toBe(true)
+      expect(events.some((e) => e.type === 'axio.core.loop.llm.turn')).toBe(true)
+      expect(events.some((e) => e.type === 'axio.dispatcher.run' && e.payload?.executor === AXIO_CORE_EXECUTOR_ID)).toBe(true)
+      // kết quả
+      expect(task.status).toBe('done')
+      expect(task.dispatcher?.axioCore?.skippedLlmCalls).toBe(3)
+      expect(task.dispatcher?.axioCore?.llmCalls).toBe(2)
+      // 0 timer leak
+      expect(engine.timers.length).toBe(timersBefore)
+      // worktree vẫn còn (done, chưa merge)
+      expect(fs.existsSync(task.workspace.dir)).toBe(true)
+    } finally {
+      await engine.stop?.()
+      store.close?.()
+    }
+  })
+
+  it('3. crash/restart replay idempotent: journal có s1,s2 pass ⇒ chạy lại không chạy trùng side-effect', { timeout: 60_000 }, async () => {
+    const { store, engine, taskId, goalId } = seed('axio-p2-replay-', { spec: { runPlanId: 'p-replay' } })
+    try {
+      // Giả lập crash sau bước 2: journal đã ghi pass s1, s2 (đúng format adapter phát)
+      engine.ev('axio.core.plan.step.pass', { goalId, taskId, payload: { runId: 'run-old', mode: 'orchestrated', planId: 'p-replay', stepId: 's1' } })
+      engine.ev('axio.core.plan.step.pass', { goalId, taskId, payload: { runId: 'run-old', mode: 'orchestrated', planId: 'p-replay', stepId: 's2' } })
+      const provider = stubProvider([
+        { toolCalls: [tc('c1', 'run_plan', { planId: 'p-replay', steps: [
+          { id: 's1', cmd: APPEND('a'), check: { type: 'exit0' } },
+          { id: 's2', cmd: APPEND('b'), check: { type: 'exit0' } },
+          { id: 's3', cmd: APPEND('c'), check: { type: 'exit0' } },
+          { id: 's4', cmd: 'node -e "0"', check: { type: 'exit0' } },
+        ] })] },
+        { text: 'xong sau replay' },
+      ])
+      engine.axioCore = createAxioCoreAdapter({ engine, provider, env: {} })
+      const task = runningTask(engine, store, taskId)
+      const workDir = engine.ensureTaskWorkspace(task)
+      fs.writeFileSync(path.join(workDir, 'c.txt'), '') // crash trước đó chưa ghi gì (s1/s2 "đã pass" theo journal)
+      const run = await engine.axioCore.execute(task, { runId: 'run-replay-2', cwd: workDir, mode: 'orchestrated', stubProvider: provider })
+      expect(run.ok).toBe(true)
+      // s1, s2 bị skip theo journal ⇒ chỉ s3 chạy ghi 'c'; nếu chạy lại sẽ là 'abc'
+      expect(fs.readFileSync(path.join(workDir, 'c.txt'), 'utf8')).toBe('c')
+      expect(engine.timers.length).toBe(0)
+    } finally {
+      await engine.stop?.()
+      store.close?.()
+    }
+  })
+
+  it('4. fail-closed circuit breaker: vượt maxPlanWakes ⇒ blocked + worktree quarantine giữ nguyên + 0 timer leak', { timeout: 60_000 }, async () => {
+    const { store, engine, taskId } = seed('axio-p2-block-', { spec: { runPlanId: 'p-fail', maxPlanWakes: 1 } })
+    try {
+      // Model nộp plan lỗi mãi (mỗi turn một plan fail) — circuit breaker phải chặn ở wakes=2 > maxPlanWakes=1
+      const badPlan = () => ({ planId: 'p-fail', steps: [{ id: 's1', cmd: 'node -e "process.exit(1)"', check: { type: 'exit0' } }] })
+      const provider = stubProvider([
+        { toolCalls: [tc('c1', 'run_plan', badPlan())] },
+        { toolCalls: [tc('c2', 'run_plan', badPlan())] },
+        { text: 'không tới đây' },
+      ])
+      engine.axioCore = createAxioCoreAdapter({ engine, provider, env: {} })
+      const task = runningTask(engine, store, taskId)
+      const workDir = engine.ensureTaskWorkspace(task)
+      const timersBefore = engine.timers.length
+      await engine.dispatchAxioCore(task)
+      expect(task.status).toBe('blocked')
+      expect(task.statusReason).toContain('max-plan-wakes-exceeded')
+      // worktree giữ nguyên để điều tra (quarantine → finishTask ghi retained cho task blocked), không bị release
+      expect(task.workspaceQuarantined).toBe(true)
+      expect(['quarantined', 'retained']).toContain(task.workspace.status)
+      expect(fs.existsSync(workDir)).toBe(true)
+      // 0 timer leak
+      expect(engine.timers.length).toBe(timersBefore)
+      const events = store.eventsSince(0)
+      expect(events.some((e) => e.type === 'axio.core.plan.step.fail')).toBe(true)
+      expect(events.some((e) => e.type === 'axio.task.workspace.quarantined')).toBe(true)
+    } finally {
+      await engine.stop?.()
+      store.close?.()
+    }
+  })
+
+  it('5. UI/projection parity (B1/B2): journal axio-core ⇒ apps.executors id string + board.summary đếm đúng', { timeout: 30_000 }, async () => {
+    const G = 'axio-goal-p2'
+    let seq = 0
+    const ev = (type, taskId, payload = {}) => ({ seq: ++seq, at: new Date().toISOString(), type, goalId: G, taskId, payload })
+    const events = [
+      ev('axio.goal.accepted', null, { text: 'pha2 parity' }),
+      ev('axio.task.planned', 'tA', { taskId: 'tA', name: 'a', executor: 'axio-core', idempotencyKey: `axio:${G}:a`, status: 'accepted', spec: { description: 'a' }, verifyChecks: [] }),
+      ev('axio.task.planned', 'tB', { taskId: 'tB', name: 'b', executor: 'axio-core', idempotencyKey: `axio:${G}:b`, status: 'accepted', spec: { description: 'b' }, verifyChecks: [] }),
+      ev('axio.task.running', 'tA', { from: 'accepted', reason: 'dispatch' }),
+      ev('axio.task.dispatched', 'tA', { executor: 'axio-core', attempt: 1, mode: 'orchestrated' }),
+      ev('axio.core.loop.llm.turn', 'tA', { runId: 'r1', turn: 1, usage: { totalTokens: 100 } }),
+      ev('axio.core.plan.step.pass', 'tA', { runId: 'r1', planId: 'p', stepId: 's1' }),
+      ev('axio.dispatcher.run', 'tA', { executor: 'axio-core', runId: 'r1', stoppedBy: 'done' }),
+      ev('axio.task.done', 'tA', { from: 'verifying', reason: 'ok' }),
+      ev('axio.task.running', 'tB', { from: 'accepted', reason: 'dispatch' }),
+      ev('axio.task.blocked', 'tB', { from: 'running', reason: 'max-plan-wakes-exceeded' }),
+    ]
+    const projection = buildOrchestrationProjection(events)
+    const apps = buildAppsView(projection, events)
+    const board = buildBoardView(projection, events)
+    const axioApp = apps.executors.find((a) => a.id === 'axio-core')
+    expect(axioApp).toBeTruthy()
+    expect(typeof axioApp.id).toBe('string') // B1: id luôn là string, không object ⇒ không React #31
+    expect(axioApp.ownershipCount).toBe(2)
+    expect(board.summary.done).toBe(1)
+    expect(board.summary.blocked).toBe(1)
+    const tA = board.goals[0].tasks.find((t) => t.taskId === 'tA')
+    expect(tA.executor.id).toBe('axio-core')
+    expect(typeof tA.executor.id).toBe('string')
+  })
+
+  it('6. rollback/backward-compat: task executor KHÔNG phải axio-core đi đúng luồng cũ, không đụng axioCore', { timeout: 30_000 }, async () => {
+    const { store, engine, taskId } = seed('axio-p2-rollback-', { executor: 'axio-dispatcher' })
+    try {
+      let dispatcherCalled = false
+      let axioCalled = false
+      engine.dispatchDispatcher = async () => { dispatcherCalled = true }
+      const origExecute = engine.axioCore.execute.bind(engine.axioCore)
+      engine.axioCore.execute = async (...a) => { axioCalled = true; return origExecute(...a) }
+      const task = store.getTask(taskId)
+      task.budget = { tokenBudget: 10_000_000, usedTokens: 0, tokensUnknown: false }
+      store.upsertTask(task)
+      await engine.dispatchTask(task)
+      expect(dispatcherCalled).toBe(true)
+      expect(axioCalled).toBe(false)
+      expect(task.executor).toBe('axio-dispatcher')
+    } finally {
+      await engine.stop?.()
+      store.close?.()
+    }
+  })
+})

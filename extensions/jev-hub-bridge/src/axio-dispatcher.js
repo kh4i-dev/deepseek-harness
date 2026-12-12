@@ -47,7 +47,7 @@ export const DISPATCHER_EXECUTION_CAPABILITIES = {
   structuredExecutionEvents: { supported: true, reason: 'receipts m1–m6 + axio.dispatcher.run qua engine.ev() — không writer thứ hai' },
 }
 
-const FS_TOOLS = [
+export const FS_TOOLS = [
   {
     name: 'fs_write',
     description: 'Ghi một file văn bản vào workspace của task. Chỉ path tương đối trong workspace.',
@@ -82,7 +82,7 @@ const FS_TOOLS = [
   },
 ]
 
-const SWARM_TOOLS = [
+export const SWARM_TOOLS = [
   {
     name: 'swarm_post',
     description: 'Đăng tin nhắn lên Swarm Shared Board của goal hiện tại để thông báo DOM IDs, exports hoặc hợp đồng API cho các worker khác.',
@@ -109,6 +109,12 @@ const SWARM_TOOLS = [
     adapter: 'swarm',
   },
 ]
+
+/** Pha 2 benchmark: toàn bộ tool schema THẬT của dispatcher ở định dạng OpenAI function calling. */
+export function dispatcherToolSchemas({ swarm = true } = {}) {
+  const all = swarm ? [...FS_TOOLS, ...SWARM_TOOLS] : [...FS_TOOLS]
+  return all.map((t) => ({ type: 'function', function: { name: t.name, description: t.description ?? '', parameters: t.parameters ?? { type: 'object', properties: {} } } }))
+}
 
 function createSwarmToolAdapter({ swarm, task }) {
   return {

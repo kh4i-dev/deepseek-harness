@@ -35,6 +35,7 @@ import { runLayer2LlmReview } from './reviewer-llm.js'
 import { verifyHtmlRuntime } from './verify-html-runtime.js'
 import { createDefaultRegistry } from './executors/registry.js'
 import { newRunId } from './dispatcher/agent-execution-adapter.js'
+import { AXIO_CORE_EXECUTOR_ID, buildAxioCoreProvider, createAxioCoreAdapter } from './dispatcher/axio-core-adapter.js'
 import { ADAPTER_IDS, UnknownAdapterError, adapterDisabledState, describeAdapter, probeAdapter } from './adapter-registry.js'
 import { SwarmBoard } from './swarm-board.js'
 
@@ -83,6 +84,9 @@ export class BridgeEngine {
     // filesystem adapter) với model THẬT khi có key; null ⇒ router chặn, task
     // blocked có verdict (không faux fallback).
     this.dispatcher = dispatcherExecutor
+    // Pha 2 axio-core: adapter MỘT CHIỀU vào axio-core (opt-in qua executor 'axio-core');
+    // provider thật chỉ khi có NIM key — thiếu key ⇒ available=false, router chặn, không faux.
+    this.axioCore = createAxioCoreAdapter({ engine: this, provider: buildAxioCoreProvider(env), env, log })
     this.dirs = dirs // { workRoot, dshWork }
     this.log = log
     this.engineTag = `eng-${Math.random().toString(36).slice(2, 8)}`
@@ -177,7 +181,7 @@ export class BridgeEngine {
   }
 
   #usesTaskWorkspace(executor) {
-    return executor === 'dsh-agent-loop' || executor === 'axio-dispatcher' || Boolean(this.executors?.has(executor))
+    return executor === 'dsh-agent-loop' || executor === 'axio-dispatcher' || executor === AXIO_CORE_EXECUTOR_ID || Boolean(this.executors?.has(executor))
   }
 
   /** Whether a task's worktree should remain on disk after `done` until merged or discarded. */
@@ -964,7 +968,9 @@ export class BridgeEngine {
       })
       this.store.upsertTask(task)
     }
-    if (this.workspaceMode === 'worktree' && this.#usesTaskWorkspace(task.executor)) {
+    // axio-core mode 'direct' là fast-path: chạy trên shared dshWork, KHÔNG alloc worktree.
+    const axioDirect = task.executor === AXIO_CORE_EXECUTOR_ID && task.spec?.axioMode === 'direct'
+    if (this.workspaceMode === 'worktree' && this.#usesTaskWorkspace(task.executor) && !axioDirect) {
       try {
         this.log(`dispatchTask: allocating workspace for ${task.taskId} (mode=${this.workspaceMode})`)
         this.ensureTaskWorkspace(task)
@@ -1005,6 +1011,8 @@ export class BridgeEngine {
       this.dispatchDsh(task)
     } else if (task.executor === 'axio-dispatcher') {
       await this.dispatchDispatcher(task)
+    } else if (task.executor === AXIO_CORE_EXECUTOR_ID) {
+      await this.dispatchAxioCore(task)
     } else if (this.executors?.has(task.executor)) {
       this.dispatchByoa(task)
     } else {
@@ -1377,6 +1385,72 @@ export class BridgeEngine {
     this.setTask(task, 'verifying', 'dispatcher loop finished')
     await this.ackWritesFromDisk(task, 'dispatcher-exit')
     this.#maybeAutoCheckpoint(task, `auto-checkpoint dispatcher attempt ${task.attempts}`)
+    this.store.upsertTask(task)
+    await this.verifyTask(task)
+  }
+
+  /**
+   * Pha 2 axio-core: dispatch task tới executor opt-in 'axio-core' (adapter 1 chiều).
+   * orchestrated: chạy trong worktree của task, heartbeat R5 lease do adapter bơm (1 timer,
+   * dọn trong finally); direct (task.spec.axioMode === 'direct'): shared dshWork, không worktree.
+   * ok ⇒ verifying cùng đường với dispatcher; fail-closed ⇒ worktree quarantine giữ nguyên
+   * để điều tra + task blocked (không tự retry).
+   */
+  async dispatchAxioCore(task) {
+    const adapter = this.axioCore
+    if (!adapter || adapter.available !== true) {
+      this.releaseTaskWorkspace(task, 'axio-core-unavailable')
+      this.setTask(task, 'blocked', 'axio-core được chọn nhưng không có provider/model thật (thiếu NIM key) — không fallback faux')
+      this.finishTask(task)
+      return
+    }
+    if (this.stopped) return
+    const mode = task.spec?.axioMode === 'direct' ? 'direct' : 'orchestrated'
+    const workDir = this.taskDir(task)
+    this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: AXIO_CORE_EXECUTOR_ID, attempt: task.attempts, mode } })
+    this.store.upsertTask(task)
+    if (task.loopOwner?.open === true) {
+      this.setTask(task, 'blocked', `loop owner ${task.loopOwner.runId} (attempt ${task.loopOwner.attemptId}) chưa đóng — không dispatch vòng song song`)
+      this.finishTask(task)
+      return
+    }
+    const runId = newRunId()
+    const attemptId = task.attempts
+    task.loopOwner = { runId, attemptId, executorId: AXIO_CORE_EXECUTOR_ID, owner: 'axio-core/runLoop', open: true, openedAt: new Date().toISOString() }
+    this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
+    this.store.upsertTask(task)
+    const run = await adapter.execute(task, { runId, cwd: workDir, mode, prompt: task.spec?.prompt ?? task.spec?.description ?? buildDshPrompt(task) })
+    if (this.stopped) return
+    this.settleAttempt(task, task.dispatchRecord?.dispatchId, { stoppedBy: run.stoppedBy })
+    task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: run.stoppedBy }
+    this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
+    task.dispatcher = {
+      runId,
+      attemptId,
+      stoppedBy: run.stoppedBy,
+      usedTokens: typeof run.stats?.tokensUsed === 'number' ? run.stats.tokensUsed : null,
+      turns: run.stats?.llmCalls ?? 0,
+      toolCalls: null,
+      model: adapter.modelIdentity?.model ?? null,
+      error: run.error ?? null,
+      axioCore: run.stats ? { llmCalls: run.stats.llmCalls, skippedLlmCalls: run.stats.skippedLlmCalls, planHits: run.stats.planHits, planWakes: run.stats.planWakes, costUsd: run.stats.costUsd, elapsedMs: run.elapsedMs, mode: run.mode, planId: run.planId } : null,
+    }
+    if (typeof run.stats?.tokensUsed === 'number' && run.stats.tokensUsed > 0) {
+      this.ev('axio.task.budget.used', { goalId: task.goalId, taskId: task.taskId, payload: { usedTokens: run.stats.tokensUsed, tokensUnknown: false, stoppedBy: run.stoppedBy } })
+      task.budget = { ...(task.budget ?? {}), usedTokens: run.stats.tokensUsed, tokensUnknown: false }
+    }
+    this.ev('axio.dispatcher.run', { goalId: task.goalId, taskId: task.taskId, payload: { executor: AXIO_CORE_EXECUTOR_ID, ...task.dispatcher } })
+    this.store.upsertTask(task)
+    if (run.ok !== true) {
+      // fail-closed: worktree giữ nguyên (quarantine) để điều tra; task blocked, không tự retry.
+      if (mode === 'orchestrated') this.quarantineWorkspace(task, `axio-core ${run.stoppedBy}`)
+      this.setTask(task, 'blocked', `axio-core loop dừng (${run.stoppedBy}): ${String(run.error ?? run.stoppedBy).slice(0, 160)}`)
+      this.finishTask(task)
+      return
+    }
+    this.setTask(task, 'verifying', 'axio-core loop finished')
+    await this.ackWritesFromDisk(task, 'axio-core-exit')
+    this.#maybeAutoCheckpoint(task, `auto-checkpoint axio-core attempt ${task.attempts}`)
     this.store.upsertTask(task)
     await this.verifyTask(task)
   }

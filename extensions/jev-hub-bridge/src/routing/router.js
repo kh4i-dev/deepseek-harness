@@ -22,6 +22,16 @@ export const EXECUTORS = {
     contextCapacity: 'medium',
     costModel: 'session-tokens',
   },
+  // Pha 2: axio-core standalone loop — opt-in, chạy bằng đúng 3 primitive
+  // (exec/run_plan/subloop); direct = fast-path không worktree, orchestrated = worktree + lease.
+  'axio-core': {
+    id: 'axio-core',
+    title: 'axio-core standalone loop (direct/orchestrated, 3 primitive: exec/run_plan/subloop)',
+    toolSupport: ['single-file', 'multi-file', 'shell', 'fs-write', 'worktree', 'tool-loop', 'plan-replay'],
+    latency: 'low',
+    contextCapacity: 'medium',
+    costModel: 'session-tokens',
+  },
   'claude-code': {
     id: 'claude-code',
     title: 'Claude Code CLI (BYOA external coding agent)',

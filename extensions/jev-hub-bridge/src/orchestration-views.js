@@ -22,6 +22,7 @@ import { buildUnifiedPermissionDock, deriveFullAccessState } from './permission-
 const APP_LABELS = {
   'dsh-agent-loop': 'DSH CLI headless (child process, real agent loop)',
   'axio-dispatcher': 'Universal dispatcher (in-workspace NIM model + tool loop)',
+  'axio-core': 'axio-core standalone loop (direct/orchestrated, 3 primitive: exec/run_plan/subloop)',
   'claude-code': 'Claude Code CLI (BYOA subprocess adapter)',
   codex: 'OpenAI Codex CLI (BYOA subprocess adapter)',
   opencode: 'OpenCode CLI (BYOA subprocess adapter)',

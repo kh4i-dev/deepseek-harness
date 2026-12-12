@@ -47,7 +47,7 @@ function fixture({ callModel = () => finalTurn(), withDispatcher = true } = {}) 
     ? new DispatcherExecutor({ policy, workDir: dirs.dshWork, callModel })
     : null
   const engine = new BridgeEngine({
-    store, dshExecutor: dsh, dispatcherExecutor, dirs,
+    store, dshExecutor: dsh, dispatcherExecutor, dirs, env: {}, // env rỗng: không thừa kế NENE_KEY_NVIDIA thật của máy
     isolation: { ok: true, scratchRoot: root, dshHome: root, agentsHome: root }, scratchRoot: root,
   })
   return { root, store, engine, dirs, dsh, policy, callModel, withDispatcher }
@@ -60,13 +60,16 @@ async function settle(engine) {
   }
 }
 
-test('A1 — describe: 7 adapter với metadata trung thực từ executor tự tuyên bố', () => {
+test('A1 — describe: 8 adapter với metadata trung thực từ executor tự tuyên bố', () => {
   const f = fixture()
   const adapters = f.engine.describeAdapters()
   assert.deepEqual(
     adapters.map((a) => a.id).sort(),
-    ['antigravity', 'axio-dispatcher', 'claude-code', 'codex', 'dsh-agent-loop', 'gemini-cli', 'opencode'],
+    ['antigravity', 'axio-core', 'axio-dispatcher', 'claude-code', 'codex', 'dsh-agent-loop', 'gemini-cli', 'opencode'],
   )
+  const axioCore = adapters.find((a) => a.id === 'axio-core')
+  assert.equal(axioCore.kind, 'in-process-model-loop')
+  assert.equal(axioCore.available, false, 'fixture không có NIM key ⇒ axio-core unavailable (trung thực, không faux)')
   const dispatcher = adapters.find((a) => a.id === 'axio-dispatcher')
   assert.equal(dispatcher.available, true)
   assert.equal(dispatcher.configured, true)
@@ -179,7 +182,7 @@ test('H1 — qua command plane thật: surface + describe/test/disable/enable + 
 
   const described = await commandPlane.execute({ command: 'adapter.describe', payload: { requestId: 'adapter-desc-0001' }, principal: { authenticated: true, role: 'supervisor', id: 'sup-test' } })
   assert.equal(described.ok, true)
-  assert.equal(described.data?.adapters?.length, 7)
+  assert.equal(described.data?.adapters?.length, 8, 'catalog: dsh + axio-dispatcher + axio-core + 5 BYOA (Pha 2)')
 
   const probe = await commandPlane.execute({ command: 'adapter.test', payload: { requestId: 'adapter-test-0001', adapterId: 'dsh-agent-loop' }, principal: { authenticated: true, role: 'supervisor', id: 'sup-test' } })
   assert.equal(probe.ok, true)
