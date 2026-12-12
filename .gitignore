@@ -63,3 +63,6 @@ native/system/test/bin/
 .axio-worktrees/
 worktrees/
 undefined/
+
+# playwright-cli runtime artifacts (log/yml), không track
+.playwright-cli/
