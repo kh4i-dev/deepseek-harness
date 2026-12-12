@@ -66,6 +66,7 @@ class StubProvider implements SubagentProvider {
       agentPreset: false,
       outputSchema: options?.outputSchema ?? true,
       depthLimit: true,
+      worktreeIsolation: false,
     }
     this.inheritsParentContext = options?.inheritsParentContext ?? false
   }

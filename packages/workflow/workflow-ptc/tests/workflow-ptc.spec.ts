@@ -47,6 +47,7 @@ class StubProvider implements SubagentProvider {
     agentPreset: false,
     outputSchema: true,
     depthLimit: true,
+    worktreeIsolation: false,
   }
   readonly inheritsParentContext = false
   readonly runs: ControlledRun[] = []
@@ -477,7 +478,7 @@ describe('dsh-workflow-ptc', { timeout: 120_000 }, () => {
       await ctx.plugin(SubagentRuntime)
       const provider: SubagentProvider = {
         name: 'rejecting',
-        capabilities: { agentOptions: true, agentPreset: false, outputSchema: true, depthLimit: true },
+        capabilities: { agentOptions: true, agentPreset: false, outputSchema: true, depthLimit: true, worktreeIsolation: false },
         inheritsParentContext: false,
         start: async () => ({
           id: brandString<SessionId>('reject-child'),
@@ -537,7 +538,7 @@ describe('dsh-workflow-ptc', { timeout: 120_000 }, () => {
       await ctx.plugin(SubagentRuntime)
       const provider: SubagentProvider = {
         name: 'bad-dispose',
-        capabilities: { agentOptions: true, agentPreset: false, outputSchema: true, depthLimit: true },
+        capabilities: { agentOptions: true, agentPreset: false, outputSchema: true, depthLimit: true, worktreeIsolation: false },
         inheritsParentContext: false,
         start: async () => ({
           id: brandString<SessionId>('bad-dispose-child'),
@@ -561,7 +562,7 @@ describe('dsh-workflow-ptc', { timeout: 120_000 }, () => {
       await ctx.plugin(SubagentRuntime)
       const provider: SubagentProvider = {
         name: 'coercion-trap-dispose',
-        capabilities: { agentOptions: true, agentPreset: false, outputSchema: true, depthLimit: true },
+        capabilities: { agentOptions: true, agentPreset: false, outputSchema: true, depthLimit: true, worktreeIsolation: false },
         inheritsParentContext: false,
         start: async () => ({
           id: brandString<SessionId>('trap-child'),
@@ -779,7 +780,7 @@ describe('dsh-workflow-ptc', { timeout: 120_000 }, () => {
       let aborted = false
       const provider: SubagentProvider = {
         name: 'signal-only',
-        capabilities: { agentOptions: true, agentPreset: false, outputSchema: true, depthLimit: true },
+        capabilities: { agentOptions: true, agentPreset: false, outputSchema: true, depthLimit: true, worktreeIsolation: false },
         inheritsParentContext: false,
         start: async (request) => {
           let settle!: (result: SubagentResult) => void
@@ -898,7 +899,7 @@ describe('dsh-workflow-ptc', { timeout: 120_000 }, () => {
       ctx.subagents.registerProvider({
         name: 'late-publication',
         capabilities: {
-          agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false,
+          agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false, worktreeIsolation: false,
         },
         inheritsParentContext: false,
         start: async (request) => {

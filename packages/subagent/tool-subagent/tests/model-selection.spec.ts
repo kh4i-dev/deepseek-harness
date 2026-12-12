@@ -76,7 +76,7 @@ describe('dsh-tool-subagent model selection', () => {
     const prepare = vi.fn(async () => ({}))
     ctx.subagents.registerProvider({
       name: 'local',
-      capabilities: { agentOptions: supportsOverrides, agentPreset: false, outputSchema: true, depthLimit: true },
+      capabilities: { agentOptions: supportsOverrides, agentPreset: false, outputSchema: true, depthLimit: true, worktreeIsolation: false },
       inheritsParentContext: false,
       ...agentRouteDefaults === undefined ? {} : { agentRouteDefaults },
       prepareContinuable: prepare,

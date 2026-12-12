@@ -316,8 +316,8 @@ describe('request-error action edges', () => {
     await agent.whenIdle()
 
     expect(adapter.requests).toHaveLength(2)
-    expect(adapter.requests[1].provider).toBe('mock')
-    expect(adapter.requests[1].model).toBe('fallback')
+    expect(adapter.requests[1]?.provider).toBe('mock')
+    expect(adapter.requests[1]?.model).toBe('fallback')
     const end = agent.session.snapshotEvents().findLast(e => e.type === 'turn/end')
     expect(end?.type === 'turn/end' && end.data.reason.kind).toBe('completed')
   })
