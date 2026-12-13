@@ -4,8 +4,9 @@
 // graceful shutdown dọn 100% timer/SSE listener (0 timer leak).
 import http from 'node:http'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, statSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { ContextFs, createHttpProvider, runLoop } from '../index.js'
 
 export const SERVER_VERSION = 'axio-core-runtime-1.0.0-rc2'
@@ -44,6 +45,8 @@ function validateRunPayload(body) {
  */
 export function createAxioCoreServer(cfg = {}) {
   const token = cfg.token ?? randomBytes(24).toString('hex')
+  const defaultCwd = typeof cfg.cwd === 'string' && cfg.cwd ? resolve(cfg.cwd) : null
+  const uiHtmlPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'ui', 'index.html')
   const provider = cfg.provider ?? createHttpProvider({
     baseUrl: process.env.AXIO_CORE_BASE_URL ?? 'https://integrate.api.nvidia.com/v1',
     apiKey: process.env.NENE_KEY_NVIDIA,
@@ -128,12 +131,46 @@ export function createAxioCoreServer(cfg = {}) {
   }
 
   async function route(req, res) {
+    // Chống URL-authority confusion: path bắt đầu '//' khiến new URL() hiểu là authority-relative
+    // (pathname dính về '/') — reject 400 trước mọi nhánh (GET / mở công khai nhưng không mở rộng).
+    if ((req.url ?? '').startsWith('//')) return json(res, 400, { error: 'malformed path', code: 'bad-path' })
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
     const parts = url.pathname.split('/').filter(Boolean)
+    // GET / (v1.1): static UI shell — KHÔNG auth (HTML tĩnh, 0 token/secret/run data nhúng);
+    // mọi endpoint dữ liệu/điều khiển phía dưới vẫn khóa Bearer fail-closed.
+    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/ui')) {
+      try {
+        const html = readFileSync(uiHtmlPath)
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+        return res.end(html)
+      } catch {
+        return json(res, 404, { error: 'ui/index.html không tìm thấy — axio-core bị đóng gói thiếu ui/', code: 'ui-missing' })
+      }
+    }
     if (!safeEqual(token, bearerOf(req))) return json(res, 401, { error: 'unauthorized', code: 'unauthorized' })
 
     if (req.method === 'GET' && url.pathname === '/health') {
-      return json(res, 200, { ok: true, version: SERVER_VERSION, runsRunning: [...runs.values()].filter((r) => r.status === 'running').length, runsTotal: runs.size })
+      return json(res, 200, { ok: true, version: SERVER_VERSION, runsRunning: [...runs.values()].filter((r) => r.status === 'running').length, runsTotal: runs.size, defaultCwd })
+    }
+
+    // GET /plans?cwd=<dir> (v1.1): kho SavedPlan HarnessMM đã memoize tại cwd — auth bắt buộc.
+    if (req.method === 'GET' && url.pathname === '/plans') {
+      const rawCwd = url.searchParams.get('cwd')
+      if (typeof rawCwd !== 'string' || rawCwd.length === 0) return json(res, 422, { error: 'thiếu query ?cwd=<dir>', code: 'invalid-cwd' })
+      const plansRoot = resolve(rawCwd, '.axio', 'plans')
+      if (!existsSync(plansRoot) || !statSync(plansRoot).isDirectory()) return json(res, 200, { cwd: plansRoot, plans: [] })
+      const plans = readdirSync(plansRoot).filter((f) => f.endsWith('.json')).map((f) => {
+        const full = join(plansRoot, f)
+        let parsed = {}
+        try { parsed = JSON.parse(readFileSync(full, 'utf8')) } catch { /* file hỏng — trả rỗng các field */ }
+        return {
+          memoKey: f.replace(/\.json$/, ''),
+          stepCount: Array.isArray(parsed.steps) ? parsed.steps.length : null,
+          updatedAt: statSync(full).mtime.toISOString(),
+          steps: Array.isArray(parsed.steps) ? parsed.steps.map((s) => ({ id: s?.id ?? null, cmd: typeof s?.cmd === 'string' ? s.cmd : null, check: s?.check ?? null })) : [],
+        }
+      }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      return json(res, 200, { cwd: plansRoot, plans })
     }
 
     if (req.method === 'POST' && url.pathname === '/runs') {
@@ -173,6 +210,8 @@ export function createAxioCoreServer(cfg = {}) {
     for (const client of sseClients) { clearInterval(client.ping); clearInterval(client.poll); try { client.res.end() } catch { /* client đã ngắt */ } }
     sseClients.clear()
     for (const record of runs.values()) { if (record.status === 'running') { record.cancelled = true; record.controller?.abort() } }
+    // Ép đóng mọi keep-alive connection còn mở (fetch agent giữ socket) — shutdown không chờ.
+    server.closeAllConnections?.()
     server.close(() => resolveClose())
   })
   return { server, token, runs, close }

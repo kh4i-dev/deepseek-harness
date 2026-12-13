@@ -65,3 +65,17 @@ test('runtime gate: đúng 2 file runtime/{server,cli}.js — không file thứ 
   }
   console.log(`  LOC runtime total = ${runtimeLoc}`)
 })
+
+test('ui gate: axio-core/ui/index.html zero-dependency — 0 URL internet/CDN, 0 token nhúng', () => {
+  const uiDir = join(root, 'ui')
+  assert.ok(existsSync(join(uiDir, 'index.html')), 'thiếu ui/index.html (Web Console)')
+  const uiFiles = readdirSync(uiDir).filter((f) => f.endsWith('.html') || f.endsWith('.js') || f.endsWith('.css'))
+  for (const f of uiFiles) {
+    const src = readFileSync(join(uiDir, f), 'utf8')
+    const urls = [...src.matchAll(/https?:\/\/(?!127\.0\.0\.1)/g)]
+    assert.equal(urls.length, 0, `${f} chứa URL internet/CDN (${urls.length} match) — zero-dependency bị phá`)
+    assert.ok(!/localStorage\./.test(src), `${f} không được dùng localStorage (token chỉ sessionStorage)`)
+    assert.ok(!src.includes('axioToken='), `${f} không được nhúng token thật`)
+  }
+  console.log(`  ui files: ${uiFiles.join(', ')} — 0 URL internet, 0 localStorage`)
+})

@@ -226,3 +226,93 @@ test('runtime CLI smoke: status + run (stub NIM qua env) — exit code & JSON ch
     assert.equal(badCode, 2)
   } finally { await stub.close(); rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
 })
+
+
+test('v1.1 GET /: static UI shell 200 text/html no-store — 0 token/secret nhúng', async () => {
+  const handle = await startAxioCoreServer({ token: 'secret-token-abc', provider: { model: 'x', complete: async () => ({}) } })
+  try {
+    const res = await fetch(`http://127.0.0.1:${handle.port}/`)
+    assert.equal(res.status, 200)
+    assert.ok(res.headers.get('content-type').includes('text/html'))
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+    const html = await res.text()
+    assert.ok(html.includes('axio-core Web Console'), 'phải là shell console')
+    assert.ok(!html.includes('secret-token-abc'), 'HTML KHÔNG được nhúng Bearer token')
+    assert.ok(!html.includes('localStorage.'), 'HTML không dùng localStorage')
+    assert.ok(!html.includes('http://') && !html.includes('https://'), 'HTML không URL internet')
+    const noAuth = await fetch(`http://127.0.0.1:${handle.port}/runs`)
+    assert.equal(noAuth.status, 401, 'endpoint dữ liệu vẫn khóa Bearer')
+    // URL-authority confusion: '//' đầu path phải bị 400, không được rơi về GET / 200
+    const smuggle = await fetch(`http://127.0.0.1:${handle.port}//health`)
+    assert.equal(smuggle.status, 400, `'//health' phải 400 (bad-path)`)
+  } finally { await handle.close() }
+})
+
+test('v1.1 GET /plans: 401 fail-closed; 422 thiếu cwd; 200 trả SavedPlan sau run orchestrated pass', async () => {
+  const stub = await startStubNim([
+    { toolCalls: [tc('c1', 'run_plan', { planId: 'plans-plan', memoKey: 'plans-k1', steps: [
+      { id: 's1', cmd: W('p.txt'), check: { type: 'exit0' } },
+    ] })] },
+    { text: 'xong' },
+  ])
+  const handle = await startAxioCoreServer({ token: 'test-token-123', provider: createHttpProvider({ baseUrl: `http://127.0.0.1:${stub.port}`, apiKey: 'k', model: 'stub', requestTimeoutMs: 8000 }) })
+  const cwd = mkTempDir(join(tmpdir(), 'axio-rt-plans-'))
+  try {
+    const noAuth = await fetch(`http://127.0.0.1:${handle.port}/plans?cwd=${encodeURIComponent(cwd)}`)
+    assert.equal(noAuth.status, 401)
+    const badCwd = await bearerFetch(handle.port, '/plans')
+    assert.equal(badCwd.status, 422)
+    const empty = await (await bearerFetch(handle.port, `/plans?cwd=${encodeURIComponent(cwd)}`)).json()
+    assert.deepEqual(empty.plans, [])
+    const run = await (await bearerFetch(handle.port, '/runs', { method: 'POST', body: { prompt: 'plans probe', mode: 'orchestrated', cwd, memoKey: 'plans-k1', maxTurns: 6 } })).json()
+    await new Promise((r) => setTimeout(r, 300))
+    const listed = await (await bearerFetch(handle.port, `/plans?cwd=${encodeURIComponent(cwd)}`)).json()
+    assert.equal(listed.plans.length, 1)
+    assert.equal(listed.plans[0].memoKey, 'plans-k1')
+    assert.equal(listed.plans[0].stepCount, 1)
+    assert.ok(Array.isArray(listed.plans[0].steps) && listed.plans[0].steps[0].id === 's1')
+    assert.ok(listed.plans[0].updatedAt)
+    const runView = await (await bearerFetch(handle.port, `/runs/${run.runId}`)).json()
+    assert.equal(runView.result.status, 'done')
+    const traversal = await bearerFetch(handle.port, `/plans?cwd=${encodeURIComponent(join(cwd, '..', '..', 'nonexistent-dir-xyz'))}`)
+    assert.ok([200, 422].includes(traversal.status))
+  } finally { await handle.close(); await stub.close(); rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
+})
+
+test('v1.1 CLI ui smoke: spawn cli.js ui ⇒ URL+token stdout, GET / 200, SIGTERM exit 0 sạch', async () => {
+  const cliPath = join(RUNTIME_DIR, 'cli.js')
+  const cwd = mkTempDir(join(tmpdir(), 'axio-rt-ui-'))
+  const child = spawn(process.execPath, [cliPath, 'ui', '--port', '0', '--token', 'ui-smoke-token', '--cwd', cwd, '--stdin-shutdown'], {
+    env: { ...process.env, NENE_KEY_NVIDIA: 'k' },
+    stdio: ['pipe', 'pipe', 'pipe'], // stdin pipe + --stdin-shutdown: parent điều khiển dừng sạch
+  })
+  try {
+    const boot = await new Promise((resolve, reject) => {
+      let raw = ''
+      child.stdout.on('data', (d) => {
+        raw += d
+        try { resolve(JSON.parse(raw.trim().split('\n').at(-1))) } catch { /* chờ JSON đầy đủ */ }
+      })
+      child.on('exit', (code) => reject(new Error(`ui thoát sớm code=${code}: ${raw.slice(0, 200)}`)))
+      setTimeout(() => reject(new Error(`ui không in boot JSON: ${raw.slice(0, 200)}`)), 8000).unref()
+    })
+    assert.ok(boot.url.endsWith('/'), `URL phải trỏ UI shell: ${boot.url}`)
+    assert.ok(typeof boot.token === 'string' && boot.token.length > 0)
+    assert.equal(boot.defaultCwd, cwd)
+    const page = await fetch(boot.url)
+    assert.equal(page.status, 200)
+    assert.ok((await page.text()).includes('axio-core Web Console'))
+    const data401 = await fetch(`http://127.0.0.1:${boot.port}/health`)
+    assert.equal(data401.status, 401, 'endpoint dữ liệu vẫn khóa Bearer')
+    const smuggle = await fetch(`${boot.url}/health`) // '//' path ⇒ bad-path 400, không rơi về GET /
+    assert.equal(smuggle.status, 400)
+    // Windows không phân phát SIGTERM của kill() — đóng stdin = lệnh dừng sạch (graceful, exit 0)
+    child.stdin.end()
+    const exitCode = await new Promise((resolve, reject) => {
+      const guard = setTimeout(() => reject(new Error('ui không thoát sau stdin close')), 8000)
+      guard.unref()
+      child.on('exit', (c) => { clearTimeout(guard); resolve(c) })
+    })
+    assert.equal(exitCode, 0, `stdin close phải shutdown sạch exit 0, nhận ${exitCode}`)
+  } finally { try { child.kill() } catch { /* đã thoát */ } rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
+})

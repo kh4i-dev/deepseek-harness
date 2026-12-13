@@ -12,6 +12,7 @@ function usage() {
     usage: [
       'node axio-core/runtime/cli.js run --mode direct|orchestrated --cwd <dir> [--memo-key <k>] [--prompt <text>] [--max-turns <n>]',
       'node axio-core/runtime/cli.js serve [--port 0] [--token <t>]',
+      'node axio-core/runtime/cli.js ui [--port 0] [--token <t>] [--cwd <dir>]  # daemon + Web Console',
       'node axio-core/runtime/cli.js status --run-dir <dir>',
     ],
   }))
@@ -21,8 +22,11 @@ function usage() {
 function parseArgs(argv) {
   const out = { _: [] }
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i].startsWith('--')) out[argv[i].slice(2)] = argv[i + 1]?.startsWith('--') ? true : argv[++i]
-    else out._.push(argv[i])
+    if (!argv[i].startsWith('--')) { out._.push(argv[i]); continue }
+    const name = argv[i].slice(2)
+    const next = argv[i + 1]
+    if (next === undefined || next.startsWith('--')) out[name] = true // flag boolean (kể cả flag cuối)
+    else { out[name] = next; i += 1 }
   }
   return out
 }
@@ -63,6 +67,28 @@ async function cmdServe(args) {
   process.on('SIGTERM', shutdown)
 }
 
+/** ui (v1.1): daemon + Web Console — in URL + token (và defaultCwd nếu truyền) ra stdout. */
+async function cmdUi(args) {
+  const port = Number.isInteger(Number(args.port)) ? Number(args.port) : 0
+  const cwdArg = typeof args.cwd === 'string' && args.cwd ? args.cwd : undefined
+  const handle = await startAxioCoreServer({
+    ...(args.token ? { token: String(args.token) } : {}),
+    port,
+    ...(cwdArg ? { cwd: cwdArg } : {}),
+    ...(process.env.AXIO_PROVIDER_TIMEOUT_MS ? { requestTimeoutMs: Number(process.env.AXIO_PROVIDER_TIMEOUT_MS) } : {}),
+  })
+  console.log(JSON.stringify({ url: `http://127.0.0.1:${handle.port}/`, port: handle.port, token: handle.token, ...(cwdArg ? { defaultCwd: cwdArg } : {}) }))
+  const shutdown = async () => { await handle.close(); process.exit(0) }
+  process.on('SIGINT', shutdown)
+  process.on('SIGTERM', shutdown)
+  // Opt-in `--stdin-shutdown` (daemon child-managed): parent đóng stdin ⇒ dừng sạch exit 0.
+  // Không bật mặc định vì stdin `ignore`/TTY sẽ bắn 'end' ngay làm daemon chết oan.
+  if (args['stdin-shutdown'] === true || process.env.AXIO_UI_STDIN_SHUTDOWN === '1') {
+    process.stdin.resume()
+    process.stdin.on('end', shutdown)
+  }
+}
+
 function cmdStatus(args) {
   const runDir = args['run-dir']
   if (typeof runDir !== 'string' || !existsSync(runDir)) usage()
@@ -82,5 +108,6 @@ function cmdStatus(args) {
 const [cmd, ...rest] = process.argv.slice(2)
 if (cmd === 'run') await cmdRun(parseArgs(rest))
 else if (cmd === 'serve') await cmdServe(parseArgs(rest))
+else if (cmd === 'ui') await cmdUi(parseArgs(rest))
 else if (cmd === 'status') cmdStatus(parseArgs(rest))
 else usage()
