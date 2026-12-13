@@ -7,10 +7,17 @@ import http from 'node:http'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+
+// v1.0.1 temp teardown hygiene: mọi mkdtemp tự đăng ký và được dọn sau suite
+// (rmSync maxRetries:3 retryDelay:50 — chống EBUSY/EPERM khi Windows còn giữ handle).
+import { mkdtempSync as mkTempRaw } from 'node:fs'
+const TEMP_DIRS = []
+const mkTempDir = (...args) => { const dir = mkTempRaw(...args); TEMP_DIRS.push(dir); return dir }
+after(() => { for (const dir of TEMP_DIRS) { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) } catch { /* handle còn mở trên Windows — temp-hygiene gate sẽ đo */ } } })
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { createHttpProvider } from '../src/provider.js'
 import { startAxioCoreServer } from '../runtime/server.js'
 
@@ -60,7 +67,7 @@ test('runtime auth fail-closed: thiếu/sai token ⇒ 401; đúng Bearer ⇒ 200
 test('runtime validation 422 fail-closed + Idempotency-Key chống bắn trùng', async () => {
   const stub = await startStubNim([{ text: 'done' }])
   const handle = await startAxioCoreServer({ token: 'test-token-123', provider: createHttpProvider({ baseUrl: `http://127.0.0.1:${stub.port}`, apiKey: 'k', model: 'stub', requestTimeoutMs: 5000 }) })
-  const cwd = mkdtempSync(join(tmpdir(), 'axio-rt-valid-'))
+  const cwd = mkTempDir(join(tmpdir(), 'axio-rt-valid-'))
   try {
     for (const [body, code] of [
       [{ prompt: '', mode: 'direct', cwd }, 'invalid-prompt'],
@@ -91,7 +98,7 @@ test('runtime validation 422 fail-closed + Idempotency-Key chống bắn trùng'
 test('runtime HTTP + SSE flow: POST /runs direct ⇒ done + stats; SSE catch-up + dọn listener khi ngắt', async () => {
   const stub = await startStubNim([{ text: 'hoàn tất direct' }])
   const handle = await startAxioCoreServer({ token: 'test-token-123', provider: createHttpProvider({ baseUrl: `http://127.0.0.1:${stub.port}`, apiKey: 'k', model: 'stub', requestTimeoutMs: 5000 }) })
-  const cwd = mkdtempSync(join(tmpdir(), 'axio-rt-flow-'))
+  const cwd = mkTempDir(join(tmpdir(), 'axio-rt-flow-'))
   try {
     const timersBefore = process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length
     const create = await bearerFetch(handle.port, '/runs', { method: 'POST', body: { prompt: 'việc direct', mode: 'direct', cwd } })
@@ -126,7 +133,7 @@ test('runtime cross-runId SavedPlan pre-hit: Run 2 qua daemon ⇒ planHits===1, 
     { text: 'lượt 1 xong' },
   ])
   const handle = await startAxioCoreServer({ token: 'test-token-123', provider: createHttpProvider({ baseUrl: `http://127.0.0.1:${stub.port}`, apiKey: 'k', model: 'stub', requestTimeoutMs: 10_000 }) })
-  const cwd = mkdtempSync(join(tmpdir(), 'axio-rt-memo-'))
+  const cwd = mkTempDir(join(tmpdir(), 'axio-rt-memo-'))
   try {
     const r1 = await (await bearerFetch(handle.port, '/runs', { method: 'POST', body: { prompt: 'lượt 1', mode: 'orchestrated', cwd, memoKey: 'rt-k1', maxTurns: 6 } })).json()
     await new Promise((r) => setTimeout(r, 300))
@@ -153,7 +160,7 @@ test('runtime provider timeout + cancel: stall ⇒ blocked provider-timeout; can
   holding.listen(0, '127.0.0.1')
   await once(holding, 'listening')
   const handleHold = await startAxioCoreServer({ token: 'test-token-123', provider: createHttpProvider({ baseUrl: `http://127.0.0.1:${holding.address().port}`, apiKey: 'k', model: 'stub', requestTimeoutMs: 200 }) })
-  const cwd1 = mkdtempSync(join(tmpdir(), 'axio-rt-timeout-'))
+  const cwd1 = mkTempDir(join(tmpdir(), 'axio-rt-timeout-'))
   try {
     const run = await (await bearerFetch(handleHold.port, '/runs', { method: 'POST', body: { prompt: 'stall', mode: 'direct', cwd: cwd1 } })).json()
     await new Promise((r) => setTimeout(r, 600))
@@ -166,7 +173,7 @@ test('runtime provider timeout + cancel: stall ⇒ blocked provider-timeout; can
   // (b) Cancel: run đang exec 2s ⇒ POST cancel ⇒ run kết thúc blocked 'cancelled' (không LLM thừa)
   const stub = await startStubNim([{ toolCalls: [tc('c1', 'exec', { cmd: 'node -e "setTimeout(()=>{},2000)"', timeoutMs: 8000 })] }, { text: 'KHÔNG ĐƯỢC GỌI TIẾP' }])
   const handle = await startAxioCoreServer({ token: 'test-token-123', provider: createHttpProvider({ baseUrl: `http://127.0.0.1:${stub.port}`, apiKey: 'k', model: 'stub', requestTimeoutMs: 10_000 }) })
-  const cwd2 = mkdtempSync(join(tmpdir(), 'axio-rt-cancel-'))
+  const cwd2 = mkTempDir(join(tmpdir(), 'axio-rt-cancel-'))
   try {
     const timersBefore = process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length
     const run = await (await bearerFetch(handle.port, '/runs', { method: 'POST', body: { prompt: 'cancel probe', mode: 'direct', cwd: cwd2 } })).json()
@@ -188,7 +195,7 @@ test('runtime provider timeout + cancel: stall ⇒ blocked provider-timeout; can
 test('runtime CLI smoke: status + run (stub NIM qua env) — exit code & JSON chuẩn', async () => {
   const cliPath = join(RUNTIME_DIR, 'cli.js')
   const stub = await startStubNim([{ text: 'cli direct ok' }])
-  const cwd = mkdtempSync(join(tmpdir(), 'axio-rt-cli-'))
+  const cwd = mkTempDir(join(tmpdir(), 'axio-rt-cli-'))
   writeFileSync(join(cwd, 'seed.txt'), 'x')
   try {
     // status: đọc .axio/ của cwd (chưa có run) ⇒ JSON runs=[] + savedPlans=[]

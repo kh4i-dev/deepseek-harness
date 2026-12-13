@@ -6,10 +6,17 @@
 //    1 lần rồi blocked 'no-verified-execution'; direct mode không bị chặn.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import {existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+
+// v1.0.1 temp teardown hygiene: mọi mkdtemp tự đăng ký và được dọn sau suite
+// (rmSync maxRetries:3 retryDelay:50 — chống EBUSY/EPERM khi Windows còn giữ handle).
+import { mkdtempSync as mkTempRaw } from 'node:fs'
+const TEMP_DIRS = []
+const mkTempDir = (...args) => { const dir = mkTempRaw(...args); TEMP_DIRS.push(dir); return dir }
+after(() => { for (const dir of TEMP_DIRS) { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) } catch { /* handle còn mở trên Windows — temp-hygiene gate sẽ đo */ } } })
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { ContextFs } from '../src/context-fs.js'
 import { runLoop } from '../src/loop.js'
 
@@ -31,7 +38,7 @@ function stubProvider(script) {
 const tc = (id, name, args) => ({ id, function: { name, arguments: JSON.stringify(args) } })
 
 test('A: auto-save khi run_plan PASS kèm memoKey ⇒ SavedPlan ở kho chung .axio/plans/ (kèm steps)', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'axio-mg1-'))
+  const root = mkTempDir(join(tmpdir(), 'axio-mg1-'))
   const provider = stubProvider([
     { toolCalls: [tc('c1', 'run_plan', { planId: 'p1', memoKey: 'k1', steps: STEPS3 })] },
     { text: 'xong' },
@@ -48,7 +55,7 @@ test('A: auto-save khi run_plan PASS kèm memoKey ⇒ SavedPlan ở kho chung .a
 })
 
 test('A: auto-hit runId MỚI cùng memoKey ⇒ pre-hit 0 LLM, planHits>=1, skippedLlmCalls>=2', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'axio-mg2-'))
+  const root = mkTempDir(join(tmpdir(), 'axio-mg2-'))
   const p1 = stubProvider([
     { toolCalls: [tc('c1', 'run_plan', { planId: 'p1', memoKey: 'k1', steps: STEPS3 })] },
     { text: 'xong lượt 1' },
@@ -69,7 +76,7 @@ test('A: auto-hit runId MỚI cùng memoKey ⇒ pre-hit 0 LLM, planHits>=1, skip
 })
 
 test('A: memo hit gặp step FAIL ⇒ dừng đúng node lỗi, LLM-on-exception, vượt maxPlanWakes ⇒ blocked', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'axio-mg3-'))
+  const root = mkTempDir(join(tmpdir(), 'axio-mg3-'))
   const steps = [
     { id: 's1', cmd: W('m1.txt'), check: { type: 'exit0' } },
     { id: 's2', cmd: `node -e "process.stdout.write(require('fs').readFileSync('v.txt','utf8'))"`, check: { type: 'stdout_regex', pattern: '^GOOD$' } },
@@ -97,7 +104,7 @@ test('A: memo hit gặp step FAIL ⇒ dừng đúng node lỗi, LLM-on-exception
 })
 
 test('B: orchestrated trả text suông liên tục ⇒ nhắc đúng 1 lần rồi blocked no-verified-execution', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'axio-mg4-'))
+  const root = mkTempDir(join(tmpdir(), 'axio-mg4-'))
   const provider = stubProvider([
     { text: 'Tôi nghĩ nhiệm vụ này dễ, chắc chắn xong.' },
     { text: 'Đúng vậy, mọi thứ đều ổn cả.' },
@@ -111,7 +118,7 @@ test('B: orchestrated trả text suông liên tục ⇒ nhắc đúng 1 lần r�
 })
 
 test('B: hồi phục sau 1 lần nhắc — lượt 2 gọi run_plan PASS ⇒ done hợp lệ', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'axio-mg5-'))
+  const root = mkTempDir(join(tmpdir(), 'axio-mg5-'))
   const provider = stubProvider([
     { text: 'Chắc xong rồi.' },
     { toolCalls: [tc('c1', 'run_plan', { planId: 'p5', steps: [{ id: 's1', cmd: W('done.txt'), check: { type: 'exit0' } }] })] },
@@ -124,7 +131,7 @@ test('B: hồi phục sau 1 lần nhắc — lượt 2 gọi run_plan PASS ⇒ d
 })
 
 test('B: direct mode KHÔNG bị chặn — text thuần ở turn 1 vẫn done', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'axio-mg6-'))
+  const root = mkTempDir(join(tmpdir(), 'axio-mg6-'))
   const provider = stubProvider([{ text: 'trả lời lý thuyết thuần túy' }])
   const res = await runLoop({ provider, prompt: 'p', cwd: root, ctxFs: ContextFs.forRun(root, 'r1'), runRoot: root, runId: 'r1' })
   assert.equal(res.status, 'done')
@@ -133,7 +140,7 @@ test('B: direct mode KHÔNG bị chặn — text thuần ở turn 1 vẫn done',
 })
 
 test('A: memoKey untrusted được sanitize — không path traversal ra ngoài plansRoot', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'axio-mg7-'))
+  const root = mkTempDir(join(tmpdir(), 'axio-mg7-'))
   const provider = stubProvider([
     { toolCalls: [tc('c1', 'run_plan', { planId: 'p7', memoKey: '../../evil', steps: [{ id: 's1', cmd: W('z.txt'), check: { type: 'exit0' } }] })] },
     { text: 'xong' },
@@ -146,7 +153,7 @@ test('A: memoKey untrusted được sanitize — không path traversal ra ngoài
 })
 
 test('A: caller-owned memo (deps.memoKey) — model gọi run_plan KHÔNG kèm memoKey vẫn auto-save + pre-hit', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'axio-mg8-'))
+  const root = mkTempDir(join(tmpdir(), 'axio-mg8-'))
   // Run 1: model gọi run_plan KHÔNG gửi memoKey — caller (depsFor qua cfg memoKey) phải tự lưu SavedPlan
   const p1 = stubProvider([
     { toolCalls: [tc('c1', 'run_plan', { planId: 'p8', steps: STEPS3 })] },

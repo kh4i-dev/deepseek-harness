@@ -2,19 +2,26 @@
 // spill >4KB, timeout kill process tree (0 process mồ côi), _meta đủ trường.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import {existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+
+// v1.0.1 temp teardown hygiene: mọi mkdtemp tự đăng ký và được dọn sau suite
+// (rmSync maxRetries:3 retryDelay:50 — chống EBUSY/EPERM khi Windows còn giữ handle).
+import { mkdtempSync as mkTempRaw } from 'node:fs'
+const TEMP_DIRS = []
+const mkTempDir = (...args) => { const dir = mkTempRaw(...args); TEMP_DIRS.push(dir); return dir }
+after(() => { for (const dir of TEMP_DIRS) { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) } catch { /* handle còn mở trên Windows — temp-hygiene gate sẽ đo */ } } })
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { ContextFs } from '../src/context-fs.js'
 import { execPrimitive, validateTimeoutMs } from '../src/primitives.js'
 
 function makeDeps(over = {}) {
   const calls = { grant: [], spawn: 0, pids: [] }
   const deps = {
-    cwd: mkdtempSync(join(tmpdir(), 'axio-exec-')),
+    cwd: mkTempDir(join(tmpdir(), 'axio-exec-')),
     maxTimeoutMs: 300_000,
-    ctxFs: ContextFs.forRun(mkdtempSync(join(tmpdir(), 'axio-run-')), 't1'),
+    ctxFs: ContextFs.forRun(mkTempDir(join(tmpdir(), 'axio-run-')), 't1'),
     stats: { llmCalls: 0, skippedLlmCalls: 0, planHits: 0, planWakes: 0, tokensUsed: 0, costUsd: 0 },
     depth: 0, maxDepth: 1, maxPlanWakes: 3, turn: 1,
     meta: () => ({ turn: 1, maxTurns: 25, tokensUsed: 0, costUsd: 0, llmCalls: 0, skippedLlmCalls: 0, planHits: 0 }),

@@ -4,10 +4,17 @@
 // (Freehand prefix + run_plan). Bảng 4 chỉ số: staticPrefixTokens, llmCalls, skippedLlmCalls, totalTokens.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import {mkdtempSync, rmSync } from 'node:fs'
+
+// v1.0.1 temp teardown hygiene: mọi mkdtemp tự đăng ký và được dọn sau suite
+// (rmSync maxRetries:3 retryDelay:50 — chống EBUSY/EPERM khi Windows còn giữ handle).
+import { mkdtempSync as mkTempRaw } from 'node:fs'
+const TEMP_DIRS = []
+const mkTempDir = (...args) => { const dir = mkTempRaw(...args); TEMP_DIRS.push(dir); return dir }
+after(() => { for (const dir of TEMP_DIRS) { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) } catch { /* handle còn mở trên Windows — temp-hygiene gate sẽ đo */ } } })
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { ContextFs, estimateTokens } from '../src/context-fs.js'
 import { buildSystemPrompt, runLoop } from '../src/loop.js'
@@ -64,8 +71,8 @@ function execDeps(cwd, runRoot) {
 }
 
 test('A/B Benchmark Gate: axio-core direct (run_plan) vs Standard loop trên cùng task 4 bước', async () => {
-  const work = mkdtempSync(join(tmpdir(), 'axio-bench-'))
-  const runRoot = mkdtempSync(join(tmpdir(), 'axio-benchrun-'))
+  const work = mkTempDir(join(tmpdir(), 'axio-bench-'))
+  const runRoot = mkTempDir(join(tmpdir(), 'axio-benchrun-'))
 
   // --- Standard loop: gọi LLM sau MỖI bước, prefix = harness dispatcher prompt thật ---
   const harnessPrefix = measureHarnessPrefixTokens()

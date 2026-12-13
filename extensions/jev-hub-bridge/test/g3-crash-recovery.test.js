@@ -1,6 +1,13 @@
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+
+// v1.0.1 temp teardown hygiene: mọi mkdtemp tự đăng ký và được dọn sau suite
+// (rmSync maxRetries:3 retryDelay:50 — chống EBUSY/EPERM khi Windows còn giữ handle).
+import {mkdtempSync as mkTempRaw, rmSync } from 'node:fs'
+const TEMP_DIRS = []
+const mkTempDir = (...args) => { const dir = mkTempRaw(...args); TEMP_DIRS.push(dir); return dir }
+after(() => { for (const dir of TEMP_DIRS) { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) } catch { /* handle còn mở trên Windows — temp-hygiene gate sẽ đo */ } } })
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,7 +28,7 @@ async function settle(engine) {
 }
 
 test('G3-1: crash mid-dispatch with written artifact recovers via Rust Sidecar with zero duplicate writes', async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-g3-recover-'))
+  const home = mkTempDir(path.join(os.tmpdir(), 'axio-g3-recover-'))
   const dirs = { workRoot: path.join(home, 'work'), dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') }
   fs.mkdirSync(dirs.dshWork, { recursive: true })
   fs.mkdirSync(dirs.hubWork, { recursive: true })
@@ -119,7 +126,7 @@ test('G3-1: crash mid-dispatch with written artifact recovers via Rust Sidecar w
 })
 
 test('G3-2: torn tail after crash is dropped cleanly and duplicate goalId admission is idempotent', async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-g3-torn-'))
+  const home = mkTempDir(path.join(os.tmpdir(), 'axio-g3-torn-'))
   const dirs = { workRoot: path.join(home, 'work'), dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') }
   fs.mkdirSync(dirs.dshWork, { recursive: true })
 
@@ -201,7 +208,7 @@ test('G3-2: torn tail after crash is dropped cleanly and duplicate goalId admiss
 })
 
 test('G3-3: evidence-before-completion rejects worker exit 0 when undeclared file is created or artifact missing', async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-g3-failclosed-'))
+  const home = mkTempDir(path.join(os.tmpdir(), 'axio-g3-failclosed-'))
   t.after(() => fs.rmSync(home, { recursive: true, force: true }))
   const dirs = { workRoot: path.join(home, 'work'), dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') }
   fs.mkdirSync(dirs.dshWork, { recursive: true })
@@ -256,7 +263,7 @@ test('G3-3: evidence-before-completion rejects worker exit 0 when undeclared fil
 })
 
 test('G3-4: mid-run budget-blocked task stays blocked across sidecar + engine restart', async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-g3-budget-restart-'))
+  const home = mkTempDir(path.join(os.tmpdir(), 'axio-g3-budget-restart-'))
   const dirs = { workRoot: path.join(home, 'work'), dshWork: path.join(home, 'dsh-work'), hubWork: path.join(home, 'hub-work') }
   fs.mkdirSync(dirs.dshWork, { recursive: true })
   const policy = resolvePolicyConfig({ dirs, scratchRoot: home })

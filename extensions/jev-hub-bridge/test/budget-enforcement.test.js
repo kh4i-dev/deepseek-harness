@@ -1,9 +1,16 @@
 // budget-enforcement.test.js — P2-08: ngân sách token của Task B phải chặn
 // TRƯỚC khi có lời gọi model, và usage thiếu phải là UNKNOWN chứ không phải 0.
 // Chạy trên BridgeEngine THẬT + store tmp; executor giả chỉ đếm số lần spawn.
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+
+// v1.0.1 temp teardown hygiene: mọi mkdtemp tự đăng ký và được dọn sau suite
+// (rmSync maxRetries:3 retryDelay:50 — chống EBUSY/EPERM khi Windows còn giữ handle).
+import {mkdtempSync as mkTempRaw, rmSync } from 'node:fs'
+const TEMP_DIRS = []
+const mkTempDir = (...args) => { const dir = mkTempRaw(...args); TEMP_DIRS.push(dir); return dir }
+after(() => { for (const dir of TEMP_DIRS) { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) } catch { /* handle còn mở trên Windows — temp-hygiene gate sẽ đo */ } } })
 import os from 'node:os'
 import path from 'node:path'
 import { BridgeStore, readEventsFile, foldEvents } from '../src/store.js'
@@ -12,7 +19,7 @@ import { BridgeEngine } from '../src/engine.js'
 const settle = async () => { for (let i = 0; i < 8; i += 1) await new Promise((r) => setImmediate(r)) }
 
 function fixture(tokenBudget, dshCapability) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-budget-'))
+  const root = mkTempDir(path.join(os.tmpdir(), 'axio-budget-'))
   const store = new BridgeStore(root)
   store.load()
   const dsh = {

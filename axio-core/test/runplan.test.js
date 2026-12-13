@@ -2,20 +2,27 @@
 // LLM-on-exception + circuit breaker, replay idempotent, memoization.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import {mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+
+// v1.0.1 temp teardown hygiene: mọi mkdtemp tự đăng ký và được dọn sau suite
+// (rmSync maxRetries:3 retryDelay:50 — chống EBUSY/EPERM khi Windows còn giữ handle).
+import { mkdtempSync as mkTempRaw } from 'node:fs'
+const TEMP_DIRS = []
+const mkTempDir = (...args) => { const dir = mkTempRaw(...args); TEMP_DIRS.push(dir); return dir }
+after(() => { for (const dir of TEMP_DIRS) { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) } catch { /* handle còn mở trên Windows — temp-hygiene gate sẽ đo */ } } })
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { ContextFs } from '../src/context-fs.js'
 import { runPlanPrimitive, validatePlan } from '../src/primitives.js'
 
 function makeDeps(over = {}) {
   const calls = { grant: 0, spawn: 0 }
-  const work = mkdtempSync(join(tmpdir(), 'axio-plan-'))
+  const work = mkTempDir(join(tmpdir(), 'axio-plan-'))
   const deps = {
     cwd: work,
     maxTimeoutMs: 300_000,
-    ctxFs: ContextFs.forRun(mkdtempSync(join(tmpdir(), 'axio-run-')), 't1'),
+    ctxFs: ContextFs.forRun(mkTempDir(join(tmpdir(), 'axio-run-')), 't1'),
     stats: { llmCalls: 0, skippedLlmCalls: 0, planHits: 0, planWakes: 0, tokensUsed: 0, costUsd: 0 },
     depth: 0, maxDepth: 1, maxPlanWakes: 3, turn: 1,
     meta: () => ({ turn: 1, maxTurns: 25, tokensUsed: 0, costUsd: 0, llmCalls: 0, skippedLlmCalls: 0, planHits: 0 }),

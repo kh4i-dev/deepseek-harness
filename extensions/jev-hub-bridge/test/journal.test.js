@@ -1,10 +1,17 @@
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+
+// v1.0.1 temp teardown hygiene: mọi mkdtemp tự đăng ký và được dọn sau suite
+// (rmSync maxRetries:3 retryDelay:50 — chống EBUSY/EPERM khi Windows còn giữ handle).
+import {mkdtempSync as mkTempRaw, rmSync } from 'node:fs'
+const TEMP_DIRS = []
+const mkTempDir = (...args) => { const dir = mkTempRaw(...args); TEMP_DIRS.push(dir); return dir }
+after(() => { for (const dir of TEMP_DIRS) { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) } catch { /* handle còn mở trên Windows — temp-hygiene gate sẽ đo */ } } })
 import os from 'node:os'
 import path from 'node:path'
 import { BridgeStore, readEventsFile } from '../src/store.js'
-const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'axio-journal-'))
+const fresh = () => mkTempDir(path.join(os.tmpdir(), 'axio-journal-'))
 
 test('stale and corrupted snapshots rebuild from canonical log', () => {
   const root = fresh(), s = new BridgeStore(root); s.load(); s.append('first')

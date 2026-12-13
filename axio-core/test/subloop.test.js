@@ -1,10 +1,17 @@
 // Test subloop: khóa cứng maxDepth=1 (con gọi subloop bị reject fail-closed),
 // cha chỉ nhận summary gọn ≤1500 ký tự + refs + _meta.
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import {mkdtempSync, rmSync } from 'node:fs'
+
+// v1.0.1 temp teardown hygiene: mọi mkdtemp tự đăng ký và được dọn sau suite
+// (rmSync maxRetries:3 retryDelay:50 — chống EBUSY/EPERM khi Windows còn giữ handle).
+import { mkdtempSync as mkTempRaw } from 'node:fs'
+const TEMP_DIRS = []
+const mkTempDir = (...args) => { const dir = mkTempRaw(...args); TEMP_DIRS.push(dir); return dir }
+after(() => { for (const dir of TEMP_DIRS) { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) } catch { /* handle còn mở trên Windows — temp-hygiene gate sẽ đo */ } } })
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { ContextFs } from '../src/context-fs.js'
 import { MAX_SUMMARY_CHARS, subloopPrimitive } from '../src/primitives.js'
 import { runLoop } from '../src/loop.js'
@@ -12,7 +19,7 @@ import { runLoop } from '../src/loop.js'
 const baseDeps = (over = {}) => ({
   cwd: tmpdir(),
   maxTimeoutMs: 300_000,
-  ctxFs: ContextFs.forRun(mkdtempSync(join(tmpdir(), 'axio-run-')), 't1'),
+  ctxFs: ContextFs.forRun(mkTempDir(join(tmpdir(), 'axio-run-')), 't1'),
   stats: { llmCalls: 0, skippedLlmCalls: 0, planHits: 0, planWakes: 0, tokensUsed: 0, costUsd: 0 },
   depth: 0, maxDepth: 1, maxPlanWakes: 3, turn: 1,
   meta: () => ({ turn: 1, maxTurns: 25, tokensUsed: 0, costUsd: 0, llmCalls: 0, skippedLlmCalls: 0, planHits: 0 }),
@@ -31,7 +38,7 @@ test('subloop: depth >= maxDepth ⇒ reject fail-closed, không chạy inner loo
 })
 
 test('subloop qua runLoop: cha nhận đúng summary ≤1500 + refs + artifactPath + _meta đủ trường', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'axio-loop-'))
+  const root = mkTempDir(join(tmpdir(), 'axio-loop-'))
   const script = [
     { toolCalls: [{ id: 'c1', function: { name: 'subloop', arguments: JSON.stringify({ goal: 'tìm mọi nơi đọc task.lease' }) } }] }, // turn 1 cha
     { text: 'kết quả: engine.js:752 heartbeatTaskLease; plane.js:341 handleHeartbeat' }, // turn 1 con (depth=1)
@@ -62,7 +69,7 @@ test('subloop qua runLoop: cha nhận đúng summary ≤1500 + refs + artifactPa
 })
 
 test('subloop ở depth=1 bị chặn ở tầng loop: tool-not-available fail-closed', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'axio-loop-'))
+  const root = mkTempDir(join(tmpdir(), 'axio-loop-'))
   const provider = {
     async complete() {
       return { text: '', assistantMessage: { role: 'assistant', content: null, tool_calls: [{ id: 'c1', function: { name: 'subloop', arguments: '{"goal":"x"}' } }] }, toolCalls: [{ id: 'c1', function: { name: 'subloop', arguments: '{"goal":"x"}' } }], usage: { total_tokens: 10, costUsd: 0 } }

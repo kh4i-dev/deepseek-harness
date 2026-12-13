@@ -3,16 +3,23 @@
 // generic KHÔNG còn được phép (thu hẹp) ⇒ ask/deny. Đo TRỰC TIẾP quyết policy trên
 // đường THẬT của máy (realpath, né 8.3). node --test — 0 dependency ngoài node core.
 
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+
+// v1.0.1 temp teardown hygiene: mọi mkdtemp tự đăng ký và được dọn sau suite
+// (rmSync maxRetries:3 retryDelay:50 — chống EBUSY/EPERM khi Windows còn giữ handle).
+import {mkdtempSync as mkTempRaw, rmSync } from 'node:fs'
+const TEMP_DIRS = []
+const mkTempDir = (...args) => { const dir = mkTempRaw(...args); TEMP_DIRS.push(dir); return dir }
+after(() => { for (const dir of TEMP_DIRS) { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }) } catch { /* handle còn mở trên Windows — temp-hygiene gate sẽ đo */ } } })
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { resolvePolicyConfig, checkWritePath, checkTaskWrites, ROOT_KINDS, toLongPath, withinDir } from '../src/policy.js'
 
 function tmpDirs() {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-policy-'))
+  const home = mkTempDir(path.join(os.tmpdir(), 'axio-policy-'))
   const dirs = {
     workRoot: path.join(home, 'work'),
     dshWork: path.join(home, 'work', 'dsh-work'),
