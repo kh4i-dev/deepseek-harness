@@ -1,8 +1,7 @@
-// axio-core context-as-filesystem: mỗi run ghi vào .axio/runs/<runId>/
-// { events.jsonl (append-only), state.json, artifacts/, plans/ }.
+// axio-core context-as-filesystem: mỗi run ghi vào .axio/runs/<runId>/ { events.jsonl, state.json,
+// artifacts/ }; plan memo (HarnessMM) ở kho CHUNG rootDir/.axio/plans/ — tách khỏi crash-replay.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-
 export const SPILL_THRESHOLD_BYTES = 4096
 export const STDERR_PREVIEW_BYTES = 2048
 export const PREVIEW_HEAD_LINES = 40
@@ -10,22 +9,22 @@ export const PREVIEW_TAIL_LINES = 40
 export const PRUNE_WINDOW_RATIO = 0.6
 export const PRUNE_KEEP_LAST_TURNS = 6
 export const CHARS_PER_TOKEN = 4
-
 /** Ước lượng token thô (chars / charsPerToken, làm tròn lên) — giống harness PROMPT_CHARS_PER_TOKEN=4. */
 export function estimateTokens(text, charsPerToken = CHARS_PER_TOKEN) {
   return Math.ceil(String(text).length / charsPerToken)
 }
 
 export class ContextFs {
-  constructor(runDir) {
+  constructor(runDir, plansRoot = join(runDir, 'plans')) {
     this.runDir = runDir
+    this.plansRoot = plansRoot
     this._seq = 0
     mkdirSync(join(runDir, 'artifacts'), { recursive: true })
-    mkdirSync(join(runDir, 'plans'), { recursive: true })
+    mkdirSync(this.plansRoot, { recursive: true })
   }
 
   static forRun(rootDir, runId) {
-    return new ContextFs(join(rootDir, '.axio', 'runs', String(runId)))
+    return new ContextFs(join(rootDir, '.axio', 'runs', String(runId)), join(rootDir, '.axio', 'plans'))
   }
 
   appendEvent(type, payload = {}) {
@@ -52,15 +51,9 @@ export class ContextFs {
   static preview(content, name) {
     const s = String(content)
     const lines = s.split('\n')
-    let head
-    let tail
-    if (lines.length > PREVIEW_HEAD_LINES + PREVIEW_TAIL_LINES) {
-      head = lines.slice(0, PREVIEW_HEAD_LINES).join('\n')
-      tail = lines.slice(-PREVIEW_TAIL_LINES).join('\n')
-    } else { // ít dòng nhưng dài (1 dòng lớn): cắt theo byte để head/tail không trùng nhau
-      head = s.slice(0, 2048)
-      tail = s.slice(-2048)
-    }
+    const split = lines.length > PREVIEW_HEAD_LINES + PREVIEW_TAIL_LINES
+    const head = split ? lines.slice(0, PREVIEW_HEAD_LINES).join('\n') : s.slice(0, 2048)
+    const tail = split ? lines.slice(-PREVIEW_TAIL_LINES).join('\n') : s.slice(-2048)
     const omitted = Buffer.byteLength(s) - Buffer.byteLength(head) - Buffer.byteLength(tail)
     return `${head}\n... [omitted ~${omitted} bytes -> artifacts/${name} (doc bang rg/sed)] ...\n${tail}`
   }
@@ -72,24 +65,26 @@ export class ContextFs {
     return `${s.slice(0, half)}\n... [stderr bi cat ${Buffer.byteLength(s) - STDERR_PREVIEW_BYTES} bytes] ...\n${s.slice(-half)}`
   }
 
+  /** memoKey đi vào đường dẫn file nên phải sanitize (memoKey là đầu vào của model, untrusted). */
+  static planFile(plansRoot, memoKey) {
+    return join(plansRoot, `${String(memoKey).replace(/[^A-Za-z0-9._-]/g, '_')}.json`)
+  }
+
   readPlan(memoKey) {
-    const p = join(this.runDir, 'plans', `${memoKey}.json`)
+    const p = ContextFs.planFile(this.plansRoot, memoKey)
     return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null
   }
 
   writePlan(memoKey, plan) {
-    writeFileSync(join(this.runDir, 'plans', `${memoKey}.json`), JSON.stringify(plan, null, 2))
+    writeFileSync(ContextFs.planFile(this.plansRoot, memoKey), JSON.stringify(plan, null, 2))
   }
 
-  /**
-   * Deterministic pruning: khi tổng token uoc luong vuot PRUNE_WINDOW_RATIO * context window,
-   * thay content của tool_result cũ hơn PRUNE_KEEP_LAST_TURNS luot gần nhất bằng con trỏ artifact.
-   * Giữ nguyên system prompt + user goal + 6 lượt gần nhất. KHÔNG gọi LLM phụ để tóm tắt.
-   */
+  /** Deterministic pruning: vượt PRUNE_WINDOW_RATIO * window ⇒ thay tool_result cũ hơn 6 lượt gần
+   *  nhất bằng con trỏ artifact; giữ system prompt + user goal. KHÔNG gọi LLM phụ để tóm tắt. */
   pruneMessages(messages, { contextWindowTokens = 128_000 } = {}) {
     const budget = Math.floor(contextWindowTokens * PRUNE_WINDOW_RATIO)
-    const out = messages.map((m) => ({ ...m }))
     const est = (m) => estimateTokens(typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))
+    const out = messages.map((m) => ({ ...m }))
     if (out.reduce((n, m) => n + est(m), 0) <= budget) return out
     let seen = 0
     let boundary = -1

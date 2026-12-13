@@ -26,11 +26,14 @@ const tc = (id, name, args) => ({ id, function: { name, arguments: JSON.stringif
 
 function stubProvider(script) {
   let i = 0
+  const calls = []
   return {
     model: 'stub-model',
+    calls,
     async complete() {
       const s = script[Math.min(i, script.length - 1)]
       i += 1
+      calls.push(s)
       return {
         text: s.text ?? '',
         assistantMessage: { role: 'assistant', content: s.text ?? null, tool_calls: s.toolCalls ?? [] },
@@ -298,6 +301,66 @@ describe('Pha 2 axio-core adapter — 6 kịch bản', () => {
       expect(dispatcherCalled).toBe(true)
       expect(axioCalled).toBe(false)
       expect(task.executor).toBe('axio-dispatcher')
+    } finally {
+      await engine.stop?.()
+      store.close?.()
+    }
+  })
+
+  it('7. pre-hit memo qua adapter: lượt 2 với spec.memoKey, runId KHÁC ⇒ 0 LLM, planHits>=1, plan ghi kho chung', { timeout: 60_000 }, async () => {
+    const { store, engine, taskId } = seed('axio-p2-memo-', { spec: { runPlanId: 'p-memo', memoKey: 'k-bridge', axioMode: 'orchestrated' } })
+    try {
+      const plan = {
+        planId: 'p-memo',
+        steps: ['s1', 's2', 's3'].map((id) => ({ id, cmd: APPEND(id === 's1' ? 'a' : id === 's2' ? 'b' : 'c'), check: { type: 'exit0' } })),
+      }
+      const provider1 = stubProvider([
+        { toolCalls: [tc('c1', 'run_plan', { ...plan, memoKey: 'k-bridge' })] },
+        { text: 'xong lượt 1' },
+      ])
+      engine.axioCore = createAxioCoreAdapter({ engine, provider: provider1, env: {} })
+      const task = runningTask(engine, store, taskId)
+      const workDir = engine.ensureTaskWorkspace(task)
+      fs.writeFileSync(path.join(workDir, 'c.txt'), '')
+      // Lượt 1: model gọi run_plan kèm memoKey PASS ⇒ auto-save SavedPlan kho chung workDir/.axio/plans/
+      const run1 = await engine.axioCore.execute(task, { runId: 'run-memo-1', cwd: workDir, mode: 'orchestrated', stubProvider: provider1, spawnImpl: spawn })
+      expect(run1.ok).toBe(true)
+      expect(fs.existsSync(path.join(workDir, '.axio', 'plans', 'k-bridge.json'))).toBe(true)
+      expect(JSON.parse(fs.readFileSync(path.join(workDir, '.axio', 'plans', 'k-bridge.json'), 'utf8')).steps.length).toBe(3)
+      // Lượt 2: runId HOÀN TOÀN KHÁC, cùng spec.memoKey ⇒ pre-hit TRƯỚC vòng LLM (provider không bị gọi)
+      const provider2 = stubProvider([{ text: 'KHÔNG ĐƯỢC GỌI' }])
+      const run2 = await engine.axioCore.execute(task, { runId: 'run-memo-2', cwd: workDir, mode: 'orchestrated', stubProvider: provider2, spawnImpl: spawn })
+      expect(run2.ok).toBe(true)
+      expect(run2.stats.llmCalls).toBe(0)
+      expect(run2.stats.planHits).toBeGreaterThanOrEqual(1)
+      expect(run2.output).toContain('memo-hit')
+      expect(fs.readFileSync(path.join(workDir, 'c.txt'), 'utf8')).toBe('abc') // steps re-verified thật
+      const events = store.eventsSince(0)
+      expect(events.some((e) => e.type === 'axio.core.plan.memo.hit')).toBe(true)
+      expect(engine.timers.length).toBe(0)
+    } finally {
+      await engine.stop?.()
+      store.close?.()
+    }
+  })
+
+  it('8. orchestrated text suông fail-closed: verifiedActions==0 ⇒ nhắc 1 lần rồi blocked no-verified-execution', { timeout: 30_000 }, async () => {
+    const { store, engine, taskId } = seed('axio-p2-textsuong-', { spec: { axioMode: 'orchestrated' } })
+    try {
+      const provider = stubProvider([
+        { text: 'Tôi đã phân tích xong, mọi thứ ổn.' },
+        { text: 'Đúng, chắc chắn hoàn thành rồi.' },
+      ])
+      engine.axioCore = createAxioCoreAdapter({ engine, provider, env: {} })
+      const task = runningTask(engine, store, taskId)
+      const workDir = engine.ensureTaskWorkspace(task)
+      const run = await engine.axioCore.execute(task, { runId: 'run-text-1', cwd: workDir, mode: 'orchestrated', stubProvider: provider, spawnImpl: spawn })
+      expect(run.ok).toBe(false)
+      expect(run.stoppedBy).toBe('no-verified-execution')
+      expect(provider.calls.length).toBe(2, 'đúng 1 lượt nhắc rồi blocked')
+      const events = store.eventsSince(0)
+      expect(events.some((e) => e.type === 'axio.core.plan.step.pass')).toBe(false)
+      expect(engine.timers.length).toBe(0)
     } finally {
       await engine.stop?.()
       store.close?.()

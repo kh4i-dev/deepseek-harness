@@ -96,6 +96,8 @@ export function createAxioCoreAdapter({ engine, provider = null, env = process.e
           prompt: prompt ?? task.spec?.prompt ?? task.spec?.description ?? task.name,
           cwd, ctxFs, runId: runId ?? `run-${Date.now()}`, runRoot: cwd,
           emit, grantCheck, maxTimeoutMs: cap, spawnImpl,
+          requireExecution: mode === 'orchestrated', // fail-closed: cấm kết thúc bằng text thuần khi 0 hành động PASS
+          ...(task.spec?.memoKey ? { memoKey: task.spec.memoKey } : {}), // auto-hit SavedPlan ở kho chung .axio/plans/
           ...(Number.isInteger(task.spec?.maxTurns) ? { maxTurns: task.spec.maxTurns } : {}),
           ...(Number.isInteger(task.spec?.maxPlanWakes) ? { maxPlanWakes: task.spec.maxPlanWakes } : {}),
         })

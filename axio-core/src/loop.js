@@ -21,15 +21,7 @@ export function buildSystemPrompt({ cwd, maxTimeoutMs, mode = 'direct' }) {
 }
 
 function collectRefs(messages) {
-  const refs = []
-  for (const m of messages) {
-    if (m.role !== 'tool' || typeof m.content !== 'string') continue
-    try {
-      const r = JSON.parse(m.content)
-      if (r.artifactPath) refs.push(r.artifactPath)
-    } catch (parseErr) { /* tool result không phải JSON hợp lệ: bỏ qua khi gom refs */ }
-  }
-  return refs
+  return messages.filter((m) => m.role === 'tool' && typeof m.content === 'string').map((m) => { try { return JSON.parse(m.content)?.artifactPath } catch { return null } }).filter(Boolean)
 }
 
 function parseToolCall(call) {
@@ -41,10 +33,11 @@ function parseToolCall(call) {
 }
 
 /**
- * runLoop(cfg): 1 vòng lặp agent tối giản.
- * cfg: { provider, prompt, cwd, ctxFs, emit, grantCheck, maxTimeoutMs, maxTurns, maxPlanWakes,
- *        maxDepth, contextWindowTokens, depth, runRoot, runId, spawnImpl, systemPrompt }
- * Trả { status: 'done'|'blocked', output?, reason?, stats, refs, messages }.
+ * runLoop(cfg): 1 vòng lặp agent tối giản. cfg: { provider, prompt, cwd, ctxFs, emit, grantCheck,
+ * maxTimeoutMs, maxTurns, maxPlanWakes, maxDepth, contextWindowTokens, depth, runRoot, runId,
+ * spawnImpl, systemPrompt, memoKey, requireExecution }. Trả { status, output?, reason?, stats, refs, messages }.
+ * memoKey: SavedPlan hợp lệ ở kho chung .axio/plans/ ⇒ AUTO-HIT trước vòng LLM (0 LLM nếu all pass).
+ * requireExecution: fail-closed orchestrated — cấm kết thúc bằng text thuần khi 0 hành động PASS.
  */
 export async function runLoop(cfg) {
   const {
@@ -53,6 +46,7 @@ export async function runLoop(cfg) {
     maxTurns = DEFAULT_MAX_TURNS, maxPlanWakes = DEFAULT_MAX_PLAN_WAKES, maxDepth = DEFAULT_MAX_DEPTH,
     contextWindowTokens = 128_000, depth = 0, runRoot = cwd, runId = `run-${Date.now()}`,
     spawnImpl, systemPrompt = buildSystemPrompt({ cwd, maxTimeoutMs, mode: depth > 0 ? 'subloop' : 'direct' }),
+    memoKey = null, requireExecution = false,
   } = cfg
   if (!provider || typeof provider.complete !== 'function') throw new Error('runLoop cần provider có complete()')
   if (!ctxFs) throw new Error('runLoop cần ctxFs (ContextFs)')
@@ -66,6 +60,17 @@ export async function runLoop(cfg) {
     cwd, maxTimeoutMs, grantCheck, ctxFs, stats, depth, maxDepth, maxPlanWakes, turn, spawnImpl,
     meta: () => ({ turn, maxTurns, tokensUsed: stats.tokensUsed, costUsd: stats.costUsd, llmCalls: stats.llmCalls, skippedLlmCalls: stats.skippedLlmCalls, planHits: stats.planHits }),
   })
+  // Auto-hit (HarnessMM memoize): memoKey + SavedPlan 'passed' ⇒ chạy thẳng chuỗi bước tất định
+  // (depsFor(0) — trước LLM turn đầu); PASS ⇒ done với llmCalls=0; FAIL ⇒ wake payload cho LLM vá.
+  const saved = memoKey ? ctxFs.readPlan(memoKey) : null
+  if (saved?.status === 'passed' && Array.isArray(saved.steps)) {
+    const pre = await runPlanPrimitive({ planId: saved.planId, memoKey }, depsFor(0))
+    emit('tool.run_plan', { turn: 0, ok: pre.ok }); ctxFs.appendEvent('tool.run_plan', { turn: 0, ok: pre.ok, errorCode: pre.errorCode })
+    if (pre.ok) { ctxFs.writeState({ status: 'done', stats }); return { status: 'done', output: `memo-hit ${saved.planId}: ${pre.completedSteps.length} steps re-verified pass`, stats, refs: [], messages } }
+    if (pre.blocked) { ctxFs.writeState({ status: 'blocked', reason: pre.reason, stats }); return { status: 'blocked', reason: pre.reason, stats, refs: [], messages } }
+    messages.push({ role: 'user', content: `SavedPlan "${saved.planId}" re-verify FAIL tại step ${pre.failedStepId}:\n${pre.errorSlice ?? ''}\nHãy sửa nguyên nhân rồi gọi lại run_plan (memoKey: ${memoKey}).` })
+  }
+  let nudged = false; let verifiedActions = 0
   for (let turn = 1; turn <= maxTurns; turn++) {
     const pruned = ctxFs.pruneMessages(messages, { contextWindowTokens })
     const res = await provider.complete({ messages: pruned, tools: toolSchemas })
@@ -76,6 +81,13 @@ export async function runLoop(cfg) {
     ctxFs.appendEvent('loop.llm.turn', { turn, usage: res.usage })
     messages.push(res.assistantMessage ?? { role: 'assistant', content: res.text })
     if (!res.toolCalls?.length) {
+      // Fail-closed orchestrated: text suông khi chưa có exec ok / run_plan pass ⇒ nhắc ĐÚNG 1 lần
+      // (tính vào maxTurns); lần nữa vẫn text suông ⇒ blocked 'no-verified-execution'.
+      if (requireExecution && depth === 0 && verifiedActions === 0) {
+        if (!nudged) { nudged = true; messages.push({ role: 'user', content: 'Chưa có hành động thực thi nào được xác minh (chưa có exec ok hoặc run_plan pass). Hãy thực thi + kiểm chứng bằng công cụ trước khi kết luận.' }); continue }
+        ctxFs.writeState({ status: 'blocked', reason: 'no-verified-execution', stats })
+        return { status: 'blocked', reason: 'no-verified-execution', output: res.text, stats, refs: collectRefs(messages), messages }
+      }
       ctxFs.writeState({ status: 'done', stats })
       return { status: 'done', output: res.text, stats, refs: collectRefs(messages), messages }
     }
@@ -83,11 +95,9 @@ export async function runLoop(cfg) {
       const { id, name, args } = parseToolCall(call)
       const deps = depsFor(turn)
       let result
-      if (name === 'exec') {
-        result = await execPrimitive(args, deps)
-      } else if (name === 'run_plan' && depth < maxDepth) {
-        result = await runPlanPrimitive(args, deps)
-      } else if (name === 'subloop' && depth < maxDepth) {
+      if (name === 'exec') result = await execPrimitive(args, deps)
+      else if (name === 'run_plan' && depth < maxDepth) result = await runPlanPrimitive(args, deps)
+      else if (name === 'subloop' && depth < maxDepth) {
         const subFs = ContextFs.forRun(runRoot, `${runId}-sub-${turn}`)
         result = await subloopPrimitive(args, {
           ...deps,
@@ -96,9 +106,8 @@ export async function runLoop(cfg) {
             return { status: inner.status, output: inner.output, refs: inner.refs, artifactPath: subFs.runDir }
           },
         })
-      } else {
-        result = { ok: false, errorCode: 'tool-not-available', stderr: `tool '${name}' không khả dụng ở depth=${depth}`, _meta: deps.meta() }
-      }
+      } else result = { ok: false, errorCode: 'tool-not-available', stderr: `tool '${name}' không khả dụng ở depth=${depth}`, _meta: deps.meta() }
+      if (result.ok) verifiedActions += 1 // chỉ exec ok / run_plan pass trọn vẹn mới là hành động xác minh
       result._meta = { elapsedMs: 0, timeoutMs: 0, ...deps.meta(), ...result._meta } // hợp đồng: mọi tool result đủ 10 trường _meta
       emit(`tool.${name}`, { turn, ok: result.ok })
       ctxFs.appendEvent(`tool.${name}`, { turn, ok: result.ok, errorCode: result.errorCode })

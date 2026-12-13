@@ -4,15 +4,12 @@
 export class ProviderError extends Error {
   constructor(message, { status = null, body = '' } = {}) {
     super(message)
-    this.name = 'ProviderError'
-    this.status = status
-    this.body = body
+    this.name = 'ProviderError'; this.status = status; this.body = body
   }
 }
 
 /** Cost mặc định USD/1K token (override được qua tham số). */
 export const DEFAULT_COST_PER_1K_USD = { prompt: 0.0005, completion: 0.0015 }
-
 /** Chuẩn hóa usage của mọi provider OpenAI-compatible về cùng một shape + costUsd. */
 export function normalizeUsage(raw, costPer1k = DEFAULT_COST_PER_1K_USD) {
   const promptTokens = raw?.prompt_tokens ?? 0
@@ -21,7 +18,6 @@ export function normalizeUsage(raw, costPer1k = DEFAULT_COST_PER_1K_USD) {
   const costUsd = (promptTokens / 1000) * costPer1k.prompt + (completionTokens / 1000) * costPer1k.completion
   return { promptTokens, completionTokens, totalTokens, costUsd }
 }
-
 /**
  * Tạo provider gọi endpoint /chat/completions. fetchImpl có thể inject để test.
  * Trả về { text, assistantMessage, toolCalls, usage } đã chuẩn hóa.

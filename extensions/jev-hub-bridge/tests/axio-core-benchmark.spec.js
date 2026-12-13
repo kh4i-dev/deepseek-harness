@@ -147,13 +147,15 @@ describe('Pha 2 A/B Benchmark Full-Payload', () => {
         { toolCalls: [tc('c1', 'run_plan', { planId: 'bench-plan-orch', memoKey: 'bench-memo-orch', steps: realSteps() })], tokens: axioPrefix + 60 },
         { text: 'done lượt 2 (memo)', tokens: axioPrefix + 10 },
       ])
-      // Lượt 2 = resume/restart CÙNG runId ⇒ cùng runDir ⇒ readPlan(memoKey) hit SavedPlan đã pass ở lượt 1
-      const run2 = await engine.axioCore.execute(task2, { runId: 'run-bench-orch-1', cwd: orchWork, mode: 'orchestrated', stubProvider: provider3, spawnImpl: spawn })
+      // Lượt 2 = PRE-HIT (runId KHÁC lượt 1): memoKey trong spec ⇒ runLoop auto-hit SavedPlan kho
+      // chung .axio/plans/ TRƯỚC vòng LLM (llmCalls=0), re-verify tất định cả 4 bước trên worktree.
+      const run2 = await engine.axioCore.execute(task2, { runId: 'run-bench-orch-2', cwd: orchWork, mode: 'orchestrated', stubProvider: provider3, spawnImpl: spawn })
       expect(run2.ok).toBe(true)
-      expect(run2.stats.planHits).toBeGreaterThanOrEqual(1) // lượt 2 hit SavedPlan memo, không chạy lại step
-      const memoMsg = (run2.messages ?? []).filter((m) => m.role === 'tool').map((m) => JSON.parse(m.content)).find((r) => r.memoized === true)
-      expect(memoMsg).toBeTruthy()
-      expect(memoMsg.completedSteps).toEqual(['s1', 's2', 's3', 's4'])
+      expect(run2.stats.planHits).toBeGreaterThanOrEqual(1) // auto-hit SavedPlan ghi ở lượt 1
+      expect(run2.stats.llmCalls).toBe(0) // pre-hit: 0 lượt LLM
+      const events2 = store.eventsSince(0)
+      expect(events2.some((e) => e.type === 'axio.core.plan.memo.hit')).toBe(true)
+      expect(fs.existsSync(path.join(orchWork, 'app.js'))).toBe(true) // steps re-verified thật trên worktree
       const candidate2 = {
         run1: { fullStaticPrefixTokens: axioPrefix, toolCount: axioSchemas.length, llmCalls: run1.stats.llmCalls, skippedLlmCalls: run1.stats.skippedLlmCalls, totalTokens: run1.stats.tokensUsed, elapsedMs: run1.elapsedMs },
         run2: { fullStaticPrefixTokens: axioPrefix, toolCount: axioSchemas.length, llmCalls: run2.stats.llmCalls, skippedLlmCalls: run2.stats.skippedLlmCalls, totalTokens: run2.stats.tokensUsed, elapsedMs: run2.elapsedMs, planHits: run2.stats.planHits },

@@ -7,20 +7,17 @@ export const CHECK_TYPES = ['exit0', 'stdout_regex', 'cmd']
 export const DEFAULT_TIMEOUT_MS = 30_000
 export const MAX_SUMMARY_CHARS = 1500
 export const DEFAULT_SUBLOOP_MAX_TURNS = 6
-
 export const EXEC_SCHEMA = { type: 'function', function: { name: 'exec', description: 'Chạy lệnh shell cục bộ trong cwd. Model tự chọn timeoutMs (mặc định 30000, trần maxTimeoutMs).', parameters: { type: 'object', properties: { cmd: { type: 'string' }, timeoutMs: { type: 'integer', minimum: 1 } }, required: ['cmd'] } } }
-export const RUN_PLAN_SCHEMA = { type: 'function', function: { name: 'run_plan', description: 'Mảng bước tuyến tính phẳng (KHÔNG DSL rẽ nhánh, không ${var}). check exit0|stdout_regex|cmd. PASS chạy tiếp với 0 LLM call; FAIL đánh thức LLM (tối đa maxPlanWakes).', parameters: { type: 'object', properties: { planId: { type: 'string' }, memoKey: { type: 'string', description: 'SavedPlan đã pass — tái sử dụng không chạy lại' }, steps: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, cmd: { type: 'string' }, timeoutMs: { type: 'integer', minimum: 1 }, check: { type: 'object', properties: { type: { type: 'string', enum: CHECK_TYPES }, pattern: { type: 'string' }, verifyCmd: { type: 'string' } }, required: ['type'] } }, required: ['id', 'cmd', 'check'] } } }, required: ['planId', 'steps'] } } }
+export const RUN_PLAN_SCHEMA = { type: 'function', function: { name: 'run_plan', description: 'Mảng bước tuyến tính phẳng (KHÔNG DSL rẽ nhánh, không ${var}). check exit0|stdout_regex|cmd. PASS chạy tiếp với 0 LLM call; FAIL đánh thức LLM (tối đa maxPlanWakes). memoKey đã pass: nạp SavedPlan và re-verify tất định (không cần gửi lại steps).', parameters: { type: 'object', properties: { planId: { type: 'string' }, memoKey: { type: 'string', description: 'SavedPlan đã pass — tái sử dụng không chạy lại' }, steps: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, cmd: { type: 'string' }, timeoutMs: { type: 'integer', minimum: 1 }, check: { type: 'object', properties: { type: { type: 'string', enum: CHECK_TYPES }, pattern: { type: 'string' }, verifyCmd: { type: 'string' } }, required: ['type'] } }, required: ['id', 'cmd', 'check'] } } }, required: ['planId', 'steps'] } } }
 export const SUBLOOP_SCHEMA = { type: 'function', function: { name: 'subloop', description: `Phiên con sạch context (readonly), ≤6 turn, trả { summary ≤${MAX_SUMMARY_CHARS} ký tự, refs, artifactPath }. maxDepth=1: con không được gọi subloop.`, parameters: { type: 'object', properties: { goal: { type: 'string' }, mode: { type: 'string', enum: ['readonly'] }, maxTurns: { type: 'integer', minimum: 1, maximum: DEFAULT_SUBLOOP_MAX_TURNS } }, required: ['goal'] } } }
-
 export function activeToolSchemas() { return [EXEC_SCHEMA, RUN_PLAN_SCHEMA, SUBLOOP_SCHEMA] }
 export function execOnlySchemas() { return [EXEC_SCHEMA] }
 
 /** Validate biên timeoutMs fail-closed; lỗi in bằng String() để NaN/Infinity không thành null. */
 export function validateTimeoutMs(timeoutMs, maxTimeoutMs) {
   if (timeoutMs === undefined) return { ok: true, value: DEFAULT_TIMEOUT_MS }
-  if (typeof timeoutMs !== 'number' || !Number.isInteger(timeoutMs) || timeoutMs <= 0) {
+  if (typeof timeoutMs !== 'number' || !Number.isInteger(timeoutMs) || timeoutMs <= 0)
     return { ok: false, errorCode: 'invalid-timeout', message: `timeoutMs=${String(timeoutMs)} không hợp lệ (cần số nguyên dương)` }
-  }
   if (timeoutMs > maxTimeoutMs) return { ok: false, errorCode: 'timeout-over-cap', message: `timeoutMs=${timeoutMs} vượt trần maxTimeoutMs=${maxTimeoutMs}` }
   return { ok: true, value: timeoutMs }
 }
@@ -108,31 +105,31 @@ export function validatePlan(steps) {
 
 /**
  * run_plan (HarnessMM): steps tuyến tính qua execPrimitive. PASS ⇒ skippedLlmCalls++ (trừ bước đầu
- * của lượt nộp plan vì turn đó đã tốn LLM call), chạy tiếp không cần LLM. FAIL ⇒ lưu state, trả wake
- * payload; vượt maxPlanWakes ⇒ blocked. Replay: bỏ qua completedStepIds trong state.json.
- * Memo: memoKey trùng SavedPlan pass ⇒ planHits++, không chạy lại.
+ * của lượt nộp plan), chạy tiếp 0 LLM; FAIL ⇒ wake payload, vượt maxPlanWakes ⇒ blocked. Replay
+ * (crash): completedStepIds theo runId trong state.json. Memo: memoKey có SavedPlan 'passed' ở kho
+ * chung .axio/plans/ ⇒ AUTO-HIT: nạp steps đã kiểm chứng (model KHÔNG cần gửi lại steps), planHits++,
+ * re-verify tất định; all PASS ⇒ 0 LLM thừa; step FAIL ⇒ wake đúng node lỗi (LLM-on-exception).
+ * Auto-save: run_plan có memoKey PASS toàn bộ ⇒ tự ghi SavedPlan kèm steps (không phụ thuộc model).
  */
 export async function runPlanPrimitive(args, deps) {
   const meta = deps.meta()
   const planId = args?.planId
   const memoKey = args?.memoKey
-  const steps = args?.steps
   if (typeof planId !== 'string' || !planId) return { ok: false, errorCode: 'invalid-plan', stderr: 'planId bắt buộc là chuỗi', _meta: meta }
-  const planErr = validatePlan(steps)
-  if (planErr) return { ok: false, errorCode: 'invalid-plan', stderr: planErr, _meta: meta }
-  if (memoKey) {
-    const saved = deps.ctxFs.readPlan(memoKey)
-    if (saved && saved.planId === planId && saved.status === 'passed') {
-      deps.stats.planHits += 1
-      deps.ctxFs.appendEvent('plan.memo.hit', { planId, memoKey })
-      return { ok: true, memoized: true, completedSteps: saved.completedStepIds, _meta: { ...meta, planHits: deps.stats.planHits } }
-    }
+  // Memo lookup TRƯỚC validate steps: model gọi run_plan({memoKey}) không gửi steps vẫn hit.
+  const saved = memoKey ? deps.ctxFs.readPlan(memoKey) : null
+  const memoHit = !!(saved && saved.planId === planId && saved.status === 'passed' && Array.isArray(saved.steps))
+  const steps = memoHit ? saved.steps : args?.steps
+  if (memoHit) { deps.stats.planHits += 1; deps.ctxFs.appendEvent('plan.memo.hit', { planId, memoKey }) }
+  else {
+    const planErr = validatePlan(steps)
+    if (planErr) return { ok: false, errorCode: 'invalid-plan', stderr: planErr, _meta: meta }
   }
   const state = deps.ctxFs.readState()
   const completed = new Set(state.planId === planId ? state.completedStepIds ?? [] : [])
   let firstExecuted = true
   for (const step of steps) {
-    if (completed.has(step.id)) continue // replay idempotent
+    if (completed.has(step.id)) continue // replay idempotent (theo runId — không lặp side-effect)
     let res = await execPrimitive({ cmd: step.cmd, timeoutMs: step.timeoutMs }, deps)
     if (res.ok && step.check?.type === 'cmd') {
       const verify = await execPrimitive({ cmd: step.check.verifyCmd, timeoutMs: step.timeoutMs }, deps)
@@ -157,8 +154,9 @@ export async function runPlanPrimitive(args, deps) {
   }
   deps.ctxFs.writeState({ planId, memoKey, completedStepIds: [...completed], planWakes: deps.stats.planWakes })
   deps.ctxFs.appendEvent('plan.pass', { planId, steps: steps.length })
-  if (memoKey) deps.ctxFs.writePlan(memoKey, { planId, status: 'passed', completedStepIds: [...completed] })
-  return { ok: true, completedSteps: [...completed], _meta: meta }
+  // Auto-save tất định: PASS kèm memoKey ⇒ tự ghi SavedPlan (kèm steps) — điều kiện auto-hit runId khác.
+  if (memoKey) deps.ctxFs.writePlan(memoKey, { planId, status: 'passed', steps, completedStepIds: [...completed] })
+  return { ok: true, ...(memoHit && { memoized: true, planHits: deps.stats.planHits }), completedSteps: [...completed], _meta: meta }
 }
 
 /** subloop: maxDepth=1 — con gọi subloop bị reject fail-closed; cha nhận { summary ≤1500, refs, artifactPath }. */
