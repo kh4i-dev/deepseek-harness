@@ -27,8 +27,14 @@ test('route: focused/trivial → dsh-agent-loop', () => {
     goalId: 'axio-goal-t2',
     text: 'ghi ghi chú',
     parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: {} }],
-  }, { dshAvailable: true, dispatcherAvailable: true })
-  assert.equal(tasks[0].executor, 'dsh-agent-loop')
+  }, { dshAvailable: true, dispatcherAvailable: true, executorRegistry: { has: (id) => id === 'axio-core', get: (id) => (id === 'axio-core' ? { id, available: true } : null) } })
+  assert.equal(tasks[0].executor, 'axio-core')
+  const { tasks: rolled } = routeGoal({
+    goalId: 'axio-goal-t2b',
+    text: 'ghi ghi chú (rollback env)',
+    parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: {} }],
+  }, { dshAvailable: true, dispatcherAvailable: true, defaultExecutor: 'dsh-agent-loop' })
+  assert.equal(rolled[0].executor, 'dsh-agent-loop')
 })
 
 test('route: executor chọn nhưng hạ tầng không sống ⇒ KHÔNG fallback mù, task blocked', () => {

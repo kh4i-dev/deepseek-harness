@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { canTransition, goalVerdict, routeGoal, writeIdOf, projectTaskWorkspace } from './contract.js'
+import { canTransition, goalVerdict, resolveDefaultExecutor, routeGoal, writeIdOf, projectTaskWorkspace } from './contract.js'
 import { inspectWrite, sha256 } from './store.js'
 import { resolvePolicyConfig, checkTaskWrites, ROOT_KINDS, toLongPath } from './policy.js'
 import { WorkspaceAllocator, WorkspaceError, resolveWorkspaceMode, isGitRepository } from './workspace-allocator.js'
@@ -782,11 +782,19 @@ export class BridgeEngine {
     const env = {
       dshAvailable: Boolean(this.dsh && this.dsh.cliEntry),
       dispatcherAvailable: Boolean(this.dispatcher?.available === true),
+      // Pha 3a: availability của axio-core theo adapter thật (thiếu NIM key ⇒ không eligible).
+      axioCoreAvailable: Boolean(this.axioCore?.available === true),
       // G2: adapter bị operator disable ⇒ router từ chối với lý do đúng, không
       // fallback mù sang executor khác (cùng khuôn availability).
       disabledAdapters: new Set(ADAPTER_IDS.filter((id) => this.adapterDisabled(id))),
       executorRegistry: this.executors,
       ...(availableAgents !== undefined ? { availableAgents } : {}),
+    }
+    // Pha 3a rollback: AXIO_DEFAULT_EXECUTOR override executor mặc định của R2
+    // ('axio-core'). Giá trị lạ fail-closed ngay tại admission (fail-loud, không chờ rule R2).
+    const defaultExecutorRaw = this.env?.AXIO_DEFAULT_EXECUTOR ?? process.env.AXIO_DEFAULT_EXECUTOR
+    if (typeof defaultExecutorRaw === 'string' && defaultExecutorRaw.length > 0) {
+      env.defaultExecutor = resolveDefaultExecutor({ defaultExecutor: defaultExecutorRaw })
     }
     const { tasks, routeDecisions } = routeGoal({ goalId: id, text, parts }, env)
     const resolvedProjectDir = typeof projectDir === 'string' && projectDir.trim()

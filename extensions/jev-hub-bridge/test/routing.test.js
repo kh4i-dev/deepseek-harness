@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { decideRoute, routeGoal, verificationBlock } from '../src/routing/router.js'
+import { decideRoute, resolveDefaultExecutor, routeGoal, verificationBlock } from '../src/routing/router.js'
+
+/** ExecutorRegistry stub — cùng khuôn engine thật (available theo adapter). */
+function registryWith(availableIds) {
+  const reg = new Map(availableIds.map((id) => [id, { id, available: true }]))
+  return { has: (id) => reg.has(id), get: (id) => reg.get(id) ?? null }
+}
 
 test('R0 chooses axio-dispatcher with bridge-node verification source', () => {
   const decision = decideRoute(
@@ -15,9 +21,10 @@ test('R0 chooses axio-dispatcher with bridge-node verification source', () => {
 })
 
 test('toolNeeds mismatch blocks when allowFallback is false', () => {
+  // Rollback env defaultExecutor='dsh-agent-loop' (không có 'tool-loop') — mismatch phải chặn.
   const decision = decideRoute(
     { name: 't-missing-tool', complexity: 'focused', toolNeeds: ['tool-loop'], spec: {} },
-    { hubAvailable: true, dshAvailable: true, dispatcherAvailable: true },
+    { hubAvailable: true, dshAvailable: true, dispatcherAvailable: true, defaultExecutor: 'dsh-agent-loop' },
   )
   assert.equal(decision.chosen, null)
   assert.match(decision.reason, /toolSupport/)
@@ -43,28 +50,39 @@ test('controlled fallback activates only when allowFallback is true', () => {
 test('disabledAdapters blocks chosen executor when no fallback is allowed', () => {
   const decision = decideRoute(
     { name: 't-dis', complexity: 'focused', spec: {} },
-    { hubAvailable: true, dshAvailable: true, dispatcherAvailable: true, disabledAdapters: ['dsh-agent-loop'] },
+    { hubAvailable: true, dshAvailable: true, dispatcherAvailable: true, executorRegistry: registryWith(['axio-core']), disabledAdapters: ['axio-core'] },
   )
   assert.equal(decision.chosen, null)
   assert.match(decision.reason, /operator disable/)
-  assert.equal(decision.criteria.c8_availability, 'dsh-agent-loop:operator-disabled')
+  assert.equal(decision.criteria.c8_availability, 'axio-core:operator-disabled')
 })
 
 test('historicalStats applies only after >= 5 samples', () => {
   const few = decideRoute(
     { name: 't-hist-few', complexity: 'focused', spec: {} },
-    { dshAvailable: true, historicalStats: { 'dsh-agent-loop': { samples: 4, passRate: 0.5 } } },
+    { executorRegistry: registryWith(['axio-core']), historicalStats: { 'axio-core': { samples: 4, passRate: 0.5 } } },
   )
   assert.equal(few.criteria.c4_historicalSuccess, 'chua-du-mau')
 
   const enough = decideRoute(
     { name: 't-hist-ok', complexity: 'focused', spec: {} },
-    { dshAvailable: true, historicalStats: { 'dsh-agent-loop': { samples: 8, passRate: 0.875 } } },
+    { executorRegistry: registryWith(['axio-core']), historicalStats: { 'axio-core': { samples: 8, passRate: 0.875 } } },
   )
   assert.equal(enough.criteria.c4_historicalSuccess, 'passRate=0.88(n=8)')
 })
 
-test('routeGoal splits 2 independent subtasks to dsh-agent-loop and axio-dispatcher deterministically', () => {
+test('R2 mặc định axio-core; rollback env.defaultExecutor dsh-agent-loop; giá trị lạ fail-closed', () => {
+  const part = { name: 't-def', complexity: 'focused', spec: {} }
+  const envAxio = { hubAvailable: true, dshAvailable: true, dispatcherAvailable: true, executorRegistry: registryWith(['axio-core']) }
+  assert.equal(decideRoute(part, envAxio).chosen, 'axio-core')
+  assert.equal(decideRoute(part, { ...envAxio, defaultExecutor: 'dsh-agent-loop' }).chosen, 'dsh-agent-loop')
+  assert.equal(resolveDefaultExecutor(), 'axio-core')
+  assert.equal(resolveDefaultExecutor({ defaultExecutor: 'dsh-agent-loop' }), 'dsh-agent-loop')
+  assert.throws(() => resolveDefaultExecutor({ defaultExecutor: 'unknown-x' }), /không hợp lệ/)
+  assert.throws(() => decideRoute(part, { ...envAxio, defaultExecutor: 'unknown-x' }), /không hợp lệ/)
+})
+
+test('routeGoal splits 2 independent subtasks to axio-core (default) and axio-dispatcher deterministically', () => {
   const goal = {
     goalId: 'g-route-2',
     text: 'two independent subtasks',
@@ -73,10 +91,10 @@ test('routeGoal splits 2 independent subtasks to dsh-agent-loop and axio-dispatc
       { name: 'disp-sub', kind: 'model', complexity: 'focused', spec: { dispatcher: true, writes: ['b.txt'] } },
     ],
   }
-  const env = { hubAvailable: false, dshAvailable: true, dispatcherAvailable: true }
+  const env = { hubAvailable: false, dshAvailable: true, dispatcherAvailable: true, executorRegistry: registryWith(['axio-core']) }
   const first = routeGoal(goal, env)
   const second = routeGoal(goal, env)
-  assert.equal(first.tasks[0].executor, 'dsh-agent-loop')
+  assert.equal(first.tasks[0].executor, 'axio-core')
   assert.equal(first.tasks[1].executor, 'axio-dispatcher')
   assert.deepEqual(
     first.routeDecisions.map(({ ruleId, chosen, criteria, verification }) => ({ ruleId, chosen, criteria, verification })),

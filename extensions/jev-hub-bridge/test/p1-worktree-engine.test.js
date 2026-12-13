@@ -123,7 +123,7 @@ test('(a) 3 parallel dsh-agent-loop tasks run in 3 isolated worktrees, 0 out-of-
       parts: [1, 2, 3].map((i) => ({
         name: `worker-${i}`,
         kind: 'single-file-write',
-        complexity: 'focused',
+        complexity: 'focused', preferredAgent: 'dsh-agent-loop',
         spec: {
           writes: [{ path: `out-${i}.md`, content: `isolated content ${i}` }],
           verifyChecks: [{ type: 'contains', path: `out-${i}.md`, text: `isolated content ${i}` }],
@@ -228,7 +228,7 @@ test('(b) crash/restart preserves worktree for running/interrupted task, re-veri
     parts: [{
       name: 'note',
       kind: 'single-file-write',
-      complexity: 'focused',
+      complexity: 'focused', preferredAgent: 'dsh-agent-loop',
       spec: {
         writes: [{ path: 'crash-resume.md', content: 'persisted before crash' }],
         verifyChecks: [{ type: 'contains', path: 'crash-resume.md', text: 'persisted before crash' }],
@@ -302,7 +302,7 @@ test('(c) out-of-scope write in worktree A isolates quarantine to task A and doe
       parts: [{
         name: 'a',
         kind: 'single-file-write',
-        complexity: 'focused',
+        complexity: 'focused', preferredAgent: 'dsh-agent-loop',
         spec: {
           writes: [{ path: 'task-a.md', content: 'content A' }],
           verifyChecks: [{ type: 'contains', path: 'task-a.md', text: 'content A' }],
@@ -322,7 +322,7 @@ test('(c) out-of-scope write in worktree A isolates quarantine to task A and doe
       parts: [{
         name: 'b',
         kind: 'single-file-write',
-        complexity: 'focused',
+        complexity: 'focused', preferredAgent: 'dsh-agent-loop',
         spec: {
           writes: [{ path: 'task-b.md', content: 'content B' }],
           verifyChecks: [{ type: 'contains', path: 'task-b.md', text: 'content B' }],
@@ -375,7 +375,7 @@ test('(d) non-git repo in worktree mode fails loud with WORKSPACE_NOT_GIT', asyn
     parts: [{
       name: 'note',
       kind: 'single-file-write',
-      complexity: 'focused',
+      complexity: 'focused', preferredAgent: 'dsh-agent-loop',
       spec: { writes: [{ path: 'x.md', content: 'x' }] },
     }],
   })

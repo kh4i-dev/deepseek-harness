@@ -32,7 +32,9 @@ function fixture(tokenBudget, dshCapability) {
   })
   const accepted = engine.acceptGoal({
     goalId: 'budget-goal', text: 'budget enforcement',
-    parts: [{ name: 'a', complexity: 'focused', tokenBudget, spec: { writes: [] } }],
+    // Budget suite nhắm hành vi dsh-agent-loop cụ thể — neo tường minh qua preferredAgent
+    // (Pha 3a lật default R2 sang axio-core, không phụ thuộc mặc định).
+    parts: [{ name: 'a', complexity: 'focused', preferredAgent: 'dsh-agent-loop', tokenBudget, spec: { writes: [] } }],
   })
   return { root, store, dsh, engine, task: accepted.tasks[0] }
 }

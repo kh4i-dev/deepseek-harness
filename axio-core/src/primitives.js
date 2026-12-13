@@ -1,5 +1,4 @@
-// axio-core primitives: ĐÚNG 3 tool — exec, run_plan, subloop.
-// Không tool đọc/ghi/tìm file rời: đọc và lọc dữ liệu giao cho exec qua rg/sed.
+// axio-core primitives: ĐÚNG 3 tool — exec, run_plan, subloop; không tool đọc/ghi rời (dùng exec + rg/sed).
 import { spawn } from 'node:child_process'
 import { ContextFs, SPILL_THRESHOLD_BYTES } from './context-fs.js'
 
@@ -12,7 +11,6 @@ export const RUN_PLAN_SCHEMA = { type: 'function', function: { name: 'run_plan',
 export const SUBLOOP_SCHEMA = { type: 'function', function: { name: 'subloop', description: `Phiên con sạch context (readonly), ≤6 turn, trả { summary ≤${MAX_SUMMARY_CHARS} ký tự, refs, artifactPath }. maxDepth=1: con không được gọi subloop.`, parameters: { type: 'object', properties: { goal: { type: 'string' }, mode: { type: 'string', enum: ['readonly'] }, maxTurns: { type: 'integer', minimum: 1, maximum: DEFAULT_SUBLOOP_MAX_TURNS } }, required: ['goal'] } } }
 export function activeToolSchemas() { return [EXEC_SCHEMA, RUN_PLAN_SCHEMA, SUBLOOP_SCHEMA] }
 export function execOnlySchemas() { return [EXEC_SCHEMA] }
-
 /** Validate biên timeoutMs fail-closed; lỗi in bằng String() để NaN/Infinity không thành null. */
 export function validateTimeoutMs(timeoutMs, maxTimeoutMs) {
   if (timeoutMs === undefined) return { ok: true, value: DEFAULT_TIMEOUT_MS }
@@ -21,7 +19,6 @@ export function validateTimeoutMs(timeoutMs, maxTimeoutMs) {
   if (timeoutMs > maxTimeoutMs) return { ok: false, errorCode: 'timeout-over-cap', message: `timeoutMs=${timeoutMs} vượt trần maxTimeoutMs=${maxTimeoutMs}` }
   return { ok: true, value: timeoutMs }
 }
-
 function killProcessTree(child) {
   try {
     if (process.platform === 'win32') spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
@@ -30,7 +27,6 @@ function killProcessTree(child) {
     try { child.kill('SIGKILL') } catch (fallbackErr) { /* pid đã thoát — không còn process mồ côi */ }
   }
 }
-
 /** Chạy shell với hard timeout; clearTimeout ở mọi nhánh close/error ⇒ 0 timer treo. */
 export function runShell(cmd, timeoutMs, { spawnImpl = spawn, cwd } = {}) {
   return new Promise((resolve) => {
@@ -45,7 +41,6 @@ export function runShell(cmd, timeoutMs, { spawnImpl = spawn, cwd } = {}) {
     child.on('close', (code) => { clearTimeout(timer); resolve({ exitCode: code, stdout, stderr, timedOut, pid: child.pid }) })
   })
 }
-
 /** exec: validate biên TRƯỚC spawn và TRƯỚC grant (fail-closed); stdout >4KB spill ra artifacts/. */
 export async function execPrimitive(args, deps) {
   const baseMeta = deps.meta()
@@ -83,8 +78,7 @@ export async function execPrimitive(args, deps) {
 function checkStep(step, res) {
   const c = step.check ?? {}
   if (c.type === 'exit0') return res.ok && res.exitCode === 0
-  if (c.type === 'stdout_regex') return typeof c.pattern === 'string' && (new RegExp(c.pattern).test(res.stdout) || new RegExp(c.pattern).test(res.stderr))
-  return false
+  return c.type === 'stdout_regex' && typeof c.pattern === 'string' && (new RegExp(c.pattern).test(res.stdout) || new RegExp(c.pattern).test(res.stderr))
 }
 
 export function validatePlan(steps) {

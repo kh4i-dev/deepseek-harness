@@ -48,7 +48,7 @@ function git(dir, args) {
   return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 }
 
-function seed(homeName, { executor = AXIO_CORE_EXECUTOR_ID, spec = {} } = {}) {
+function seed(homeName, { executor = AXIO_CORE_EXECUTOR_ID, spec = {}, engineEnv = {} } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), homeName))
   cleanup.push(home)
   const repo = path.join(home, 'repo')
@@ -71,11 +71,11 @@ function seed(homeName, { executor = AXIO_CORE_EXECUTOR_ID, spec = {} } = {}) {
   }
   const engine = new BridgeEngine({
     store,
-    dshExecutor: { isAlive: () => false, dispose() {} },
+    dshExecutor: { isAlive: () => false, dispose() {}, cliEntry: 'dsh.mjs' },
     dispatcherExecutor: { available: true, async execute() { return { ok: true, stoppedBy: 'final', usedTokens: 1, turns: 1, toolCalls: 0, receipts: [] } } },
     dirs: { workRoot: path.join(home, 'work'), dshWork: repo },
     workspaceMode: 'worktree',
-    env: { AXIO_TASK_LEASE_TTL_MS: '600' },
+    env: { AXIO_TASK_LEASE_TTL_MS: '600', ...engineEnv },
     log: () => {},
     maxWorkers: 1,
   })
@@ -361,6 +361,118 @@ describe('Pha 2 axio-core adapter — 6 kịch bản', () => {
       const events = store.eventsSince(0)
       expect(events.some((e) => e.type === 'axio.core.plan.step.pass')).toBe(false)
       expect(engine.timers.length).toBe(0)
+    } finally {
+      await engine.stop?.()
+      store.close?.()
+    }
+  })
+
+  it('9. Pha 3a default executor: acceptGoal KHÔNG chỉ định executor ⇒ axio-core, dispatch E2E giữ R5 heartbeat + parity B1/B2', { timeout: 60_000 }, async () => {
+    const { store, engine, goalId } = seed('axio-p3a-default-')
+    try {
+      // Chặn dispatch nền (scheduleReady) để kiểm soát: acceptGoal chỉ ROUTE, dispatch thủ công.
+      engine.pauseDispatch({ reason: 'test: default-executor routing only' })
+      engine.axioCore = createAxioCoreAdapter({ engine, provider: { model: 'placeholder' }, env: {} })
+      const accepted = engine.acceptGoal({
+        goalId: 'axio-goal-p3a',
+        text: 'default executor smoke',
+        parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: {} }],
+      })
+      const routed = accepted.tasks[0]
+      expect(routed.executor).toBe('axio-core') // string — B1: 0 React #31
+      expect(typeof routed.executor).toBe('string')
+      // Dispatch E2E thật trên task vừa route (provider stub: run_plan + sleep cho heartbeat R5)
+      const provider = stubProvider([
+        { toolCalls: [tc('c1', 'run_plan', { planId: 'p-def', memoKey: 'k-p3a', steps: [
+          { id: 's1', cmd: APPEND('x'), check: { type: 'exit0' } },
+          { id: 's2', cmd: SLEEP_STEP(700), check: { type: 'exit0' } },
+        ] })] },
+        { text: 'hoàn tất' },
+      ])
+      engine.axioCore = createAxioCoreAdapter({ engine, provider, env: {} })
+      engine.verifyTask = async (t) => { engine.setTask(t, 'done', 'axio-core done (test)') }
+      const task = store.getTask(routed.taskId)
+      task.status = 'accepted'
+      engine.setTask(task, 'running', 'test')
+      task.attempts = 1
+      task.lease = { owner: store.state.instanceId, pid: process.pid, acquiredAt: Date.now(), expiresAt: Date.now() + engine.taskLeaseTtlMs, heartbeatAt: new Date().toISOString() }
+      store.upsertTask(task)
+      const origExpiresAt = task.lease.expiresAt
+      engine.ensureTaskWorkspace(task)
+      await engine.dispatchAxioCore(task)
+      const events = store.eventsSince(0)
+      expect(events.some((e) => e.type === 'axio.task.lease.heartbeat')).toBe(true) // R5 giữ nguyên
+      expect(events.some((e) => e.type === 'axio.core.plan.step.pass')).toBe(true)
+      expect(events.some((e) => e.type === 'axio.dispatcher.run' && e.payload?.executor === 'axio-core')).toBe(true)
+      expect(task.status).toBe('done')
+      expect(task.lease.expiresAt).toBeGreaterThan(origExpiresAt)
+      // Projection parity: apps executor id string; journal 'axio.task.accepted' ghi executor default
+      // (Lưu ý: task từ acceptGoal không có axio.task.planned ⇒ không có trong board.replay — gap
+      // replay pre-existing của acceptGoal, ngoài phạm vi Pha 3a.)
+      const projection = buildOrchestrationProjection(store.eventsSince(0))
+      const apps = buildAppsView(projection, store.eventsSince(0))
+      const axioApp = apps.executors.find((a) => a.id === 'axio-core')
+      expect(typeof axioApp?.id).toBe('string')
+      expect(events.some((e) => e.type === 'axio.task.accepted' && e.payload?.executor === 'axio-core')).toBe(true)
+      expect(engine.timers.length).toBe(0)
+    } finally {
+      await engine.stop?.()
+      store.close?.()
+    }
+  })
+
+  it('10. Pha 3a rollback: AXIO_DEFAULT_EXECUTOR=dsh-agent-loop ⇒ route về luồng cũ', { timeout: 30_000 }, async () => {
+    const { engine } = seed('axio-p3a-rollback-env-', { engineEnv: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' } })
+    try {
+      engine.pauseDispatch({ reason: 'test: rollback routing only' })
+      const accepted = engine.acceptGoal({
+        goalId: 'axio-goal-p3a-rollback',
+        text: 'rollback smoke',
+        parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: {} }],
+      })
+      expect(accepted.tasks[0].executor).toBe('dsh-agent-loop')
+    } finally {
+      await engine.stop?.()
+      engine.store?.close?.()
+    }
+  })
+
+  it('11. Pha 3a fail-closed: AXIO_DEFAULT_EXECUTOR giá trị lạ ⇒ admission throw rõ lý do', { timeout: 30_000 }, async () => {
+    const { engine } = seed('axio-p3a-badenv-', { engineEnv: { AXIO_DEFAULT_EXECUTOR: 'mystery-x' } })
+    try {
+      expect(() => engine.acceptGoal({
+        goalId: 'axio-goal-p3a-bad',
+        text: 'bad env',
+        parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: {} }],
+      })).toThrow(/không hợp lệ/)
+    } finally {
+      await engine.stop?.()
+      engine.store?.close?.()
+    }
+  })
+
+  it('12. Pha 3a provider timeout fail-closed: orchestrated ⇒ task blocked provider-timeout, 0 timer, worktree quarantine', { timeout: 30_000 }, async () => {
+    const { store, engine, taskId } = seed('axio-p3a-ptime-', { spec: { axioMode: 'orchestrated' } })
+    try {
+      const provider = stubProvider([])
+      provider.complete = async () => {
+        const e = new Error('provider request timeout sau 150ms')
+        e.code = 'provider-timeout'
+        e.requestTimeoutMs = 150
+        e.elapsedMs = 152
+        throw e
+      }
+      engine.axioCore = createAxioCoreAdapter({ engine, provider, env: {} })
+      const task = runningTask(engine, store, taskId)
+      const workDir = engine.ensureTaskWorkspace(task)
+      const timersBefore = engine.timers.length
+      await engine.dispatchAxioCore(task)
+      expect(task.status).toBe('blocked')
+      expect(task.statusReason).toContain('provider-timeout')
+      expect(task.dispatcher?.axioCore).toBeNull() // run.stats null khi executor-error path
+      expect(task.workspaceQuarantined).toBe(true) // worktree giữ nguyên điều tra
+      expect(fs.existsSync(workDir)).toBe(true)
+      expect(engine.timers.length).toBe(timersBefore) // 0 timer leak
     } finally {
       await engine.stop?.()
       store.close?.()

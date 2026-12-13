@@ -12,8 +12,10 @@
 
 export {
   BYOA_EXECUTORS,
+  DEFAULT_EXECUTOR_ID,
   EXECUTORS,
   ROUTE_RULES,
+  resolveDefaultExecutor,
   routeCriteria,
   preferredAgentOf,
   verificationBlock,

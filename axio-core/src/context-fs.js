@@ -13,7 +13,6 @@ export const CHARS_PER_TOKEN = 4
 export function estimateTokens(text, charsPerToken = CHARS_PER_TOKEN) {
   return Math.ceil(String(text).length / charsPerToken)
 }
-
 export class ContextFs {
   constructor(runDir, plansRoot = join(runDir, 'plans')) {
     this.runDir = runDir

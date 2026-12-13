@@ -74,6 +74,20 @@ export const EXECUTORS = {
   },
 }
 
+/**
+ * Executor mặc định cho rule R2 (task không chỉ định executor tường minh). Pha 3a: lật mặc định
+ * sang 'axio-core'; rollback 2 lớp — (1) preferredAgent/spec tường minh 'dsh-agent-loop' vẫn đi
+ * luồng cũ, (2) env.defaultExecutor (từ AXIO_DEFAULT_EXECUTOR) override. Giá trị lạ fail-closed.
+ */
+export const DEFAULT_EXECUTOR_ID = 'axio-core'
+export function resolveDefaultExecutor(env = {}) {
+  const id = env?.defaultExecutor ?? DEFAULT_EXECUTOR_ID
+  if (id !== 'axio-core' && id !== 'dsh-agent-loop') {
+    throw new Error(`default executor không hợp lệ: ${JSON.stringify(id)} (chỉ 'axio-core' | 'dsh-agent-loop' qua AXIO_DEFAULT_EXECUTOR)`)
+  }
+  return id
+}
+
 /** 8 tiêu chí routing (ADAPTIVE_ROUTING §2) — dữ liệu cho MỘT quyết định route. */
 export function routeCriteria(input) {
   return {
@@ -130,17 +144,23 @@ function isAgentAvailable(id, env) {
     if (env?.dispatcherAvailable === true) return fromMap !== false
     return fromMap === true
   }
+  if (id === 'axio-core') {
+    if (env?.axioCoreAvailable === false) return false
+    if (fromMap !== undefined) {
+      if (fromMap !== true) return false
+      if (registryHasAvailable(env, id)) return true
+      return false
+    }
+    if (env?.axioCoreAvailable === true) return true
+  }
+  return registryHasAvailable(env, id)
+}
+
+function registryHasAvailable(env, id) {
   const registry = env?.executorRegistry ?? null
   const regAdapter = typeof registry?.get === 'function' ? registry.get(id) : null
   const regHas = typeof registry?.has === 'function' ? registry.has(id) : Boolean(regAdapter)
-  if (fromMap !== undefined) {
-    if (fromMap !== true) return false
-    if (registry && (!regHas || regAdapter?.available === false)) return false
-    return true
-  }
-  if (registry) {
-    return Boolean(regHas) && regAdapter?.available !== false
-  }
+  if (registry) return Boolean(regHas) && regAdapter?.available !== false
   return false
 }
 
@@ -171,8 +191,9 @@ export const ROUTE_RULES = [
   {
     id: 'R2-single-file-write',
     when: (part) => part.complexity === 'trivial' || part.complexity === 'focused',
-    executor: 'dsh-agent-loop',
-    reason: 'một artifact đơn, latency thấp, CLI đủ ⇒ DSH agent-loop',
+    executor: null,
+    resolveExecutor: (part, env) => resolveDefaultExecutor(env),
+    reason: 'một artifact đơn, latency thấp ⇒ axio-core mặc định (rollback: AXIO_DEFAULT_EXECUTOR=dsh-agent-loop hoặc preferredAgent tường minh)',
   },
 ]
 
@@ -200,6 +221,9 @@ function unavailableReason(executorId, isDisabled, isPreferred = false) {
   if (executorId === 'axio-dispatcher') {
     return 'axio-dispatcher được chọn theo rule nhưng không có model thật (thiếu NIM key) ⇒ KHÔNG fallback mù, task blocked'
   }
+  if (executorId === 'axio-core') {
+    return 'axio-core được chọn theo rule nhưng adapter không khả dụng (thiếu NIM key) ⇒ KHÔNG fallback mù, task blocked'
+  }
   if (isPreferred) {
     return `${executorId} được yêu cầu qua preferredAgent nhưng agent không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked`
   }
@@ -213,6 +237,7 @@ function availabilityLabel(executorId, env, disabledAdapters) {
   if (disabledAdapters.has(executorId)) return `${executorId}:operator-disabled`
   if (executorId === 'dsh-agent-loop') return env.dshAvailable === true ? 'dsh-ok' : 'dsh-unavailable'
   if (executorId === 'axio-dispatcher') return env.dispatcherAvailable === true ? 'dispatcher-ok' : 'dispatcher-unavailable'
+  if (executorId === 'axio-core') return env.axioCoreAvailable === true ? 'axio-core-ok' : 'axio-core-unavailable'
   return isAgentAvailable(executorId, env) ? `${executorId}-ok` : `${executorId}-unavailable`
 }
 
@@ -301,7 +326,7 @@ export function decideRoute(part, env = {}) {
   const rule = ROUTE_RULES.find((r) => {
     try { return r.when(part) === true } catch { return false }
   })
-  const primary = typeof rule?.resolveExecutor === 'function' ? rule.resolveExecutor(part) : (rule?.executor ?? null)
+  const primary = typeof rule?.resolveExecutor === 'function' ? rule.resolveExecutor(part, env) : (rule?.executor ?? null)
   const isPreferred = rule?.id === 'R-preferred-agent' && primary !== null
   let chosen = primary
   let reason = rule?.reason ?? 'khong rule khop'

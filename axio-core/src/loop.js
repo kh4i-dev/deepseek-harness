@@ -74,9 +74,7 @@ export async function runLoop(cfg) {
   for (let turn = 1; turn <= maxTurns; turn++) {
     const pruned = ctxFs.pruneMessages(messages, { contextWindowTokens })
     const res = await provider.complete({ messages: pruned, tools: toolSchemas })
-    stats.llmCalls += 1
-    stats.tokensUsed += res.usage?.totalTokens ?? res.usage?.total_tokens ?? 0
-    stats.costUsd += res.usage?.costUsd ?? 0
+    stats.llmCalls += 1; stats.tokensUsed += res.usage?.totalTokens ?? res.usage?.total_tokens ?? 0; stats.costUsd += res.usage?.costUsd ?? 0
     emit('loop.llm.turn', { turn, usage: res.usage })
     ctxFs.appendEvent('loop.llm.turn', { turn, usage: res.usage })
     messages.push(res.assistantMessage ?? { role: 'assistant', content: res.text })

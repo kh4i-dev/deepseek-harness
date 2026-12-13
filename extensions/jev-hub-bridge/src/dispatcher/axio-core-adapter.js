@@ -107,7 +107,9 @@ export function createAxioCoreAdapter({ engine, provider = null, env = process.e
           stats: res.stats, output: res.output ?? null, messages: res.messages ?? null, elapsedMs: Date.now() - t0, runId, mode, planId,
         }
       } catch (error) {
-        return { ok: false, stoppedBy: 'executor-error', error: String(error?.message ?? error).slice(0, 300), stats: null, elapsedMs: Date.now() - t0, runId, mode, planId }
+        // Provider timeout fail-closed: stoppedBy 'provider-timeout' (engine blocked, không retry mù).
+        const isTimeout = error?.code === 'provider-timeout'
+        return { ok: false, stoppedBy: isTimeout ? 'provider-timeout' : 'executor-error', error: String(error?.message ?? error).slice(0, 300), ...(isTimeout ? { requestTimeoutMs: error.requestTimeoutMs, providerElapsedMs: error.elapsedMs } : {}), stats: null, elapsedMs: Date.now() - t0, runId, mode, planId }
       } finally {
         if (hbTimer) {
           clearInterval(hbTimer)

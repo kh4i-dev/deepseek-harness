@@ -77,7 +77,7 @@ test('G3-1: crash mid-dispatch with written artifact recovers via Rust Sidecar w
     parts: [{
       name: 'note',
       kind: 'cli-write',
-      complexity: 'focused',
+      complexity: 'focused', preferredAgent: 'dsh-agent-loop',
       spec: {
         writes: [{ path: 'g3-note.md', content: 'recovered-artifact-ok' }],
         verifyChecks: [{ type: 'contains', path: 'g3-note.md', text: 'recovered-artifact-ok' }],
@@ -161,7 +161,7 @@ test('G3-2: torn tail after crash is dropped cleanly and duplicate goalId admiss
   engine1.acceptGoal({
     goalId: 'g3-torn-id',
     text: 'torn tail dedupe',
-    parts: [{ name: 'n', complexity: 'focused', spec: { writes: [] } }],
+    parts: [{ name: 'n', complexity: 'focused', preferredAgent: 'dsh-agent-loop', spec: { writes: [] } }],
   })
   const headBeforeCrash = store.eventSeq
   await engine1.stop()
@@ -189,7 +189,7 @@ test('G3-2: torn tail after crash is dropped cleanly and duplicate goalId admiss
   const dup = engine2.acceptGoal({
     goalId: 'g3-torn-id',
     text: 'torn tail dedupe',
-    parts: [{ name: 'n', complexity: 'focused', spec: { writes: [] } }],
+    parts: [{ name: 'n', complexity: 'focused', preferredAgent: 'dsh-agent-loop', spec: { writes: [] } }],
   })
   assert.equal(dup.duplicate, true)
   assert.equal(spawns, 1, 'duplicate admission after restart must not spawn again')
@@ -237,7 +237,7 @@ test('G3-3: evidence-before-completion rejects worker exit 0 when undeclared fil
     text: 'reject undeclared writes',
     parts: [{
       name: 'w',
-      complexity: 'focused',
+      complexity: 'focused', preferredAgent: 'dsh-agent-loop',
       maxAttempts: 1,
       spec: {
         maxReviewerRepairs: 0,
