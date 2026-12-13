@@ -1,5 +1,4 @@
-// axio-core loop: vòng lặp turn thuần. Mọi dependency qua tham số cfg —
-// không event-bus, không plugin-registry. Journal chỉ là hàm emit/journalEmit do caller bơm vào.
+// axio-core loop: vòng lặp turn thuần — mọi dependency qua tham số cfg, không event-bus/plugin-registry.
 import { ContextFs } from './context-fs.js'
 import { activeToolSchemas, execOnlySchemas, execPrimitive, runPlanPrimitive, subloopPrimitive } from './primitives.js'
 
@@ -7,7 +6,6 @@ export const DEFAULT_MAX_TURNS = 25
 export const DEFAULT_MAX_PLAN_WAKES = 3
 export const DEFAULT_MAX_DEPTH = 1
 export const DEFAULT_MAX_TIMEOUT_MS = 300_000
-
 /** System prompt cố định ~200 từ: môi trường + đúng 3 primitive + đọc artifact bằng rg/sed + nghiệm thu. */
 export function buildSystemPrompt({ cwd, maxTimeoutMs, mode = 'direct' }) {
   return [
@@ -46,7 +44,7 @@ export async function runLoop(cfg) {
     maxTurns = DEFAULT_MAX_TURNS, maxPlanWakes = DEFAULT_MAX_PLAN_WAKES, maxDepth = DEFAULT_MAX_DEPTH,
     contextWindowTokens = 128_000, depth = 0, runRoot = cwd, runId = `run-${Date.now()}`,
     spawnImpl, systemPrompt = buildSystemPrompt({ cwd, maxTimeoutMs, mode: depth > 0 ? 'subloop' : 'direct' }),
-    memoKey = null, requireExecution = false,
+    memoKey = null, requireExecution = false, signal = null,
   } = cfg
   if (!provider || typeof provider.complete !== 'function') throw new Error('runLoop cần provider có complete()')
   if (!ctxFs) throw new Error('runLoop cần ctxFs (ContextFs)')
@@ -57,11 +55,11 @@ export async function runLoop(cfg) {
   ]
   const toolSchemas = depth >= maxDepth ? execOnlySchemas() : activeToolSchemas()
   const depsFor = (turn) => ({
-    cwd, maxTimeoutMs, grantCheck, ctxFs, stats, depth, maxDepth, maxPlanWakes, turn, spawnImpl,
+    cwd, maxTimeoutMs, grantCheck, ctxFs, stats, depth, maxDepth, maxPlanWakes, turn, spawnImpl, memoKey,
     meta: () => ({ turn, maxTurns, tokensUsed: stats.tokensUsed, costUsd: stats.costUsd, llmCalls: stats.llmCalls, skippedLlmCalls: stats.skippedLlmCalls, planHits: stats.planHits }),
   })
-  // Auto-hit (HarnessMM memoize): memoKey + SavedPlan 'passed' ⇒ chạy thẳng chuỗi bước tất định
-  // (depsFor(0) — trước LLM turn đầu); PASS ⇒ done với llmCalls=0; FAIL ⇒ wake payload cho LLM vá.
+  // Auto-hit (HarnessMM memoize): memoKey + SavedPlan 'passed' ⇒ chạy thẳng tất định (depsFor(0)),
+  // PASS ⇒ done llmCalls=0; FAIL ⇒ wake payload cho LLM vá.
   const saved = memoKey ? ctxFs.readPlan(memoKey) : null
   if (saved?.status === 'passed' && Array.isArray(saved.steps)) {
     const pre = await runPlanPrimitive({ planId: saved.planId, memoKey }, depsFor(0))
@@ -71,7 +69,10 @@ export async function runLoop(cfg) {
     messages.push({ role: 'user', content: `SavedPlan "${saved.planId}" re-verify FAIL tại step ${pre.failedStepId}:\n${pre.errorSlice ?? ''}\nHãy sửa nguyên nhân rồi gọi lại run_plan (memoKey: ${memoKey}).` })
   }
   let nudged = false; let verifiedActions = 0
+  // Cancel (Pha 3b runtime): signal abort ⇒ blocked 'cancelled' ở biên turn/tool-call kế.
+  const cancelled = () => { if (!signal?.aborted) return null; ctxFs.writeState({ status: 'blocked', reason: 'cancelled', stats }); return { status: 'blocked', reason: 'cancelled', stats, refs: collectRefs(messages), messages } }
   for (let turn = 1; turn <= maxTurns; turn++) {
+    const stop = cancelled(); if (stop) return stop
     const pruned = ctxFs.pruneMessages(messages, { contextWindowTokens })
     const res = await provider.complete({ messages: pruned, tools: toolSchemas })
     stats.llmCalls += 1; stats.tokensUsed += res.usage?.totalTokens ?? res.usage?.total_tokens ?? 0; stats.costUsd += res.usage?.costUsd ?? 0
@@ -79,8 +80,8 @@ export async function runLoop(cfg) {
     ctxFs.appendEvent('loop.llm.turn', { turn, usage: res.usage })
     messages.push(res.assistantMessage ?? { role: 'assistant', content: res.text })
     if (!res.toolCalls?.length) {
-      // Fail-closed orchestrated: text suông khi chưa có exec ok / run_plan pass ⇒ nhắc ĐÚNG 1 lần
-      // (tính vào maxTurns); lần nữa vẫn text suông ⇒ blocked 'no-verified-execution'.
+      // Fail-closed orchestrated: text suông khi 0 exec ok/run_plan pass ⇒ nhắc ĐÚNG 1 lần (tính
+      // vào maxTurns); lần nữa vẫn text suông ⇒ blocked 'no-verified-execution'.
       if (requireExecution && depth === 0 && verifiedActions === 0) {
         if (!nudged) { nudged = true; messages.push({ role: 'user', content: 'Chưa có hành động thực thi nào được xác minh (chưa có exec ok hoặc run_plan pass). Hãy thực thi + kiểm chứng bằng công cụ trước khi kết luận.' }); continue }
         ctxFs.writeState({ status: 'blocked', reason: 'no-verified-execution', stats })
@@ -90,6 +91,7 @@ export async function runLoop(cfg) {
       return { status: 'done', output: res.text, stats, refs: collectRefs(messages), messages }
     }
     for (const call of res.toolCalls) {
+      const stop = cancelled(); if (stop) return stop
       const { id, name, args } = parseToolCall(call)
       const deps = depsFor(turn)
       let result

@@ -144,3 +144,21 @@ test('A: memoKey untrusted được sanitize — không path traversal ra ngoài
   assert.ok(existsSync(join(plansRoot, '.._.._evil.json')), 'memoKey phải được escape vào plansRoot')
   assert.ok(!existsSync(join(root, '.axio', 'evil.json')), 'không được ghi file ngoài plansRoot')
 })
+
+test('A: caller-owned memo (deps.memoKey) — model gọi run_plan KHÔNG kèm memoKey vẫn auto-save + pre-hit', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'axio-mg8-'))
+  // Run 1: model gọi run_plan KHÔNG gửi memoKey — caller (depsFor qua cfg memoKey) phải tự lưu SavedPlan
+  const p1 = stubProvider([
+    { toolCalls: [tc('c1', 'run_plan', { planId: 'p8', steps: STEPS3 })] },
+    { text: 'xong lượt 1' },
+  ])
+  await runLoop({ provider: p1, prompt: 'p', cwd: root, ctxFs: ContextFs.forRun(root, 'r1'), runRoot: root, runId: 'r1', memoKey: 'caller-k8' })
+  assert.ok(existsSync(join(root, '.axio', 'plans', 'caller-k8.json')), 'caller memoKey phải được dùng để auto-save dù model bỏ qua')
+  // Run 2: pre-hit 0 LLM từ SavedPlan caller-owned
+  const p2 = stubProvider([{ text: 'KHÔNG ĐƯỢC GỌI' }])
+  const res2 = await runLoop({ provider: p2, prompt: 'p', cwd: root, ctxFs: ContextFs.forRun(root, 'r2'), runRoot: root, runId: 'r2', memoKey: 'caller-k8' })
+  assert.equal(res2.status, 'done')
+  assert.equal(p2.calls.length, 0)
+  assert.ok(res2.stats.planHits >= 1)
+  assert.equal(res2.stats.llmCalls, 0)
+})

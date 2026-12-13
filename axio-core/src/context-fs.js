@@ -21,7 +21,6 @@ export class ContextFs {
     mkdirSync(join(runDir, 'artifacts'), { recursive: true })
     mkdirSync(this.plansRoot, { recursive: true })
   }
-
   static forRun(rootDir, runId) {
     return new ContextFs(join(rootDir, '.axio', 'runs', String(runId)), join(rootDir, '.axio', 'plans'))
   }

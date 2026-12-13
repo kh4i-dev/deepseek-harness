@@ -1,8 +1,9 @@
-// Boundary gate (chốt d): quét MỌI file .js trong axio-core/ — fail ngay nếu có import/require
-// nào trỏ tới packages/, vendor/, dsh-agent-loop, extensions/, node_modules.
-// Đồng thời gate LOC: đúng 4 file lõi src/{loop,primitives,context-fs,provider}.js ≤ 450 LOC.
+// Boundary gate (chốt d): quét MỌI file .js trong axio-core/ (gỒM runtime/ của Pha 3b) — fail ngay
+// nếu có import/require trỏ tới packages/, vendor/, dsh-agent-loop, extensions/, node_modules.
+// Đồng thời gate LOC: đúng 4 file lõi src/{loop,primitives,context-fs,provider}.js ≤ 450 LOC;
+// runtime/ (vỏ daemon/CLI) phải tồn tại đúng 2 file server.js + cli.js.
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -48,4 +49,19 @@ test('LOC gate: 4 file lõi ≤ 450 LOC tổng', () => {
   }
   console.log(`  LOC total = ${total} / 450`)
   assert.ok(total <= 450, `tổng ${total} LOC vượt 450`)
+})
+
+test('runtime gate: đúng 2 file runtime/{server,cli}.js — không file thứ 3 trong runtime/', () => {
+  const runtimeDir = join(root, 'runtime')
+  assert.ok(existsSync(join(runtimeDir, 'server.js')), 'thiếu runtime/server.js (daemon HTTP/SSE)')
+  assert.ok(existsSync(join(runtimeDir, 'cli.js')), 'thiếu runtime/cli.js (CLI shell)')
+  const jsFiles = readdirSync(runtimeDir).filter((f) => f.endsWith('.js'))
+  assert.deepEqual(jsFiles.sort(), ['cli.js', 'server.js'], `runtime/ chỉ được có server.js + cli.js, thấy: ${jsFiles.join(', ')}`)
+  let runtimeLoc = 0
+  for (const f of jsFiles) {
+    const n = readFileSync(join(runtimeDir, f), 'utf8').split('\n').length - 1
+    runtimeLoc += n
+    console.log(`  LOC runtime/${f} = ${n}`)
+  }
+  console.log(`  LOC runtime total = ${runtimeLoc}`)
 })

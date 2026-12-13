@@ -108,7 +108,8 @@ export function validatePlan(steps) {
 export async function runPlanPrimitive(args, deps) {
   const meta = deps.meta()
   const planId = args?.planId
-  const memoKey = args?.memoKey
+  // Caller-owned memo: deps.memoKey (từ cfg caller) thắng khi model bỏ qua memoKey trong args.
+  const memoKey = args?.memoKey ?? deps.memoKey ?? null
   if (typeof planId !== 'string' || !planId) return { ok: false, errorCode: 'invalid-plan', stderr: 'planId bắt buộc là chuỗi', _meta: meta }
   // Memo lookup TRƯỚC validate steps: model gọi run_plan({memoKey}) không gửi steps vẫn hit.
   const saved = memoKey ? deps.ctxFs.readPlan(memoKey) : null
@@ -152,7 +153,6 @@ export async function runPlanPrimitive(args, deps) {
   if (memoKey) deps.ctxFs.writePlan(memoKey, { planId, status: 'passed', steps, completedStepIds: [...completed] })
   return { ok: true, ...(memoHit && { memoized: true, planHits: deps.stats.planHits }), completedSteps: [...completed], _meta: meta }
 }
-
 /** subloop: maxDepth=1 — con gọi subloop bị reject fail-closed; cha nhận { summary ≤1500, refs, artifactPath }. */
 export async function subloopPrimitive(args, deps) {
   const meta = deps.meta()
