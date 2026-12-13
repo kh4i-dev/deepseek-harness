@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { after, test } from 'node:test'
 import { createHttpProvider } from '../src/provider.js'
-import { startAxioCoreServer } from '../runtime/server.js'
+import { startAxioCoreServer, resolveApiKey } from '../runtime/server.js'
 
 const RUNTIME_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'runtime')
 const AUTH = { authorization: 'Bearer test-token-123' }
@@ -28,8 +28,10 @@ const AUTH = { authorization: 'Bearer test-token-123' }
 async function startStubNim(script) {
   let i = 0
   const calls = []
+  const authHeaders = []
   const server = http.createServer((req, res) => {
     if (req.url !== '/chat/completions') { res.writeHead(404); res.end(); return }
+    authHeaders.push(req.headers.authorization ?? null)
     let raw = ''
     req.on('data', (c) => { raw += c })
     req.on('end', () => {
@@ -42,7 +44,7 @@ async function startStubNim(script) {
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  return { server, port: server.address().port, calls, close: () => new Promise((r) => server.close(r)) }
+  return { server, port: server.address().port, calls, authHeaders, close: () => new Promise((r) => server.close(r)) }
 }
 
 const tc = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
@@ -224,6 +226,65 @@ test('runtime CLI smoke: status + run (stub NIM qua env) — exit code & JSON ch
     const bad = spawn(process.execPath, [cliPath, 'không-có-lệnh-này'], { stdio: ['ignore', 'pipe', 'pipe'] })
     const badCode = await new Promise((resolve) => bad.on('exit', (c) => resolve(c)))
     assert.equal(badCode, 2)
+  } finally { await stub.close(); rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
+})
+
+
+test('runtime provider key: AXIO_CORE_API_KEY ưu tiên NENE_KEY_NVIDIA (cli run + daemon)', async () => {
+  const cliPath = join(RUNTIME_DIR, 'cli.js')
+  const stub = await startStubNim([{ text: 'key ok' }])
+  const cwd = mkTempDir(join(tmpdir(), 'axio-rt-key-'))
+  const env = {
+    ...process.env,
+    AXIO_CORE_BASE_URL: `http://127.0.0.1:${stub.port}`,
+    AXIO_CORE_MODEL: 'stub',
+    AXIO_CORE_API_KEY: 'axio-preferred',
+    NENE_KEY_NVIDIA: 'nene-legacy',
+    AXIO_PROVIDER_TIMEOUT_MS: '8000',
+  }
+  const waitUntil = async (predicate, timeoutMs) => {
+    const deadline = Date.now() + timeoutMs
+    while (!predicate()) {
+      if (Date.now() > deadline) return false
+      await new Promise((r) => setTimeout(r, 25))
+    }
+    return true
+  }
+  try {
+    // (a) cli.js run — provider dựng trong cli.js
+    const runChild = spawn(process.execPath, [cliPath, 'run', '--mode', 'direct', '--cwd', cwd, '--prompt', 'key probe'], { env, stdio: ['ignore', 'pipe', 'ignore'] })
+    let runOut = ''
+    runChild.stdout.on('data', (d) => { runOut += d })
+    const runCode = await new Promise((resolve, reject) => { runChild.on('exit', (c) => resolve(c)); runChild.on('error', reject) })
+    assert.equal(runCode, 0, `cli run phải exit 0; stdout=${runOut.slice(0, 200)}`)
+    assert.equal(stub.authHeaders[0], 'Bearer axio-preferred', 'cli.js run phải dùng AXIO_CORE_API_KEY')
+    // (b) daemon ui — provider dựng trong server.js
+    const daemon = spawn(process.execPath, [cliPath, 'ui', '--port', '0', '--cwd', cwd, '--stdin-shutdown'], { env, stdio: ['pipe', 'pipe', 'ignore'] })
+    try {
+      const boot = await new Promise((resolve, reject) => {
+        let raw = ''
+        daemon.stdout.on('data', (d) => {
+          raw += d
+          try { resolve(JSON.parse(raw.trim().split('\n').at(-1))) } catch { /* chờ JSON đầy đủ */ }
+        })
+        daemon.on('exit', (code) => reject(new Error(`ui thoát sớm code=${code}: ${raw.slice(0, 200)}`)))
+        setTimeout(() => reject(new Error(`ui không in boot JSON: ${raw.slice(0, 200)}`)), 8000).unref()
+      })
+      const created = await fetch(`http://127.0.0.1:${boot.port}/runs`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${boot.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ prompt: 'key probe', mode: 'direct', cwd }),
+      })
+      assert.equal(created.status, 202)
+      assert.ok(await waitUntil(() => stub.authHeaders.length >= 2, 8000), 'daemon phải gọi provider')
+      assert.equal(stub.authHeaders[1], 'Bearer axio-preferred', 'daemon phải dùng AXIO_CORE_API_KEY')
+    } finally {
+      daemon.stdin.end()
+      if (daemon.exitCode === null && daemon.signalCode === null) await new Promise((resolve) => daemon.on('exit', resolve))
+    }
+    // (c) tương thích ngược: chỉ NENE_KEY_NVIDIA ⇒ vẫn dùng key đó
+    assert.equal(resolveApiKey({ AXIO_CORE_API_KEY: '', NENE_KEY_NVIDIA: 'nene-legacy' }), 'nene-legacy')
+    assert.equal(resolveApiKey({ AXIO_CORE_API_KEY: 'axio-preferred', NENE_KEY_NVIDIA: 'nene-legacy' }), 'axio-preferred')
   } finally { await stub.close(); rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
 })
 

@@ -41,7 +41,9 @@ function seedStore(home, taskId) {
 }
 
 describe('worktree-mode dispatch (P2)', () => {
-  it('allocates a real git worktree and runs the dispatcher loop in it', async () => {
+  // Worktree thật + vòng dispatcher (git init/commit/worktree allocate) chạy song song
+  // với 13 file khác trên host Windows ⇒ cần ngân sách lane 30s, không phải mặc định 5s.
+  it('allocates a real git worktree and runs the dispatcher loop in it', { timeout: 30_000 }, async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-wt-'))
     const repo = path.join(home, 'repo')
     fs.mkdirSync(repo, { recursive: true })

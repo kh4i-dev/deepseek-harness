@@ -38,6 +38,11 @@ function validateRunPayload(body) {
   return { ok: true, value: { prompt, mode, cwd, memoKey, maxTurns, requestTimeoutMs } }
 }
 
+/** API key runtime: ưu tiên AXIO_CORE_API_KEY, fallback NENE_KEY_NVIDIA (tương thích ngược). */
+export function resolveApiKey(env = process.env) {
+  return env.AXIO_CORE_API_KEY || env.NENE_KEY_NVIDIA
+}
+
 /**
  * Tạo daemon HTTP/SSE. cfg: { token?, provider?, cwd?, maxTimeoutMs?, maxPlanWakes?, log? }.
  * token thiếu ⇒ sinh ngẫu nhiên; provider thiếu ⇒ NIM từ env (createHttpProvider).
@@ -49,7 +54,7 @@ export function createAxioCoreServer(cfg = {}) {
   const uiHtmlPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'ui', 'index.html')
   const provider = cfg.provider ?? createHttpProvider({
     baseUrl: process.env.AXIO_CORE_BASE_URL ?? 'https://integrate.api.nvidia.com/v1',
-    apiKey: process.env.NENE_KEY_NVIDIA,
+    apiKey: resolveApiKey(),
     model: process.env.AXIO_CORE_MODEL ?? 'z-ai/glm-5.3-flash',
     requestTimeoutMs: cfg.requestTimeoutMs,
   })

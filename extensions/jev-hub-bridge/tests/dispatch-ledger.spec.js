@@ -150,7 +150,9 @@ describe('R3 dispatch ledger (default-on)', () => {
     }
   })
 
-  it('R4: sibling write-conflict opens a fail-closed gate; double resolution is rejected', async () => {
+  // Worktree thật + vòng dispatcher (git init/commit/worktree allocate) chạy song song
+  // với 13 file khác trên host Windows ⇒ cần ngân sách lane 30s, không phải mặc định 5s.
+  it('R4: sibling write-conflict opens a fail-closed gate; double resolution is rejected', { timeout: 30_000 }, async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-gate-'))
     const repo = path.join(home, 'repo')
     fs.mkdirSync(repo, { recursive: true })
@@ -242,7 +244,7 @@ describe('R3 dispatch ledger (default-on)', () => {
     }
   })
 
-  it('R5.3: GC guard skips retained worktrees of goals with active work; releases after goal settles', async () => {
+  it('R5.3: GC guard skips retained worktrees of goals with active work; releases after goal settles', { timeout: 30_000 }, async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-gc-'))
     const repo = path.join(home, 'repo')
     fs.mkdirSync(repo, { recursive: true })

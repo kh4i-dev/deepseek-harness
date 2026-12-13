@@ -4,7 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHttpProvider, runLoop, ContextFs } from '../index.js'
-import { startAxioCoreServer } from './server.js'
+import { startAxioCoreServer, resolveApiKey } from './server.js'
 
 function usage() {
   console.error(JSON.stringify({
@@ -34,7 +34,7 @@ function parseArgs(argv) {
 function providerFromEnv() {
   return createHttpProvider({
     baseUrl: process.env.AXIO_CORE_BASE_URL ?? 'https://integrate.api.nvidia.com/v1',
-    apiKey: process.env.NENE_KEY_NVIDIA,
+    apiKey: resolveApiKey(),
     model: process.env.AXIO_CORE_MODEL ?? 'z-ai/glm-5.3-flash',
     ...(process.env.AXIO_PROVIDER_TIMEOUT_MS ? { requestTimeoutMs: Number(process.env.AXIO_PROVIDER_TIMEOUT_MS) } : {}),
   })
