@@ -152,6 +152,13 @@ function isAgentAvailable(id, env) {
       return false
     }
     if (env?.axioCoreAvailable === true) return true
+    return registryHasAvailable(env, id)
+  }
+  // BYOA: availableAgents khai sẵn là nguồn khả dụng; registry (nếu có) phải không mâu thuẫn.
+  if (fromMap !== undefined) {
+    if (fromMap !== true) return false
+    if (!env?.executorRegistry) return true
+    return registryHasAvailable(env, id)
   }
   return registryHasAvailable(env, id)
 }
@@ -201,7 +208,8 @@ export const ROUTE_RULES = [
  * Khối verification của MỘT quyết định route (verify/review là capability first-class).
  */
 export function verificationBlock(part, chosen) {
-  const bridgeVerified = chosen === 'dsh-agent-loop' || chosen === 'axio-dispatcher' || BYOA_EXECUTORS.includes(chosen)
+  // axio-core cũng do engine.verifyTask() verify (engine.js:1463) ⇒ verifySource vẫn là bridge-node.
+  const bridgeVerified = chosen === 'dsh-agent-loop' || chosen === 'axio-dispatcher' || chosen === 'axio-core' || BYOA_EXECUTORS.includes(chosen)
   return {
     needsIndependentVerify: part.needsIndependentVerify === true,
     verifySource: bridgeVerified ? 'bridge-node' : null,

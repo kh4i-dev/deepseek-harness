@@ -53,6 +53,7 @@ test('contract: BYOA executors, merge_conflict transitions, and verificationBloc
   assert.equal(verificationBlock({}, 'dsh-agent-loop').verifySource, 'bridge-node')
   assert.equal(verificationBlock({}, 'hub-orchestrator').verifySource, null)
   assert.equal(verificationBlock({}, 'axio-dispatcher').verifySource, 'bridge-node')
+  assert.equal(verificationBlock({}, 'axio-core').verifySource, 'bridge-node')
 
   assert.ok(STATUSES.includes('merge_conflict'))
   assert.equal(canTransition('done', 'merge_conflict'), true)

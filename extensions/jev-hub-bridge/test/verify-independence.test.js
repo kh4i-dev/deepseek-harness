@@ -243,10 +243,17 @@ test('route.decided mang khối verification first-class (nguồn verify + số 
       { name: 'brief', kind: 'analysis-dag', complexity: 'multi-step', needsIndependentVerify: true, spec: { verifyChecks: [{ type: 'file-exists', path: 'a.md' }] } },
       { name: 'note', kind: 'single-file-write', complexity: 'focused', spec: { verifyChecks: [{ type: 'file-exists', path: 'b.md' }, { type: 'contains', path: 'b.md', text: 'x' }] } },
     ],
-  }, { dispatcherAvailable: true, dshAvailable: true })
+  }, { dispatcherAvailable: true, dshAvailable: true, axioCoreAvailable: true })
   const [a, b] = routeDecisions
   assert.equal(a.chosen, 'axio-dispatcher')
   assert.deepEqual(a.verification, { needsIndependentVerify: true, verifySource: 'bridge-node', checksPlanned: 1 })
-  assert.equal(b.chosen, 'dsh-agent-loop')
+  // R2 chọn executor mặc định axio-core (Pha 3a) — verifySource vẫn bridge-node vì engine.verifyTask verify cả task axio-core.
+  assert.equal(b.chosen, 'axio-core')
   assert.deepEqual(b.verification, { needsIndependentVerify: false, verifySource: 'bridge-node', checksPlanned: 2 })
+  // axio-core không khả dụng ⇒ KHÔNG fallback mù sang dsh-agent-loop: executor null, task blocked.
+  const noCore = routeGoal({
+    goalId: 'axio-goal-rv-nocore', text: 'x',
+    parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: { verifyChecks: [{ type: 'file-exists', path: 'b.md' }] } }],
+  }, { dispatcherAvailable: true, dshAvailable: true })
+  assert.equal(noCore.routeDecisions[0].chosen, null)
 })
