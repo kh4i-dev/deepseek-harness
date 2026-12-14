@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { BridgeStore } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
 import { buildDispatcherExecutor } from '../src/axio-dispatcher.js'
+import { resolveModelKey } from '../src/model-key.js'
 import { resolvePolicyConfig } from '../src/policy.js'
 import { startRustSidecar } from '../src/rust-runtime.js'
 import { requestSidecar } from '../src/sidecar-client.js'
@@ -37,8 +38,8 @@ async function settle(engine, dispatcherExecutor, timeoutMs = 120_000) {
 }
 
 async function main() {
-  if (!process.env.NENE_KEY_NVIDIA) {
-    console.error('Missing NENE_KEY_NVIDIA in environment')
+  if (!resolveModelKey(process.env)) {
+    console.error('Missing AXIO_CORE_API_KEY/NENE_KEY_NVIDIA in environment')
     process.exit(1)
   }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-swarm-autopilot-'))
@@ -88,7 +89,7 @@ async function main() {
     })
 
     const plannerNim = new NimClient({
-      apiKey: process.env.NENE_KEY_NVIDIA,
+      apiKey: resolveModelKey(process.env),
       model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
     })
     const availableModels = [

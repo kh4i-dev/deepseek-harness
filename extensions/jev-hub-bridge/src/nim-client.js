@@ -35,7 +35,7 @@ export class NimClient {
    * @param {number} [opts.circuitThreshold=3]
    */
   constructor({ apiKey, baseUrl = 'https://integrate.api.nvidia.com/v1', model = 'z-ai/glm-5.3-flash', timeoutMs = 120000, maxRetries = 2, maxConcurrent = 2, circuitThreshold = 3, log = () => {} }) {
-    if (!apiKey || typeof apiKey !== 'string') throw new Error('NimClient: thiếu apiKey (caller đọc từ env user NENE_KEY_NVIDIA — không in giá trị)')
+    if (!apiKey || typeof apiKey !== 'string') throw new Error('NimClient: thiếu apiKey (caller đọc từ env user AXIO_CORE_API_KEY/NENE_KEY_NVIDIA — không in giá trị)')
     this.apiKey = apiKey
     this.baseUrl = String(baseUrl).replace(/\/$/, '')
     this.model = model

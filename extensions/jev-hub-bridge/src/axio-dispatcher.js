@@ -19,6 +19,7 @@ import { createDispatcherPolicy } from './dispatcher/policy-engine.js'
 import { createFilesystemAdapter } from './dispatcher/adapters.js'
 import { createDispatcherExecutionAdapter, declareCapabilities } from './dispatcher/agent-execution-adapter.js'
 import { NimClient, nimCallModel } from './nim-client.js'
+import { resolveModelKey } from './model-key.js'
 import { buildDispatcherSections, checkPromptTokenBudget, joinSections } from './prompt-sections.js'
 import { ROOT_KINDS, toLongPath, withinDir } from './policy.js'
 
@@ -482,7 +483,7 @@ export class DispatcherExecutor {
  * task bị blocked với verdict rõ (không faux, không fallback).
  */
 export function buildDispatcherExecutor({ policy, workDir, env = process.env, log }) {
-  const apiKey = typeof env.NENE_KEY_NVIDIA === 'string' && env.NENE_KEY_NVIDIA.length > 0 ? env.NENE_KEY_NVIDIA : null
+  const apiKey = resolveModelKey(env)
   if (apiKey === null) return null
   const nim = new NimClient({ apiKey, model: env.AXIO_DISPATCHER_MODEL ?? 'z-ai/glm-5.3-flash', log })
   const maxTokens = env.AXIO_DISPATCHER_MAX_TOKENS === undefined ? 8192 : Number(env.AXIO_DISPATCHER_MAX_TOKENS)

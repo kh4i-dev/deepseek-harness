@@ -53,6 +53,7 @@ BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通�
 | `AXIO_WORKSPACE_MODE` | `shared`（默认）或 `worktree`（每任务 Git worktree 并发隔离） |
 | `AXIO_REVIEWER_MODE` | `deterministic`（默认）或 `deterministic+llm`（二层 fail-closed LLM 审查） |
 | `AXIO_DISPATCHER_MODEL` | `axio-dispatcher` 默认 NIM 模型（可通过 `spec.dispatcher.model` 按任务覆盖） |
+| `AXIO_CORE_API_KEY` | `axio-dispatcher`、`axio-core` executor 与 LLM reviewer 的 NIM 模型 key；未设置时回退到 `NENE_KEY_NVIDIA` |
 | `AXIO_WORK_ROOT`, `AXIO_DSH_WORK` | 运行目录和工作区 |
 | `AXIO_SCRATCH_ROOT` | 授予的 scratch 根目录，不是通用平台 TEMP |
 | `AXIO_DSH_HOME`, `AXIO_AGENTS_HOME` | 隔离的 worker homes；无效或缺失时在启动前阻止 |
@@ -71,7 +72,7 @@ BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通�
 
 ## 测试与证据范围
 
-在包目录运行 `pnpm test`。入口使用 Node discovery，并可在当前 Windows/Node 环境运行。测试覆盖 admission/DAG、canonical journal、进程崩溃窗口、工作区范围、grants、auth、生命周期、恢复、projection 和 replay。编排类 Vitest 套件（`npx vitest run --config vitest.config.mts --root .`，8 个 spec 共 26 个测试）覆盖 R4-R10 契约，包括 `tests/swarm-soak.spec.js` 中的真实仓库 swarm 浸泡测试。真实运行验收及 JEV-R-008 与测试 fixture 分开保存。
+在包目录运行 `pnpm test`。入口使用 Node discovery，并可在当前 Windows/Node 环境运行。测试覆盖 admission/DAG、canonical journal、进程崩溃窗口、工作区范围、grants、auth、生命周期、恢复、projection 和 replay。编排类 Vitest 套件（`npx vitest run --config vitest.config.mts --root .`，8 个 spec 共 26 个测试）覆盖 R4-R10 契约，包括 `tests/swarm-soak.spec.js` 中的真实仓库 swarm 浸泡测试。真实多模型 NIM Swarm Auto-Pilot 验证（`scripts/live-nim-swarm-autopilot.mjs`）在存在 `AXIO_CORE_API_KEY`（优先）或 `NENE_KEY_NVIDIA` 时运行；Playwright E2E 与桌面端验收另行验证。真实运行验收及 JEV-R-008 与测试 fixture 分开保存。
 
 faux adapter 调用真实 DSH tools，但不是 model-live。已有 NIM matrix/T11/T12/T14 证据不证明 host 已集成 NIM reviewer、budget、role registry 或 streaming。EXE/Electron/GUI 远程控制、Tailscale、Telegram 和 Discord 仍是计划能力，需单独验收。
 

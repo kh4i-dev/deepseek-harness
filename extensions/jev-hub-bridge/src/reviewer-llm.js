@@ -21,6 +21,7 @@
 // thời gian/không gian. Ghi rõ trong bảng so sánh.
 
 import { NimClient } from './nim-client.js'
+import { resolveModelKey } from './model-key.js'
 import { BLOCKERS } from './reviewer.js'
 
 export const LLM_REVIEWER_ID = 'nim-llm-reviewer-v1'
@@ -251,9 +252,10 @@ export async function runLayer2LlmReview({
   const reviewedAt = new Date().toISOString()
   const taskModel = resolveTaskModel(task)
   let reviewer = llmReviewer
-  if (!reviewer && env?.NENE_KEY_NVIDIA) {
+  const modelKey = resolveModelKey(env)
+  if (!reviewer && modelKey) {
     reviewer = new NimClient({
-      apiKey: env.NENE_KEY_NVIDIA,
+      apiKey: modelKey,
       model: env.AXIO_REVIEWER_MODEL ?? 'z-ai/glm-5.3-flash',
       baseUrl: env.NENE_BASE_URL ?? undefined,
     })
@@ -269,7 +271,7 @@ export async function runLayer2LlmReview({
   })
 
   if (!reviewer) {
-    return failClosed(BLOCKERS.LLM_REVIEW_ERROR, 'deterministic+llm mode requires llmReviewer or NENE_KEY_NVIDIA')
+    return failClosed(BLOCKERS.LLM_REVIEW_ERROR, 'deterministic+llm mode requires llmReviewer or AXIO_CORE_API_KEY/NENE_KEY_NVIDIA')
   }
 
   if (

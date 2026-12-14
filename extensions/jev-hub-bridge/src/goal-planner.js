@@ -240,7 +240,7 @@ export async function planGoalWithModel({
     return { ok: false, code: 'PLAN_INVALID', error: 'goal text must be a nonempty string' }
   }
   if (!nim && typeof callModel !== 'function') {
-    return { ok: false, code: 'PLANNER_UNAVAILABLE', error: 'planner model is not configured (missing NENE_KEY_NVIDIA)' }
+    return { ok: false, code: 'PLANNER_UNAVAILABLE', error: 'planner model is not configured (missing AXIO_CORE_API_KEY/NENE_KEY_NVIDIA)' }
   }
 
   const files = listWorkspaceFiles(workDir, 40)

@@ -129,7 +129,7 @@ export async function probeAdapter(engine, id) {
   if (id === 'axio-dispatcher' || id === 'axio-core') {
     const source = id === 'axio-core' ? 'axio-core model config' : 'dispatcher model config'
     if (!executor || executor.available !== true) {
-      return { ok: false, state: 'UNSUPPORTED', source, detail: 'không có model key (NENE_KEY_NVIDIA) — executor unavailable, không faux', measuredAt }
+      return { ok: false, state: 'UNSUPPORTED', source, detail: 'không có model key (AXIO_CORE_API_KEY/NENE_KEY_NVIDIA) — executor unavailable, không faux', measuredAt }
     }
     const model = executor.modelIdentity
     return { ok: true, state: 'HEALTHY', source, detail: `model ${model?.model ?? 'unknown'} cấu hình qua NIM; live ping không chạy trong probe (tránh tốn quota)`, measuredAt }

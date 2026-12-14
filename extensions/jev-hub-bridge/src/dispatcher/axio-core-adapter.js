@@ -4,6 +4,7 @@
 // 4 file lõi axio-core/src KHÔNG bị sửa ở pha này — toàn bộ wiring/ánh xạ event nằm ở đây.
 import { ContextFs, createHttpProvider, runLoop } from '../../../../axio-core/index.js'
 import { readEventsFile } from '../store.js'
+import { resolveModelKey } from '../model-key.js'
 import { DEFAULT_TOOL_TIMEOUT_MAX_MS } from './cli-capability.js'
 
 export const AXIO_CORE_EXECUTOR_ID = 'axio-core'
@@ -24,7 +25,7 @@ function readTimeoutCap(maxTimeoutMs, env) {
 
 /** Provider thật cho axio-core từ env NIM (giống dispatcher; không bao giờ log key). */
 export function buildAxioCoreProvider(env = process.env) {
-  const apiKey = typeof env.NENE_KEY_NVIDIA === 'string' && env.NENE_KEY_NVIDIA.length > 0 ? env.NENE_KEY_NVIDIA : null
+  const apiKey = resolveModelKey(env)
   if (apiKey === null) return null
   const model = env.AXIO_CORE_MODEL ?? env.AXIO_DISPATCHER_MODEL ?? 'z-ai/glm-5.3-flash'
   const provider = createHttpProvider({ baseUrl: env.AXIO_CORE_BASE_URL ?? 'https://integrate.api.nvidia.com/v1', apiKey, model })

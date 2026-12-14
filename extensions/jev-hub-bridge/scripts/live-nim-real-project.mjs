@@ -89,7 +89,7 @@ async function runLiveOnce(model) {
     const policy = resolvePolicyConfig({ dirs, scratchRoot: root })
     const env = { ...process.env, AXIO_DISPATCHER_MODEL: model }
     const dispatcherExecutor = buildDispatcherExecutor({ policy, workDir: wt.worktreePath, env, log: () => {} })
-    if (!dispatcherExecutor) throw new Error('NENE_KEY_NVIDIA is missing in environment')
+    if (!dispatcherExecutor) throw new Error('AXIO_CORE_API_KEY/NENE_KEY_NVIDIA is missing in environment')
 
     engine = new BridgeEngine({
       store,

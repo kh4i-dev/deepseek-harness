@@ -53,6 +53,7 @@ BYOA CLI adapters (`claude-code`, `codex`, `opencode`, `gemini-cli`) probe local
 | `AXIO_WORKSPACE_MODE` | `shared` (default) or `worktree` for parallel per-task Git worktree isolation |
 | `AXIO_REVIEWER_MODE` | `deterministic` (default) or `deterministic+llm` for layer-2 fail-closed review |
 | `AXIO_DISPATCHER_MODEL` | Default NIM model for `axio-dispatcher` (overridable per task via `spec.dispatcher.model`) |
+| `AXIO_CORE_API_KEY` | NIM model key for `axio-dispatcher`, the `axio-core` executor and the LLM reviewer; falls back to `NENE_KEY_NVIDIA` when unset |
 | `AXIO_WORK_ROOT`, `AXIO_DSH_WORK` | Runtime directories and workspaces |
 | `AXIO_SCRATCH_ROOT` | Granted scratch root, not generic platform TEMP |
 | `AXIO_DSH_HOME`, `AXIO_AGENTS_HOME` | Isolated worker homes; invalid/missing homes block before spawn |
@@ -71,7 +72,7 @@ Authentication resolves before engine/timer/writer acquisition. Plugin disable s
 
 ## Tests and evidence scope
 
-Run `npm test` (or `pnpm test`) in the package directory (`node --test --test-concurrency=1`, currently 366/366 tests passing). Tests cover P1-P7 including admission/DAG, AI Auto-Planner, Swarm Shared Message Board, canonical journal and process-crash windows, workspace scope, grants, auth, lifecycle, recovery, projection and replay. The Vitest orchestration suites (`npx vitest run --config vitest.config.mts --root .`, 26 tests across 8 spec files) cover the R4-R10 contracts, including the real-repo swarm soak in `tests/swarm-soak.spec.js`. Live multi-model NIM Swarm Auto-Pilot verification (`scripts/live-nim-swarm-autopilot.mjs`) runs against `NENE_KEY_NVIDIA` when present, while Playwright E2E and Desktop acceptance remain separate.
+Run `npm test` (or `pnpm test`) in the package directory (`node --test --test-concurrency=1`, currently 366/366 tests passing). Tests cover P1-P7 including admission/DAG, AI Auto-Planner, Swarm Shared Message Board, canonical journal and process-crash windows, workspace scope, grants, auth, lifecycle, recovery, projection and replay. The Vitest orchestration suites (`npx vitest run --config vitest.config.mts --root .`, 26 tests across 8 spec files) cover the R4-R10 contracts, including the real-repo swarm soak in `tests/swarm-soak.spec.js`. Live multi-model NIM Swarm Auto-Pilot verification (`scripts/live-nim-swarm-autopilot.mjs`) runs against `AXIO_CORE_API_KEY` (preferred) or `NENE_KEY_NVIDIA` when present, while Playwright E2E and Desktop acceptance remain separate.
 
 The faux adapter invokes real DSH tools but is not model-live. Saved NIM matrix/T11/T12/T14 evidence does not establish host integration of NIM reviewer, budget, role registry or streaming. EXE/Electron/GUI remote control, Tailscale, Telegram and Discord remain planned until independently accepted.
 

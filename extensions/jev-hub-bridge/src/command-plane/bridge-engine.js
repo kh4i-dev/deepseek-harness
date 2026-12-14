@@ -73,7 +73,7 @@ export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000 } =
               evidence: { source: 'dispatcher model config', model: engine.dispatcher.modelIdentity?.model ?? null },
             }
           }
-          return { available: false, id: executor, reason: 'axio-dispatcher has no configured model (NENE_KEY_NVIDIA missing)' }
+          return { available: false, id: executor, reason: 'axio-dispatcher has no configured model (AXIO_CORE_API_KEY/NENE_KEY_NVIDIA missing)' }
         }
         if (executor === 'dsh-agent-loop') {
           const ok = Boolean(engine.dsh?.cliEntry) && engine.isolation?.ok === true
