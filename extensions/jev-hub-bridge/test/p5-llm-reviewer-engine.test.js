@@ -101,6 +101,7 @@ test('P5: deterministic reject short-circuits layer-2 LLM reviewer (0 LLM calls)
     goalId: 'p5-det-reject',
     text: 'det reject short-circuit',
     parts: [{
+      preferredAgent: 'dsh-agent-loop',
       name: 'note',
       kind: 'single-file-write',
       complexity: 'focused',
@@ -141,6 +142,7 @@ test('P5: deterministic approve triggers layer-2 LLM review with disk-only evide
     goalId: 'p5-llm-approve',
     text: 'llm approve',
     parts: [{
+      preferredAgent: 'dsh-agent-loop',
       name: 'note',
       kind: 'single-file-write',
       complexity: 'focused',
@@ -192,6 +194,7 @@ test('P5: layer-2 LLM REJECT triggers bounded repair and approves on repair pass
     goalId: 'p5-llm-repair',
     text: 'llm reject then repair',
     parts: [{
+      preferredAgent: 'dsh-agent-loop',
       name: 'note',
       kind: 'single-file-write',
       complexity: 'focused',
@@ -224,6 +227,7 @@ test('P5: fail-closed on LLM error, timeout, unparseable output, missing reviewe
       goalId: 'p5-err',
       text: 'llm error',
       parts: [{
+      preferredAgent: 'dsh-agent-loop',
         name: 'n',
         kind: 'single-file-write',
         complexity: 'focused',
@@ -249,6 +253,7 @@ test('P5: fail-closed on LLM error, timeout, unparseable output, missing reviewe
       goalId: 'p5-timeout',
       text: 'llm timeout',
       parts: [{
+      preferredAgent: 'dsh-agent-loop',
         name: 'n',
         kind: 'single-file-write',
         complexity: 'focused',
@@ -273,6 +278,7 @@ test('P5: fail-closed on LLM error, timeout, unparseable output, missing reviewe
       goalId: 'p5-unparseable',
       text: 'llm garbage',
       parts: [{
+      preferredAgent: 'dsh-agent-loop',
         name: 'n',
         kind: 'single-file-write',
         complexity: 'focused',
@@ -298,6 +304,7 @@ test('P5: fail-closed on LLM error, timeout, unparseable output, missing reviewe
       goalId: 'p5-independence',
       text: 'same model violation',
       parts: [{
+      preferredAgent: 'dsh-agent-loop',
         name: 'n',
         kind: 'single-file-write',
         complexity: 'focused',
