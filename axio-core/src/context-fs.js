@@ -1,5 +1,5 @@
-// axio-core context-as-filesystem: mỗi run ghi vào .axio/runs/<runId>/ { events.jsonl, state.json,
-// artifacts/ }; plan memo (HarnessMM) ở kho CHUNG rootDir/.axio/plans/ — tách khỏi crash-replay.
+// context-as-filesystem: run ghi .axio/runs/<runId>/ { events.jsonl, state.json, artifacts/ };
+// plan memo (HarnessMM) ở kho CHUNG rootDir/.axio/plans/ — tách khỏi crash-replay.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 export const SPILL_THRESHOLD_BYTES = 4096
@@ -9,7 +9,6 @@ export const PREVIEW_TAIL_LINES = 40
 export const PRUNE_WINDOW_RATIO = 0.6
 export const PRUNE_KEEP_LAST_TURNS = 6
 export const CHARS_PER_TOKEN = 4
-/** Ước lượng token thô (chars / charsPerToken, làm tròn lên) — giống harness PROMPT_CHARS_PER_TOKEN=4. */
 export function estimateTokens(text, charsPerToken = CHARS_PER_TOKEN) {
   return Math.ceil(String(text).length / charsPerToken)
 }
@@ -45,7 +44,6 @@ export class ContextFs {
     return p
   }
 
-  /** Preview head+tail khi output vượt ngưỡng spill — model đọc phần còn lại bằng rg/sed. */
   static preview(content, name) {
     const s = String(content)
     const lines = s.split('\n')
@@ -77,8 +75,7 @@ export class ContextFs {
     writeFileSync(ContextFs.planFile(this.plansRoot, memoKey), JSON.stringify(plan, null, 2))
   }
 
-  /** Deterministic pruning: vượt PRUNE_WINDOW_RATIO * window ⇒ thay tool_result cũ hơn 6 lượt gần
-   *  nhất bằng con trỏ artifact; giữ system prompt + user goal. KHÔNG gọi LLM phụ để tóm tắt. */
+  /** Prune tất định: vượt PRUNE_WINDOW_RATIO * window ⇒ tool_result cũ hơn 6 lượt gần thành con trỏ artifact. */
   pruneMessages(messages, { contextWindowTokens = 128_000 } = {}) {
     const budget = Math.floor(contextWindowTokens * PRUNE_WINDOW_RATIO)
     const est = (m) => estimateTokens(typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''))

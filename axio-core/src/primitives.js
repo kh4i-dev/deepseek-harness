@@ -31,17 +31,20 @@ function killProcessTree(child) {
 export function runShell(cmd, timeoutMs, { spawnImpl = spawn, cwd } = {}) {
   return new Promise((resolve) => {
     const child = spawnImpl(cmd, { shell: true, windowsHide: true, cwd, ...(process.platform !== 'win32' ? { detached: true } : {}) })
-    let stdout = ''
-    let stderr = ''
-    let timedOut = false
-    const timer = setTimeout(() => { timedOut = true; killProcessTree(child) }, timeoutMs)
+    let stdout = '', stderr = '', timedOut = false
+    let timer = null, forceTimer = null
+    const settle = (res) => { if (timer) clearTimeout(timer); if (forceTimer) clearTimeout(forceTimer); resolve(res) }
+    timer = setTimeout(() => {
+      timedOut = true
+      killProcessTree(child)
+      forceTimer = setTimeout(() => { try { child.stdout?.destroy(); child.stderr?.destroy(); child.unref?.() } catch { /* handle đã chết */ } settle({ exitCode: null, stdout, stderr, timedOut, pid: child.pid }) }, 1500)
+    }, timeoutMs)
     child.stdout?.on('data', (d) => { stdout += d })
     child.stderr?.on('data', (d) => { stderr += d })
-    child.on('error', (err) => { clearTimeout(timer); resolve({ exitCode: null, stdout, stderr: stderr + String(err), timedOut, pid: child.pid }) })
-    child.on('close', (code) => { clearTimeout(timer); resolve({ exitCode: code, stdout, stderr, timedOut, pid: child.pid }) })
+    child.on('error', (err) => { settle({ exitCode: null, stdout, stderr: stderr + String(err), timedOut, pid: child.pid }) })
+    child.on('close', (code) => { settle({ exitCode: code, stdout, stderr, timedOut, pid: child.pid }) })
   })
 }
-/** exec: validate biên TRƯỚC spawn và TRƯỚC grant (fail-closed); stdout >4KB spill ra artifacts/. */
 export async function execPrimitive(args, deps) {
   const baseMeta = deps.meta()
   const cmd = args?.cmd
@@ -97,14 +100,10 @@ export function validatePlan(steps) {
   return null
 }
 
-/**
- * run_plan (HarnessMM): steps tuyến tính qua execPrimitive. PASS ⇒ skippedLlmCalls++ (trừ bước đầu
- * của lượt nộp plan), chạy tiếp 0 LLM; FAIL ⇒ wake payload, vượt maxPlanWakes ⇒ blocked. Replay
- * (crash): completedStepIds theo runId trong state.json. Memo: memoKey có SavedPlan 'passed' ở kho
- * chung .axio/plans/ ⇒ AUTO-HIT: nạp steps đã kiểm chứng (model KHÔNG cần gửi lại steps), planHits++,
- * re-verify tất định; all PASS ⇒ 0 LLM thừa; step FAIL ⇒ wake đúng node lỗi (LLM-on-exception).
- * Auto-save: run_plan có memoKey PASS toàn bộ ⇒ tự ghi SavedPlan kèm steps (không phụ thuộc model).
- */
+/** run_plan (HarnessMM): steps tuyến tính qua execPrimitive — PASS chạy tiếp 0 LLM (skip đầu lượt),
+ *  FAIL wake LLM (vượt maxPlanWakes ⇒ blocked); replay theo runId; memoKey có SavedPlan 'passed' ⇒
+ *  AUTO-HIT re-verify tất định (0 LLM nếu all-pass), step FAIL wake đúng node lỗi; PASS kèm memoKey
+ *  ⇒ auto-save SavedPlan kèm steps. */
 export async function runPlanPrimitive(args, deps) {
   const meta = deps.meta()
   const planId = args?.planId

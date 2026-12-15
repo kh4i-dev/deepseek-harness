@@ -6,10 +6,13 @@ export const DEFAULT_MAX_TURNS = 25
 export const DEFAULT_MAX_PLAN_WAKES = 3
 export const DEFAULT_MAX_DEPTH = 1
 export const DEFAULT_MAX_TIMEOUT_MS = 300_000
-/** System prompt cố định ~200 từ: môi trường + đúng 3 primitive + đọc artifact bằng rg/sed + nghiệm thu. */
+/** System prompt cố định: môi trường + OS/shell + đúng 3 primitive + đọc artifact + nghiệm thu. */
 export function buildSystemPrompt({ cwd, maxTimeoutMs, mode = 'direct' }) {
   return [
-    `Bạn là agent chạy ở chế độ ${mode} trong cwd=${cwd} (OS=${process.platform}, shell mặc định của hệ thống).`,
+    `Bạn là agent chạy ở chế độ ${mode} trong cwd=${cwd}.`,
+    process.platform === 'win32'
+      ? 'Môi trường Windows (shell cmd.exe): KHÔNG có rg/sed — tìm bằng `git grep -n <từ-khóa>` hoặc PowerShell `Select-String`; sửa file bằng `node -e` (fs.writeFileSync); gộp nhiều lệnh đọc/kiểm tra vào 1 exec hoặc run_plan để tiết kiệm turn.'
+      : `Môi trường ${process.platform}: rg/sed khả dụng.`,
     `Bạn có ĐÚNG 3 công cụ: exec (chạy lệnh shell, tự chọn timeoutMs, trần ${maxTimeoutMs}ms), run_plan (mảng bước tuyến tính + check, không rẽ nhánh), subloop (đọc/review cô lập, tối đa 6 turn, chỉ 1 cấp).`,
     `Không có tool đọc file rời: dùng exec với rg/sed/grep để đọc và lọc dữ liệu.`,
     `Output của lệnh >4KB đã bị spill ra artifacts/ — đọc phần còn lại bằng rg/sed trên file artifact thay vì in lại toàn bộ.`,
@@ -31,11 +34,10 @@ function parseToolCall(call) {
 }
 
 /**
- * runLoop(cfg): 1 vòng lặp agent tối giản. cfg: { provider, prompt, cwd, ctxFs, emit, grantCheck,
+ * runLoop(cfg): 1 vòng lặp agent tối giản — cfg: { provider, prompt, cwd, ctxFs, emit, grantCheck,
  * maxTimeoutMs, maxTurns, maxPlanWakes, maxDepth, contextWindowTokens, depth, runRoot, runId,
- * spawnImpl, systemPrompt, memoKey, requireExecution }. Trả { status, output?, reason?, stats, refs, messages }.
- * memoKey: SavedPlan hợp lệ ở kho chung .axio/plans/ ⇒ AUTO-HIT trước vòng LLM (0 LLM nếu all pass).
- * requireExecution: fail-closed orchestrated — cấm kết thúc bằng text thuần khi 0 hành động PASS.
+ * spawnImpl, systemPrompt, memoKey, requireExecution, signal }; trả { status, output?, reason?, stats, refs, messages }.
+ * memoKey có SavedPlan hợp lệ ⇒ AUTO-HIT trước vòng LLM; requireExecution: cấm kết thúc bằng text thuần khi 0 hành động PASS.
  */
 export async function runLoop(cfg) {
   const {
@@ -58,8 +60,7 @@ export async function runLoop(cfg) {
     cwd, maxTimeoutMs, grantCheck, ctxFs, stats, depth, maxDepth, maxPlanWakes, turn, spawnImpl, memoKey,
     meta: () => ({ turn, maxTurns, tokensUsed: stats.tokensUsed, costUsd: stats.costUsd, llmCalls: stats.llmCalls, skippedLlmCalls: stats.skippedLlmCalls, planHits: stats.planHits }),
   })
-  // Auto-hit (HarnessMM memoize): memoKey + SavedPlan 'passed' ⇒ chạy thẳng tất định (depsFor(0)),
-  // PASS ⇒ done llmCalls=0; FAIL ⇒ wake payload cho LLM vá.
+  // Auto-hit (HarnessMM memoize): SavedPlan 'passed' ⇒ chạy thẳng tất định; FAIL ⇒ wake payload cho LLM vá.
   const saved = memoKey ? ctxFs.readPlan(memoKey) : null
   if (saved?.status === 'passed' && Array.isArray(saved.steps)) {
     const pre = await runPlanPrimitive({ planId: saved.planId, memoKey }, depsFor(0))
@@ -69,19 +70,25 @@ export async function runLoop(cfg) {
     messages.push({ role: 'user', content: `SavedPlan "${saved.planId}" re-verify FAIL tại step ${pre.failedStepId}:\n${pre.errorSlice ?? ''}\nHãy sửa nguyên nhân rồi gọi lại run_plan (memoKey: ${memoKey}).` })
   }
   let nudged = false; let verifiedActions = 0
-  // Cancel (Pha 3b runtime): signal abort ⇒ blocked 'cancelled' ở biên turn/tool-call kế.
   const cancelled = () => { if (!signal?.aborted) return null; ctxFs.writeState({ status: 'blocked', reason: 'cancelled', stats }); return { status: 'blocked', reason: 'cancelled', stats, refs: collectRefs(messages), messages } }
   for (let turn = 1; turn <= maxTurns; turn++) {
     const stop = cancelled(); if (stop) return stop
     const pruned = ctxFs.pruneMessages(messages, { contextWindowTokens })
-    const res = await provider.complete({ messages: pruned, tools: toolSchemas })
+    // Fail-closed provider: lỗi HTTP/429/timeout/network ⇒ blocked kèm reason (không crash tiến trình).
+    let res
+    try { res = await provider.complete({ messages: pruned, tools: toolSchemas }) } catch (err) {
+      const reason = err?.code || 'provider-error'
+      const error = String(err?.message ?? err).slice(0, 300)
+      ctxFs.appendEvent('loop.provider.error', { turn, reason, error })
+      ctxFs.writeState({ status: 'blocked', reason, stats })
+      return { status: 'blocked', reason, error, stats, refs: collectRefs(messages), messages }
+    }
     stats.llmCalls += 1; stats.tokensUsed += res.usage?.totalTokens ?? res.usage?.total_tokens ?? 0; stats.costUsd += res.usage?.costUsd ?? 0
     emit('loop.llm.turn', { turn, usage: res.usage })
     ctxFs.appendEvent('loop.llm.turn', { turn, usage: res.usage })
     messages.push(res.assistantMessage ?? { role: 'assistant', content: res.text })
     if (!res.toolCalls?.length) {
-      // Fail-closed orchestrated: text suông khi 0 exec ok/run_plan pass ⇒ nhắc ĐÚNG 1 lần (tính
-      // vào maxTurns); lần nữa vẫn text suông ⇒ blocked 'no-verified-execution'.
+      // Fail-closed orchestrated: text suông khi 0 hành động PASS ⇒ nhắc ĐÚNG 1 lần rồi blocked.
       if (requireExecution && depth === 0 && verifiedActions === 0) {
         if (!nudged) { nudged = true; messages.push({ role: 'user', content: 'Chưa có hành động thực thi nào được xác minh (chưa có exec ok hoặc run_plan pass). Hãy thực thi + kiểm chứng bằng công cụ trước khi kết luận.' }); continue }
         ctxFs.writeState({ status: 'blocked', reason: 'no-verified-execution', stats })

@@ -7,7 +7,6 @@ export class ProviderError extends Error {
   }
 }
 
-/** Cost mặc định USD/1K token (override được qua tham số). */
 export const DEFAULT_COST_PER_1K_USD = { prompt: 0.0005, completion: 0.0015 }
 export const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
 /** Chuẩn hóa usage của mọi provider OpenAI-compatible về cùng một shape + costUsd. */
@@ -17,7 +16,6 @@ export function normalizeUsage(raw, costPer1k = DEFAULT_COST_PER_1K_USD) {
   const costUsd = (promptTokens / 1000) * costPer1k.prompt + (completionTokens / 1000) * costPer1k.completion
   return { promptTokens, completionTokens, totalTokens, costUsd }
 }
-/** requestTimeoutMs fail-closed: cfg > env AXIO_PROVIDER_TIMEOUT_MS > 60s; chỉ số nguyên dương hợp lệ. */
 export function resolveRequestTimeoutMs(requestTimeoutMs, env = process.env) {
   const raw = requestTimeoutMs ?? env?.AXIO_PROVIDER_TIMEOUT_MS
   if (raw === undefined || raw === '') return DEFAULT_REQUEST_TIMEOUT_MS
@@ -25,10 +23,9 @@ export function resolveRequestTimeoutMs(requestTimeoutMs, env = process.env) {
   if (!Number.isInteger(n) || n <= 0) throw new ProviderError(`requestTimeoutMs không hợp lệ: ${JSON.stringify(String(raw))} (cần số nguyên dương ms)`, { code: 'invalid-request-timeout' })
   return n
 }
-/** Tạo provider gọi /chat/completions (fetchImpl inject được cho test). requestTimeoutMs (mặc định
- *  60s, env AXIO_PROVIDER_TIMEOUT_MS): AbortController + setTimeout, clearTimeout trong finally ⇒
- *  0 timer treo/0 socket leak; quá hạn ném ProviderError code 'provider-timeout' kèm
- *  requestTimeoutMs + elapsedMs để loop/adapter chuyển blocked fail-closed thay vì treo tiến trình. */
+/** Tạo provider gọi /chat/completions (fetchImpl inject được). requestTimeoutMs (mặc định 60s, env
+ *  AXIO_PROVIDER_TIMEOUT_MS): AbortController + clearTimeout finally ⇒ 0 timer; quá hạn ném
+ *  ProviderError code 'provider-timeout' kèm requestTimeoutMs + elapsedMs để loop chuyển blocked. */
 export function createHttpProvider({ baseUrl, apiKey, model, fetchImpl = globalThis.fetch, costPer1k = DEFAULT_COST_PER_1K_USD, timeoutMs = 120_000, requestTimeoutMs, env = process.env }) {
   if (!baseUrl || !model) throw new ProviderError('createHttpProvider cần baseUrl và model')
   const reqTimeoutMs = resolveRequestTimeoutMs(requestTimeoutMs, env)
