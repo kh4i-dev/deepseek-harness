@@ -80,7 +80,7 @@ describe('ui-settings-models apply', () => {
     hostPlugin.apply(new Context(), hostPlugin.Config({}))
   })
 
-  it('keeps manual credential onboarding available when automatic onboarding is off', async () => {
+  it('registers only the welcome notice on web, leaving the DeepSeek sign-in wall unregistered', async () => {
     const { ctx, slots } = await bench()
     declare(slots)
     try {
@@ -88,7 +88,6 @@ describe('ui-settings-models apply', () => {
       await plugin.await()
       // Web never registers the DeepSeek sign-in wall; the account menu owns manual sign-in.
       expect(slots.entries('settings.onboarding').map(entry => entry.options.id)).toEqual(['welcome-notice'])
-      expect(automaticSource(slots).getSnapshot()).toBe(false)
       expect(slots.entries('settings.section').map(entry => entry.options.id)).toEqual(['models'])
       await plugin.dispose()
       expect(slots.entries('settings.onboarding')).toEqual([])
@@ -97,7 +96,8 @@ describe('ui-settings-models apply', () => {
     }
   })
 
-  it('follows Host edits of the credential-onboarding switch and defaults it when absent', async () => {
+  it('mirrors Host edits of the credential-onboarding switch on the desktop shell, where the step never opens on its own', async () => {
+    vi.stubGlobal('dshDesktop', {})
     const { ctx, slots } = await bench()
     declare(slots)
     try {
@@ -106,12 +106,12 @@ describe('ui-settings-models apply', () => {
       const ref = { get: read, getSnapshot: read, subscribe: (fn: () => void) => value.subscribe(fn) }
       await ctx.plugin({ inject: [...inject], apply }, { credentialOnboarding: ref }).await()
       const source = automaticSource(slots)
-      expect(source.getSnapshot()).toBe(true)
+      // The desktop shell owns automatic onboarding: the official-DeepSeek step never opens by itself.
+      expect(source.getSnapshot()).toBe(false)
       const listener = vi.fn()
       const unsubscribe = source.subscribe(listener)
       value.set(false)
       expect(listener).toHaveBeenCalledTimes(1)
-      expect(source.getSnapshot()).toBe(false)
       unsubscribe()
     } finally {
       await ctx.fiber.dispose()

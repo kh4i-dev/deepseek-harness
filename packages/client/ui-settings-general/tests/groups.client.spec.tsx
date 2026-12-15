@@ -51,6 +51,17 @@ function DisplayRow() { return <span>Targeted display preference</span> }
 const it = createClientTest({
   roster: ClientRoster.of([
     ...webApp.rows,
+    // The web-app bundle ships the account row `disabled: true` (the Axioren
+    // composition leaves DeepSeek account sign-in off); the Account menu this
+    // spec opens boots it explicitly, with the manifest's inject edges.
+    {
+      name: '@deepseek-ai/dsh-client-ui-settings-account', immediately: false,
+      inject: [
+        '@deepseek-ai/dsh-api-remotes', '@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-chat',
+        '@deepseek-ai/dsh-client-ui-layout', '@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-client-ui-theme',
+        '@deepseek-ai/dsh-client-ui-responsive',
+      ],
+    },
     { name: GROUP_OWNER, inject: [], immediately: false },
     { name: ROW_OWNER, inject: [], immediately: false },
   ]),

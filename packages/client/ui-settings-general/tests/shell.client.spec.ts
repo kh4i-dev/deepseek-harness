@@ -7,7 +7,7 @@
  */
 import { describe, expect, onTestFinished, vi } from 'vitest'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { createClientTest, type TestClient, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
+import { ClientRoster, createClientTest, type TestClient, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
 import { inject } from '../src/client/index.ts'
 import type { SettingsRootInjected } from '../src/client/shell-contract.ts'
 import { SettingsRoot } from '../src/client/SettingsRoot.tsx'
@@ -15,8 +15,24 @@ import type { DesktopUpdatePresentation } from '../src/types.ts'
 
 const SELF = '@deepseek-ai/dsh-client-ui-settings-general'
 const SIDEBAR = '@deepseek-ai/dsh-client-ui-sidebar'
-const it = createClientTest({ roster: webApp })
-const withoutSettingsAccess = createClientTest({ roster: webApp }, { access: action => action !== 'settings/describe' })
+/**
+ * The web-app bundle ships the account row `disabled: true` (the Axioren
+ * composition leaves DeepSeek account sign-in off); the Account-section
+ * projection boots it explicitly. Inject edges mirror the `dsh.client` manifest.
+ */
+const withAccountRow = ClientRoster.of([
+  ...webApp.rows,
+  {
+    name: '@deepseek-ai/dsh-client-ui-settings-account', immediately: false,
+    inject: [
+      '@deepseek-ai/dsh-api-remotes', '@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-chat',
+      '@deepseek-ai/dsh-client-ui-layout', '@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-client-ui-theme',
+      '@deepseek-ai/dsh-client-ui-responsive',
+    ],
+  },
+])
+const it = createClientTest({ roster: withAccountRow })
+const withoutSettingsAccess = createClientTest({ roster: withAccountRow }, { access: action => action !== 'settings/describe' })
 /** The whole roster's first boot pays the cold module transform of every plugin package. */
 const COLD_BOOT_TIMEOUT_MS = 60_000
 
@@ -45,10 +61,13 @@ const CHILD_NAMES = Object.keys(CHILD_SPECS) as Array<keyof typeof CHILD_SPECS>
  * adding a section changes this list.
  */
 const PRODUCT_SECTIONS: readonly string[] = ['general', 'models', 'plugins', 'agent-presets', 'remote-connection']
-/** Onboarding steps the web-app roster registers, in coordinator order; both come from ui-settings-models. */
+/**
+ * Onboarding steps the web-app roster registers, in coordinator order: the
+ * preview notice from ui-settings-models (the official-DeepSeek step is
+ * desktop-only).
+ */
 const PRODUCT_ONBOARDING: readonly { id: string; order: number }[] = [
   { id: 'welcome-notice', order: -100 },
-  { id: 'deepseek-official', order: 0 },
 ]
 
 describe('ui-settings-general shell', () => {
