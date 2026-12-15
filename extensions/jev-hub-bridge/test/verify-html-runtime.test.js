@@ -174,8 +174,8 @@ test('BridgeEngine verifyTask rejects broken HTML on attempt 1, injects repair f
           dispatcher: true,
           maxReviewerRepairs: 2,
           writes: [
-            { path: 'index.html', content: '<main id="app">' },
-            { path: 'app.js', content: 'bootApp' },
+            { path: 'index.html', content: '<main id="app">', unpinned: true },
+            { path: 'app.js', content: 'bootApp', unpinned: true },
           ],
           verifyChecks: [
             { type: 'file-exists', path: 'index.html' },
