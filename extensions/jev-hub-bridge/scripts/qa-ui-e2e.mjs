@@ -411,18 +411,71 @@ async function runQaSuite({ url, screenshotDir, timeoutMs }) {
 
     await recordCase('TC-UI-006', 'P0', 'Active Session + Right Inspector TopologyFlow Renders Visible Nodes', async () => {
       await cdp.setViewport(1440, 900)
-      const res = await cdp.evalJs(`
-        for (let i = 0; i < 12; i++) {
+      const pickOrPrep = await cdp.evalJs(`
+        const isRealSession = (el) => {
+          const text = (el.textContent || '').replace(/\\s+/g, ' ').trim();
+          return Boolean(text) && !/^New Session$/i.test(text);
+        };
+        for (let i = 0; i < 8; i++) {
           const wsRows = Array.from(document.querySelectorAll('[role="treeitem"][aria-expanded="false"]'));
           if (wsRows.length) { wsRows.forEach((w) => w.click()); await new Promise((r) => setTimeout(r, 350)); }
-          const sess = Array.from(document.querySelectorAll('[data-row-key^="session:"]')).find((el) => /Standalone Pomodoro/i.test(el.textContent || ''))
-            ?? document.querySelector('[data-row-key^="session:"]');
-          if (sess) { sess.click(); break; }
+          const realRows = Array.from(document.querySelectorAll('[data-row-key^="session:"]')).filter(isRealSession);
+          const sess = realRows.find((el) => /Standalone Pomodoro/i.test(el.textContent || '')) ?? realRows[0] ?? null;
+          if (sess) { sess.click(); return { found: true }; }
           await new Promise((r) => setTimeout(r, 200));
         }
-        for (let i = 0; i < 20; i++) {
-          if (document.querySelector('[data-axio-open-graph="true"]')) break;
+        // Fresh dshHome: only "New Session" placeholder exists — connect blank session and focus Direct composer to seed a real session
+        const placeholder = document.querySelector('[data-row-key^="session:"]');
+        if (placeholder) {
+          placeholder.click();
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        document.querySelector('[data-axio-mode-direct="true"]')?.click();
+        await new Promise((r) => setTimeout(r, 150));
+        let composer = null;
+        for (let i = 0; i < 15; i++) {
+          composer = document.querySelector('[data-composer-input][contenteditable="true"]');
+          if (composer) break;
           await new Promise((r) => setTimeout(r, 150));
+        }
+        if (composer) {
+          composer.click();
+          composer.focus();
+        }
+        return { found: false, hasComposer: Boolean(composer) };
+      `)
+      if (!pickOrPrep.found && pickOrPrep.hasComposer) {
+        await cdp.send('Input.insertText', { text: 'QA smoke session' })
+        await sleep(150)
+        const sentByBtn = await cdp.evalJs(`
+          const sendBtn = document.querySelector('button[aria-label="Send message"]');
+          if (sendBtn && !sendBtn.disabled) {
+            sendBtn.click();
+            return true;
+          }
+          return false;
+        `)
+        if (!sentByBtn) {
+          await cdp.send('Input.dispatchKeyEvent', {
+            type: 'keyDown',
+            key: 'Enter',
+            code: 'Enter',
+            windowsVirtualKeyCode: 13,
+            nativeVirtualKeyCode: 13,
+          })
+          await cdp.send('Input.dispatchKeyEvent', {
+            type: 'keyUp',
+            key: 'Enter',
+            code: 'Enter',
+            windowsVirtualKeyCode: 13,
+            nativeVirtualKeyCode: 13,
+          })
+        }
+      }
+      const res = await cdp.evalJs(`
+        for (let i = 0; i < 30; i++) {
+          if (document.querySelector('[data-axio-open-graph="true"]')) break;
+          await new Promise((r) => setTimeout(r, 200));
         }
         const inspBtn = document.querySelector('[data-axio-open-graph="true"]');
         inspBtn?.click();

@@ -124,7 +124,7 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
     ? availableModels.map((m) => (typeof m === 'string' ? m.trim() : '')).filter(Boolean)
     : []
 
-  return capped.map((raw, index) => {
+  const normalized = capped.map((raw, index) => {
     const item = raw && typeof raw === 'object' ? raw : {}
     const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : `part-${index + 1}`
     const kind = typeof item.kind === 'string' && item.kind.trim() ? item.kind.trim() : 'model-task'
@@ -139,7 +139,7 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
       if (!w || typeof w !== 'object') continue
       const safePath = sanitizeRelPath(w.path)
       if (!safePath) continue
-      writes.push({ path: safePath, content: typeof w.content === 'string' ? w.content : '' })
+      writes.push({ path: safePath, content: typeof w.content === 'string' ? w.content : '', unpinned: true })
     }
 
     const rawChecks = Array.isArray(rawSpec.verifyChecks)
@@ -166,7 +166,7 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
       for (const c of verifyChecks) {
         if (seenPaths.has(c.path)) continue
         seenPaths.add(c.path)
-        writes.push({ path: c.path, content: '' })
+        writes.push({ path: c.path, content: '', unpinned: true })
       }
     }
 
@@ -174,14 +174,43 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
       ? { ...rawSpec.dispatcher }
       : {}
     const requestedModel = typeof rawDispatcher.model === 'string' ? rawDispatcher.model.trim() : ''
+    let assignedModel = ''
     if (modelPool.length > 0) {
-      rawDispatcher.model = modelPool.includes(requestedModel)
+      assignedModel = modelPool.includes(requestedModel)
         ? requestedModel
         : modelPool[index % modelPool.length]
-      const fallbacks = modelPool.filter((m) => m !== rawDispatcher.model)
-      if (fallbacks.length > 0) rawDispatcher.fallbackModels = fallbacks
     } else if (requestedModel) {
-      rawDispatcher.model = requestedModel
+      assignedModel = requestedModel
+    }
+
+    let preferredAgent = typeof item.preferredAgent === 'string' && item.preferredAgent.trim()
+      ? item.preferredAgent.trim()
+      : (typeof rawSpec.preferredAgent === 'string' && rawSpec.preferredAgent.trim() ? rawSpec.preferredAgent.trim() : '')
+
+    if (assignedModel.startsWith('byoa:')) {
+      const agentId = assignedModel.slice(5).trim()
+      if (agentId) preferredAgent = agentId
+      delete rawDispatcher.model
+    } else if (assignedModel) {
+      rawDispatcher.model = assignedModel
+    } else if (typeof rawDispatcher.model === 'string' && rawDispatcher.model.trim().startsWith('byoa:')) {
+      delete rawDispatcher.model
+    }
+
+    if (modelPool.length > 0) {
+      const fallbacks = modelPool.filter((m) => m !== assignedModel && !m.startsWith('byoa:'))
+      if (fallbacks.length > 0) {
+        rawDispatcher.fallbackModels = fallbacks
+      } else {
+        delete rawDispatcher.fallbackModels
+      }
+    } else if (Array.isArray(rawDispatcher.fallbackModels)) {
+      const fallbacks = rawDispatcher.fallbackModels.filter((m) => typeof m === 'string' && !m.trim().startsWith('byoa:'))
+      if (fallbacks.length > 0) {
+        rawDispatcher.fallbackModels = fallbacks
+      } else {
+        delete rawDispatcher.fallbackModels
+      }
     }
     const defaultTurns = Math.max(10, Math.min(20, 8 + writes.length * 4))
     rawDispatcher.maxTurns = Number.isInteger(rawDispatcher.maxTurns) && rawDispatcher.maxTurns >= 4
@@ -202,15 +231,27 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
       kind,
       complexity,
       ...(dependsOn.length > 0 ? { dependsOn } : {}),
+      ...(preferredAgent ? { preferredAgent } : {}),
       tokenBudget,
       spec: {
         ...rawSpec,
+        ...(preferredAgent ? { preferredAgent } : {}),
         description,
         dispatcher: rawDispatcher,
         ...(writes.length > 0 ? { writes } : {}),
         ...(verifyChecks.length > 0 ? { verifyChecks } : {}),
       },
     }
+  })
+  const validNames = new Set(normalized.map((p) => p.name))
+  return normalized.map((p) => {
+    if (!Array.isArray(p.dependsOn)) return p
+    const deps = p.dependsOn.filter((d) => d !== p.name && validNames.has(d))
+    if (deps.length === 0) {
+      const { dependsOn: _drop, ...rest } = p
+      return rest
+    }
+    return { ...p, dependsOn: deps }
   })
 }
 
@@ -223,8 +264,9 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
  * @param {object | null} [options.nim] NimClient used when `callModel` is omitted.
  * @param {Function | null} [options.callModel] Optional test seam replacing NIM HTTP calls.
  * @param {string[]} [options.availableModels] Optional allowlist / pool for round-robin assignment.
+ * @param {number} [options.plannerTimeoutMs] Per-attempt NIM timeout for the planner call; default keeps the NimClient constructor value.
  * @param {number} [options.maxParts=6] Maximum subtasks produced by the planner.
- * @param {number} [options.maxTokens=8192] Token budget including reasoning tokens for thinking models.
+ * @param {number} [options.maxTokens=4096] Token budget for planner JSON output.
  * @returns {Promise<{ok: true, parts: Array, plannerModel: string | null, usedTokens: number | null} | {ok: false, code: string, error: string}>}
  */
 export async function planGoalWithModel({
@@ -234,7 +276,8 @@ export async function planGoalWithModel({
   callModel = null,
   availableModels = [],
   maxParts = 6,
-  maxTokens = 8192,
+  maxTokens = 4096,
+  plannerTimeoutMs,
 } = {}) {
   if (typeof text !== 'string' || !text.trim()) {
     return { ok: false, code: 'PLAN_INVALID', error: 'goal text must be a nonempty string' }
@@ -252,9 +295,10 @@ export async function planGoalWithModel({
     'You are the AXIOREN Goal Auto-Planner.',
     `Decompose the user goal into 1 to ${maxParts} disjoint subtasks so parallel workers on isolated git worktrees do not edit the same file.`,
     'Return ONLY a single valid JSON object (no prose outside JSON) with shape:',
+    'Keep internal reasoning minimal and output the compact JSON immediately.',
     '{"parts":[{"name":"kebab-case","kind":"model-task","complexity":"focused","dependsOn":[],"tokenBudget":24000,"spec":{"description":"clear implementation instructions + exact shared DOM IDs/CSS classes/exports + use swarm_post/swarm_read","dispatcher":{"model":"<model-id>"},"writes":[{"path":"relative/file.ext","content":"short single-line anchor (<= 60 chars, e.g. <!DOCTYPE html> or export function createCounter)"}],"verifyChecks":[{"type":"file-exists","path":"relative/file.ext"}]}}]}',
     `Available worker models: ${modelsText}.`,
-    'Rules: for small tightly-coupled multi-file web apps (<4 files sharing DOM IDs/styles/handlers), prefer 1 cohesive part owning all sibling files OR include the exact HTML element IDs, CSS class names, and script/stylesheet links in every part description; for vanilla HTML apps loaded with `<script src="app.js">`, NEVER use ES module `export`/`import` unless `<script type="module">` is declared (and include `{"type":"html-runtime-smoke","path":"index.html"}` in verifyChecks for web pages); never write placeholder/stub code; every writes[].path must belong to only one part; writes[].content MUST be <= 60 chars single-line; dependsOn must be acyclic; each part must declare writes and verifyChecks.',
+    'Rules: keep each description concise (<= 180 chars) and writes[].content <= 40 chars single-line; for small tightly-coupled multi-file web apps (<4 files sharing DOM IDs/styles/handlers), prefer 1 cohesive part owning all sibling files OR include the exact HTML element IDs, CSS class names, and script/stylesheet links in every part description; for vanilla HTML apps loaded with `<script src="app.js">`, NEVER use ES module `export`/`import` unless `<script type="module">` is declared (and include `{"type":"html-runtime-smoke","path":"index.html"}` in verifyChecks for web pages); never write placeholder/stub code; every writes[].path must belong to only one part; dependsOn must be acyclic; each part must declare writes and verifyChecks.',
   ].join('\n')
 
   const user = [
@@ -265,7 +309,7 @@ export async function planGoalWithModel({
 
   const caller = typeof callModel === 'function'
     ? callModel
-    : nimCallModel(nim, { maxTokens, temperature: 0.2 })
+    : nimCallModel(nim, { maxTokens, temperature: 0.2, chatTemplateKwargs: { enable_thinking: false }, responseFormat: { type: 'json_object' }, timeoutMs: plannerTimeoutMs })
 
   let res
   try {

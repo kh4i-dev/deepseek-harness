@@ -587,7 +587,7 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 .ax-status-mini-dot[data-kind="error"] { background: #ef4444; }
 
 /* ActiveMissionStrip (Orca flat hairline card + nested worker update rows) */
-.ax-dock-wrap { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-bottom: 4px; }
+.ax-dock-wrap { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 760px; margin: 0 auto 6px; }
 .ax-dock-card {
   border-radius: 10px;
   border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.08));
@@ -690,7 +690,7 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 
 /* React Flow Topology Canvas & Orca Hairline PaneCard Nodes */
 .ax-flow-wrap {
-  position: relative; flex: 1 1 auto; min-height: 220px; width: 100%; height: 100%;
+  position: relative; flex: 1 1 auto; min-height: 220px; width: 100%;
   background: var(--dsw-alias-bg-base, #0a0a0a);
 }
 .ax-flow-wrap .react-flow { background: transparent; }
@@ -883,7 +883,6 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 }
 .ax-radial-wedge[data-active="true"] .ax-radial-icon {
   color: var(--dsw-alias-label-primary, #f0f0f0);
-  transform: scale(1.08);
 }
 .ax-radial-hub {
   fill: var(--dsw-alias-bg-layer-1, #18181a);
@@ -932,9 +931,7 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 .ax-mac-topbar {
   height: 38px; padding: 0 12px; flex: 0 0 auto; min-width: 0;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  background: rgba(18, 18, 21, 0.92);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  background: var(--dsw-alias-bg-layer-1, #141417);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   user-select: none;
 }
@@ -985,9 +982,7 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 }
 .ax-orca-sidebar {
   width: 256px; flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0; min-width: 0;
-  background: rgba(20, 20, 23, 0.86);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  background: var(--dsw-alias-bg-layer-1, #141417);
   border-right: 1px solid rgba(255, 255, 255, 0.08);
   transition: width 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

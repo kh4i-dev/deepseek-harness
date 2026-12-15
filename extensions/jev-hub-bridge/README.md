@@ -63,6 +63,11 @@ BYOA CLI adapters (`claude-code`, `codex`, `opencode`, `gemini-cli`) probe local
 | `AXIO_BRIDGE_TOKEN` | Command-token override; never print it in logs |
 | `AXIO_PROMPT_TOKEN_BUDGET` | Estimated-token budget for the composed dispatcher system prompt; an over-budget run stops before the first model call (`prompt-budget`), default 32768 |
 | `AXIO_TOOL_TIMEOUT_MAX_MS` | Hard cap (ms) for the per-call `timeoutMs` a model may request on `cli_run`; an over-cap request fails closed before any process spawns, default 300000 |
+| `AXIO_GOAL_HANDLER_TIMEOUT_MS` | Handler budget for `POST /goal` and `POST /plan` (they run the AI Auto-Planner over NIM, 16-30s+); other routes keep `AXIO_HTTP_HANDLER_TIMEOUT_MS`, default 120000 |
+| `AXIO_PLANNER_TIMEOUT_MS` | Per-attempt NIM timeout for the planner call; the planner client runs a single attempt (no retry) so a failure returns 422/503 within the goal handler budget, default 90000 |
+| `AXIO_VERIFY_BROWSER_TIMEOUT_MS` | Chromium budget for `html-runtime-smoke` verify checks; 12s proved too tight under full-suite load, default 30000 |
+
+Dispatcher run-loop failover: when the base NIM baseUrl is nvidia.com, the fast tool-call model `nvidia/nemotron-3.5-lightning-30b-a3b` (`NIM_FAST_FALLBACK_MODEL`) is appended as an automatic last-resort fallback after the task's configured models — reasoning models like glm/minimax exceed 120s per call on large prompts, and the failover loop (timeout/429/5xx) otherwise has no remaining model.
 
 Launch both modes locally without manual wiring via `node ../../scripts/start-axioren.mjs --workdir <repo> --open` (or `--mode direct` for Mode 1).
 

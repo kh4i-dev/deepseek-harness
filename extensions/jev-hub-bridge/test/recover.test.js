@@ -151,7 +151,12 @@ test('write CHƯA xảy ra + còn biên retry → retry CÓ GIỚI HẠN (spawn 
   assert.equal(task.status, 'running', 'retry hợp lệ → running')
   assert.equal(task.attempts, 2)
   assert.equal(dsh.calls.length, 1, 'spawn lại đúng 1 lần (bounded)')
-  assert.match(task.statusReason, /retry 2\/2/)
+  // R4: retry đi qua dispatchTask (single choke-point) — statusReason thống nhất
+  // 'dispatch' cho mọi entry (kể cả recovering); context retry nằm ở attempts +
+  // dispatch ledger (dispatchId kèm số attempt), không còn trong statusReason.
+  assert.equal(task.statusReason, 'dispatch')
+  assert.equal(task.dispatchRecord?.attemptNo, 2, 'ledger mở dispatch record MỚI cho attempt 2')
+  assert.equal(task.dispatchRecord?.dispatchId, 'disp-axio-goal-r1:note-2')
 })
 
 test('FAIL-CLOSED: write tồn tại nhưng hash LỆCH → blocked, KHÔNG retry, KHÔNG ghi lại', async () => {

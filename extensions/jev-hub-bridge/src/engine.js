@@ -868,15 +868,12 @@ export class BridgeEngine {
         if (deps.some(t => t.status !== 'done' || t.verdict !== 'verified')) continue
         const active = this.store.state.tasks.filter(t => ['running', 'verifying', 'recovering', 'interrupted'].includes(t.status))
         if (active.length >= this.maxWorkers) continue
-        if (task.executor === 'dsh-agent-loop') {
+        if (this.#usesTaskWorkspace(task.executor)) {
           if (this.workspaceMode === 'shared') {
-            if (this.store.state.workspaceQuarantined || active.some(t => t.executor === 'dsh-agent-loop')) continue
+            if (this.store.state.workspaceQuarantined || active.some(t => this.#usesTaskWorkspace(t.executor))) continue
           } else {
             if (task.workspaceQuarantined || (task.workspace?.dir && this.quarantinedWorktrees.has(task.workspace.dir))) continue
           }
-        }
-        if (task.executor !== 'dsh-agent-loop' && this.#usesTaskWorkspace(task.executor) && this.workspaceMode === 'worktree') {
-          if (task.workspaceQuarantined || (task.workspace?.dir && this.quarantinedWorktrees.has(task.workspace.dir))) continue
         }
         void this.track(this.dispatchTask(task)).catch(error => {
           this.log(`dispatch failed: ${String(error)}`)
@@ -1058,7 +1055,9 @@ export class BridgeEngine {
         writeId: writeIdOf(task, i),
         path: w.path,
         content: w.content,
-        expectedSha256: sha256(w.content),
+        expectedSha256: w.unpinned === true || w.expectedSha256 === null
+          ? null
+          : (typeof w.expectedSha256 === 'string' && w.expectedSha256 ? w.expectedSha256 : sha256(w.content)),
         acknowledgedAt: null,
         reconciledFrom: null,
       }))
@@ -1187,7 +1186,7 @@ export class BridgeEngine {
     const siblings = (this.store.state.tasks ?? []).filter((t) =>
       t.goalId === task.goalId && t.taskId !== task.taskId)
     const siblingIds = new Set(siblings.map((t) => t.taskId))
-    const ackedSiblingWrites = this.store.eventsSince(0)
+    const ackedSiblingWrites = this.store.eventsSince(0, Number.MAX_SAFE_INTEGER)
       .filter((e) => e.type === 'axio.task.side_effect.acked' && siblingIds.has(e.taskId) && e.payload?.path)
     const myPaths = new Set((task.sideEffects ?? []).map((effect) => effect.path))
     const conflicts = []
@@ -1250,7 +1249,13 @@ export class BridgeEngine {
     this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: 'dsh-agent-loop', pid: run.pid, attempt: task.attempts, runId: dshRunId } })
     this.store.upsertTask(task)
     const launchedAttempt = task.attempts
-    void this.track(run.exitPromise.then((exit) => this.stopped || task.dsh?.attempt !== launchedAttempt ? undefined : this.onDshExit(task, exit))).catch(error => { this.log(`worker settlement blocked: ${String(error)}`); this.stopped = true }).catch((error) => { this.log(`dsh settlement rejected: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`) })
+    void this.track(run.exitPromise.then((exit) => this.stopped || task.dsh?.attempt !== launchedAttempt ? undefined : this.onDshExit(task, exit))).catch((error) => {
+      this.log(`dsh settlement rejected for ${task.taskId}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
+      if (['accepted', 'running', 'verifying', 'recovering', 'interrupted'].includes(task.status)) {
+        this.setTask(task, 'blocked', `dsh settlement failed: ${String(error?.message ?? error).slice(0, 160)}`)
+        this.finishTask(task)
+      }
+    })
   }
 
   /** REVIEW-11 P2: task của universal dispatcher — vòng model/tool in-process. */
@@ -1415,6 +1420,13 @@ export class BridgeEngine {
     if (this.stopped) return
     const mode = task.spec?.axioMode === 'direct' ? 'direct' : 'orchestrated'
     const workDir = this.taskDir(task)
+    if (!this.#prepareWorkspaceExecution(task, {
+      workDir,
+      policy: this.taskPolicy(task),
+      inventoryBlockedMessage: 'workspace inventory incomplete; no axio-core loop launched',
+    })) {
+      return
+    }
     this.ev('axio.task.dispatched', { goalId: task.goalId, taskId: task.taskId, payload: { executor: AXIO_CORE_EXECUTOR_ID, attempt: task.attempts, mode } })
     this.store.upsertTask(task)
     if (task.loopOwner?.open === true) {
@@ -1427,7 +1439,16 @@ export class BridgeEngine {
     task.loopOwner = { runId, attemptId, executorId: AXIO_CORE_EXECUTOR_ID, owner: 'axio-core/runLoop', open: true, openedAt: new Date().toISOString() }
     this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
     this.store.upsertTask(task)
-    const run = await adapter.execute(task, { runId, cwd: workDir, mode, prompt: task.spec?.prompt ?? task.spec?.description ?? buildDshPrompt(task) })
+    let run
+    try {
+      run = await adapter.execute(task, { runId, cwd: workDir, mode, prompt: task.spec?.prompt ?? task.spec?.description ?? buildDshPrompt(task) })
+    } catch (error) {
+      task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: 'executor-error' }
+      this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
+      this.setTask(task, 'interrupted', `axio-core executor loi: ${String(error).slice(0, 160)}`)
+      this.store.upsertTask(task)
+      return
+    }
     if (this.stopped) return
     this.settleAttempt(task, task.dispatchRecord?.dispatchId, { stoppedBy: run.stoppedBy })
     task.loopOwner = { ...task.loopOwner, open: false, closedAt: new Date().toISOString(), stoppedBy: run.stoppedBy }
@@ -1564,6 +1585,10 @@ export class BridgeEngine {
       Promise.resolve(handle.exitPromise).then((exit) => this.onByoaExit(task, attemptId, exit, runMeta)),
     ).catch((error) => {
       this.log(`BYOA settlement failed for ${task.taskId}: ${String(error)}`)
+      if (['accepted', 'running', 'verifying', 'recovering', 'interrupted'].includes(task.status)) {
+        this.setTask(task, 'blocked', `BYOA settlement failed: ${String(error?.message ?? error).slice(0, 160)}`)
+        this.finishTask(task)
+      }
     })
   }
 
@@ -1588,6 +1613,7 @@ export class BridgeEngine {
       }
       this.ev('axio.task.loop.owner', { goalId: task.goalId, taskId: task.taskId, payload: { ...task.loopOwner } })
     }
+    this.settleAttempt(task, task.dispatchRecord?.dispatchId, { stoppedBy })
     task.byoa = {
       ...(task.byoa ?? {}),
       exitCode: exit?.code ?? null,
@@ -1619,6 +1645,7 @@ export class BridgeEngine {
       await this.ackWritesFromDisk(task, 'byoa-exit')
       this.#maybeAutoCheckpoint(task, `auto-checkpoint ${task.executor} attempt ${task.attempts}`)
       this.store.upsertTask(task)
+      if (this.#gateSiblingConflict(task)) return
       await this.verifyTask(task)
       return
     }
@@ -1782,9 +1809,7 @@ export class BridgeEngine {
     }
     // Chưa write → retry CÓ GIỚI HẠN + tôn trọng budget (attempts ≤ maxAttempts).
     if (task.attempts < task.maxAttempts) {
-      task.attempts += 1
-      this.log(`recovery retry ${task.taskId} attempt ${task.attempts}/${task.maxAttempts}`)
-      this.setTask(task, 'running', `retry ${task.attempts}/${task.maxAttempts} sau: ${cause}`)
+      this.log(`recovery retry ${task.taskId} attempt ${(task.attempts ?? 0) + 1}/${task.maxAttempts}`)
       await onRetry()
     } else {
       this.setTask(task, 'blocked', `het biên retry (${task.attempts}/${task.maxAttempts}) — escalate, không retry thêm`)
@@ -1932,7 +1957,7 @@ export class BridgeEngine {
         detail = ok ? null : `thiếu ${check.path}`
       } else if (check.type === 'sha256-equals') {
         try {
-          const hash = sha256(fs.readFileSync(full, 'utf8'))
+          const hash = sha256(fs.readFileSync(full))
           ok = hash === check.sha256
           detail = ok ? null : `sha256 lệch (disk ${hash.slice(0, 12)})`
         } catch (error) { detail = String(error) }
@@ -1948,6 +1973,9 @@ export class BridgeEngine {
           workDir,
           htmlPath: check.path,
           enableBrowser: this.env?.AXIO_VERIFY_BROWSER !== '0',
+          // 12s default thieu hoi khi full-suite dua Chromium cung luc (do that:
+          // "Timed out loading index.html" → verify fail oan → repair them 1 lan).
+          timeoutMs: Number(this.env?.AXIO_VERIFY_BROWSER_TIMEOUT_MS ?? 30_000),
         })
         ok = rt.ok
         detail = rt.detail
@@ -1970,6 +1998,7 @@ export class BridgeEngine {
         workDir,
         htmlPath: w.path,
         enableBrowser: this.env?.AXIO_VERIFY_BROWSER !== '0',
+        timeoutMs: Number(this.env?.AXIO_VERIFY_BROWSER_TIMEOUT_MS ?? 30_000),
       })
       results.push({ type: 'html-runtime-smoke', path: w.path, ok: rt.ok, detail: rt.detail })
       if (!rt.ok) passed = false
@@ -2038,9 +2067,19 @@ export class BridgeEngine {
       if (task.gate?.status === 'resolved' && task.workspace?.branch && this.workspaceMode === 'worktree') {
         try {
           const mergeRes = this.mergeTask(task.taskId, {})
-          this.ev('axio.task.merged', { goalId: task.goalId, taskId: task.taskId, payload: { branch: task.workspace.branch, target: mergeRes.targetBranch ?? null, merge: task.merge ?? null } })
+          if (mergeRes?.ok === false) {
+            const targetStatus = canTransition(task.status, 'blocked') ? 'blocked' : 'failed'
+            this.setTask(task, targetStatus, `gate-resolved merge conflict: ${(mergeRes.conflicts ?? []).join(', ') || mergeRes.code || 'merge failed'}`)
+            this.finishTask(task)
+            return
+          }
         } catch (error) {
-          this.log(`gate-resolved merge failed: ${String(error?.message ?? error)}`)
+          const msg = String(error?.message ?? error)
+          this.log(`gate-resolved merge failed: ${msg}`)
+          const targetStatus = canTransition(task.status, 'blocked') ? 'blocked' : 'failed'
+          this.setTask(task, targetStatus, `gate-resolved merge failed: ${msg.slice(0, 160)}`)
+          this.finishTask(task)
+          return
         }
       }
       if (!this.shouldRetainWorktree(task)) {
@@ -2061,21 +2100,34 @@ export class BridgeEngine {
       })
       this.store.upsertTask(task)
       this.setTask(task, 'recovering', `reviewer REJECT — repair có giới hạn (${task.review.repairs}/${maxRepairs})`)
-      task.attempts = nextAttempt
-      this.store.upsertTask(task)
       // R4: repair đi qua dispatchTask — mở dispatch_id MỚI (attempt+1) trên
       // ledger; dispatch cũ đã settled không bị settle lần hai.
-      this.dispatchTask(task)
+      void this.track(this.dispatchTask(task)).catch((error) => {
+        this.log(`repair dispatch failed for ${task.taskId}: ${String(error)}`)
+        if (['accepted', 'running', 'verifying', 'recovering'].includes(task.status)) {
+          this.setTask(task, 'blocked', 'repair dispatch failed; inspect evidence before retry')
+          this.finishTask(task)
+        }
+      })
       return
     }
     task.verdict = 'rejected'
     this.setTask(task, 'failed', `reviewer REJECT (${review.blockers.map((b) => b.code).join(',') || 'không rõ'}) — hết ngân sách repair (${task.review.repairs}/${maxRepairs}), fail-closed`)
     this.finishTask(task)
+    } catch (error) {
+      this.log(`verifyTask failed for ${task.taskId}: ${String(error?.message ?? error)}`)
+      if (task.status === 'verifying' || canTransition(task.status, 'blocked')) {
+        const targetStatus = canTransition(task.status, 'blocked') ? 'blocked' : 'failed'
+        this.setTask(task, targetStatus, `verify failed: ${String(error?.message ?? error).slice(0, 160)}`)
+        this.finishTask(task)
+      }
+      throw error
     } finally {
       // R7: verify chết giữa chừng trong process này (exception/stop trước khi
       // kịp emit axio.task.verify) → xóa claim durable để attempt kế tiếp không
-      // bị chặn vĩnh viễn. Đường hoàn tất bình thường đã clear qua fold của
-      // axio.task.verify — không emit trùng.
+      // bị chặn vĩnh viễn. Đường hoàn tất bình thường clear qua fold của event
+      // trạng thái settle (done/failed/blocked/recovering — store.js) — không
+      // emit trùng; event axio.task.verify giữa pipeline KHÔNG clear claim.
       if (!verifyCompleted) {
         this.ev('axio.task.verify.abandoned', { goalId: task.goalId, taskId: task.taskId, payload: { reason: 'verify interrupted before completion' } })
       }
@@ -2090,7 +2142,12 @@ export class BridgeEngine {
     const workDir = this.taskDir(task)
     const writes = task.sideEffects ?? []
     const after = inventoryWorkspace(workDir)
-    const workspace = reviewWorkspace(task.workspaceBefore, after, task.spec?.writes ?? [])
+    const siblingWrites = this.workspaceMode === 'shared'
+      ? (this.store.state.tasks ?? [])
+          .filter((t) => t.goalId === task.goalId && t.taskId !== task.taskId)
+          .flatMap((t) => t.spec?.writes ?? [])
+      : []
+    const workspace = reviewWorkspace(task.workspaceBefore, after, [...(task.spec?.writes ?? []), ...siblingWrites])
     this.ev('axio.task.workspace.review', { goalId: task.goalId, taskId: task.taskId, payload: workspace })
     if (this.workspaceMode === 'worktree' && workspace.complete && workspace.outOfScope.length > 0) {
       this.quarantineWorkspace(task, 'out-of-scope write detected during verification')
@@ -2100,7 +2157,7 @@ export class BridgeEngine {
       const full = path.isAbsolute(w.path) ? w.path : path.join(workDir, w.path)
       let sizeBytes = null
       let diskSha256 = null
-      try { diskSha256 = sha256(fs.readFileSync(full, 'utf8')) } catch { /* absent — verify đã ghi FAIL */ }
+      try { diskSha256 = sha256(fs.readFileSync(full)) } catch { /* absent — verify đã ghi FAIL */ }
       try { sizeBytes = fs.statSync(full).size } catch { /* absent — verify đã ghi FAIL */ }
       const diff = sizeBytes == null ? { source: 'absent', text: null, truncated: false, reason: 'file không tồn tại trên đĩa' } : diffEvidence(await gitDiffForFile(full))
       files.push({ path: w.path, sha256: w.expectedSha256, diskSha256, sizeBytes, diff })
@@ -2347,8 +2404,8 @@ export class BridgeEngine {
    * @param {string} verdict
    */
   #emitRunEval(goal, tasks, verdict) {
-    const goalDispatches = this.store.eventsSince(0).filter((e) => e.type === 'team/dispatch' && e.goalId === goal.goalId)
-    const goalGates = this.store.eventsSince(0).filter((e) => e.type === 'team/gate' && e.goalId === goal.goalId)
+    const goalDispatches = this.store.eventsSince(0, Number.MAX_SAFE_INTEGER).filter((e) => e.type === 'team/dispatch' && e.goalId === goal.goalId)
+    const goalGates = this.store.eventsSince(0, Number.MAX_SAFE_INTEGER).filter((e) => e.type === 'team/gate' && e.goalId === goal.goalId)
     const byStatus = {}
     for (const t of tasks) byStatus[t.status] = (byStatus[t.status] ?? 0) + 1
     const repairs = tasks.reduce((sum, t) => sum + (t.review?.repairs ?? 0), 0)

@@ -13,21 +13,49 @@ import { buildUnifiedPermissionDock, deriveFullAccessState } from './permission-
 import { planGoalWithModel } from './goal-planner.js'
 import { NimClient } from './nim-client.js'
 import { isGitRepository } from './workspace-allocator.js'
+import { NIM_FAST_FALLBACK_MODEL } from './axio-dispatcher.js'
 
-function resolvePlannerNim(engine, requestedModel) {
+const FAST_NVIDIA_PLANNER_MODEL = NIM_FAST_FALLBACK_MODEL
+// Planner fail-fast: 1 attempt voi timeout rieng (AXIO_PLANNER_TIMEOUT_MS) — planner
+// phai tra loi trong ngan sach handler cua /goal + /plan (AXIO_GOAL_HANDLER_TIMEOUT_MS
+// trong http-server.js), retry 3 lan chi lam caller cho ma khong nhan duoc loi.
+const PLANNER_TIMEOUT_MS = Number(process.env.AXIO_PLANNER_TIMEOUT_MS ?? 90_000)
+const SLOW_PLANNER_MODELS = new Set([
+  'z-ai/glm-5.3-flash',
+  'minimaxai/minimax-m3.1-flash',
+  'mistralai/mistral-large-4-1t-a52b',
+])
+
+export function resolvePlannerNim(engine, requestedModel) {
   const baseNim = engine?.dispatcher?.nim ?? null
   if (!baseNim) return null
   const modelId = typeof requestedModel === 'string' ? requestedModel.trim() : ''
-  if (!modelId || modelId === baseNim.model) return baseNim
+  const isByoa = modelId.startsWith('byoa:')
+  const isSlowOrEmpty = !modelId || isByoa || SLOW_PLANNER_MODELS.has(modelId)
+  const isNvidiaBase = typeof baseNim.baseUrl === 'string' && baseNim.baseUrl.includes('nvidia.com')
+
+  let targetModel = modelId
+  if (isSlowOrEmpty) {
+    if (!isNvidiaBase) return baseNim
+    targetModel = FAST_NVIDIA_PLANNER_MODEL
+  }
+
+  if (!targetModel || targetModel === baseNim.model) return baseNim
   return new NimClient({
     apiKey: baseNim.apiKey,
     baseUrl: baseNim.baseUrl,
-    model: modelId,
+    model: targetModel,
     timeoutMs: baseNim.timeoutMs,
-    maxRetries: baseNim.maxRetries,
+    maxRetries: 0,
     maxConcurrent: baseNim.maxConcurrent,
     circuitThreshold: baseNim.circuitThreshold,
   })
+}
+
+function resolvePlannerAvailableModels(body) {
+  if (Array.isArray(body?.models) && body.models.length > 0) return body.models
+  const plannerModel = typeof body?.plannerModel === 'string' ? body.plannerModel.trim() : ''
+  return plannerModel.startsWith('byoa:') ? [plannerModel] : []
 }
 
 /**
@@ -43,11 +71,17 @@ export function handleSseStream({ req, res, query, store }) {
     connection: 'keep-alive',
     'x-accel-buffering': 'no',
   })
+  const initEvents = store.eventsSince(since, 5000)
+  const initHeadSeq = initEvents.length >= 5000 ? (initEvents.at(-1)?.seq ?? since) : store.eventSeq
   const initPayload = {
-    headSeq: store.eventSeq,
-    events: store.eventsSince(since, 5000),
+    headSeq: initHeadSeq,
+    events: initEvents,
   }
-  res.write(`id: ${store.eventSeq}\nevent: init\ndata: ${JSON.stringify(initPayload)}\n\n`)
+  if (!res.writableEnded && !res.destroyed) {
+    try {
+      res.write(`id: ${initHeadSeq}\nevent: init\ndata: ${JSON.stringify(initPayload)}\n\n`)
+    } catch { /* socket closed concurrently */ }
+  }
   const off = store.onEvent((ev) => {
     if (res.writableEnded || res.destroyed) return
     try {
@@ -67,7 +101,9 @@ export function handleSseStream({ req, res, query, store }) {
     try { off?.() } catch { /* ignore */ }
   }
   req?.on?.('close', cleanup)
+  req?.on?.('error', cleanup)
   res?.on?.('close', cleanup)
+  res?.on?.('error', cleanup)
   return cleanup
 }
 
@@ -270,14 +306,20 @@ function syncRequestedProjectDir(engine, body) {
     ? body.cwd.trim()
     : (typeof body?.projectDir === 'string' && body.projectDir.trim() ? body.projectDir.trim() : null)
   if (!rawDir || typeof engine?.setProject !== 'function') return { ok: true }
+  const reqMode = typeof body?.workspaceMode === 'string' ? body.workspaceMode : 'auto'
   const current = engine?.getProjectInfo?.()?.path
-  if (current && path.resolve(current).toLowerCase() === path.resolve(rawDir).toLowerCase()) {
+  const currentMode = engine?.workspaceMode ?? 'auto'
+  if (
+    current
+    && path.resolve(current).toLowerCase() === path.resolve(rawDir).toLowerCase()
+    && (reqMode === 'auto' || reqMode === currentMode)
+  ) {
     return { ok: true }
   }
   const hasRunning = Array.isArray(engine?.store?.state?.tasks)
     && engine.store.state.tasks.some((t) => t.status === 'running' || t.status === 'verifying')
   if (hasRunning) return { ok: true }
-  return engine.setProject({ dir: rawDir, workspaceMode: body?.workspaceMode ?? 'auto' })
+  return engine.setProject({ dir: rawDir, workspaceMode: reqMode })
 }
 
 export function createBridgeHandler({ store, engine, commandPlane, instanceId, surfaceExtras = null, getDshApprovals = null, listHostWorkspaces = null, registerHostWorkspace = null, listHostLlmCatalog = null }) {
@@ -311,14 +353,15 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       const syncRes = syncRequestedProjectDir(engine, body)
       if (!syncRes.ok) return json(syncRes.status ?? 422, { ok: false, code: syncRes.code, error: syncRes.error })
       const plannerModel = body.plannerModel
-      const nimForPlanner = engine?.dispatcher?.getNimClientForModel?.(plannerModel)
+      const nimForPlanner = resolvePlannerNim(engine, plannerModel)
       const planned = await planGoalWithModel({
         text: body.text,
         workDir: engine?.dirs?.dshWork ?? null,
         nim: nimForPlanner,
         callModel: null,
-        availableModels: Array.isArray(body.models) ? body.models : [],
+        availableModels: resolvePlannerAvailableModels(body),
         maxParts: Number.isInteger(body.maxParts) && body.maxParts > 0 ? body.maxParts : 6,
+        plannerTimeoutMs: PLANNER_TIMEOUT_MS,
       })
       if (!planned.ok) {
         const status = planned.code === 'PLANNER_UNAVAILABLE' ? 503 : 422
@@ -345,8 +388,9 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
           text: body.text,
           workDir: engine?.dirs?.dshWork ?? null,
           nim: resolvePlannerNim(engine, body.plannerModel),
-          availableModels: Array.isArray(body.models) ? body.models : [],
+          availableModels: resolvePlannerAvailableModels(body),
           maxParts: Number.isInteger(body.maxParts) && body.maxParts > 0 ? body.maxParts : 6,
+          plannerTimeoutMs: PLANNER_TIMEOUT_MS,
         })
         if (!planned.ok) {
           const status = planned.code === 'PLANNER_UNAVAILABLE' ? 503 : 422
@@ -392,7 +436,9 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       // rỗng ⇒ không cần refetch projection (idle = không tốn gì); headSeq luôn
       // kèm theo để client phát hiện gap (head nhảy ⇒ refetch full snapshot).
       const since = Number(query.get('since') ?? 0)
-      return json(200, { ok: true, events: store.eventsSince(since), headSeq: store.eventSeq })
+      const events = store.eventsSince(since)
+      const headSeq = events.length >= 500 ? (events.at(-1)?.seq ?? since) : store.eventSeq
+      return json(200, { ok: true, events, headSeq })
     }
     if (method === 'GET' && pathname === '/orchestration') {
       // GATE 2.1 (P2): orchestration projection chuẩn hoá — dựng lại từ events.jsonl
@@ -638,7 +684,7 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
     }
     if (method === 'POST' && pathname.startsWith('/tasks/') && pathname.endsWith('/verify')) {
       // Kích verify thủ công (driver dùng cho kịch bản đặc biệt) — không vượt quyền gì.
-      const taskId = pathname.split('/')[2]
+      const taskId = decodeURIComponent(pathname.split('/')[2] ?? '')
       const task = store.getTask(taskId)
       if (!task) return json(404, { ok: false, error: 'không có task' })
       try { await engine.track(engine.verifyTask(task)) } catch (error) {

@@ -79,6 +79,7 @@ export function buildDispatcherSections({ task, swarm, architectPlan = null }) {
       order: DISPATCHER_SECTION_ORDERS.OUTPUT_CONTRACT,
       text: [
         'Viết code đầy đủ sẵn sàng chạy thực tế (KHÔNG viết stub/placeholder tối giản), đảm bảo cú pháp JS hợp lệ và khớp chính xác DOM ID / class / script links giữa các file.',
+        'CHỈ ghi đúng các đường dẫn file trong Hợp đồng write (KHÔNG tự ý tạo thêm file báo cáo/tóm tắt ngoài danh sách đó, nếu không reviewer sẽ reject diff-out-of-scope).',
         'Hãy hoàn thành bằng fs_write rồi kết thúc bằng câu trả lời không còn tool_call. KHÔNG ghi ra ngoài workspace.',
       ].join('\n'),
     },

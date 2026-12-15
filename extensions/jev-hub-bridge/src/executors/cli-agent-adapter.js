@@ -125,9 +125,9 @@ export function extractFileWriteFromTool(toolName, input, callId = null, raw = u
  * @returns {{ executable: string, args: string[], resolvedPath: string | null }}
  */
 function resolveWindowsCommand(executable, args) {
-  if (process.platform !== 'win32') return { executable, args, resolvedPath: null }
+  if (process.platform !== 'win32') return { executable, args, resolvedPath: null, shell: false }
   if (!executable || executable === process.execPath || /\.(exe|com)$/i.test(executable)) {
-    return { executable, args, resolvedPath: null }
+    return { executable, args, resolvedPath: null, shell: false }
   }
 
   const cacheKey = `${executable}::${process.env.PATH ?? ''}`
@@ -137,11 +137,12 @@ function resolveWindowsCommand(executable, args) {
     winCommandCache.set(cacheKey, entry)
   }
 
-  if (!entry) return { executable, args, resolvedPath: null }
+  if (!entry) return { executable, args, resolvedPath: null, shell: false }
   return {
     executable: entry.executable,
     args: [...entry.prefixArgs, ...args],
     resolvedPath: entry.resolvedPath,
+    shell: Boolean(entry.shell),
   }
 }
 
@@ -161,36 +162,61 @@ function computeWindowsShimTarget(executable) {
 
   const directExe = candidates.find((c) => /\.(exe|com)$/i.test(c) && fs.existsSync(c))
   if (directExe) {
-    return { executable: directExe, prefixArgs: [], resolvedPath: directExe }
+    return { executable: directExe, prefixArgs: [], resolvedPath: directExe, shell: false }
   }
 
   const shimCmd = candidates.find((c) => /\.(cmd|bat)$/i.test(c) && fs.existsSync(c))
-  if (!shimCmd) return null
+  if (!shimCmd) {
+    const directPs1 = candidates.find((c) => /\.ps1$/i.test(c) && fs.existsSync(c))
+    if (directPs1) {
+      return {
+        executable: 'powershell.exe',
+        prefixArgs: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', directPs1],
+        resolvedPath: directPs1,
+        shell: false,
+      }
+    }
+    return null
+  }
 
   try {
     const body = fs.readFileSync(shimCmd, 'utf8')
     const baseDir = path.dirname(shimCmd)
     // Match standard npm/pnpm shims like `"%dp0%\node_modules\pkg\bin\cli.exe"` or `"%_prog%" "%dp0%\cli.js"`
     const matches = [...body.matchAll(/"%(?:~?dp0|basedir)%[\\/]+([^"]+)"/gi)]
+    let exeFallback = null
+    let ps1Fallback = null
     for (const m of matches) {
       const rel = m[1].replace(/\//g, '\\')
       const candidateTarget = path.resolve(baseDir, rel)
       if (!fs.existsSync(candidateTarget)) continue
-      if (/\.(exe|com)$/i.test(candidateTarget)) {
-        return { executable: candidateTarget, prefixArgs: [], resolvedPath: candidateTarget }
-      }
       if (/\.(m|c)?js$/i.test(candidateTarget)) {
-        return { executable: process.execPath, prefixArgs: [candidateTarget], resolvedPath: shimCmd }
+        return { executable: process.execPath, prefixArgs: [candidateTarget], resolvedPath: shimCmd, shell: false }
+      }
+      if (/\.ps1$/i.test(candidateTarget) && !ps1Fallback) {
+        ps1Fallback = {
+          executable: 'powershell.exe',
+          prefixArgs: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', candidateTarget],
+          resolvedPath: candidateTarget,
+          shell: false,
+        }
+      }
+      if (/\.(exe|com)$/i.test(candidateTarget) && !exeFallback) {
+        exeFallback = { executable: candidateTarget, prefixArgs: [], resolvedPath: candidateTarget, shell: false }
       }
     }
+    if (exeFallback) return exeFallback
+    if (ps1Fallback) return ps1Fallback
   } catch {
-    // Fall back cleanly to cmd.exe if reading the shim fails
+    // Fall back cleanly to cmd.exe via shell: true if reading the shim fails
   }
 
+  const quotedCmd = /\s/.test(shimCmd) ? `"${shimCmd}"` : shimCmd
   return {
-    executable: process.env.ComSpec || 'cmd.exe',
-    prefixArgs: ['/d', '/s', '/c', shimCmd],
+    executable: quotedCmd,
+    prefixArgs: [],
     resolvedPath: shimCmd,
+    shell: true,
   }
 }
 
@@ -338,7 +364,7 @@ export class CliAgentAdapter {
       ? path.resolve(cmdArgs[0])
       : null
     if (scriptPath) {
-      return { executable, args: baseArgs, scriptPath, resolvedPath: scriptPath }
+      return { executable, args: baseArgs, scriptPath, resolvedPath: scriptPath, shell: false }
     }
     const winResolved = resolveWindowsCommand(executable, baseArgs)
     return {
@@ -346,6 +372,7 @@ export class CliAgentAdapter {
       args: winResolved.args,
       scriptPath: null,
       resolvedPath: winResolved.resolvedPath,
+      shell: Boolean(winResolved.shell),
     }
   }
 
@@ -377,7 +404,7 @@ export class CliAgentAdapter {
    * @returns {Promise<{ id: string, available: boolean, version: string | null, binaryPath: string | null }>}
    */
   async detect() {
-    const { executable, args, scriptPath, resolvedPath } = this.resolveLaunch(['--version'])
+    const { executable, args, scriptPath, resolvedPath, shell } = this.resolveLaunch(['--version'])
     return await new Promise((resolve) => {
       let child
       let settled = false
@@ -405,7 +432,7 @@ export class CliAgentAdapter {
 
       try {
         child = spawn(executable, args, {
-          shell: false,
+          shell: Boolean(shell),
           windowsHide: true,
           stdio: ['ignore', 'pipe', 'pipe'],
           env: { ...process.env, ...this.env },
@@ -450,7 +477,7 @@ export class CliAgentAdapter {
     validateStartParams(cwd, prompt)
 
     const cliArgs = this.buildArgs({ prompt, budget, cwd })
-    const { executable, args } = this.resolveLaunch(cliArgs)
+    const { executable, args, shell } = this.resolveLaunch(cliArgs)
     const mergedEnv = { ...process.env, ...this.env, ...(env && typeof env === 'object' ? env : {}) }
     delete mergedEnv.ELECTRON_RUN_AS_NODE
 
@@ -502,7 +529,7 @@ export class CliAgentAdapter {
       child = spawn(executable, args, {
         cwd,
         env: mergedEnv,
-        shell: false,
+        shell: Boolean(shell),
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       })

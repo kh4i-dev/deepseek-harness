@@ -11,7 +11,7 @@ function fixture(maxWorkers = 2) {
   const store = new BridgeStore(root); store.load()
   const calls = []
   const dsh = { cliEntry: 'controlled', spawn() { calls.push(true); return { pid: 900000 + calls.length, exitPromise: new Promise(() => {}) } } }
-  const engine = new BridgeEngine({ store, dshExecutor: dsh, hubExecutor: {}, dirs: { workRoot: root, dshWork: root, hubWork: root }, scratchRoot: root, isolation: { ok: true, scratchRoot: root, dshHome: root, agentsHome: root }, maxWorkers })
+  const engine = new BridgeEngine({ store, dshExecutor: dsh, hubExecutor: {}, dirs: { workRoot: root, dshWork: root, hubWork: root }, scratchRoot: root, isolation: { ok: true, scratchRoot: root, dshHome: root, agentsHome: root }, env: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' }, maxWorkers })
   return { engine, store, calls }
 }
 const part = (name, dependsOn = []) => ({ name, complexity: 'focused', dependsOn, spec: { writes: [] } })

@@ -21,6 +21,16 @@ function tmpHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'axio-once-'))
 }
 
+/** Chờ bounded cho đến khi predicate đúng (poll mỗi intervalMs); hết hạn trả false — không sleep cứng. */
+async function waitUntil(predicate, { timeoutMs = 3000, intervalMs = 25 } = {}) {
+  const deadline = Date.now() + timeoutMs
+  while (!predicate()) {
+    if (Date.now() >= deadline) return false
+    await new Promise((r) => setTimeout(r, intervalMs))
+  }
+  return true
+}
+
 /** Executor DSH giả = PROCESS ACCOUNTING: mỗi spawn ghi 1 dòng "mock log" (nguồn độc lập 3). */
 function dshMock() {
   const logPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'axio-once-log-')), 'spawn-log.ndjson')
@@ -76,11 +86,14 @@ function makeEngine(home) {
   return { store, engine, dsh, dispatcher }
 }
 
+// preferredAgent tường minh (đường rollback được document trong router.js R2): file này
+// đo spawn-accounting qua MOCK EXECUTOR dsh — default executor R2 hiện là 'axio-core'
+// (in-process, không qua dshMock) nên task đơn phải pin về dsh-agent-loop để đo được.
 const GOAL = {
   text: 'hardening exactly-once',
   parts: [
     { name: 'brief', kind: 'analysis-dag', complexity: 'multi-step', needsIndependentVerify: true, spec: { writes: [{ path: 'brief.md', content: 'brief ok' }], verifyChecks: [{ type: 'file-exists', path: 'brief.md' }] } },
-    { name: 'note', kind: 'single-file-write', complexity: 'focused', spec: { writes: [{ path: 'axio-note.md', content: 'noi dung exactly-once' }] } },
+    { name: 'note', kind: 'single-file-write', complexity: 'focused', preferredAgent: 'dsh-agent-loop', spec: { writes: [{ path: 'axio-note.md', content: 'noi dung exactly-once' }] } },
   ],
 }
 
@@ -89,7 +102,10 @@ test('(d) POST /goal trùng goalId: store 1 goal, dispatch count + spawn count K
   const { store, engine, dsh, dispatcher } = makeEngine(home)
 
   const first = engine.acceptGoal({ ...GOAL, goalId: 'axio-goal-once-1' })
-  await new Promise((r) => setTimeout(r, 30)) // dispatch async chạy xong
+  // Chuỗi dispatcher → verify → review → done mất ~100-200ms: sleep cứng 30ms là quá ngắn —
+  // poll bounded (≤3s, 25ms/lần) cho đến khi CẢ HAI task được dispatch đúng 1 lần.
+  const dispatched = await waitUntil(() => dsh.calls.length === 1 && dispatcher.calls.length === 1)
+  assert.equal(dispatched, true, `cả hai task phải được dispatch trong 3s (dsh=${dsh.calls.length}, dispatcher=${dispatcher.calls.length})`)
   const second = engine.acceptGoal({ ...GOAL, goalId: 'axio-goal-once-1' })
 
   assert.equal(second.duplicate, true, 'acceptGoal trùng goalId phải đánh dấu duplicate')
@@ -114,7 +130,8 @@ test('(a+b) dispatch count (events) == spawn count (mock log) cho Task B qua c�
   const { store, engine, dsh } = makeEngine(home)
   const goal = engine.acceptGoal({
     text: 'retry bounded',
-    parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: { writes: [{ path: 'b.md', content: 'x' }] } }],
+    // preferredAgent tường minh: test này đo retry path của dsh spawn (mock log) — xem ghi chú trên GOAL.
+    parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', preferredAgent: 'dsh-agent-loop', spec: { writes: [{ path: 'b.md', content: 'x' }] } }],
   })
   const task = store.getTask(goal.tasks[0].taskId)
   assert.equal(task.executor, 'dsh-agent-loop')
@@ -192,7 +209,8 @@ test('(e) independent write audit: 3 nguồn độc lập cùng khẳng định 
     text: 'audit 3 nguon',
     // GATE 2.1 (P1): verify check khai rõ — reviewer yêu cầu verify evidence hợp lệ
     // (results không rỗng); thiếu verify check ⇒ REJECT + repair (không thuộc cảnh này).
-    parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: { writes: [{ path: 'axio-note.md', content }], verifyChecks: [{ type: 'file-exists', path: 'axio-note.md' }] } }],
+    // preferredAgent tường minh: audit 3 nguồn đo spawn qua dshMock — xem ghi chú trên GOAL.
+    parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', preferredAgent: 'dsh-agent-loop', spec: { writes: [{ path: 'axio-note.md', content }], verifyChecks: [{ type: 'file-exists', path: 'axio-note.md' }] } }],
   })
   const task = store.getTask(goal.tasks[0].taskId)
   assert.equal(task.executor, 'dsh-agent-loop')

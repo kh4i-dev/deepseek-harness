@@ -12,6 +12,7 @@ import {
 } from '../state/swarm-store.ts'
 import {
   dispatchGoalFromSession,
+  requestRightSubTab,
   selectMissionForProject,
   sessionModeStore,
   setOrchestratePrefs,
@@ -97,6 +98,7 @@ export function OrcaWorkspaceIde({
     if (!requestedRightSubTab) return
     setRightMode(requestedRightSubTab)
     setLayoutMode((m) => (m === 'focus' ? 'split' : m))
+    requestRightSubTab(null)
   }, [requestedRightSubTab])
 
   const allGoals = snapData?.views?.board?.goals ?? []
@@ -140,7 +142,10 @@ export function OrcaWorkspaceIde({
   const runCommand = useCallback(async (cmd: string, payload: Record<string, unknown>) => {
     setBusy(true)
     try {
-      await commandApi.send(cmd, payload)
+      const res = await commandApi.send(cmd, payload)
+      if (res.body?.ok !== true || res.status >= 400) {
+        showToast('bad', res.body?.reason ?? res.body?.error ?? `Command failed (HTTP ${res.status})`)
+      }
       await orchestration.refresh()
     } finally {
       setBusy(false)
@@ -170,14 +175,12 @@ export function OrcaWorkspaceIde({
       if (!res.ok || body?.ok !== true || !body.plan) {
         const msg = body?.error ?? `Plan failed (HTTP ${res.status})`
         setSessionInlineError(studioSessionId, msg)
-        showToast('bad', msg)
       } else {
         setSessionPlan(studioSessionId, body.plan)
       }
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error)
       setSessionInlineError(studioSessionId, msg)
-      showToast('bad', msg)
     } finally {
       setPlanning(false)
     }
@@ -190,10 +193,10 @@ export function OrcaWorkspaceIde({
       sessionId: studioSessionId,
       text,
       cwdOverride: activeWorkspace?.path ?? null,
-      openGraphTab: () => setRightMode((m) => (m === 'worker' && tasks.length > 0 ? 'worker' : m)),
+      openGraphTab: () => setRightMode('graph'),
     })
     if (res.ok) setDraft('')
-  }, [draft, planned, submitting, activeWorkspace, tasks.length])
+  }, [draft, planned, submitting, activeWorkspace])
 
   const handleSelectWorkspace = useCallback((wsPath: string) => {
     setSelectedProjectPath(wsPath)
@@ -225,7 +228,7 @@ export function OrcaWorkspaceIde({
     if (typeof document !== 'undefined') {
       setTimeout(() => {
         const buttons = Array.from(document.querySelectorAll('button'))
-        const settingsBtn = buttons.find((b) => (b.textContent ?? '').trim() === 'Settings')
+        const settingsBtn = buttons.find((b) => !b.hasAttribute('data-axio-settings-btn') && (b.textContent ?? '').trim() === 'Settings')
         settingsBtn?.click()
       }, 60)
     }

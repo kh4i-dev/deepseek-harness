@@ -53,8 +53,8 @@ export function OrchestrateToolbarControls({
   const cfgAnchorRef = useRef<HTMLButtonElement | null>(null)
 
   const isOn = Boolean(sessionId && state.orchestrateBySession[sessionId])
-  const sessionCwd = typeof useSessions === 'function' && sessionId
-    ? useSessions((s) => s.byId?.[sessionId]?.cwd ?? null)
+  const sessionCwd = typeof useSessions === 'function'
+    ? useSessions((s) => (sessionId ? (s.byId?.[sessionId]?.cwd ?? null) : null))
     : null
   const draft = typeof useInput === 'function' ? (useInput((s) => s?.draft ?? '') ?? '') : ''
 
@@ -102,7 +102,6 @@ export function OrchestrateToolbarControls({
       if (!res.ok || body?.ok !== true || !body.plan) {
         const msg = body?.error ?? `Plan failed (HTTP ${res.status})`
         setSessionInlineError(sessionId, msg)
-        showToast('bad', msg)
       } else {
         setSessionPlan(sessionId, body.plan)
         setCfgOpen(false)
@@ -110,7 +109,6 @@ export function OrchestrateToolbarControls({
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error)
       setSessionInlineError(sessionId, msg)
-      showToast('bad', msg)
     } finally {
       setPlanning(false)
     }
@@ -356,8 +354,12 @@ export function OrchestrateToolbarControls({
                             key={bid}
                             type="button"
                             className="ax-pop-item"
+                            disabled={!a.available}
                             aria-selected={selected ? 'true' : 'false'}
+                            title={!a.available ? `${a.displayName ?? a.id} CLI is not installed on PATH` : undefined}
+                            style={!a.available ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
                             onClick={() => {
+                              if (!a.available) return
                               if (cfgTab === 'leader') {
                                 setOrchestratePrefs({ leaderModel: bid })
                                 setCfgTab('env')
@@ -409,7 +411,7 @@ export function HeaderMissionPill({
   const effectiveLeader = leaderModel ?? catalog.defaultModel ?? catalog.models[0]?.id ?? null
 
   const goals = snap.data?.views?.board?.goals ?? []
-  const latestGoal = (sessionId ? goals.findLast?.((g) => g.sessionId === sessionId) : null) ?? goals.at(-1) ?? null
+  const latestGoal = sessionId ? (goals.findLast?.((g) => g.sessionId === sessionId) ?? null) : (goals.at(-1) ?? null)
   const tasks = latestGoal?.tasks ?? []
   if (!latestGoal || tasks.length === 0) return null
 
@@ -423,11 +425,14 @@ export function HeaderMissionPill({
     if (!surface.available) return
     for (const item of surface.stoppable) {
       if (tasks.some((t) => t.taskId === item.taskId)) {
-        await commandApi.send('worker.stop', {
+        const res = await commandApi.send('worker.stop', {
           taskId: item.taskId,
           expectedFence: item.expectedFence,
           expectedStateVersion: item.expectedStateVersion,
         })
+        if (!res.body?.ok) {
+          showToast('bad', res.body?.reason ?? res.body?.error ?? 'Stop failed')
+        }
       }
     }
     void orchestration.refresh()
@@ -593,8 +598,8 @@ export function ActiveMissionStrip({
   const state = useStoreValue(sessionModeStore, (s) => s)
   const catalog = useModelsCatalog()
 
-  const sessionCwd = typeof useSessions === 'function' && sessionId
-    ? useSessions((s) => s.byId?.[sessionId]?.cwd ?? null)
+  const sessionCwd = typeof useSessions === 'function'
+    ? useSessions((s) => (sessionId ? (s.byId?.[sessionId]?.cwd ?? null) : null))
     : null
   const draft = typeof useInput === 'function' ? (useInput((s) => s?.draft ?? '') ?? '') : ''
 
@@ -603,6 +608,7 @@ export function ActiveMissionStrip({
   const submitting = Boolean(sessionId && state.submittingBySession[sessionId])
   const effectiveLeader = state.leaderModel ?? catalog.defaultModel ?? catalog.models[0]?.id ?? null
 
+  if (!sessionId || !state.orchestrateBySession[sessionId]) return null
   if (!submitting && !planned && !inlineError) return null
 
   return (
@@ -613,10 +619,12 @@ export function ActiveMissionStrip({
             <div className="ax-dock-title">
               <span className="ax-dot" data-kind="ongoing" />
               <span className="ax-dock-title-text">
-                {`Decomposing DAG & starting Swarm (${shortModelName(effectiveLeader)})…`}
+                {state.targetApp && state.targetApp !== 'native'
+                  ? `Starting ${EX_SHORT_NAME[state.targetApp] ?? state.targetApp} CLI…`
+                  : `Decomposing DAG & starting Swarm (${shortModelName(effectiveLeader)})…`}
               </span>
             </div>
-            <span className="ax-caption">Planning</span>
+            <span className="ax-caption">{state.targetApp && state.targetApp !== 'native' ? 'Dispatching' : 'Planning'}</span>
           </div>
           <div className="ax-progress-bar" aria-hidden="true"><span /></div>
         </div>

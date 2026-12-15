@@ -62,6 +62,7 @@ function makeEngine(home) {
     isAlive: () => false,
     isolation: okIsolation(home),
     scratchRoot: home,
+    env: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' },
   })
   return { store, engine, dsh, hub }
 }
@@ -169,6 +170,7 @@ test('XÓA state.json → load() rebuild từ events.jsonl + engine resume KHÔN
     isAlive: () => false,
     isolation: okIsolation(home),
     scratchRoot: home,
+    env: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' },
   })
   await engine2.reconcileDsh(task2, 'reconcile-on-boot (state.json da mat, rebuild tu events)')
   await new Promise((r) => setTimeout(r, 20))

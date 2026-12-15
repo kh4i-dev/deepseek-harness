@@ -29,7 +29,7 @@ export interface ComputedFlowGraph {
 
 const NODE_WIDTH = 232
 const NODE_HEIGHT = 96
-const FIT_VIEW_OPTIONS = { padding: 0.24, maxZoom: 1 } as const
+const FIT_VIEW_OPTIONS = { padding: 0.28, maxZoom: 1 } as const
 const DEFAULT_EDGE_OPTIONS = {
   markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
 } as const

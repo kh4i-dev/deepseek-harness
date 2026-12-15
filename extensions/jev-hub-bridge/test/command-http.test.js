@@ -97,7 +97,7 @@ async function bootBridge(existingHome = null, { dispatcherCallModel = null } = 
     ? new DispatcherExecutor({ policy: resolvePolicyConfig({ dirs, scratchRoot: home }), workDir: dirs.dshWork, callModel: dispatcherCallModel })
     : null
   const isolation = { ok: true, scratchRoot: home, dshHome: home, agentsHome: home }
-  const engine = new BridgeEngine({ store, dshExecutor, dispatcherExecutor, dirs, isolation, scratchRoot: home, maxWorkers: 2, log: () => {} })
+  const engine = new BridgeEngine({ store, dshExecutor, dispatcherExecutor, dirs, isolation, scratchRoot: home, maxWorkers: 2, env: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' }, log: () => {} })
   const storePorts = createBridgeStorePorts(store, { logger: () => {} })
   const commandPlane = createCommandPlane({
     ...storePorts,

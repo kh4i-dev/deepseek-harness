@@ -95,6 +95,9 @@ export function setSessionOrchestrate(sessionId: string, enabled: boolean): void
   if (!sessionId) return
   sessionModeStore.update((d) => {
     d.orchestrateBySession = { ...d.orchestrateBySession, [sessionId]: enabled }
+    if (!enabled) {
+      d.inlineErrorBySession = { ...d.inlineErrorBySession, [sessionId]: null }
+    }
   })
 }
 
@@ -148,18 +151,46 @@ export async function dispatchGoalFromSession({
   openGraphTab?: (sid: string) => void
 }): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
   const s = sessionModeStore.getSnapshot()
-  const catalog = readModelsCatalogSnapshot()
-  const effectiveLeader = s.leaderModel ?? catalog.defaultModel ?? catalog.models[0]?.id ?? null
-  const pool = s.workerPool.length > 0 ? s.workerPool : (effectiveLeader ? [effectiveLeader] : [])
-  const cwd = cwdOverride ?? s.cwdBySession[sessionId] ?? catalog.project?.path ?? null
-  const existingPlan = s.planBySession[sessionId] ?? null
-
+  if (s.submittingBySession[sessionId]) {
+    return { ok: false, error: 'Already submitting' }
+  }
   sessionModeStore.update((d) => {
     d.submittingBySession = { ...d.submittingBySession, [sessionId]: true }
     d.inlineErrorBySession = { ...d.inlineErrorBySession, [sessionId]: null }
   })
 
   try {
+    const catalog = readModelsCatalogSnapshot()
+    const effectiveLeader = s.leaderModel ?? catalog.defaultModel ?? catalog.models[0]?.id ?? null
+    const pool = s.workerPool.length > 0 ? s.workerPool : (effectiveLeader ? [effectiveLeader] : [])
+    const cwd = cwdOverride ?? s.cwdBySession[sessionId] ?? catalog.project?.path ?? null
+    const normPath = (p: string | null | undefined) => (p ?? '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+    let cwdIsGit: boolean | null = cwd && normPath(cwd) === normPath(catalog.project?.path)
+      ? (typeof catalog.project?.isGit === 'boolean' ? catalog.project.isGit : null)
+      : null
+    if (s.workspaceMode === 'auto' && cwd && cwdIsGit === null) {
+      try {
+        const probe = await fetch('/axio-bridge/projects/select', {
+          method: 'POST',
+          cache: 'no-store',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ path: cwd, workspaceMode: 'auto' }),
+        })
+        const probeBody = (await probe.json().catch(() => null)) as { ok?: boolean; active?: { isGit?: boolean }; current?: { isGit?: boolean }; project?: { isGit?: boolean } } | null
+        const probedIsGit = probeBody?.active?.isGit ?? probeBody?.current?.isGit ?? probeBody?.project?.isGit
+        if (probe.ok && probeBody?.ok && typeof probedIsGit === 'boolean') {
+          cwdIsGit = probedIsGit
+        }
+      } catch {
+        // Fallback to 'auto' if project probe fails.
+      }
+    }
+    const effectiveWorkspaceMode = s.workspaceMode === 'auto'
+      ? (cwdIsGit === false ? 'shared' : (cwdIsGit === true ? 'worktree' : 'auto'))
+      : s.workspaceMode
+
+    const existingPlan = s.planBySession[sessionId] ?? null
     const targetApp = s.targetApp && s.targetApp !== 'native' ? s.targetApp : null
     const cleanText = text.trim()
     const payload = existingPlan?.parts?.length
@@ -171,27 +202,17 @@ export async function dispatchGoalFromSession({
           cwd,
           sessionId,
           plannerModel: effectiveLeader,
-          workspaceMode: s.workspaceMode,
+          workspaceMode: effectiveWorkspaceMode,
         }
       : targetApp
         ? {
             text: cleanText,
-            parts: [{
-              name: targetApp,
-              title: cleanText.slice(0, 64),
-              kind: 'coding',
-              complexity: 'medium',
-              preferredAgent: targetApp,
-              spec: {
-                description: cleanText,
-                prompt: cleanText,
-                preferredAgent: targetApp,
-              },
-            }],
+            autoPlan: true,
             cwd,
             sessionId,
-            plannerModel: effectiveLeader,
-            workspaceMode: s.workspaceMode,
+            plannerModel: `byoa:${targetApp}`,
+            models: [`byoa:${targetApp}`],
+            workspaceMode: effectiveWorkspaceMode,
           }
         : {
             text: cleanText,
@@ -200,7 +221,7 @@ export async function dispatchGoalFromSession({
             sessionId,
             plannerModel: effectiveLeader,
             models: pool,
-            workspaceMode: s.workspaceMode,
+            workspaceMode: effectiveWorkspaceMode,
           }
 
     const res = await fetch('/axio-bridge/goal', {
@@ -214,7 +235,6 @@ export async function dispatchGoalFromSession({
     if (!res.ok || body?.ok !== true) {
       const msg = body?.error ?? `Dispatch failed (HTTP ${res.status})`
       setSessionInlineError(sessionId, msg)
-      showToast('bad', msg)
       return { ok: false, error: msg }
     }
     const count = body.tasks?.length ?? 0
@@ -226,7 +246,6 @@ export async function dispatchGoalFromSession({
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error)
     setSessionInlineError(sessionId, msg)
-    showToast('bad', msg)
     return { ok: false, error: msg }
   } finally {
     sessionModeStore.update((d) => {

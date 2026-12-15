@@ -19,10 +19,11 @@ import {
   createRolePolicy,
 } from '../src/command-plane/index.js'
 
-test('Project Picker: engine.setProject & HTTP /projects, /fs/browse, /projects/select switch projects and auto-enable worktrees', async () => {
+test('Project Picker: engine.setProject & HTTP /projects, /fs/browse, /projects/select switch projects; workspaceMode auto kế thừa mode hiện hành (R2)', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-proj-picker-'))
   const initialWork = path.join(root, 'initial-plain')
   const newRepoDir = path.join(root, 'projects', 'brand-new-web')
+  const secondRepoDir = path.join(root, 'projects', 'second-git')
   const home = path.join(root, 'home')
   fs.mkdirSync(initialWork, { recursive: true })
   fs.mkdirSync(path.join(root, 'projects'), { recursive: true })
@@ -93,7 +94,9 @@ test('Project Picker: engine.setProject & HTTP /projects, /fs/browse, /projects/
     assert.equal(noGitRes.status, 422)
     assert.equal(noGitRes.body.code, 'NOT_A_GIT_REPO')
 
-    // 5. Create + init Git + switch project => auto-worktree, maxWorkers >= 4, synced into hostWorkspaces & dispatcher.workDir
+    // 5. Create + init Git + switch project với 'auto' => KẾ THỪA mode hiện hành (R2:
+    // 'auto' KHÔNG auto-upgrade git repo sang worktree — mode launcher không bị đè),
+    // maxWorkers giữ nguyên; project vẫn switch + sync vào hostWorkspaces & dispatcher.workDir.
     const selectRes = await handler({
       method: 'POST',
       pathname: '/projects/select',
@@ -103,11 +106,46 @@ test('Project Picker: engine.setProject & HTTP /projects, /fs/browse, /projects/
     assert.equal(selectRes.status, 200)
     assert.equal(selectRes.body.active.path, path.resolve(newRepoDir))
     assert.equal(selectRes.body.active.isGit, true)
-    assert.equal(selectRes.body.active.workspaceMode, 'worktree')
-    assert.ok(selectRes.body.active.maxWorkers >= 4)
+    assert.equal(selectRes.body.active.workspaceMode, 'shared', "R2: 'auto' kế thừa mode hiện hành (shared) thay vì auto-upgrade sang worktree")
+    assert.equal(selectRes.body.active.maxWorkers, 2)
     assert.equal(dispatcherExecutor.workDir, path.resolve(newRepoDir))
     assert.ok(hostWorkspaces.some((w) => w.path === path.resolve(newRepoDir)))
     assert.ok(selectRes.body.workspaces.some((w) => w.path === path.resolve(newRepoDir) && w.active === true && w.isGit === true))
+
+    // 6. Git repo thứ hai với 'auto' => cũng kế thừa shared (kế thừa không phụ thuộc repo).
+    const inheritSharedRes = await handler({
+      method: 'POST',
+      pathname: '/projects/select',
+      query: new URLSearchParams(),
+      body: { path: secondRepoDir, createDir: true, initGit: true, workspaceMode: 'auto' },
+    })
+    assert.equal(inheritSharedRes.status, 200)
+    assert.equal(inheritSharedRes.body.active.workspaceMode, 'shared', "R2: 'auto' trên git repo mới vẫn kế thừa shared")
+    assert.equal(inheritSharedRes.body.active.maxWorkers, 2)
+
+    // 7. Explicit 'worktree' trên git repo vẫn upgrade như cũ (chỉ 'auto' bị R2 chặn auto-upgrade).
+    const explicitWorktreeRes = await handler({
+      method: 'POST',
+      pathname: '/projects/select',
+      query: new URLSearchParams(),
+      body: { path: secondRepoDir, workspaceMode: 'worktree' },
+    })
+    assert.equal(explicitWorktreeRes.status, 200)
+    assert.equal(explicitWorktreeRes.body.active.workspaceMode, 'worktree')
+    assert.ok(explicitWorktreeRes.body.active.maxWorkers >= 4)
+
+    // 8. 'auto' khi mode hiện hành là worktree => kế thừa worktree (không rớt về shared —
+    // đúng regression R2 chống lại: boot worktree → goal 'auto' → dispatch shared).
+    const inheritWorktreeRes = await handler({
+      method: 'POST',
+      pathname: '/projects/select',
+      query: new URLSearchParams(),
+      body: { path: newRepoDir, workspaceMode: 'auto' },
+    })
+    assert.equal(inheritWorktreeRes.status, 200)
+    assert.equal(inheritWorktreeRes.body.active.path, path.resolve(newRepoDir))
+    assert.equal(inheritWorktreeRes.body.active.workspaceMode, 'worktree', "R2: 'auto' kế thừa mode hiện hành (worktree)")
+    assert.ok(inheritWorktreeRes.body.active.maxWorkers >= 4)
   } finally {
     await engine.stop()
     store.close()

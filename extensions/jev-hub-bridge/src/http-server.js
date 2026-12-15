@@ -50,6 +50,8 @@ const DEFAULT_MAX_BODY = 1024 * 1024 // 1MB — body goal/verify không cần l�
  * @param {number} [o.connTimeoutMs] — watchdog inactivity mức socket (destroy khi idle).
  * @param {number} [o.keepAliveTimeoutMs] — node:http server.keepAliveTimeout.
  * @param {number} [o.handlerTimeoutMs] — handler không trả trong hạn ⇒ 504 (server tự trả).
+ * @param {number} [o.goalHandlerTimeoutMs] — budget riêng cho `/goal` + `/plan` (chạy AI
+ *   Auto-Planner qua NIM, 16-30s+; lớn hơn `handlerTimeoutMs`) — cùng cơ chế 504.
  * @param {{ token: string, getWebOrigin: () => string|null }|null} [o.auth]
  *   — GATE 3.5: BẮT BUỘC khai báo tường minh cho bridge thật; bỏ sót (undefined)
  *   ⇒ lỗi ngay (fail-closed). `auth: null` là opt-out CHỈ cho unit test transport.
@@ -63,6 +65,7 @@ export function createBridgeHttpServer({
   connTimeoutMs = Number(process.env.AXIO_HTTP_CONN_TIMEOUT_MS ?? 30_000),
   keepAliveTimeoutMs = Number(process.env.AXIO_HTTP_KEEPALIVE_TIMEOUT_MS ?? 5_000),
   handlerTimeoutMs = Number(process.env.AXIO_HTTP_HANDLER_TIMEOUT_MS ?? 15_000),
+  goalHandlerTimeoutMs = Number(process.env.AXIO_GOAL_HANDLER_TIMEOUT_MS ?? 120_000),
 }) {
   if (auth === undefined) {
     throw new Error('http-server: thiếu auth — bridge thật bắt buộc { token, getWebOrigin } (fail-closed; null chỉ cho unit test)')
@@ -113,13 +116,20 @@ export function createBridgeHttpServer({
       }
       // Handler timeout: promise đua với timer — timer thắng ⇒ 504 và KHÔNG đụng
       // res nữa (handler muộn trả sẽ thấy res.writableEnded và tự bỏ qua).
+      // Per-route budget: /goal + /plan chay AI Auto-Planner qua NIM (16-30s+)
+      // nen dung budget rieng dai hon default 15s. Neu khong, timer 15s tra 504
+      // truoc khi planner kip xong: ket qua admission (o ~20s) bi vut bo vi
+      // `settled` da true - caller/UI khong bao gio nhan duoc goal.
+      const handlerBudgetMs = ctx.pathname === '/goal' || ctx.pathname === '/plan'
+        ? goalHandlerTimeoutMs
+        : handlerTimeoutMs
       let settled = false
       const timer = setTimeout(() => {
         if (settled || res.writableEnded) return
         settled = true
         res.writeHead(504, { 'content-type': 'application/json', 'connection': 'close' })
-        res.end(JSON.stringify({ ok: false, error: `handler timeout sau ${handlerTimeoutMs}ms` }))
-      }, handlerTimeoutMs)
+        res.end(JSON.stringify({ ok: false, error: `handler timeout sau ${handlerBudgetMs}ms` }))
+      }, handlerBudgetMs)
       Promise.resolve()
         .then(() => handler(ctx))
         .then((result) => {

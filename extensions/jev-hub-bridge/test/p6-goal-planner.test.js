@@ -68,7 +68,7 @@ test('P6: planGoalWithModel parses JSON/fences, normalizes checks/models, and en
     assert.equal(planned.plannerModel, 'planner-m1')
     assert.equal(planned.usedTokens, 120)
     assert.equal(planned.parts.length, 2)
-    assert.deepEqual(planned.parts[0].spec.writes, [{ path: 'index.html', content: '<!DOCTYPE html>' }])
+    assert.deepEqual(planned.parts[0].spec.writes, [{ path: 'index.html', content: '<!DOCTYPE html>', unpinned: true }])
     assert.deepEqual(planned.parts[0].spec.verifyChecks, [{ type: 'file-exists', path: 'index.html' }])
     assert.equal(planned.parts[0].spec.dispatcher.model, 'model-a')
     assert.equal(planned.parts[1].spec.dispatcher.model, 'model-b')
@@ -151,7 +151,7 @@ test('P6: planGoalWithModel parses JSON/fences, normalizes checks/models, and en
       }),
     })
     assert.equal(checksOnlyPlan.ok, true)
-    assert.deepEqual(checksOnlyPlan.parts[0].spec.writes, [{ path: 'index.html', content: '' }])
+    assert.deepEqual(checksOnlyPlan.parts[0].spec.writes, [{ path: 'index.html', content: '', unpinned: true }])
     assert.deepEqual(checksOnlyPlan.parts[0].spec.verifyChecks, [{ type: 'file-exists', path: 'index.html' }])
 
     const poolPlan = await planGoalWithModel({

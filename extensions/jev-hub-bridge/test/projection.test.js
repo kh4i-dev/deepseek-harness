@@ -63,6 +63,7 @@ async function runScenario(home) {
   const engine = new BridgeEngine({
     store, dispatcherExecutor: dispatcherMock(dshWork), dshExecutor: dsh,
     dirs: { workRoot: home, dshWork },
+    env: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' },
     isAlive: () => false,
     isolation: isolationEvidence(resolveDshIsolation({
       env: { AXIO_DSH_HOME: path.join(home, 'dsh-home'), AXIO_AGENTS_HOME: path.join(home, 'agents-home') },

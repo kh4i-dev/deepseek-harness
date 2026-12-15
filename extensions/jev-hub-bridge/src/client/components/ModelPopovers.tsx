@@ -113,8 +113,11 @@ export function DynamicLeaderPopover({
                   type="button"
                   key={a.id}
                   className="ax-pop-item"
+                  disabled={!a.available}
                   aria-selected={value === `byoa:${a.id}` ? 'true' : 'false'}
-                  onClick={() => { onChange(`byoa:${a.id}`); setOpen(false) }}
+                  title={!a.available ? `${a.displayName} CLI is not installed on PATH` : undefined}
+                  style={!a.available ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+                  onClick={() => { if (!a.available) return; onChange(`byoa:${a.id}`); setOpen(false) }}
                 >
                   <div>
                     <div>{`${value === `byoa:${a.id}` ? '✓ ' : ''}${a.displayName}`}</div>
@@ -259,8 +262,11 @@ export function DynamicPoolPopover({
                     type="button"
                     key={id}
                     className="ax-pop-item"
+                    disabled={!a.available}
                     aria-selected={active ? 'true' : 'false'}
-                    onClick={() => toggleItem(id)}
+                    title={!a.available ? `${a.displayName} CLI is not installed on PATH` : undefined}
+                    style={!a.available ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+                    onClick={() => { if (a.available) toggleItem(id) }}
                   >
                     <div>
                       <div>{`${active ? '☑ ' : '☐ '}${a.displayName}`}</div>

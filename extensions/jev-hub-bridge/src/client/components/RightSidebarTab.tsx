@@ -111,7 +111,7 @@ export function RightSidebarGraphTab({
 
       {subTab === 'graph' ? (
         <div style={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0, width: '100%', height: '100%' }}>
-          <div style={{ flex: '3 1 0', minHeight: 260, width: '100%', position: 'relative', display: 'flex' }}>
+          <div style={{ flex: '1 1 0', minHeight: 260, width: '100%', position: 'relative', display: 'flex' }}>
             <TopologyFlow
               goal={goal}
               project={activeProject}
@@ -125,7 +125,7 @@ export function RightSidebarGraphTab({
               compact
             />
           </div>
-          <div style={{ flex: '2 1 0', minHeight: 140, borderTop: `1px solid ${AXIO_CONSTANTS.BORDER}`, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ flex: '0 1 auto', minHeight: 110, maxHeight: 220, borderTop: `1px solid ${AXIO_CONSTANTS.BORDER}`, display: 'flex', flexDirection: 'column' }}>
             <SwarmBoardPane goalId={goal?.goalId} exchanges={exchanges} onPosted={() => { void orchestration.refresh() }} />
           </div>
           <TimeTravelScrubber

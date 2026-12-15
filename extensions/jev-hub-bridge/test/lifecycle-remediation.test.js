@@ -11,7 +11,7 @@ import { apply } from '../src/index.js'
 function engineFixture() {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'axio-lifecycle-')), store=new BridgeStore(root);store.load()
   const dsh={cliEntry:'controlled', calls:0, spawn(){this.calls++;return {pid:800001,exitPromise:new Promise(()=>{})}},isAlive:()=>false,dispose(){this.disposed=true}}
-  const engine=new BridgeEngine({store,dshExecutor:dsh,hubExecutor:{},dirs:{workRoot:root,dshWork:path.join(root,'work'),hubWork:root},isolation:{ok:true,scratchRoot:root,dshHome:root,agentsHome:root},scratchRoot:root})
+  const engine=new BridgeEngine({store,dshExecutor:dsh,hubExecutor:{},dirs:{workRoot:root,dshWork:path.join(root,'work'),hubWork:root},isolation:{ok:true,scratchRoot:root,dshHome:root,agentsHome:root},scratchRoot:root,env:{AXIO_DEFAULT_EXECUTOR:'dsh-agent-loop'}})
   const accepted=engine.acceptGoal({goalId:'lifecycle',text:'recover',parts:[{name:'a',complexity:'focused',spec:{writes:[{path:'a.txt',content:'OK'}],verifyChecks:[{type:'contains',path:'a.txt',text:'OK'}],maxReviewerRepairs:0}}]})
   return {root,store,dsh,engine,task:accepted.tasks[0]}
 }
@@ -19,7 +19,7 @@ test('restart at verifying reuses recorded baseline and never repeats the write'
   const f=engineFixture();fs.writeFileSync(path.join(f.root,'work/a.txt'),'OK');f.engine.setTask(f.task,'verifying','simulated crash')
   const before=fs.statSync(path.join(f.root,'work/a.txt')).mtimeMs
   const restored=new BridgeStore(f.root);restored.load()
-  const engine=new BridgeEngine({store:restored,dshExecutor:f.dsh,hubExecutor:{},dirs:f.engine.dirs,scratchRoot:f.root,isolation:f.engine.isolation})
+  const engine=new BridgeEngine({store:restored,dshExecutor:f.dsh,hubExecutor:{},dirs:f.engine.dirs,scratchRoot:f.root,isolation:f.engine.isolation,env:{AXIO_DEFAULT_EXECUTOR:'dsh-agent-loop'}})
   await engine.recoverOnBoot()
   assert.equal(restored.state.tasks[0].status,'done');assert.equal(f.dsh.calls,1);assert.equal(fs.statSync(path.join(f.root,'work/a.txt')).mtimeMs,before)
 })
@@ -75,7 +75,7 @@ test('shutdown drains paused Hub admission and does not admit after stop',async(
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'axio-stop-'));const store=new BridgeStore(root);store.load()
   let release,admissions=0;const health=new Promise(r=>{release=r})
   const hub={health:()=>health,async ensurePlanner(){},async admit(){admissions++;return {status:202}}}
-  const engine=new BridgeEngine({store,hubExecutor:hub,dshExecutor:{},dirs:{workRoot:root,hubWork:root,dshWork:root}})
+  const engine=new BridgeEngine({store,hubExecutor:hub,dshExecutor:{},dirs:{workRoot:root,hubWork:root,dshWork:root},env:{AXIO_DEFAULT_EXECUTOR:'dsh-agent-loop'}})
   engine.acceptGoal({text:'paused hub',parts:[{name:'a',complexity:'multi-step',needsIndependentVerify:true}]})
   const stopping=engine.stop();release({project_root:root});await stopping
   assert.equal(admissions,0);assert.equal(engine.operations.size,0)

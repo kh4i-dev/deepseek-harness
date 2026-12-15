@@ -20,8 +20,10 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { requestSidecar } from './sidecar-client.js'
 
-export function sha256(text) {
-  return createHash('sha256').update(text, 'utf8').digest('hex')
+export function sha256(data) {
+  return Buffer.isBuffer(data) || ArrayBuffer.isView(data)
+    ? createHash('sha256').update(data).digest('hex')
+    : createHash('sha256').update(data, 'utf8').digest('hex')
 }
 
 /** Trang thai task tu suffix event `axio.task.<status>`; null neu khong phai. */
@@ -252,9 +254,11 @@ function applyEventToState(state, e) {
       if (task.sideEffects.some((w) => w.writeId === p.writeId)) break
       const idx = Number(String(p.writeId).split(':w')[1]) - 1
       const write = Number.isInteger(idx) && task.spec?.writes?.[idx] ? task.spec.writes[idx] : null
+      const hasExplicitSha = Object.prototype.hasOwnProperty.call(p, 'sha256')
       task.sideEffects.push({
         writeId: p.writeId, path: p.path ?? write?.path ?? null,
-        content: write?.content ?? null, expectedSha256: p.sha256 ?? (write ? sha256(write.content) : null),
+        content: write?.content ?? null,
+        expectedSha256: hasExplicitSha ? p.sha256 : (write && write.unpinned !== true && write.expectedSha256 !== null ? sha256(write.content) : null),
         acknowledgedAt: null, reconciledFrom: null,
       })
       break
@@ -294,8 +298,12 @@ function applyEventToState(state, e) {
       break
     }
     case 'axio.task.verify': {
+      // R7: event kết-quả verify KHÔNG clear claim — verifyTask còn captureArtifactDiff
+      // → review → settle SAU khi event này fire; clear ở đây mở cửa verify trùng lọt
+      // guard trong cửa sổ đó (deadlock). Claim được clear khi pipeline settle
+      // (done/failed/blocked/cancelled/recovering — case default STATUS_TYPES) hoặc
+      // khi verify chết giữa chừng (abandoned).
       if (task) {
-        task.verifyInFlight = null
         task.verify = { checks: task.verify.checks, passed: p.passed ?? null, results: p.results ?? [], ranAt: e.at, source: p.source ?? null }
         if ('tokensUsed' in p && typeof p.tokensUsed === 'number') { task.budget.usedTokens = p.tokensUsed; task.budget.tokensUnknown = false }
         // GATE 2: verify evidence của Hub (verification/review) đi kèm event — fold lại.
@@ -480,13 +488,23 @@ function applyEventToState(state, e) {
     default: {
       if (e.type?.startsWith('axio.task.')) {
         const to = e.type.slice('axio.task.'.length)
-        if (STATUS_TYPES.includes(to) && task && task.status !== to) {
-          task.status = to
-          task.statusReason = p.reason ?? null
-          task.statusChangedAt = e.at
-          if (to === 'done' && task.verify?.passed === true) task.verdict = task.verdict ?? 'verified'
-          if (to === 'blocked') task.verdict = task.verdict ?? 'blocked'
-          if (to === 'failed') task.verdict = task.verdict ?? 'rejected'
+        if (STATUS_TYPES.includes(to) && task) {
+          if (task.status !== to) {
+            task.status = to
+            task.statusReason = p.reason ?? null
+            task.statusChangedAt = e.at
+            if (to === 'done' && task.verify?.passed === true) task.verdict = task.verdict ?? 'verified'
+            if (to === 'blocked') task.verdict = task.verdict ?? 'blocked'
+            if (to === 'failed') task.verdict = task.verdict ?? 'rejected'
+          }
+          // R7: claim verify sống hết vòng đời pipeline verifyTask — clear khi pipeline
+          // settle (done/failed/blocked/cancelled) hoặc trả điều khiển về dispatch để
+          // repair (recovering; attempt kế tiếp tự mở claim mới qua verify.started).
+          // Trạng thái giữa chừng (running/verifying/interrupted) giữ nguyên claim —
+          // canTransition đảm bảo verifying chỉ ra qua đúng các trạng thái này. Clear
+          // NẰM NGOÀI guard status-trùng: setTask mutate object TRƯỚC khi append nên
+          // live-fold không bao giờ thấy status !== to (chỉ replay mới thấy).
+          if (['done', 'failed', 'blocked', 'cancelled', 'recovering'].includes(to)) task.verifyInFlight = null
         }
       }
     }
@@ -648,11 +666,11 @@ export class BridgeStore {
 export function inspectWrite(write, workRoot) {
   const full = path.isAbsolute(write.path) ? write.path : path.join(workRoot, write.path)
   if (!fs.existsSync(full)) return { state: 'absent', full }
-  let text
-  try { text = fs.readFileSync(full, 'utf8') } catch (error) {
+  let data
+  try { data = fs.readFileSync(full) } catch (error) {
     return { state: 'ambiguous', full, reason: `doc file loi: ${String(error)}` }
   }
-  const hash = sha256(text)
+  const hash = sha256(data)
   if (write.expectedSha256 && hash !== write.expectedSha256) {
     return { state: 'ambiguous', full, reason: `sha256 khong khop (expect ${write.expectedSha256.slice(0, 12)}, disk ${hash.slice(0, 12)})` }
   }

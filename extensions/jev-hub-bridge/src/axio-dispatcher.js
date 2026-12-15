@@ -48,6 +48,15 @@ export const DISPATCHER_EXECUTION_CAPABILITIES = {
   structuredExecutionEvents: { supported: true, reason: 'receipts m1–m6 + axio.dispatcher.run qua engine.ev() — không writer thứ hai' },
 }
 
+/**
+ * Fast NIM tool-call model dung lam last-resort fallback cua dispatcher run loop.
+ * Cac reasoning model lon (glm, minimax, mistral-large) tren NIM mat qua lau voi
+ * prompt lon (3x120s timeout, do that 15/12/2026) — nemotron-lightning tra
+ * tool_calls trong ~1s voi cung request shape. Planner da dung model nay lam
+ * planner model (resolvePlannerNim).
+ */
+export const NIM_FAST_FALLBACK_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b'
+
 export const FS_TOOLS = [
   {
     name: 'fs_write',
@@ -315,8 +324,16 @@ export class DispatcherExecutor {
       : undefined
     const primaryModel = nimForTask?.model ?? this.nim?.model ?? task?.spec?.dispatcher?.model ?? null
     const rawFallbacks = Array.isArray(task.spec?.dispatcher?.fallbackModels) ? task.spec.dispatcher.fallbackModels : []
+    // NIM fast-model last resort: khi baseUrl la nvidia.com va chua co fast model
+    // trong order, them vao CUOI de failover loop (timeout/429/5xx) con duong lui
+    // thay vi khai task blocked sau 3x callTimeout — glm/minimax tren NIM cham
+    // vat voi prompt lon (do that 3x120s).
+    const onNvidiaBase = typeof this.nim?.baseUrl === 'string' && this.nim.baseUrl.includes('nvidia.com')
+    const autoFallbacks = onNvidiaBase && rawFallbacks.every((m) => m !== NIM_FAST_FALLBACK_MODEL)
+      ? [NIM_FAST_FALLBACK_MODEL]
+      : []
     const modelOrder = primaryModel
-      ? [primaryModel, ...new Set(rawFallbacks.map((m) => (typeof m === 'string' ? m.trim() : '')).filter((m) => m && m !== primaryModel))]
+      ? [primaryModel, ...new Set([...rawFallbacks, ...autoFallbacks].map((m) => (typeof m === 'string' ? m.trim() : '')).filter((m) => m && m !== primaryModel))]
       : []
     let activeIdx = 0
     let usedTokens = 0
@@ -328,7 +345,10 @@ export class DispatcherExecutor {
       if (this.callModel) {
         return this.callModel({ ...input, model: modelId })
       }
-      return nimCallModel(client, { maxTokens, temperature: 0.2, timeoutMs: callTimeoutMs })(input)
+      // Tool-loop cu dispatcher khong dung free-form reasoning: glm/qwen tren NIM
+      // think mac dinh va dot toan bo max_tokens vao reasoning (0 tool-call, 0
+      // write) — tat thinking giong planner (goal-planner.js lam tu truoc).
+      return nimCallModel(client, { maxTokens, temperature: 0.2, timeoutMs: callTimeoutMs, chatTemplateKwargs: { enable_thinking: false } })(input)
     }
 
     const recordUsage = (call, { allowUnknownOnError = false } = {}) => {

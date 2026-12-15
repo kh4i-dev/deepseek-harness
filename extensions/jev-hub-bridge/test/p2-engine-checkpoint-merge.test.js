@@ -92,6 +92,7 @@ function makeFixture({ repoDir, retainWorktree = false, autoCheckpoint = false, 
     autoCheckpoint,
     executorRegistry,
     pullRequestRunner,
+    env: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' },
   })
   return { home, store, engine, dshControlled }
 }
@@ -287,6 +288,7 @@ test('P2: createTaskPullRequest, discardTask, and setFullAccessMode persistence 
     dshExecutor: { cliEntry: 'controlled', isAlive: () => false },
     dirs: { workRoot: path.join(home, 'work'), dshWork: repo, hubWork: path.join(home, 'hub-work') },
     workspaceMode: 'worktree',
+    env: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' },
   })
   assert.equal(engine2.fullAccessEnabled, true)
   assert.equal(engine2.fullAccess.reason, 'incident diagnostics')

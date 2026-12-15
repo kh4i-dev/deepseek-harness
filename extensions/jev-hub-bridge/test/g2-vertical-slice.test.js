@@ -107,7 +107,7 @@ test('G2 Vertical Slice 1: multi-step (R1 -> axio-dispatcher) + focused (R2 -> d
       {
         name: 'cli-part',
         kind: 'cli-write',
-        complexity: 'focused',
+        complexity: 'focused', preferredAgent: 'dsh-agent-loop', // R2 mặc định axio-core từ Pha 3a — slice này nhắm dsh-agent-loop
         dependsOn: ['plan-part'],
         spec: {
           writes: [{ path: 'cli-plan.md', content: 'cli-step-ok' }],
@@ -225,7 +225,7 @@ test('G2 Vertical Slice 2: CLI (dsh-agent-loop) + Dispatcher (axio-dispatcher) v
       {
         name: 'cli-part',
         kind: 'cli-write',
-        complexity: 'focused',
+        complexity: 'focused', preferredAgent: 'dsh-agent-loop', // R2 mặc định axio-core từ Pha 3a — slice này nhắm dsh-agent-loop
         spec: {
           writes: [{ path: 'cli-out.txt', content: 'from-cli-worker' }],
           verifyChecks: [{ type: 'contains', path: 'cli-out.txt', text: 'from-cli-worker' }],

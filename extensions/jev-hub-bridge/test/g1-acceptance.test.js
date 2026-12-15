@@ -65,7 +65,7 @@ test('G1-A09 — core load goal/journal/projection mà không cần DSH/OpenCode
   // 4. Engine dựng được với executor null — admission/idempotency chạy, router
   // chặn trung thực khi không có loop owner khả dụng (không fallback mù).
   const dirs = { workRoot: home, dshWork: path.join(home, 'dsh-work'), hubWork: home }
-  const engine = new BridgeEngine({ store: store2, hubExecutor: {}, dshExecutor: null, dirs, isolation: null, scratchRoot: home })
+  const engine = new BridgeEngine({ store: store2, hubExecutor: {}, dshExecutor: null, dirs, isolation: null, scratchRoot: home, env: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' } })
   assert.equal(engine.dispatchGate.open, true)
   const accepted = engine.acceptGoal({ goalId: 'g-core-2', text: 'probe', parts: [{ name: 'n2', kind: 'analysis-dag', complexity: 'focused', spec: { description: 'no executors' } }] })
   assert.equal(accepted.tasks[0].executor, null, 'router không chọn executor nào khi không có availability')
@@ -120,6 +120,7 @@ test('G1-A10 — adapter khác thay thế qua seam, orchestration core không s�
     store, hubExecutor: {}, dshExecutor: { cliEntry: 'stub', isAlive: () => false },
     dispatcherExecutor: alt, dirs,
     isolation: { ok: true, scratchRoot: home, dshHome: home, agentsHome: home }, scratchRoot: home,
+    env: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' },
   })
   const accepted = engine.acceptGoal({
     goalId: 'g-alt', text: 'alt adapter probe',

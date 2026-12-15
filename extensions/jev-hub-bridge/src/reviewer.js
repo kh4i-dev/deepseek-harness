@@ -61,6 +61,10 @@ export function reviewTaskBDiff({ task, spec, verify, artifact }) {
   const diskShaByPath = new Map((artifact?.files ?? []).map((f) => [f.path, f.diskSha256 ?? null]))
   for (const effect of task?.sideEffects ?? []) {
     if (effect.reconcileState !== 'ambiguous') continue
+    // Đĩa hiện hành khớp planned sha256 ⇒ write đã xảy ra theo hợp đồng: marker
+    // 'ambiguous' của attempt trước là stale (repair đã ghi lại đúng nội dung) —
+    // không raise blocker. Đĩa vẫn lệch planned sha (hoặc absent) ⇒ fail-closed như cũ.
+    if (effect.expectedSha256 != null && diskShaByPath.get(effect.path) === effect.expectedSha256) continue
     // R4b 3 chốt: replanned event phải (i) trỏ gate đã resolved + khớp SHA cũ
     // mà nó ghi đè (effect.replannedSupersedesSha do engine ghi lúc phát),
     // (ii) dispatchId khớp dispatch hiện hành, (iii) đĩa khớp newPlannedSha.

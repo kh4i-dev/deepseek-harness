@@ -102,10 +102,12 @@ export function createAxioCoreAdapter({ engine, provider = null, env = process.e
           ...(Number.isInteger(task.spec?.maxTurns) ? { maxTurns: task.spec.maxTurns } : {}),
           ...(Number.isInteger(task.spec?.maxPlanWakes) ? { maxPlanWakes: task.spec.maxPlanWakes } : {}),
         })
+        const isProviderFailure = res.status !== 'done' && (res.reason === 'provider-timeout' || Boolean(res.error))
         return {
           ok: res.status === 'done',
           stoppedBy: res.status === 'done' ? 'done' : (res.reason ?? 'blocked'),
-          stats: res.stats, output: res.output ?? null, messages: res.messages ?? null, elapsedMs: Date.now() - t0, runId, mode, planId,
+          ...(res.error ? { error: res.error } : {}),
+          stats: isProviderFailure ? null : res.stats, output: res.output ?? null, messages: res.messages ?? null, elapsedMs: Date.now() - t0, runId, mode, planId,
         }
       } catch (error) {
         // Provider timeout fail-closed: stoppedBy 'provider-timeout' (engine blocked, không retry mù).

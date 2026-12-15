@@ -76,11 +76,17 @@ export class NimClient {
    * Gọi chat/completions. Trả { httpStatus, id, model, message, finishReason, usage, elapsedMs, attempts }.
    * Lỗi hệ thống (mọi attempt đều hỏng) ⇒ throw Error có `status`/`attempts`.
    */
-  async chat({ messages, tools, toolChoice, maxTokens = 1024, temperature = 0.2, timeoutMs = this.timeoutMs }) {
+  async chat({ messages, tools, toolChoice, maxTokens = 1024, temperature = 0.2, timeoutMs = this.timeoutMs, chatTemplateKwargs = null, responseFormat = null }) {
     if (this.circuitOpen) throw new NimCircuitOpenError(this.model, this.circuitThreshold)
     await this._acquire()
     try {
       const body = { model: this.model, messages, max_tokens: maxTokens, temperature, stream: false }
+      if (chatTemplateKwargs && typeof chatTemplateKwargs === 'object') {
+        body.chat_template_kwargs = chatTemplateKwargs
+      }
+      if (responseFormat && typeof responseFormat === 'object') {
+        body.response_format = responseFormat
+      }
       if (Array.isArray(tools) && tools.length > 0) {
         body.tools = tools
         if (toolChoice) body.tool_choice = toolChoice
@@ -170,10 +176,10 @@ export class NimClient {
 }
 
 /** Model-call adapter cho dispatcher.runLoop — bọc NimClient.chat thành callModel. */
-export function nimCallModel(nim, { maxTokens, temperature, timeoutMs } = {}) {
+export function nimCallModel(nim, { maxTokens, temperature, timeoutMs, chatTemplateKwargs = null, responseFormat = null } = {}) {
   return async ({ messages, tools }) => {
     try {
-      const res = await nim.chat({ messages, tools, maxTokens, temperature, timeoutMs })
+      const res = await nim.chat({ messages, tools, maxTokens, temperature, timeoutMs, chatTemplateKwargs, responseFormat })
       return { httpStatus: res.httpStatus, id: res.id, model: res.model, message: res.message, usage: res.usage, elapsedMs: res.elapsedMs, finishReason: res.finishReason }
     } catch (error) {
       return { httpStatus: error.status ?? 0, id: null, message: {}, usage: null, elapsedMs: null, error: String(error.message).slice(0, 300) }
