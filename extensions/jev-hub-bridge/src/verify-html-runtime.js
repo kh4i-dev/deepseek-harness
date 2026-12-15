@@ -464,7 +464,13 @@ export async function verifyHtmlRuntime({
     return staticRes
   }
 
-  const browserRes = await verifyHtmlBrowser({ workDir, htmlPath, chromePath: bin, timeoutMs })
+  // A browser-phase TIMEOUT is an environment condition (machine load), not a
+  // content defect - one retry keeps a slow machine from spending a caller's
+  // repair budget on a page that would pass when the browser starts promptly.
+  let browserRes = await verifyHtmlBrowser({ workDir, htmlPath, chromePath: bin, timeoutMs })
+  if (browserRes.detail !== null && browserRes.detail.includes('Timed out loading')) {
+    browserRes = await verifyHtmlBrowser({ workDir, htmlPath, chromePath: bin, timeoutMs })
+  }
   const combinedErrors = [...staticRes.errors, ...browserRes.errors]
   return {
     ok: combinedErrors.length === 0,
