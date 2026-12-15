@@ -102,9 +102,16 @@ function loadClient({ withSidebarRight = true, withConversation = true } = {}) {
 test('UI v8 registers Unified Single-Shell controls, interceptor, footer Providers trigger, Toast/Radial overlays, and Right Sidebar Inspector tab', () => {
   const { registrations, rightTabs, interceptors } = loadClient()
 
-  // Unified Single-Shell: zero duplicate fullscreen studio or duplicate sidebar panel icon
-  assert.equal(registrations.filter((entry) => entry.name === 'main').length, 0)
-  assert.equal(registrations.filter((entry) => entry.name === 'sidebar.panellist').length, 0)
+  // Unified Single-Shell: exactly one global main panel — 'axio-workspace'
+  // (G5/D2, opened by the synced ui-sidebar navigation row) — with its single
+  // sidebar.panellist entry; no other fullscreen studio panel returns.
+  const mainEntries = registrations.filter((entry) => entry.name === 'main')
+  assert.equal(mainEntries.length, 1)
+  assert.equal(mainEntries[0].key, 'axio-workspace')
+  const panellistEntries = registrations.filter((entry) => entry.name === 'sidebar.panellist')
+  assert.equal(panellistEntries.length, 1)
+  assert.equal(panellistEntries[0].id, 'axio-workspace')
+  assert.equal(panellistEntries[0].order, -100)
 
   assert.equal(registrations.some((e) => e.name === 'sidebar.footer.action' && e.id === 'axio-workspace-status'), true)
   assert.equal(registrations.some((e) => e.name === 'conversation.input.left' && e.id === 'axio-orchestrate-controls'), true)
@@ -154,4 +161,6 @@ test('UI v8 bundles React Flow + Dagre, SSE stream client, PortalPopover, Segmen
   assert.match(source, /OrchestrateToolbarControls/)
   assert.match(source, /ActiveMissionStrip/)
   assert.match(source, /RightSidebarGraphTab/)
+  assert.match(source, /ax-orchestrate-panel/)
+  assert.match(source, /data-axio-workspace/)
 })

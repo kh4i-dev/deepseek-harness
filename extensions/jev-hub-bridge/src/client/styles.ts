@@ -632,6 +632,32 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
   100% { transform: translateX(260%); }
 }
 
+/* AXIOREN Orchestrate main panel (main slot, key axio-workspace) */
+.ax-orchestrate-panel {
+  height: 100%; width: 100%; min-height: 0; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 18px 22px; overflow-y: auto;
+  background: var(--dsw-alias-bg-base, #0a0a0a); color: var(--dsw-alias-label-primary, #f0f0f0);
+  font-size: 13px;
+}
+.ax-orchestrate-head { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; width: 100%; max-width: 760px; margin: 0 auto; }
+.ax-orchestrate-glyph {
+  width: 34px; height: 34px; border-radius: 9px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--dsw-alias-border-l3, rgba(255,255,255,0.12));
+  background: var(--dsw-alias-bg-layer-2, rgba(255,255,255,0.06));
+  color: var(--dsw-alias-label-primary, #e4e4e7);
+}
+.ax-orchestrate-headtext { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.ax-orchestrate-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.25; }
+.ax-orchestrate-body { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 120px; width: 100%; max-width: 760px; margin: 0 auto; }
+.ax-orchestrate-hint {
+  padding: 8px 12px; border-radius: 10px; font-size: 12px;
+  border: 1px solid var(--dsw-alias-border-l1, rgba(255,255,255,0.05));
+  background: var(--dsw-alias-bg-layer-1, #161617);
+  color: var(--dsw-alias-label-secondary, #a1a1aa);
+}
+
 /* Portal Popovers (Orca floating dark surface) */
 .ax-popover {
   position: fixed; z-index: 9999; min-width: 300px; max-width: min(440px, calc(100vw - 24px));

@@ -22,6 +22,7 @@ export const __v4 = {
   HeaderMissionPill,
   HeaderModeSwitcher,
   OrchestratePlaceholder,
+  OrchestrateWorkspacePanel,
   RightSidebarGraphTab,
   ProjectGraphStudio,
   OrcaWorkspaceIde,
@@ -213,6 +214,81 @@ function WorkspaceStatusStrip({ wide = true, onOpenInspector }: { wide?: boolean
   )
 }
 
+/** The main panel id shared by the sidebar.panellist entry and the synced ui-sidebar navigation row. */
+const AXIO_WORKSPACE_PANEL_ID = 'axio-workspace'
+
+/** The sidebar's AXIOREN Orchestrate entry icon; the sidebar owns the button, label, and selected state around it. */
+function AxWorkspacePanelIcon({ size }: { size?: number }) {
+  return <OrchestrateIcon size={size} />
+}
+
+/**
+ * AXIOREN Orchestrate main panel (`main` slot, key `axio-workspace` — G5/D2):
+ * the synced ui-sidebar navigation row (`panelId: 'axio-workspace'`) opens it
+ * through `layout.selectPanel`. The body reuses the composer's Orchestrate
+ * components over the session-mode and orchestration stores; the latest
+ * Orchestrate-ON session carries the mission strip.
+ */
+function OrchestrateWorkspacePanel({
+  useSessions,
+  openGraphTab,
+}: {
+  useSessions?: <R>(selector: (state: { byId?: Record<string, { cwd?: string }> }) => R) => R
+  openGraphTab?: (sid?: string) => void
+}) {
+  useEffect(() => {
+    ensureAxioStyles()
+    orchestration.start()
+    return () => orchestration.stop()
+  }, [])
+  const mode = useStoreValue(sessionModeStore, (s) => s)
+  const snapshot = useStoreValue(orchestration, (s) => s)
+
+  const onSessions = Object.keys(mode.orchestrateBySession).filter((id) => mode.orchestrateBySession[id])
+  const sessionId = onSessions.at(-1) ?? null
+  const missionActive = sessionId !== null && Boolean(
+    mode.submittingBySession[sessionId]
+    || (mode.planBySession[sessionId]?.parts?.length ?? 0) > 0
+    || mode.inlineErrorBySession[sessionId],
+  )
+  const summary = snapshot.data?.views?.board?.summary
+  const status = snapshot.error
+    ? 'engines disconnected'
+    : !snapshot.ok
+      ? 'connecting to engines…'
+      : `${summary?.active ?? 0} active · ${summary?.tasks ?? 0} tasks total`
+
+  return (
+    <div className="ax-orchestrate-panel" data-axio-panel="axio-workspace" data-axio-workspace="true">
+      <header className="ax-orchestrate-head">
+        <span className="ax-orchestrate-glyph" aria-hidden="true"><OrchestrateIcon size={18} /></span>
+        <div className="ax-orchestrate-headtext">
+          <h2 className="ax-orchestrate-title">AXIOREN Orchestrate</h2>
+          <span className="ax-caption">{status}</span>
+        </div>
+        <AxButton label="Open Inspector" size="sm" onClick={() => openGraphTab?.(sessionId ?? undefined)} />
+      </header>
+      <div className="ax-orchestrate-body">
+        {sessionId !== null && missionActive ? (
+          <ActiveMissionStrip sessionId={sessionId} useSessions={useSessions} openGraphTab={openGraphTab} />
+        ) : (
+          <div className="ax-empty">
+            <h3>No active mission</h3>
+            <p>
+              {onSessions.length > 0
+                ? 'Orchestrate is on for the latest session — describe what to orchestrate in the composer and press Enter to dispatch.'
+                : 'Turn on Orchestrate in the composer (Direct | Swarm switcher), then describe a goal to run it across models and isolated worktrees.'}
+            </p>
+          </div>
+        )}
+        <div className="ax-orchestrate-hint">
+          <OrchestratePlaceholder sessionId={sessionId ?? undefined} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 interface CordisClientLike {
   get(name: string): unknown
   effect(fn: () => void | (() => void), label?: string): void
@@ -284,6 +360,20 @@ export function apply(ctx: CordisClientLike): void {
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register(
     { name: 'sidebar.footer.action', id: 'axio-workspace-status', order: 50, inject: () => ({ onOpenInspector: openGraphTab }) },
     WorkspaceStatusStrip,
+  ))
+
+  // AXIOREN Orchestrate main panel (G5/D2): the synced ui-sidebar navigation
+  // row declares { panelId: 'axio-workspace', label: 'AXIOREN Orchestrate' } —
+  // the row shows only when a sidebar.panellist entry carries the same id,
+  // and layout.selectPanel accepts only a registered main key.
+  ctx.slots.inject('main', () => ctx.slots.register(
+    { name: 'main', key: AXIO_WORKSPACE_PANEL_ID, inject: () => ({ openGraphTab }) },
+    OrchestrateWorkspacePanel,
+  ))
+
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
+    { name: 'sidebar.panellist', id: AXIO_WORKSPACE_PANEL_ID, order: -100, label: 'AXIOREN Orchestrate' },
+    AxWorkspacePanelIcon,
   ))
 
   // Unified Single Composer controls & ambient run progress
