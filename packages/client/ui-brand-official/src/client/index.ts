@@ -10,8 +10,12 @@ import { AxiorenBrandMark, OfficialBrandMark, OfficialBrandName } from './Brand.
 import { ProductBrandMark, ProductBrandName, ProductDocumentTitle, ProductRunningMark } from './ProductBrand.tsx'
 
 export type { ProductBrand } from './product-brand.ts'
+import type { ProductBrand } from './product-brand.ts'
 
-export { Config } from '../config.ts'
+// NOTE: the client face intentionally does NOT re-export Config. A client face
+// that exports a Config schema must not also receive synced configuration
+// (packages/client/modules contract); this entry's deployment identity comes
+// from the synced profile row, and live edits read through configForms.
 import { Config } from '../config.ts'
 
 /** Required services: the UI slot registry, and `theme`, whose owner publishes the `useTheme` prop the whale reads. */
@@ -23,8 +27,11 @@ export const inject = ['slots', 'theme']
  * @param config - Validated deployment identity.
  */
 export function apply(ctx: ClientContext, config: Config = Config({})): void {
-  let installed = installBrand(ctx, config)
-  let current = JSON.stringify(config)
+  // Synced activation delivers each field as a Volatile ref (getSnapshot), not the
+  // raw value; direct activations and configForms snapshots pass plain values.
+  const resolved: Config = { productBrand: readFieldValue<ProductBrand | undefined>(config.productBrand) }
+  let installed = installBrand(ctx, resolved)
+  let current = JSON.stringify(resolved)
   ctx.effect(() => () => { for (const dispose of installed.toReversed()) dispose() })
   ctx.inject(['configForms'], (child) => {
     const form = child.configForms.get<Config>('ui-brand-official')
@@ -40,6 +47,15 @@ export function apply(ctx: ClientContext, config: Config = Config({})): void {
     child.effect(() => form.subscribe(sync))
     sync()
   })
+}
+
+/** Read one synced field: a plain value, or a Volatile ref (getSnapshot) under synced activation. */
+function readFieldValue<T>(field: unknown): T | undefined {
+  if (field === undefined || field === null) return undefined
+  if (typeof field === 'object' && 'getSnapshot' in field && typeof (field as { getSnapshot: unknown }).getSnapshot === 'function') {
+    return (field as { getSnapshot(): T | undefined }).getSnapshot()
+  }
+  return field as T
 }
 
 /** Install declaration-scoped occupants and return their complete disposal set. */

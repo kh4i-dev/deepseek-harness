@@ -1163,36 +1163,43 @@ export class PluginManagerController {
       do {
         this.rerun = false
         const generation = ++this.generation
-        if (this.getSnapshot().status === 'idle') this.patch({ status: 'loading' })
-        // The manager Remote is mounted whether or not the Host manages a
-        // profile; the inventory says whether it does.
-        const inventory = await this.ctx.remote.pluginInventory.list()
-        if (generation !== this.generation) return
-        if (!inventory.ok) {
+        try {
+          if (this.getSnapshot().status === 'idle') this.patch({ status: 'loading' })
+          // The manager Remote is mounted whether or not the Host manages a
+          // profile; the inventory says whether it does.
+          const inventory = await this.ctx.remote.pluginInventory.list()
+          if (generation !== this.generation) return
+          if (!inventory.ok) {
+            this.patch({ status: 'error' })
+            continue
+          }
+          if (inventory.value.managementAvailable !== true) {
+            this.hasCachedInventory = false
+            this.patch({ status: 'unavailable', packages: [] })
+            continue
+          }
+          const [bundles, plugins] = await Promise.all([
+            this.ctx.remote.pluginManager.listBundles(),
+            this.ctx.remote.pluginManager.listPlugins(),
+          ])
+          if (generation !== this.generation) return
+          if (!bundles.ok || !plugins.ok) {
+            this.patch({ status: 'error' })
+            continue
+          }
+          this.hasCachedInventory = true
+          this.patch({
+            status: 'ready',
+            refreshStatus: this.getSnapshot().refreshStatus === 'refreshing' ? 'refreshing' : 'idle',
+            packages: sortPackages(bundles.value.map(bundle => packageView(bundle, plugins.value))),
+          })
+          this.dropStaleVersions()
+        } catch (_error) {
+          // A failed transport request settles as the in-place failure, like a
+          // refused answer, instead of leaving the panel's loading spinner and
+          // disabled toolbar unsettled; the read that arrived during it reruns.
           this.patch({ status: 'error' })
-          continue
         }
-        if (inventory.value.managementAvailable !== true) {
-          this.hasCachedInventory = false
-          this.patch({ status: 'unavailable', packages: [] })
-          continue
-        }
-        const [bundles, plugins] = await Promise.all([
-          this.ctx.remote.pluginManager.listBundles(),
-          this.ctx.remote.pluginManager.listPlugins(),
-        ])
-        if (generation !== this.generation) return
-        if (!bundles.ok || !plugins.ok) {
-          this.patch({ status: 'error' })
-          continue
-        }
-        this.hasCachedInventory = true
-        this.patch({
-          status: 'ready',
-          refreshStatus: this.getSnapshot().refreshStatus === 'refreshing' ? 'refreshing' : 'idle',
-          packages: sortPackages(bundles.value.map(bundle => packageView(bundle, plugins.value))),
-        })
-        this.dropStaleVersions()
       } while (this.shouldRerun())
     } finally {
       this.inFlight = undefined

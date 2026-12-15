@@ -344,6 +344,28 @@ describe('PluginManagerController', () => {
     expect(state()).toMatchObject({ status: 'error', packages: [], notice: null })
   })
 
+  it('settles a first read whose transport request failed as the in-place error instead of an unsettled spinner', async () => {
+    const { face, state } = bench({ inventory: vi.fn().mockRejectedValue(new Error('transport down')) })
+    face.ensure()
+    await vi.waitFor(() => { expect(state()).toMatchObject({ status: 'error', packages: [], notice: null }) })
+  })
+
+  it('re-reads once when a load arrives during a read whose transport request failed', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    let fail!: (error: unknown) => void
+    const failure = new Promise<never>((_resolve, reject) => { fail = reject })
+    const inventory = vi.fn().mockReturnValueOnce(failure).mockResolvedValueOnce(ok({ entries: [], managementAvailable: true }))
+    const { controller, face, state } = bench({ inventory })
+    face.ensure()
+    await vi.advanceTimersByTimeAsync(0)
+    const rerun = controller.load()
+    fail(new Error('transport down'))
+    await rerun
+    expect(state()).toMatchObject({ status: 'ready', packages: [packageView(BUNDLE, PLUGINS)] })
+    expect(inventory).toHaveBeenCalledTimes(2)
+  })
+
   it('preserves unrelated notices when a manual refresh starts and succeeds', async () => {
     vi.useFakeTimers()
     onTestFinished(() => { vi.useRealTimers() })

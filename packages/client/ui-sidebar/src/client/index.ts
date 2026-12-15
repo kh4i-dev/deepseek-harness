@@ -21,7 +21,10 @@ import type { NavigationContribution } from './navigation.ts'
 
 export type { NavigationContribution } from './navigation.ts'
 
-export { Config } from '../config.ts'
+// NOTE: the client face intentionally does NOT re-export Config. A client face
+// that exports a Config schema must not also receive synced configuration
+// (packages/client/modules contract), and this entry's presentation comes from
+// the synced profile row. The schema lives in ../config.ts for the Host face.
 import { Config } from '../config.ts'
 
 export type {
@@ -150,7 +153,15 @@ export function apply(ctx: ClientContext, config: Config = Config({})): void {
 /** Resolve one unambiguous presentation override per panel id. */
 function resolveNavigation(config: Config): Map<string, NavigationContribution> {
   const navigation = new Map<string, NavigationContribution>()
-  for (const entry of config.navigation ?? []) {
+  // Synced activation delivers each field as a Volatile ref (getSnapshot), not the
+  // raw value; tests and configForms snapshots pass plain arrays. Accept both.
+  const field = (config as { navigation?: unknown }).navigation
+  const entries = Array.isArray(field)
+    ? field
+    : typeof field === 'object' && field !== null && typeof (field as { getSnapshot?: unknown }).getSnapshot === 'function'
+      ? ((field as { getSnapshot: () => readonly NavigationContribution[] | undefined }).getSnapshot() ?? [])
+      : []
+  for (const entry of entries) {
     if (navigation.has(entry.panelId)) throw new Error(`Duplicate navigation contribution: ${entry.panelId}`)
     navigation.set(entry.panelId, entry)
   }
