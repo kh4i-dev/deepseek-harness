@@ -63,6 +63,9 @@ BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通�
 | `AXIO_BRIDGE_TOKEN` | 命令 token 覆盖值；不得打印到日志 |
 | `AXIO_PROMPT_TOKEN_BUDGET` | 组装后的 dispatcher system prompt 预估 token 预算；超预算的 run 在首次模型调用前停止（`prompt-budget`），默认 32768 |
 | `AXIO_TOOL_TIMEOUT_MAX_MS` | bridge 对 model 在 `cli_run` 上请求的单次 `timeoutMs` 的硬上限（ms）；超上限的请求在 spawn 任何进程前 fail-closed 拒绝，默认 300000 |
+| `AXIO_GOAL_HANDLER_TIMEOUT_MS` | `POST /goal` 与 `POST /plan` 的 handler 预算（它们通过 NIM 运行 AI Auto-Planner，耗时 16-30s+）；其他路由沿用 `AXIO_HTTP_HANDLER_TIMEOUT_MS`，默认 120000 |
+| `AXIO_PLANNER_TIMEOUT_MS` | planner 调用的单次尝试 NIM 超时；planner 客户端只跑单次尝试（不重试），因此失败会在 goal handler 预算内返回 422/503，默认 90000 |
+| `AXIO_VERIFY_BROWSER_TIMEOUT_MS` | `html-runtime-smoke` 校验的 Chromium 预算；12s 在全量套件负载下证明过紧，默认 30000 |
 
 本地可通过 `node ../../scripts/start-axioren.mjs --workdir <repo> --open`（或 `--mode direct` 启动 Mode 1）直接拉起双模式运行。
 
