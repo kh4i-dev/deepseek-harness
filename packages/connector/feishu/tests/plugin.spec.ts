@@ -56,7 +56,7 @@ describe('Feishu plugin', () => {
     const loaded = await ctx.skills.get('feishu')
     const file = await readFile(ENTRY, 'utf8')
     expect(loaded?.content.trim()).toBe(file.slice(file.indexOf('\n---\n', 4) + '\n---\n'.length).trim())
-    expect(loaded?.content).toContain('# Feishu in DSH')
+    expect(loaded?.content).toContain('# Feishu in Axioren')
     expect(loaded?.content).toContain('open one with `lark-cli skills read <name>` in the Host Shell, not with the skill tool')
     expect(subprocess.lookups).toEqual([])
     expect(subprocess.processes).toEqual([])
