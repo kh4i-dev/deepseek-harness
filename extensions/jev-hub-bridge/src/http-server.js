@@ -120,7 +120,7 @@ export function createBridgeHttpServer({
       // nen dung budget rieng dai hon default 15s. Neu khong, timer 15s tra 504
       // truoc khi planner kip xong: ket qua admission (o ~20s) bi vut bo vi
       // `settled` da true - caller/UI khong bao gio nhan duoc goal.
-      const handlerBudgetMs = ctx.pathname === '/goal' || ctx.pathname === '/plan'
+      const handlerBudgetMs = ctx.pathname === '/goal' || ctx.pathname === '/plan' || ctx.pathname === '/chat'
         ? goalHandlerTimeoutMs
         : handlerTimeoutMs
       let settled = false

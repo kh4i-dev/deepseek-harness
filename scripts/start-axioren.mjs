@@ -12,9 +12,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import net, { createServer } from 'node:net'
+import { randomBytes } from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { buildNimProviderYamlLines, buildNimProviderYamlLinesAsync, resolveNimKey } from './nim-provider.mjs'
+import { createAxiorenGateway } from './axioren-gateway.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const cliBin = path.join(repoRoot, 'apps/cli/lib/bin.js')
@@ -24,6 +26,7 @@ const headlessPatch = path.join(bridgePkg, 'patches/axio-headless.patch.yml')
 function parseArgs(argv) {
   const opts = {
     mode: 'orchestrator',
+    ui: null,
     port: null,
     home: null,
     workdir: null,
@@ -36,6 +39,8 @@ function parseArgs(argv) {
     const a = argv[i]
     if (a === '--mode' && argv[i + 1]) opts.mode = argv[++i]
     else if (a.startsWith('--mode=')) opts.mode = a.slice('--mode='.length)
+    else if (a === '--ui' && argv[i + 1]) opts.ui = argv[++i]
+    else if (a.startsWith('--ui=')) opts.ui = a.slice('--ui='.length)
     else if (a === '--port' && argv[i + 1]) opts.port = Number(argv[++i])
     else if (a.startsWith('--port=')) opts.port = Number(a.slice('--port='.length))
     else if (a === '--home' && argv[i + 1]) opts.home = path.resolve(argv[++i])
@@ -52,6 +57,9 @@ function parseArgs(argv) {
   }
   if (!['orchestrator', 'direct'].includes(opts.mode)) {
     throw new Error(`Invalid --mode "${opts.mode}". Expected "orchestrator" or "direct".`)
+  }
+  if (opts.ui !== null && !['p6', 'dsh'].includes(opts.ui)) {
+    throw new Error(`Invalid --ui "${opts.ui}". Expected "p6" (Axioren-native UI) or "dsh" (legacy DSH shell).`)
   }
   if (opts.port !== null && (!Number.isInteger(opts.port) || opts.port <= 0 || opts.port > 65535)) {
     throw new Error(`Invalid --port "${opts.port}".`)
@@ -106,6 +114,15 @@ function findFreePort() {
       server.close(() => resolve(port))
     })
   })
+}
+
+/** Hand the P6 gateway URL to the OS browser (--open); failures are non-fatal. */
+function openUrlInBrowser(url) {
+  try {
+    if (process.platform === 'win32') spawn('rundll32', ['url.dll,FileProtocolHandler', url], { stdio: 'ignore', windowsHide: true })
+    else if (process.platform === 'darwin') spawn('open', [url], { stdio: 'ignore' })
+    else spawn('xdg-open', [url], { stdio: 'ignore' })
+  } catch { /* mở trình duyệt là tiện ích — thất bại không giết launcher */ }
 }
 
 function ensureJunction(target, linkPath) {
@@ -173,8 +190,16 @@ async function main() {
     fs.mkdirSync(dir, { recursive: true })
   }
 
-  const webPort = opts.port ?? await findFreePort()
+  // UI surface: P6 (Axioren-native, default for orchestrator mode) serves the
+  // SPA through a same-origin gateway on a FIXED port; the DSH host moves to an
+  // internal port because its own web shell is not part of the P6 product.
+  // `--ui dsh` keeps the legacy shell on webPort until the D1-D4 cleanup lands.
+  const uiMode = opts.ui ?? (opts.mode === 'orchestrator' ? 'p6' : 'dsh')
+  const p6Mode = opts.mode === 'orchestrator' && uiMode === 'p6'
+  const webPort = p6Mode ? (opts.port ?? 3081) : (opts.port ?? await findFreePort())
+  const hostPort = p6Mode ? await findFreePort() : webPort
   const bridgePort = opts.mode === 'orchestrator' ? await findFreePort() : 0
+  const bridgeToken = p6Mode ? randomBytes(32).toString('base64url') : null
   const env = {
     ...process.env,
     DSH_HOME: dshHome,
@@ -239,6 +264,8 @@ async function main() {
       AXIO_CLI_ENTRY: cliBin,
       AXIO_PATCH_FILE: headlessPatch,
       AXIO_BRIDGE_PORT: String(bridgePort),
+      // P6 gateway injects this token server-side; the browser never sees it.
+      ...(bridgeToken !== null ? { AXIO_BRIDGE_TOKEN: bridgeToken } : {}),
       AXIO_SIDECAR: process.env.AXIO_SIDECAR ?? '1',
       ...(process.env.AXIO_DISPATCHER_MODEL ? { AXIO_DISPATCHER_MODEL: process.env.AXIO_DISPATCHER_MODEL } : {}),
       AXIO_WORKSPACE_MODE: workspaceMode,
@@ -246,14 +273,36 @@ async function main() {
       AXIO_REVIEWER_MODE: reviewerMode,
     })
     ensureOrchestratorProfile(dshHome, env)
-    cliArgs = [cliBin, '--profile', 'jev', '--host', '127.0.0.1', '--port', String(webPort)]
+    cliArgs = [cliBin, '--profile', 'jev', '--host', '127.0.0.1', '--port', String(hostPort)]
   }
-  if (!opts.open) cliArgs.push('--no-open')
+  // P6: the child never opens a browser — the gateway URL is the product entry.
+  if (!opts.open || p6Mode) cliArgs.push('--no-open')
+
+  let gateway = null
+  if (p6Mode) {
+    gateway = createAxiorenGateway({
+      distDir: path.join(repoRoot, 'apps', 'axioren-ui', 'dist'),
+      port: webPort,
+      bridgePort,
+      bridgeToken,
+      log: (line) => console.log(line),
+    })
+    try {
+      await gateway.listen()
+    } catch (error) {
+      console.error(`axioren gateway không bind được port ${webPort}: ${String(error?.message ?? error)} — port đang bận? truyền --port <port-trống> hoặc dừng tiến trình đang giữ port.`)
+      process.exit(1)
+    }
+    if (opts.open) openUrlInBrowser(`http://127.0.0.1:${webPort}/`)
+  }
 
   console.log(JSON.stringify({
     event: 'axioren.launch',
     mode: opts.mode,
+    ui: uiMode,
     webPort,
+    hostPort: p6Mode ? hostPort : null,
+    p6Url: p6Mode ? `http://127.0.0.1:${webPort}/` : null,
     bridgePort: opts.mode === 'orchestrator' ? bridgePort : null,
     sidecar: opts.mode === 'orchestrator' ? env.AXIO_SIDECAR : null,
     workspaceMode: opts.mode === 'orchestrator' ? env.AXIO_WORKSPACE_MODE : null,
@@ -289,7 +338,7 @@ async function main() {
   // giữ port + nhận dispatch với env mặc định. Verify các port này thực sự
   // đóng sau kill; còn mở → cảnh báo rõ để operator xử lý thủ công.
   const verifyPortsClosed = async () => {
-    const ports = [webPort, ...(opts.mode === 'orchestrator' && bridgePort ? [bridgePort] : [])]
+    const ports = [p6Mode ? hostPort : webPort, ...(opts.mode === 'orchestrator' && bridgePort ? [bridgePort] : [])]
     for (let attempt = 0; attempt < 20; attempt++) {
       const open = await Promise.all(ports.map((port) => new Promise((resolve) => {
         const socket = net.connect({ port, host: '127.0.0.1', timeout: 500 })
@@ -305,7 +354,8 @@ async function main() {
   process.on('SIGINT', () => forwardSignal('SIGINT'))
   process.on('SIGTERM', () => forwardSignal('SIGTERM'))
 
-  child.on('exit', (code, signal) => {
+  child.on('exit', async (code, signal) => {
+    if (gateway !== null) await gateway.close().catch(() => { /* gateway cũng chết theo */ })
     process.exit(code ?? (signal ? 1 : 0))
   })
 }

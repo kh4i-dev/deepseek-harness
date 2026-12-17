@@ -349,7 +349,11 @@ test('P6: GET /models dynamically uses DSH host catalog without hardcoded NIM fa
   store.load()
   const policy = resolvePolicyConfig({ dirs: { workRoot: root, dshWork: workDir }, scratchRoot: root })
   const dshExecutor = { cliEntry: 'controlled', spawn() { return { pid: 900002, exitPromise: new Promise(() => {}) } }, isAlive: () => false, dispose() {} }
-  const nim = new NimClient({ apiKey: 'test-only', model: 'custom/planner-x' })
+  // baseUrl trỏ tới cổng discard: nguồn NIM live offline TẤT ĐỊNH trong test —
+  // nếu để baseUrl thật, máy có mạng sẽ fetch được catalog NIM thật (endpoint
+  // /models trả 200 kể cả key giả) và glm-5.3-flash xuất hiện trong models dù
+  // không phải hardcode (flake đo được trên CI có mạng, 17/12/2026).
+  const nim = new NimClient({ apiKey: 'test-only', model: 'custom/planner-x', baseUrl: 'http://127.0.0.1:9/v1' })
   const dispatcherExecutor = new DispatcherExecutor({ policy, workDir, nim, callModel: async () => ({ httpStatus: 200, message: { content: 'ok' }, usage: { total_tokens: 1 } }) })
   const engine = new BridgeEngine({ store, dshExecutor, dispatcherExecutor, dirs: { workRoot: root, dshWork: workDir }, isolation: { ok: false } })
   const commandPlane = createCommandPlane({

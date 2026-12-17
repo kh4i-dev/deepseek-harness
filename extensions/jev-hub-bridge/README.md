@@ -73,6 +73,8 @@ Launch both modes locally without manual wiring via `node ../../scripts/start-ax
 
 The command endpoint uses a per-home Bearer token, Host/Origin/CSRF checks and no wildcard CORS. The UI reads same-origin `/axio-bridge/*` using host authentication without guessing a port from localStorage. Read routes include health, projection, events and orchestration/replay. Same-origin POST is rejected; authenticated command POST uses the separate listener.
 
+Direct chat (P6 UI) uses `POST /chat` on the loopback command listener: `{ model, messages[] }` runs one NIM turn with the requested model verbatim (no fast-fallback substitution), returning `message` (content text), `reasoning` (when the model returns reasoning content), `finishReason`, `usage` and `elapsedMs`; a missing NIM key fails closed with 503 `NIM_UNAVAILABLE`. The P6 gateway (`scripts/axioren-gateway.mjs`) injects the Bearer token server-side, so the browser never sees the token and the bridge Origin fence sees a loopback driver.
+
 Authentication resolves before engine/timer/writer acquisition. Plugin disable stops admission, drains operations and owned workers, then closes server/writer. The executor kills only child handles it created, never an arbitrary PID. All orchestration runs natively via `dsh-agent-loop`, `axio-dispatcher`, and the optional Rust sidecar without external coordinator daemons.
 
 ## Tests and evidence scope

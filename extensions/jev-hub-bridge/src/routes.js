@@ -59,6 +59,31 @@ function resolvePlannerAvailableModels(body) {
 }
 
 /**
+ * NimClient cho một lượt Direct chat với model người vận hành chọn. Khác đường
+ * planner: model yêu cầu dùng NGUYÊN VĂN (không thay bằng fast fallback) — model
+ * hỏng sẽ trả lỗi inline cho UI (spec UI-P6 §3.2). Client tạo theo request,
+ * `maxConcurrent: 1`: lượt chat là tương tác đơn, tuần tự; không chia sẻ circuit
+ * state với đường dispatcher/reviewer.
+ * @param {object|null} engine Bridge engine (cần `dispatcher.nim` làm nguồn key/baseUrl).
+ * @param {string} modelId Model đã trim, không rỗng.
+ * @returns {object|null} NimClient sẵn sàng gọi, hoặc null khi chưa cấu hình NIM.
+ */
+function resolveChatNim(engine, modelId) {
+  const baseNim = engine?.dispatcher?.nim ?? null
+  if (!baseNim) return null
+  if (modelId === baseNim.model) return baseNim
+  return new NimClient({
+    apiKey: baseNim.apiKey,
+    baseUrl: baseNim.baseUrl,
+    model: modelId,
+    timeoutMs: baseNim.timeoutMs,
+    maxRetries: baseNim.maxRetries,
+    maxConcurrent: 1,
+    circuitThreshold: baseNim.circuitThreshold,
+  })
+}
+
+/**
  * Same-origin SSE stream handler for `/axio-bridge/stream?since=<seq>`.
  * Emits initial catch-up events, live journal events via `store.onEvent`, and keeps alive every 15s.
  */
@@ -779,6 +804,61 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         return json(201, res)
       } catch (error) {
         return json(422, { ok: false, error: String(error?.message ?? error) })
+      }
+    }
+    if (method === 'POST' && pathname === '/chat') {
+      // Direct chat v1 (P6 UI): một lượt NIM do bridge điều phối — history do UI giữ,
+      // usage lấy từ response NIM (không bịa), lỗi provider trả inline (UI-P6 §3.2).
+      const model = typeof body?.model === 'string' ? body.model.trim() : ''
+      const rawMessages = Array.isArray(body?.messages) ? body.messages : []
+      const messages = rawMessages
+        .filter((m) => m !== null && typeof m === 'object' && typeof m.role === 'string' && typeof m.content === 'string')
+        .map((m) => ({ role: m.role, content: m.content }))
+      if (model === '') {
+        return json(422, { ok: false, code: 'INVALID_COMMAND', reason: 'model là bắt buộc (chuỗi rỗng không gọi được NIM)' })
+      }
+      if (messages.length === 0) {
+        return json(422, { ok: false, code: 'INVALID_COMMAND', reason: 'messages phải là mảng role/content không rỗng' })
+      }
+      let nim
+      try {
+        nim = resolveChatNim(engine, model)
+      } catch (error) {
+        return json(502, { ok: false, code: 'CHAT_FAILED', error: String(error?.message ?? error) })
+      }
+      if (nim === null) {
+        return json(503, { ok: false, code: 'NIM_UNAVAILABLE', error: 'Chưa cấu hình NIM key (AXIO_CORE_API_KEY/NENE_KEY_NVIDIA) — Direct chat không thể chạy' })
+      }
+      const requestedMaxTokens = Number(body?.maxTokens)
+      const maxTokens = Number.isFinite(requestedMaxTokens) && requestedMaxTokens > 0
+        ? Math.min(Math.trunc(requestedMaxTokens), 8192)
+        : 2048
+      try {
+        const out = await nim.chat({ messages, maxTokens })
+        // NIM trả message dạng OpenAI ({ role, content, reasoning_content? }) —
+        // UI chỉ cần content; reasoning (nếu có) tách riêng để hiển thị trung thực.
+        const rawMessage = out.message
+        const content = typeof rawMessage === 'string'
+          ? rawMessage
+          : (rawMessage !== null && typeof rawMessage === 'object' && typeof rawMessage.content === 'string' ? rawMessage.content : null)
+        const reasoning = rawMessage !== null && typeof rawMessage === 'object' && typeof rawMessage.reasoning_content === 'string'
+          ? rawMessage.reasoning_content
+          : null
+        return json(200, {
+          ok: true,
+          model: typeof out.model === 'string' ? out.model : model,
+          message: content,
+          reasoning,
+          finishReason: out.finishReason ?? null,
+          usage: out.usage ?? null,
+          elapsedMs: Number.isFinite(out.elapsedMs) ? out.elapsedMs : null,
+        })
+      } catch (error) {
+        return json(Number.isFinite(error?.status) ? error.status : 502, {
+          ok: false,
+          code: error?.circuitOpen === true ? 'CIRCUIT_OPEN' : 'CHAT_FAILED',
+          error: String(error?.message ?? error),
+        })
       }
     }
     if (method === 'GET' && pathname === '/command/surface') {

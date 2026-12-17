@@ -69,3 +69,4 @@ undefined/
 
 # verified-hindsight-loop sandbox: ephemeral traces + reflector proposals (không track)
 .dsh/verified-loop/
+apps/axioren-ui/dist/
