@@ -35,3 +35,26 @@ Outer loop của sandbox Verified Inner Loop (xem `docs/02-fork-blueprint.md` §
 - Không bao giờ đưa secret vào patch/đề xuất — nếu trace còn sót gì nghi secret, redact trước khi viết.
 - Sandbox bank only (`coding-agent::sandbox-test`); không retain/ghi vào bank nào khác từ skill này.
 - Single-agent: không spawn subagent để reflect.
+
+## Review Gate & Optimal Stopping (Bắt buộc)
+
+### 1. Phân loại bằng chứng (Chỉ được đề xuất sửa nhóm P0)
+Mọi vấn đề tìm thấy từ session trace hoặc Hindsight `recall` PHẢI xếp vào đúng 1 trong 3 nhóm kèm trích dẫn `file:line` hoặc `error_signature`:
+- **P0 — Blocker (Được phép xuất `git diff`):**
+  - Lỗi thực sự làm fail kiểm chứng cứng (test/lint/typecheck/build) hoặc vi phạm guardrail (lộ secret, chạm core, ghi bank sai).
+  - Lỗi lặp lại có hệ thống: cùng một `error_signature` đã xuất hiện ở **>= 2 phiên khác nhau** (xắc nhận qua Hindsight `recall`) hoặc từng kích hoạt Circuit Breaker trong phiên hiện tại.
+- **P1 — Unverified Risk (CHỈ ghi nhận, CẤM tạo patch):**
+  - Giả định về hiệu năng, khả năng mở rộng, hoặc edge case chưa có bằng chứng lỗi thực tế trong trace.
+- **P2 — Style / Preference (BỎ QUA hoàn toàn):**
+  - Đổi tên, viết lại cú pháp theo gu model, thêm/bớt tầng trừu tượng hoặc refactor khi hệ thống đang chạy đúng.
+
+### 2. Điều kiện dừng cứng (Stop Condition)
+- Kết quả **`VERDICT: NO-OP (Không cần vá)`** là một kết quả **thành công và được khuyến khích** nếu không có mục nào đạt chuẩn P0. Không được tự bới thêm lỗi để lấp đầy báo cáo.
+- **Tối đa 1 bản vá gọn cho mỗi phiên phản tư** (chọn đúng 1 tầng sửa ưu tiên: `Hard Hook` > `Tool Wrapper` > `Rule/Skill`). Không sửa dàn trải nhiều tầng cùng lúc.
+- Không đề xuất sửa ngược lại một quyết định thiết kế đã pass kiểm chứng ở phiên trước nếu không có lỗi mới phát sinh (chống dao động kiến trúc).
+
+### 3. Định dạng đầu ra bắt buộc
+- `VERDICT`: `PATCH_PROPOSED` hoặc `NO-OP`
+- `EVIDENCE`: Danh sách P0 (nếu có) kèm `error_signature` / `file:line` + số lần lặp.
+- `DEFERRED (P1)`: Tối đa 3 gạch đầu dòng ghi nhận rủi ro chưa kiểm chứng (không kèm code sửa).
+- `PROPOSED DIFF`: Chỉ xuất khi `VERDICT == PATCH_PROPOSED`.
