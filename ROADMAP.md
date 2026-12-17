@@ -42,7 +42,7 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 | G2 | Adaptive execution prototype | **VERIFIED (local/sidecar)** — Adaptive Router 8 tiêu chí (`src/routing/router.js`) + P1 (worktree-per-task + parallel `dsh-agent-loop`), P3 (BYOA `ExecutorRegistry` + 4 CLI adapters + `R-preferred-agent`), P5 (`AXIO_REVIEWER_MODE=deterministic+llm` fail-closed), P6 AI Auto-Planner (`src/goal-planner.js`, `POST /plan`, `POST /goal { autoPlan: true }`), P7 Swarm Shared Message Board (`src/swarm-board.js`, `swarm_post`/`swarm_read`, `axio.swarm.message`), Runtime Budget Hard Cap (`budget-runtime-hardcap.test.js`), G2 Vertical Slice qua Rust Sidecar (`g2-vertical-slice.test.js`), và smoke test live NIM (`live-nim-real-project.mjs`, `live-nim-swarm-autopilot.mjs`) PASS |
 | G3 | Crash recovery + verification | **VERIFIED (local/sidecar)** — 4 kịch bản G3 crash recovery qua Rust Sidecar (`g3-crash-recovery.test.js`, 0 duplicate writes, torn-tail recovery, fail-closed verify/review, budget-blocked persistence), bảo toàn worktree khi crash/restart (`P1`), layer-2 fail-closed LLM reviewer (`P5`), `recover.test.js` + `verify-independence.test.js` PASS |
 | G4 | Hub capability migration (+ SaaS Multi-tenant MVP theo ADR-001) | **VERIFIED (core modules)** — 7 module `src/saas/` (`tenant-manager`, `worktree-isolation`, `tenant-router`, `a2a-delegation`, `llm-provider-parity`, `usage-metering`, `admin-api`) + `G4-2` Worktree Isolation Mode (`WorkspaceAllocator` + `BridgeEngine` + `worktree-git-ops.js`: auto-checkpoint trước `mergeTask`, checkpoint/rollback/diff/`merge_conflict`/PR) + BYOA/Apps Center probe PASS; đã retire hoàn toàn `Lealia-HUB` khỏi runtime AXIOREN |
-| G5 | UI redesign (trên nền UI DSH) | **PARTIAL** — Quiet Workspace redesign (0 lỗi AA / 51 màn), Worktree Diff/Checkpoint/Rollback/Merge/PR UI, Apps Center BYOA probe, Unified Permission Dock (`permission-dock.js`), Full Access toggle audit (`sandbox.toggleFullAccess`), Windows ACL containment wrapper (`@deepseek-ai/dsh-sandbox-windows-acl`), và Command Plane Web E2E (`axioren-command-plane.e2e.ts`) không cần Hub; còn nghiệm thu Desktop & model-live |
+| G5 | UI redesign (trên nền UI DSH) | **SUPERSEDED by [docs/UI-P6-SPEC.md](docs/UI-P6-SPEC.md)** — UI Axioren-native P6 (dark, 8 tab, swarm projection từ jev-hub-bridge) đã triển khai + nghiệm thu 17/12/2026: lane `pnpm run test:p6-ui`, evidence `audit/ui-p6/`; các mảnh của hướng cũ (Permission Dock hợp nhất, Command Plane E2E, Apps Center probe) sống tiếp trong bridge/P6. Plan cũ: [docs/history/AXIOREN_UI_PLAN.md](docs/history/AXIOREN_UI_PLAN.md) |
 | G6 | Full acceptance | **PARTIAL** — Đã gỡ `Lealia-HUB` và chạy 2-Mode native qua `scripts/start-axioren.mjs` (xem [retire-app-serve-decision.md](docs/retire-app-serve-decision.md)); phát hành installer Desktop & benchmark dài hạn chờ owner phê duyệt (Directive §8) |
 
 ---
@@ -170,7 +170,7 @@ GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. Các wave P1-P7
 > Mỗi giai đoạn = 1 commit + tag `ui-legacy-removed-Dx` + 1 lần duyệt của user. Chưa PASS §5 thì
 > KHÔNG xoá gì.**
 
-[Kế hoạch giao diện Axioren](AXIOREN_UI_PLAN.md) mô tả thứ tự triển khai và nghiệm thu các luồng Direct và Orchestrate.
+[Kế hoạch giao diện Axioren](docs/history/AXIOREN_UI_PLAN.md) mô tả thứ tự triển khai và nghiệm thu các luồng Direct và Orchestrate.
 
 **Mục tiêu**: trải nghiệm AXIOREN trên chính UI DSH (React 18) — redesign, không dựng framework thứ hai (matrix K9/C).
 

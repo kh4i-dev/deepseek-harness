@@ -1,5 +1,6 @@
 # AXIOREN playbook
 
+- Entry-point sản phẩm duy nhất: `node scripts/start-axioren.mjs` → gateway P6 single-origin (port cố định mặc định 3081) + bridge standalone (`extensions/jev-hub-bridge/src/standalone.js`); Mode 1 baseline DSH qua `--mode direct`. `--ui dsh` đã bị gỡ (D3). UI P6: `apps/axioren-ui` (build `pnpm --filter @axioren/web-ui build`); E2E keyless: `pnpm run test:p6-ui`.
 - `extensions/jev-hub-bridge/lib/client.js` is the tracked lazy-CJS workspace bundle; `dsh web` serves it through the profile junction, so source edits need no repo bundle. Check `node --check`, then use the isolated Playwright harness.
 - Keep `handleCommandSelect` after `runCommand` in WorkspacePanel; declaring it earlier crashes every workspace mount with a TDZ ReferenceError. Regression: `client-wiring.test.js`.
 - Canvas E2E must wait for both reviewer and artifact nodes before measuring width; the first artifact-only frame is one column (264px), the settled reviewer+artifact frame is two columns (480px).

@@ -1,6 +1,6 @@
 # ĐẶC TẢ UI P6 — Axioren native (thay G5-plan "trên nền UI DSH")
 
-> Trạng thái: SPEC chờ phiên UI triển khai. Được user chốt 08/12/2026 (xem HANDOFF vault mục 08/12 (3)). Nguồn grounding: `AXIOREN_UI_PLAN.md` (bước 1-4 cũ), `ROADMAP.md` §7 G5 + wave P1-P7, `extensions/jev-hub-bridge/README.md`, `extensions/mission-control` (acceptance 7 case / 133 pass), `audit/ui-redesign/` (hệ "Quiet Workspace" đã đo AA).
+> Trạng thái: **ĐÃ triển khai + nghiệm thu 17/12/2026** (lane `pnpm run test:p6-ui`, evidence `audit/ui-p6/`, RUNBOOK §7 D1–D4 tagged `ui-legacy-removed-D1..D4`). Được user chốt 08/12/2026 (xem HANDOFF vault mục 08/12 (3)). Nguồn grounding: `docs/history/AXIOREN_UI_PLAN.md` (bước 1-4 cũ), `ROADMAP.md` §7 G5 + wave P1-P7, `extensions/jev-hub-bridge/README.md`, `extensions/mission-control` (acceptance 7 case / 133 pass), `audit/ui-redesign/` (hệ "Quiet Workspace" đã đo AA).
 
 ---
 
