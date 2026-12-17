@@ -261,3 +261,40 @@ table.data th { color: var(--text-muted); font-weight: 500; font-size: 12px; }
   padding: 8px;
 }
 .kanban-col h4 { margin: 0 0 8px; font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
+
+/* ---- React Flow graph nodes ---- */
+.rf-node {
+  width: 190px;
+  min-height: 52px;
+  background: var(--panel-2);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--text-muted);
+  border-radius: 8px;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+}
+.rf-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rf-node.done { border-left-color: var(--ok); }
+.rf-node.running { border-left-color: var(--accent); }
+.rf-node.failed { border-left-color: var(--danger); }
+.rf-node.paused { border-left-color: var(--warn); }
+.rf-node-kind { font-size: 10px; color: var(--text-muted); }
+.rf-node .rf-handle {
+  width: 7px;
+  height: 7px;
+  background: var(--text-muted);
+  border: none;
+  border-radius: 50%;
+  min-width: 7px;
+  min-height: 7px;
+}
+.rf-node-label {
+  font-size: 11px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

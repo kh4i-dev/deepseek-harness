@@ -32,7 +32,7 @@ export function OrchestrateTab({ shell, projection }: Props): React.JSX.Element 
 
   React.useEffect(() => {
     let alive = true
-    bridge.commandSurface().then((s) => { if (alive) setSurface(s.surface) }).catch(() => { /* surface optional */ })
+    bridge.commandSurface().then((s) => { if (alive) setSurface(s.surface.commands) }).catch(() => { /* surface optional */ })
     return () => { alive = false }
   }, [])
 
@@ -117,16 +117,16 @@ export function OrchestrateTab({ shell, projection }: Props): React.JSX.Element 
                   </button>{' '}
                   <span className="muted">{typeof g.text === 'string' ? g.text.slice(0, 90) : ''}</span>
                 </span>
-                <span className={`badge ${String(g.state ?? '')}`}>{String(g.state ?? 'UNKNOWN')}</span>
+                <span className={`badge ${String(g.verdict ?? '')}`}>{g.verdict == null ? 'chưa chốt' : String(g.verdict)}</span>
                 <span className="muted">{goalTasks.length} tasks</span>
               </div>
               {goalTasks.map(t => (
-                <div className="task-item" key={t.taskId}>
+                <div className="task-item" key={t.taskId} title={typeof t.statusReason === 'string' ? t.statusReason : undefined}>
                   <button className="nav-item" style={{ padding: 0 }} onClick={() => shell.setSelection({ kind: 'task', id: t.taskId })}>
-                    <span className="title mono">{t.taskId}</span>
+                    <span className="title">{String(t.title ?? t.name ?? t.taskId)}</span>
                   </button>
                   <span className="muted">{String(t.executor ?? 'UNKNOWN')}</span>
-                  <span className={`badge ${String(t.state ?? '')}`}>{String(t.state ?? 'UNKNOWN')}</span>
+                  <span className={`badge ${String(t.status ?? '')}`}>{String(t.status ?? 'UNKNOWN')}</span>
                   {TASK_ACTIONS.filter(a => surface === null || surface.includes(a.command)).map(a => (
                     <button
                       key={a.command}

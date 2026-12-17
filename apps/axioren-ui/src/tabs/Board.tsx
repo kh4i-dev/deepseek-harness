@@ -16,7 +16,7 @@ export function BoardTab({ shell, projection }: { shell: ShellState; projection:
   const tasks = projection.data?.tasks ?? []
   const byState = new Map<string, typeof tasks>()
   for (const t of tasks) {
-    const key = String(t.state ?? 'UNKNOWN')
+    const key = String(t.status ?? 'UNKNOWN')
     const list = byState.get(key) ?? []
     list.push(t)
     byState.set(key, list)

@@ -54,16 +54,20 @@ function newRequestId(): string {
 
 export interface GoalRecord {
   goalId: string
-  state?: string
   text?: string
+  verdict?: string | null
+  taskCount?: number
   [key: string]: unknown
 }
 
 export interface TaskRecord {
   taskId: string
   goalId?: string
-  state?: string
+  status?: string
+  verdict?: string | null
+  statusReason?: string | null
   name?: string
+  title?: string
   executor?: string
   model?: string | null
   [key: string]: unknown
@@ -191,7 +195,7 @@ export interface HealthResponse {
 
 export interface CommandSurfaceResponse {
   ok: boolean
-  surface: string[]
+  surface: { commands: string[]; executors: string[] }
   writer?: string
   eventSeq?: number
   [key: string]: unknown
