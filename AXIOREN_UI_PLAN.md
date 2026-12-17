@@ -2,6 +2,8 @@
 
 > Quyết định 08/12/2026 (user chốt): UI chuẩn là **bản dark full-orchestration hướng P6 AI Auto-Planner** — đặc tả đầy đủ ở [docs/UI-P6-SPEC.md](docs/UI-P6-SPEC.md). Hướng cũ "UI redesign trên nền UI DeepSeek Harness" (G5 trong [ROADMAP.md](ROADMAP.md)) **bị thay thế**, không nghiệm thu theo.
 
+> **Trạng thái 17/12/2026 (D1):** UI P6 native là surface mặc định của `scripts/start-axioren.mjs` (gateway single-origin port 3081); shell DSH cũ chỉ còn qua cờ tường minh `--ui dsh` (có cảnh báo legacy trong launcher). Evidence + E2E: `audit/ui-p6/PLAN-p6-native.md` §5, `audit/ui-p6/evidence/`. RUNBOOK dọn hoàn toàn UI DSH: `docs/UI-P6-SPEC.md` §7 (D2→D4 chờ nghiệm thu của user).
+
 ## Hướng mới — Axioren-native, KHÔNG deepseek harness
 
 - Host UI là Axioren CLI web (`scripts/start-axioren.mjs`, port cố định qua `--port`, mặc định 3081; token `--axio-*`), không nhúng shell/session/theme của DSH desktop.

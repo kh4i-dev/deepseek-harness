@@ -61,6 +61,9 @@ function parseArgs(argv) {
   if (opts.ui !== null && !['p6', 'dsh'].includes(opts.ui)) {
     throw new Error(`Invalid --ui "${opts.ui}". Expected "p6" (Axioren-native UI) or "dsh" (legacy DSH shell).`)
   }
+  if ((opts.ui ?? (opts.mode === 'orchestrator' ? 'p6' : 'dsh')) === 'dsh') {
+    console.warn('axioren: --ui dsh is the LEGACY DSH shell — kept only until the D1-D4 cleanup (docs/UI-P6-SPEC.md §7); the product surface is --ui p6.')
+  }
   if (opts.port !== null && (!Number.isInteger(opts.port) || opts.port <= 0 || opts.port > 65535)) {
     throw new Error(`Invalid --port "${opts.port}".`)
   }
