@@ -178,7 +178,26 @@ afterEach(async () => {
   }
 })
 
-describe('fork child tool execution', () => {
+/**
+ * The fixture links a secret from outside the granted root into the child's workspace, so the
+ * suite needs symlink creation. Windows without Developer Mode denies it with EPERM; skip there
+ * instead of failing every test. CI (macOS/Linux) and Developer-Mode Windows run it.
+ */
+function symlinkCreationWorks(): boolean {
+  const probe = mkdtempSync(join(tmpdir(), 'liveshare-symlink-probe-'))
+  try {
+    const target = join(probe, 'target.txt')
+    writeFileSync(target, 'x')
+    symlinkSync(target, join(probe, 'link.txt'))
+    return true
+  } catch {
+    return false
+  } finally {
+    rmSync(probe, { recursive: true, force: true })
+  }
+}
+
+describe.skipIf(!symlinkCreationWorks())('fork child tool execution', () => {
   it('preserves read-before-write observations for a writable child', async () => {
     await ctx.plugin(FsObservationPolicy)
     const dispose = installForkEnforcement({
