@@ -3192,6 +3192,9 @@ function OrchestrateToolbarControls({ sessionId, useSessions, useInput }) {
 	const [cfgTab, setCfgTab] = (0, react.useState)("env");
 	const [query, setQuery] = (0, react.useState)("");
 	const cfgAnchorRef = (0, react.useRef)(null);
+	const [modelOpen, setModelOpen] = (0, react.useState)(false);
+	const [modelQuery, setModelQuery] = (0, react.useState)("");
+	const modelAnchorRef = (0, react.useRef)(null);
 	const isOn = Boolean(sessionId && state.orchestrateBySession[sessionId]);
 	const sessionCwd = typeof useSessions === "function" ? useSessions((s) => sessionId ? s.byId?.[sessionId]?.cwd ?? null : null) : null;
 	const draft = typeof useInput === "function" ? useInput((s) => s?.draft ?? "") ?? "" : "";
@@ -3293,6 +3296,48 @@ function OrchestrateToolbarControls({ sessionId, useSessions, useInput }) {
 		className: "ax-pill",
 		"data-tone": "accent"
 	}, String(activeCount)) : null)), isOn ? /* @__PURE__ */ react.default.createElement(react.default.Fragment, null, /* @__PURE__ */ react.default.createElement("button", {
+		ref: modelAnchorRef,
+		type: "button",
+		className: "ax-pill-btn",
+		"data-axio-model-picker": "true",
+		"data-active": modelOpen ? "true" : void 0,
+		title: "Pick the swarm leader model from the provider catalog",
+		onClick: () => {
+			setModelQuery("");
+			setModelOpen((v) => !v);
+		}
+	}, /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption" }, "Model"), /* @__PURE__ */ react.default.createElement("span", null, effectiveLeader ? shortModelName(effectiveLeader) : "Auto"), /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption" }, "▾")), /* @__PURE__ */ react.default.createElement(PortalPopover, {
+		open: modelOpen,
+		anchorRef: modelAnchorRef,
+		onClose: () => setModelOpen(false),
+		prefer: "bottom-start",
+		width: 320
+	}, /* @__PURE__ */ react.default.createElement("div", { className: "ax-pop-head" }, /* @__PURE__ */ react.default.createElement("span", { className: "ax-pop-title" }, "Pick model")), /* @__PURE__ */ react.default.createElement("div", { className: "ax-popover-search" }, /* @__PURE__ */ react.default.createElement("input", {
+		type: "text",
+		placeholder: "Search provider models…",
+		value: modelQuery,
+		onChange: (e) => setModelQuery(e.target.value)
+	})), /* @__PURE__ */ react.default.createElement("div", { className: "ax-popover-body" }, (() => {
+		const mq = modelQuery.trim().toLowerCase();
+		const sections = (catalog.groups ?? []).map((g) => ({
+			...g,
+			models: (g.models ?? []).filter((m) => !mq || (m.name ?? m.id).toLowerCase().includes(mq) || m.id.toLowerCase().includes(mq))
+		})).filter((g) => g.models.length > 0);
+		if (sections.length === 0) return /* @__PURE__ */ react.default.createElement("div", {
+			className: "ax-caption",
+			style: { padding: "6px 10px" }
+		}, "No provider models yet — configure the NIM key (AXIO_NIM_KEY / NENE_KEY_NVIDIA) or a host catalog.");
+		return sections.map((g) => /* @__PURE__ */ react.default.createElement(react.default.Fragment, { key: `pick:${g.id}` }, /* @__PURE__ */ react.default.createElement("div", { className: "ax-popover-sec" }, g.name ?? g.id), g.models.map((m) => /* @__PURE__ */ react.default.createElement("button", {
+			key: `pick:${g.id}:${m.id}`,
+			type: "button",
+			className: "ax-pop-item",
+			"aria-selected": effectiveLeader === m.id ? "true" : "false",
+			onClick: () => {
+				setOrchestratePrefs({ leaderModel: m.id });
+				setModelOpen(false);
+			}
+		}, /* @__PURE__ */ react.default.createElement("div", { style: { minWidth: 0 } }, /* @__PURE__ */ react.default.createElement("div", null, `${effectiveLeader === m.id ? "✓ " : ""}${m.name ?? m.id}`), /* @__PURE__ */ react.default.createElement("div", { className: "ax-pop-sub" }, m.role ?? m.providerName ?? m.id))))));
+	})())), /* @__PURE__ */ react.default.createElement("button", {
 		ref: cfgAnchorRef,
 		type: "button",
 		className: "ax-pill-btn ax-swarm-cfg-btn",

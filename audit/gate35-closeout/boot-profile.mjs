@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn, execFileSync } from 'node:child_process'
 import os from 'node:os'
+import { buildNimProviderYamlLines, buildNimProviderYamlLinesAsync, resolveNimKey } from '../../scripts/nim-provider.mjs'
 
 // Repo-relative so the harness runs from any checkout, and profiles are
 // GENERATED rather than copied from a machine-local scratch directory: the
@@ -57,6 +58,26 @@ fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 fs.mkdirSync(path.join(jevProfile, 'node_modules'), { recursive: true })
 const bridgeLink = path.join(jevProfile, 'node_modules', 'jev-hub-bridge')
 if (!fs.existsSync(bridgeLink)) fs.symlinkSync(bridgePackage, bridgeLink, 'junction')
+// The NIM key resolves from the launching env (AXIO_NIM_KEY is mapped below)
+// or the repository `.env`; when present, the composer model seat and the CLI
+// offer the same per-model picker instead of "No models available".
+const bootEnv = {
+  ...process.env,
+  ...(process.env.AXIO_NIM_KEY !== undefined && process.env.AXIO_NIM_KEY !== '' && process.env.NENE_KEY_NVIDIA === undefined
+    ? { NENE_KEY_NVIDIA: process.env.AXIO_NIM_KEY }
+    : {}),
+}
+const nim = resolveNimKey(bootEnv, repo)
+
+let nimLines = []
+if (nim !== null) {
+  try {
+    nimLines = await buildNimProviderYamlLinesAsync(nim.value)
+  } catch (error) {
+    console.warn('NIM live catalog fetch failed (audit harness), using static list:', error?.message ?? error)
+    nimLines = buildNimProviderYamlLines()
+  }
+}
 fs.writeFileSync(path.join(jevProfile, 'cordis.patch.yml'), [
   '# Installed by audit/gate35-closeout/boot-profile.mjs for the closure suite.',
   '- insert:',
@@ -80,6 +101,7 @@ fs.writeFileSync(path.join(jevProfile, 'cordis.patch.yml'), [
   '        hidden: true',
   '      - panelId: plugins',
   '        hidden: true',
+  ...nimLines,
   '',
 ].join('\n'))
 
@@ -177,7 +199,7 @@ const webEnv = {
   ...(process.env.AXIO_SIDECAR ? { AXIO_SIDECAR: process.env.AXIO_SIDECAR } : {}),
   ...(process.env.AXIO_DISPATCHER_MODEL ? { AXIO_DISPATCHER_MODEL: process.env.AXIO_DISPATCHER_MODEL } : {}),
   ...(process.env.AXIO_FAUX_SLOW_FINISH_MS ? { AXIO_FAUX_SLOW_FINISH_MS: process.env.AXIO_FAUX_SLOW_FINISH_MS } : {}),
-  ...(process.env.AXIO_NIM_KEY ? { NENE_KEY_NVIDIA: process.env.AXIO_NIM_KEY } : {}),
+  ...(nim !== null ? { NENE_KEY_NVIDIA: nim.value } : {}),
 }
 const webOut = fs.openSync(path.join(root, 'web.log'), 'a')
 const web = spawn(process.execPath, ['--import', 'tsx/esm', 'apps/cli/src/bin.ts', '--profile', 'jev', '--host', '127.0.0.1', '--port', String(PORTS.web), '--no-open'], { cwd: repo, env: webEnv, stdio: ['ignore', webOut, webOut], windowsHide: true })

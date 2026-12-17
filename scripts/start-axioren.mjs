@@ -14,6 +14,7 @@ import os from 'node:os'
 import net, { createServer } from 'node:net'
 import { execFileSync, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { buildNimProviderYamlLines, buildNimProviderYamlLinesAsync, resolveNimKey } from './nim-provider.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const cliBin = path.join(repoRoot, 'apps/cli/lib/bin.js')
@@ -113,53 +114,6 @@ function ensureJunction(target, linkPath) {
   fs.symlinkSync(target, linkPath, 'junction')
 }
 
-function buildNimProviderYamlLines() {
-  return [
-    '- id: llm-pi-ai',
-    '  config:',
-    '    providers:',
-    '      nvidia-nim:',
-    '        displayName: NVIDIA NIM',
-    '        api: openai-completions',
-    '        apiKeyEnv: NENE_KEY_NVIDIA',
-    '        baseURL: https://integrate.api.nvidia.com/v1',
-    '        models:',
-    '          - id: nvidia/nemotron-3.5-lightning-30b-a3b',
-    '            name: Nemotron 3.5 Lightning (30B)',
-    '            contextWindow: 131072',
-    '            maxTokens: 16384',
-    '          - id: z-ai/glm-5.3-flash',
-    '            name: GLM 5.3 Flash',
-    '            contextWindow: 131072',
-    '            maxTokens: 16384',
-    '          - id: minimaxai/minimax-m3.1-flash',
-    '            name: MiniMax M3.1 Flash',
-    '            contextWindow: 131072',
-    '            maxTokens: 16384',
-    '          - id: mistralai/mistral-large-4-1t-a52b',
-    '            name: Mistral Large 4 (1T)',
-    '            contextWindow: 131072',
-    '            maxTokens: 16384',
-    '          - id: moonshotai/kimi-k3.1-pro',
-    '            name: Kimi K3.1 Pro',
-    '            contextWindow: 131072',
-    '            maxTokens: 16384',
-    '          - id: stepfun-ai/step-5-preview',
-    '            name: Step 5 Preview',
-    '            contextWindow: 131072',
-    '            maxTokens: 16384',
-    '          - id: nvidia/nemotron-3-ultra-550b-a55b',
-    '            name: Nemotron 3 Ultra (550B)',
-    '            contextWindow: 131072',
-    '            maxTokens: 16384',
-    '- id: agent-default-model',
-    "  name: '@deepseek-ai/dsh-agent-default-model'",
-    '  config:',
-    '    provider: nvidia-nim',
-    '    model: z-ai/glm-5.3-flash',
-  ]
-}
-
 function buildBrowsePickerPatchLines() {
   return [
     '- id: directory-picker',
@@ -228,16 +182,39 @@ async function main() {
     DSH_TELEMETRY_DISABLED: '1',
     DSH_CLIENT_TITLE: process.env.DSH_CLIENT_TITLE ?? 'AXIOREN',
   }
+  // The NIM key also lives in the repository `.env` (gitignored, and the
+  // credentials service already ranks it as the project fallback), so a
+  // machine that never exports it still boots with the provider mounted.
+  const nim = resolveNimKey(process.env, repoRoot)
+  if (nim !== null) env[nim.name] = nim.value
+
+  let nimPatchLines = []
+  if (nim !== null) {
+    try {
+      nimPatchLines = await buildNimProviderYamlLinesAsync(nim.value)
+    } catch (error) {
+      console.warn('NIM live catalog fetch failed, using static list:', error?.message ?? error)
+      nimPatchLines = buildNimProviderYamlLines()
+    }
+  }
 
   let cliArgs
   const byoaAgents = opts.mode === 'orchestrator' ? probeByoaBinaries() : null
   if (opts.mode === 'direct') {
     env.AXIO_ORCHESTRATOR = '0'
     const directPatchPath = path.join(tmpDir, 'direct-nim.patch.yml')
-    const hasNimKey = Boolean(process.env.NENE_KEY_NVIDIA || process.env.NVIDIA_API_KEY)
+    let nimLines = []
+    if (nim !== null) {
+      try {
+        nimLines = await buildNimProviderYamlLinesAsync(nim.value)
+      } catch (error) {
+        console.warn('NIM live catalog fetch failed (direct), using static list:', error?.message ?? error)
+        nimLines = buildNimProviderYamlLines()
+      }
+    }
     const directLines = [
       ...buildBrowsePickerPatchLines(),
-      ...(hasNimKey ? buildNimProviderYamlLines() : []),
+      ...nimLines,
       '',
     ]
     fs.writeFileSync(directPatchPath, directLines.join('\n'))
@@ -284,7 +261,7 @@ async function main() {
     reviewerMode: opts.mode === 'orchestrator' ? env.AXIO_REVIEWER_MODE : null,
     dispatcherModel: opts.mode === 'orchestrator' ? env.AXIO_DISPATCHER_MODEL : null,
     byoaAgents,
-    nimKeyConfigured: Boolean(env.NENE_KEY_NVIDIA),
+    nimKeyConfigured: nim !== null,
     dshHome,
     workDir: dshWork,
   }))

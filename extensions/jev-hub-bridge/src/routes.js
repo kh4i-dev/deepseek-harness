@@ -555,6 +555,40 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         models: Array.isArray(g.models) ? [...g.models] : [],
       })) : []
       const failures = Array.isArray(hostCatalog?.failures) ? [...hostCatalog.failures] : []
+      // Live NVIDIA NIM catalog: proxy GET /models with the dispatcher key
+      // server-side — the key never reaches the browser. 5-minute in-process
+      // cache; a failed fetch is recorded in `failures`, never fatal here.
+      let nimGroup = null
+      if (baseNim !== null && baseNim !== undefined) {
+        const cached = nimCatalogCache !== null && Date.now() - nimCatalogCache.at < 300_000 ? nimCatalogCache.value : null
+        if (cached !== null) {
+          nimGroup = cached
+        } else {
+          try {
+            const res = await fetch(`${baseNim.baseUrl}/models`, {
+              headers: { Authorization: `Bearer ${baseNim.apiKey}`, Accept: 'application/json' },
+              signal: AbortSignal.timeout(8000),
+            })
+            if (res.ok) {
+              const body = await res.json()
+              const list = Array.isArray(body?.data) ? body.data : []
+              nimGroup = {
+                id: 'nim',
+                name: 'NVIDIA NIM',
+                models: list
+                  .map((m) => ({ id: String(m?.id ?? ''), name: String(m?.id ?? ''), description: m?.displayName ? String(m.displayName) : undefined }))
+                  .filter((m) => m.id !== ''),
+              }
+              nimCatalogCache = { at: Date.now(), value: nimGroup }
+            } else {
+              failures.push({ source: 'nim', detail: `GET /models -> HTTP ${res.status}` })
+            }
+          } catch (error) {
+            failures.push({ source: 'nim', detail: String(error?.message ?? error) })
+          }
+        }
+      }
+      if (nimGroup !== null && nimGroup.models.length > 0) groups.unshift(nimGroup)
       const models = []
       const seenIds = new Set()
       for (const group of groups) {
@@ -771,6 +805,9 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
     return json(404, { ok: false, error: 'không có route' })
   }
 }
+
+/** In-process cache for the live NVIDIA NIM catalog served by /models (5 minutes). */
+let nimCatalogCache = null
 
 function redactTask(task) {
   // Projection cho UI: nội dung write lớn không cần — chỉ meta. GATE 2: GIỮ

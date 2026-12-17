@@ -51,6 +51,9 @@ export function OrchestrateToolbarControls({
   const [cfgTab, setCfgTab] = useState<'env' | 'leader' | 'pool'>('env')
   const [query, setQuery] = useState('')
   const cfgAnchorRef = useRef<HTMLButtonElement | null>(null)
+  const [modelOpen, setModelOpen] = useState(false)
+  const [modelQuery, setModelQuery] = useState('')
+  const modelAnchorRef = useRef<HTMLButtonElement | null>(null)
 
   const isOn = Boolean(sessionId && state.orchestrateBySession[sessionId])
   const sessionCwd = typeof useSessions === 'function'
@@ -174,6 +177,65 @@ export function OrchestrateToolbarControls({
 
       {isOn ? (
         <>
+          <button
+            ref={modelAnchorRef}
+            type="button"
+            className="ax-pill-btn"
+            data-axio-model-picker="true"
+            data-active={modelOpen ? 'true' : undefined}
+            title="Pick the swarm leader model from the provider catalog"
+            onClick={() => { setModelQuery(''); setModelOpen((v) => !v) }}
+          >
+            <span className="ax-caption">Model</span>
+            <span>{effectiveLeader ? shortModelName(effectiveLeader) : 'Auto'}</span>
+            <span className="ax-caption">▾</span>
+          </button>
+          <PortalPopover open={modelOpen} anchorRef={modelAnchorRef} onClose={() => setModelOpen(false)} prefer="bottom-start" width={320}>
+            <div className="ax-pop-head">
+              <span className="ax-pop-title">Pick model</span>
+            </div>
+            <div className="ax-popover-search">
+              <input
+                type="text"
+                placeholder="Search provider models…"
+                value={modelQuery}
+                onChange={(e) => setModelQuery(e.target.value)}
+              />
+            </div>
+            <div className="ax-popover-body">
+              {(() => {
+                const mq = modelQuery.trim().toLowerCase()
+                const sections = (catalog.groups ?? [])
+                  .map((g) => ({
+                    ...g,
+                    models: (g.models ?? []).filter((m) => !mq || (m.name ?? m.id).toLowerCase().includes(mq) || m.id.toLowerCase().includes(mq)),
+                  }))
+                  .filter((g) => g.models.length > 0)
+                if (sections.length === 0) {
+                  return <div className="ax-caption" style={{ padding: '6px 10px' }}>No provider models yet — configure the NIM key (AXIO_NIM_KEY / NENE_KEY_NVIDIA) or a host catalog.</div>
+                }
+                return sections.map((g) => (
+                  <React.Fragment key={`pick:${g.id}`}>
+                    <div className="ax-popover-sec">{g.name ?? g.id}</div>
+                    {g.models.map((m) => (
+                      <button
+                        key={`pick:${g.id}:${m.id}`}
+                        type="button"
+                        className="ax-pop-item"
+                        aria-selected={effectiveLeader === m.id ? 'true' : 'false'}
+                        onClick={() => { setOrchestratePrefs({ leaderModel: m.id }); setModelOpen(false) }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div>{`${effectiveLeader === m.id ? '✓ ' : ''}${m.name ?? m.id}`}</div>
+                          <div className="ax-pop-sub">{m.role ?? m.providerName ?? m.id}</div>
+                        </div>
+                      </button>
+                    ))}
+                  </React.Fragment>
+                ))
+              })()}
+            </div>
+          </PortalPopover>
           <button
             ref={cfgAnchorRef}
             type="button"
