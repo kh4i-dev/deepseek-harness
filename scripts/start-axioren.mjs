@@ -58,11 +58,11 @@ function parseArgs(argv) {
   if (!['orchestrator', 'direct'].includes(opts.mode)) {
     throw new Error(`Invalid --mode "${opts.mode}". Expected "orchestrator" or "direct".`)
   }
-  if (opts.ui !== null && !['p6', 'dsh'].includes(opts.ui)) {
-    throw new Error(`Invalid --ui "${opts.ui}". Expected "p6" (Axioren-native UI) or "dsh" (legacy DSH shell).`)
+  if (opts.ui === 'dsh') {
+    throw new Error('--ui dsh was removed in D3 (docs/UI-P6-SPEC.md §7): the DSH shell is no longer a product entry. Use --mode direct for the DSH baseline agent.')
   }
-  if ((opts.ui ?? (opts.mode === 'orchestrator' ? 'p6' : 'dsh')) === 'dsh') {
-    console.warn('axioren: --ui dsh is the LEGACY DSH shell — kept only until the D1-D4 cleanup (docs/UI-P6-SPEC.md §7); the product surface is --ui p6.')
+  if (opts.ui !== null && opts.ui !== 'p6') {
+    throw new Error(`Invalid --ui "${opts.ui}". Expected "p6" (the Axioren-native surface).`)
   }
   if (opts.port !== null && (!Number.isInteger(opts.port) || opts.port <= 0 || opts.port > 65535)) {
     throw new Error(`Invalid --port "${opts.port}".`)
@@ -128,12 +128,6 @@ function openUrlInBrowser(url) {
   } catch { /* mở trình duyệt là tiện ích — thất bại không giết launcher */ }
 }
 
-function ensureJunction(target, linkPath) {
-  fs.mkdirSync(path.dirname(linkPath), { recursive: true })
-  if (fs.existsSync(linkPath)) return
-  fs.symlinkSync(target, linkPath, 'junction')
-}
-
 function buildBrowsePickerPatchLines() {
   return [
     '- id: directory-picker',
@@ -144,37 +138,6 @@ function buildBrowsePickerPatchLines() {
     '    - id: ui-directory-picker-browse',
     "      name: '@deepseek-ai/dsh-client-ui-directory-picker-browse'",
   ]
-}
-
-function ensureOrchestratorProfile(dshHome, seedEnv) {
-  const jevProfile = path.join(dshHome, 'profiles', 'jev')
-  if (!fs.existsSync(path.join(jevProfile, 'cordis.yml'))) {
-    execFileSync(process.execPath, [
-      cliBin, '--profile', 'jev', '--from-default-profile', 'web', '--dump-config',
-    ], { cwd: repoRoot, env: seedEnv, stdio: 'pipe', timeout: 60_000 })
-  }
-  const manifestPath = path.join(jevProfile, 'package.json')
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
-  const deps = { ...(manifest.dependencies ?? {}) }
-  if (!deps['jev-hub-bridge']) deps['jev-hub-bridge'] = `file:${bridgePkg}`
-  if (!deps['@deepseek-ai/dsh-host-directory-picker-browse']) deps['@deepseek-ai/dsh-host-directory-picker-browse'] = 'workspace:*'
-  if (!deps['@deepseek-ai/dsh-client-ui-directory-picker-browse']) deps['@deepseek-ai/dsh-client-ui-directory-picker-browse'] = 'workspace:*'
-  const bundles = [...new Set([...(manifest.dsh?.profile?.bundles ?? []), 'jev-hub-bridge'])]
-  manifest.dependencies = deps
-  manifest.dsh = { ...(manifest.dsh ?? {}), profile: { ...(manifest.dsh?.profile ?? {}), bundles } }
-  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
-  ensureJunction(bridgePkg, path.join(jevProfile, 'node_modules', 'jev-hub-bridge'))
-  ensureJunction(bridgePkg, path.join(dshHome, 'profiles', 'headless', 'node_modules', 'jev-hub-bridge'))
-  const hasNimKey = Boolean(seedEnv?.NENE_KEY_NVIDIA || seedEnv?.NVIDIA_API_KEY)
-  const patchLines = [
-    ...buildBrowsePickerPatchLines(),
-    '- insert:',
-    '    - id: jev-hub-bridge',
-    "      name: 'jev-hub-bridge'",
-    ...(hasNimKey ? buildNimProviderYamlLines() : []),
-    '',
-  ]
-  fs.writeFileSync(path.join(jevProfile, 'cordis.patch.yml'), patchLines.join('\n'))
 }
 
 async function main() {
@@ -197,11 +160,12 @@ async function main() {
   // SPA through a same-origin gateway on a FIXED port; the DSH host moves to an
   // internal port because its own web shell is not part of the P6 product.
   // `--ui dsh` keeps the legacy shell on webPort until the D1-D4 cleanup lands.
-  const uiMode = opts.ui ?? (opts.mode === 'orchestrator' ? 'p6' : 'dsh')
-  const p6Mode = opts.mode === 'orchestrator' && uiMode === 'p6'
-  // P6 binds the fixed user-facing port to the gateway; the legacy shell binds
-  // webPort to the DSH host. P6 has no separate host port (D2: the bridge runs
-  // standalone, the harness shell is not part of the product surface).
+  // D3: orchestrator mode is P6-only — the gateway on a fixed port fronts the
+  // standalone bridge; the DSH shell (`--ui dsh`) was removed as a product entry.
+  // Mode 1 (`--mode direct`) keeps the DSH web baseline surface by design.
+  const p6Mode = opts.mode === 'orchestrator'
+  // P6 binds the fixed user-facing port to the gateway; Mode 1 binds webPort to
+  // the DSH host. P6 has no separate host port (D2: bridge runs standalone).
   const webPort = opts.port ?? (p6Mode ? 3081 : await findFreePort())
   const bridgePort = opts.mode === 'orchestrator' ? await findFreePort() : 0
   const bridgeToken = p6Mode ? randomBytes(32).toString('base64url') : null
@@ -281,18 +245,15 @@ async function main() {
       AXIO_MAX_WORKERS: String(maxWorkers),
       AXIO_REVIEWER_MODE: reviewerMode,
     })
-    if (p6Mode) {
-      // D2: P6 runs the bridge standalone (src/standalone.js) — no DSH host and
-      // no jev profile; the gateway on webPort is the only product surface.
-      children.push(spawn(process.execPath, [path.join(bridgePkg, 'src', 'standalone.js')], {
-        cwd: repoRoot,
-        env,
-        stdio: 'inherit',
-      }))
-    } else {
-      ensureOrchestratorProfile(dshHome, env)
-      cliArgs = [cliBin, '--profile', 'jev', '--host', '127.0.0.1', '--port', String(webPort)]
-    }
+    // D2+D3: P6 runs the bridge standalone (src/standalone.js) — no DSH host
+    // and no jev profile; the gateway on webPort is the only product surface.
+    // The `--ui dsh` legacy entry was removed; Mode 1 (--mode direct) is the
+    // only remaining DSH web surface and keeps its own branch above.
+    children.push(spawn(process.execPath, [path.join(bridgePkg, 'src', 'standalone.js')], {
+      cwd: repoRoot,
+      env,
+      stdio: 'inherit',
+    }))
   }
   // P6: the child never opens a browser — the gateway URL is the product entry.
   if (cliArgs !== undefined && (!opts.open || p6Mode)) cliArgs.push('--no-open')
@@ -318,7 +279,7 @@ async function main() {
   console.log(JSON.stringify({
     event: 'axioren.launch',
     mode: opts.mode,
-    ui: uiMode,
+    ui: p6Mode ? 'p6' : 'direct',
     webPort,
     hostPort: p6Mode ? null : webPort,
     p6Url: p6Mode ? `http://127.0.0.1:${webPort}/` : null,
