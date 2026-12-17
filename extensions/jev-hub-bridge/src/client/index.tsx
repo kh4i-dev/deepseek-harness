@@ -376,6 +376,22 @@ export function apply(ctx: CordisClientLike): void {
     AxWorkspacePanelIcon,
   ))
 
+  // Phase 1 product landing (reversible): the AXIOREN workspace is the default
+  // main panel at boot. layout.selectPanel accepts only registered main keys
+  // and the main-slot registration runs inside the slots.inject callback, so
+  // retry with a bounded cap (5 s) and stop as soon as the panel is active.
+  ctx.effect(() => {
+    let attempts = 0
+    const info = (layout as { panelInfo?: { getSnapshot(): { activePanelId: string | null } } }).panelInfo
+    const timer = setInterval(() => {
+      attempts += 1
+      layout.selectPanel(AXIO_WORKSPACE_PANEL_ID)
+      const active = info === undefined ? undefined : info.getSnapshot().activePanelId
+      if (active === AXIO_WORKSPACE_PANEL_ID || attempts >= 25) clearInterval(timer)
+    }, 200)
+    return () => clearInterval(timer)
+  }, 'jev-hub-bridge: auto-open workspace')
+
   // Unified Single Composer controls & ambient run progress
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register(
     { name: 'conversation.input.left', id: 'axio-orchestrate-controls', order: 20, inject: () => ({ openGraphTab }) },
