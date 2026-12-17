@@ -25,6 +25,7 @@
     "extensions/verified-hindsight-loop/README.md",
     ".agents/skills/verified-reflector/SKILL.md",
     ".agents/skills/verified-reflector/review-gate-template.md",
+    ".agents/skills/verified-reflector/RULE-ORIGIN.md",
     "native/sidecar/README.md",
     "packages/experimental/axioren-observability/README.md",
     "packages/subprocess/worker-host/README.md"
