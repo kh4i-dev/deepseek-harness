@@ -112,7 +112,7 @@ export function App(): React.JSX.Element {
           </span>
           <span className="spacer" />
           <button onClick={() => setInspectorOpen(v => !v)} aria-pressed={inspectorOpen}>Inspector</button>
-          <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Đổi theme">
+          <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
             {theme === 'dark' ? 'Light' : 'Dark'}
           </button>
         </header>
@@ -151,12 +151,19 @@ export function App(): React.JSX.Element {
 
 function InspectorBody({ selection }: { selection: Selection }): React.JSX.Element {
   const projection = usePoll(() => bridge.projection(), 3_000)
+  const events = usePoll(() => bridge.events(0), 10_000)
   const record =
     selection.kind === 'goal'
       ? projection.data?.goals.find(g => g.goalId === selection.id)
       : projection.data?.tasks.find(t => t.taskId === selection.id)
   if (record === undefined) return <p className="muted">UNKNOWN — bản ghi không có trong projection hiện tại.</p>
   const entries = Object.entries(record).filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object')
+  // Trajectory: 1:1 với event log thật — mỗi lượt dispatcher.run là một dòng
+  // (model/turns/toolCalls/usage/stop reason); UI không tự bịa turn (spec §3.9).
+  const trajectory = (events.data?.events ?? []).filter(e =>
+    e.type === 'axio.dispatcher.run' &&
+    (selection.kind === 'task' ? e.taskId === selection.id : e.goalId === selection.id),
+  )
   return (
     <div className="col">
       {entries.map(([k, v]) => (
@@ -165,6 +172,23 @@ function InspectorBody({ selection }: { selection: Selection }): React.JSX.Eleme
           <div className="v">{String(v)}</div>
         </div>
       ))}
+      <div className="field">
+        <div className="k">Trajectory ({trajectory.length} dispatcher runs)</div>
+        {trajectory.length === 0 && <div className="v muted">chưa có run nào trong event log</div>}
+        {trajectory.map((e) => {
+          const p = (e.payload ?? {}) as Record<string, unknown>
+          return (
+            <div className="v" key={e.seq} style={{ marginBottom: 6 }}>
+              #{e.seq} · {new Date(e.at).toLocaleTimeString()} · {String(p.model ?? '?')}
+              <br />
+              turns={String(p.turns ?? '?')} tools={String(p.toolCalls ?? '?')} tokens={String(p.usedTokens ?? '?')}
+              <br />
+              stop={String(p.stoppedBy ?? p.stopReason ?? '?')}
+              {p.error !== null && p.error !== undefined ? ` · lỗi: ${String(p.error)}` : ''}
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

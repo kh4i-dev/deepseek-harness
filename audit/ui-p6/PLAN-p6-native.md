@@ -43,3 +43,12 @@ DSH host (jev profile, port nội bộ) ── mount jev-hub-bridge ──► en
 - Không xoá session store / bridge / sidecar. Không xoá 2 UI cùng lúc khi P6 chưa PASS (spec §7).
 - QA workdir = git repo throwaway (bài học PLAYBOOK 15/12: orchestrator với workdir thật đã phá tree 2 lần).
 - Mode 1 isolation (`AXIO_ORCHESTRATOR=0`) phải vẫn PASS sau mọi thay đổi launcher.
+
+## Nghiệm thu §5 — trạng thái 17/12/2026 (M4)
+
+- [x] `pnpm run build` **10/10** · `pnpm run typecheck` **5/5** · bridge `node --test` **374/374**
+- [x] Playwright E2E: lane riêng `pnpm run test:p6-ui` (`vitest.p6ui.config.ts`) — boot entry thật `start-axioren.mjs` trong `--home` throwaway, keyless (không goal gửi, không model call): **5/5 PASS**
+- [x] Ảnh light+dark từng tab: `audit/ui-p6/evidence/` — 18 ảnh (9 tab × 2 theme) chụp tự động bởi E2E; console **0 lỗi** (assert pageerror + console error = [])
+- [~] Tiêu chí riêng §3 từng tab: render + data thật đã chứng minh (goal run live: task `done` / verdict `verified` / reviewer APPROVED, 2296 tok; Graph 6 nodes/5 edges; Replay 27 events; Agents probe 3/6 CLI; Review dock 1 mục sandbox). Chưa automate: kéo thẻ Board, luồng duyệt Review đầy đủ, Replay keyboard-only — phần còn lại nghiệm thu tay bằng evidence + instance live
+- [x] Projection-only: code review — UI không tự tính lifecycle (Board nhóm theo `status` chỉ để hiển thị; Graph/Replay/Trajectory đọc thẳng graphV2/event log)
+- [x] 1 permission dock duy nhất (Review) — P6 UI không còn dock duyệt nào khác
