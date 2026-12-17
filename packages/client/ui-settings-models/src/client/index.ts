@@ -157,12 +157,10 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
     order: -100,
     inject: welcomeInjected,
   }, WelcomeNotice))
-  // Desktop registers the explicit credential editor used by its account flow.
-  // The Axioren composition leaves the optional account flow disabled.
+  // Desktop registers the explicit credential editor it can open on demand.
   if ('dshDesktop' in globalThis) ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
     name: 'settings.onboarding',
     id: 'deepseek-official',
-    children: { 'settings.models.sign-in': { kind: 'single', scope: 'root' } },
     order: 0,
     inject: deepSeekOnboardingInjected,
   }, DeepSeekOnboardingDialog))

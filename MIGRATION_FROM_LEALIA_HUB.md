@@ -8,7 +8,7 @@
 
 ## 1. Nguyên tắc bất di bất dịch (Directive §5, §8 + Vision:198)
 
-1. **Lealia-HUB (`E:\Tools\Lealia-HUB`) giữ nguyên làm legacy reference và nguồn bằng chứng nghiệm thu. KHÔNG xoá, KHÔNG rename, KHÔNG di chuyển** (`PROVENANCE.md:7`; Directive §5; Vision:198).
+1. **Lealia-HUB (`E:\Tools\Lealia-HUB`) giữ nguyên làm legacy reference và nguồn bằng chứng nghiệm thu. KHÔNG xoá, KHÔNG rename, KHÔNG di chuyển** (`ORIGIN.md:7`; Directive §5; Vision:198).
 2. **Không chuyển production data tự động** (Directive §5; §8: "Migrate dữ liệu thật" là cấm). Không chuyển credentials thật.
 3. **Trong prototype, Hub chạy như service bên ngoài** (daemon REST/ACP riêng) — Directive §4 cho phép; kỷ luật cô lập: `LEALIA_HOME` riêng, port riêng, project store riêng (research §4.b bước 1 — kế thừa kỷ luật scratch của Lealia-HUB AGENTS §10).
 4. **Không xoá/vô hiệu module Hub cũ trước khi parity được chứng minh** — parity nghĩa là cùng input cho cùng output/verdict qua hai đường, đo bằng test song song (không dùng production data).
@@ -57,7 +57,7 @@
 ## 5. Những gì KHÔNG chuyển / KHÔNG làm (danh sách cấm migration)
 
 - Production data, credentials thật, installer chính thức, desktop production, benchmark tốn phí (Directive §8).
-- Không tự xoá/rename/di chuyển Lealia-HUB (`PROVENANCE.md:7`) — kể cả file rác; dọn dẹp Lealia-HUB là việc của project Lealia-HUB, không phải của AXIOREN.
+- Không tự xoá/rename/di chuyển Lealia-HUB (`ORIGIN.md:7`) — kể cả file rác; dọn dẹp Lealia-HUB là việc của project Lealia-HUB, không phải của AXIOREN.
 - Không migrate schema SQLite của Hub vào core/session DSH (research §1.b).
 - Không giữ hai đường cùng tuyên bố một mục đích sau khi parity PASS — phải thu hẹp đường cũ có owner duyệt (nguyên tắc một nguồn; ngược lại trước parity thì giữ nguyên đường cũ).
 - Không migrate dữ liệu thật kể cả khi parity PASS — chuyển data là quyết định của owner, riêng biệt với migration code.

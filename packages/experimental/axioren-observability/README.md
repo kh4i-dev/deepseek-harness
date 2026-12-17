@@ -1,3 +1,8 @@
+---
+description: "Optional observability extension that derives AI execution telemetry from the canonical session journal, persists trace spans to SQLite when configured, and serves the browser dashboard."
+kind: "package-bundle"
+---
+
 # AXIOREN Observability
 
 ## Summary
@@ -5,6 +10,14 @@
 Optional observability extension that derives AI execution telemetry from the canonical session journal, classifies events into trace spans behind a bounded queue, persists them to SQLite when configured, and serves the browser dashboard across trace, cost, errors, performance, and export tabs.
 
 Telemetry is derived-only: this plugin never inserts into the canonical journal and is never authoritative over task state.
+
+## Table of Contents
+
+- [Summary](#summary)
+- [Enable](#enable)
+- [Client dashboard](#client-dashboard)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 
 ## Enable
 
@@ -46,3 +59,13 @@ None; request prefixes, message lists, and tool definitions remain byte-identica
 - Correlation is turn-scoped: spans carry goal/task/executor identity only once the producing pipeline stamps them; goal-level nesting over multiple turns is deferred.
 - OTLP export is deferred; the local SQLite store is the only durable sink.
 - The rpc channel is served only when the host runs a connection service; composition without one still collects and stores spans.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

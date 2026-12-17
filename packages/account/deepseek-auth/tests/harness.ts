@@ -1,8 +1,19 @@
 /** A context with the DeepSeek authentication service over stand-in credential planes. */
 import { Context } from '@deepseek-ai/cordis'
 import DeepSeekAuth, { type DeepSeekAuthCandidate, type DeepSeekAuthRequest, type DeepSeekAuthUnresolved } from '@deepseek-ai/dsh-deepseek-auth'
-import type { DeepSeekAccount } from '@deepseek-ai/dsh-deepseek-account'
 import { DSH_LAUNCH_ENVIRONMENT_KEY, createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
+
+/** The account credential released for one request destination, as the tests assert it. */
+export interface AccountRequestCredential {
+  readonly headers: Readonly<Record<string, string>>
+  readonly revoked: AbortSignal
+  reject(): Promise<void>
+}
+
+/** The request-credential surface of the account service the tests stand in for. */
+export interface AccountService {
+  resolveRequestCredential(url: string): Promise<AccountRequestCredential | undefined>
+}
 
 /** Credential planes of one test context. */
 export interface Planes {
@@ -11,7 +22,7 @@ export interface Planes {
   /** Values of the mounted credentials service by reference; omitted mounts no service. */
   stored?: Record<string, string>
   /** Account service stand-in. */
-  account?: DeepSeekAccount
+  account?: AccountService
 }
 
 const mounted: Context[] = []

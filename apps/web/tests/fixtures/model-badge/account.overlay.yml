@@ -1,6 +1,4 @@
-# The replay catalog supplies the account route without account authentication or network I/O.
-- id: llm-deepseek-account
-  disabled: true
+# The conversation runs on the official provider route without network I/O.
 - id: agent-default-model
   config:
     provider: deepseek-official

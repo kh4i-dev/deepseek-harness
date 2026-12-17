@@ -322,8 +322,6 @@ export interface LaunchOptions {
    * ordering.
    */
   extraOverlayPath?: string | readonly string[]
-  /** Include the upstream account UI for its existing interaction scenarios. */
-  deepSeekAccountUi?: boolean
   /**
    * Additional package manifests whose dependency closures supply experimental
    * profile layers named by {@link extraOverlayPath}.
@@ -600,10 +598,6 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     ...mode === 'record' || options.deepSeekMissingCredential === true
       ? []
       : [{ id: 'agent-default-model', config: { provider: 'deepseek-official', model: 'deepseek-v4-flash' } }],
-    ...options.deepSeekAccountUi === false ? [] : [
-      { id: 'ui-settings-account', disabled: false },
-      { id: 'ui-account-notifications', disabled: false },
-    ],
     ...extraOverlayPatches,
     { id: 'agent-preset-registry', config: { default: 'standard' } },
     { id: 'session-persistence-jsonl', config: { root: persistenceRoot } },

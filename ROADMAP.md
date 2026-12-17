@@ -70,7 +70,7 @@ GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. Các wave P1-P7
 **Mục tiêu**: repo AXIOREN độc lập từ DSH hợp lệ, chạy được baseline (build/test/phiên thật) trong môi trường cô lập.
 
 **Đã xong (bằng chứng)**:
-- Repo ban đầu tạo từ clone `--no-hardlinks` của reference `E:\Tools\reference\deepseek-harness` @ `39163dd3...`; remote origin = GitHub upstream + reference local; Metadata ghi nguồn gốc — `PROVENANCE.md` (observed 2026-11-15).
+- Repo ban đầu tạo từ clone `--no-hardlinks` của reference `E:\Tools\reference\deepseek-harness` @ `39163dd3...`; remote origin = GitHub upstream + reference local; Metadata ghi nguồn gốc — `ORIGIN.md` (observed 2026-11-15).
 - Đã đồng bộ baseline upstream lên tag `dsh-v0.2.3-alpha.3` (`841f76d3c5`) trên nhánh `sync/dsh-v0.2.3-alpha.3`: merge commit `8bc4bbf23d` và bản vá tương thích client `1d2e9b6437` (`ui-brand-official`, `ui-chat`, `ui-tool`, `axioren-observability`) (observed 2026-12-06).
 - `pnpm install` DONE trong `.worktrees/dsh-sync` (454 workspace projects, cập nhật `pnpm-lock.yaml`, exit 0, observed 2026-12-06).
 

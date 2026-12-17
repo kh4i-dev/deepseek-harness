@@ -1,7 +1,6 @@
 # RESEARCH — Gánh nặng agent trong Axioren (số liệu đo thật)
 
-> Đo ngày 08/12/2026 bằng quét filesystem + `git ls-files` (không đoán). Token ước tính = bytes/4
-> (docs tiếng Anh). File này là dữ liệu đầu vào cho `docs/PLAN-AGENT-MEMORY-AUTOMATION.md`.
+> Đo ngày 08/12/2026 bằng quét filesystem + `git ls-files` (không đoán). Token ước tính = bytes/4 (docs tiếng Anh). File này là dữ liệu đầu vào cho `docs/PLAN-AGENT-MEMORY-AUTOMATION.md`.
 
 ---
 
@@ -61,16 +60,11 @@
 
 ## 3. Gánh nặng nằm ở đâu (xếp theo mức độ)
 
-1. **Discovery lệnh (mỗi lần, mỗi agent):** 217 scripts → đọc 5.5k tok `package.json` chỉ để nhớ cú pháp.
-   *Giải pháp:* mục 2 của PLAN — `/test`, `/dev-web`, `/dev-desktop`, `/lint` → 0 token tra cứu.
-2. **Boot mỗi phiên:** 3–4 tool calls + 10–20k tok (resolve → HANDOFF → todo → PLAYBOOK), hay bị bỏ qua khi vội.
-   *Giải pháp:* mục 1 — plugin hook `session.created` (OpenCode) / skill `project-memory` (Antigravity, đã cài 08/12) → 1 call + ~2k tok summary.
-3. **Ghi vault sau mốc:** rule có nhưng dễ quên; HANDOFF chỉ prepend (91KB, chưa compaction) → agent mới đọc top được, agent cũ grep chậm dần.
-   *Giải pháp:* mục 4 — hook `session.idle` nhắc; + policy compaction: HANDOFF section >30 ngày → chuyển `notes/archived/process/` hoặc `docs/history/`.
-4. **Search artifact:** 4,334 notes (21.5MB) + vault 241KB — tri thức trùng lặp với `docs/`, không có index tổng.
-   *Giải pháp:* manifest index cho notes (name, category, status, date, summary 1 dòng) → rg trong 1 file thay vì quét 4,334 file; định kỳ gộp notes "implemented" đã ≥N ngày mà nội dung đã nằm trong docs.
-5. **Hygiene root:** 2.4MB junk untracked + 545KB playwright artifacts → nhiễu tìm kiếm + rủi ro nhầm file.
-   *Giải pháp:* mục 3 mở rộng — `stale-path-lint` + hygiene check (root chỉ cho phép danh sách file trắng); xoá junk sau khi user duyệt (không mất gì vì untracked).
+1. **Discovery lệnh (mỗi lần, mỗi agent):** 217 scripts → đọc 5.5k tok `package.json` chỉ để nhớ cú pháp. *Giải pháp:* mục 2 của PLAN — `/test`, `/dev-web`, `/dev-desktop`, `/lint` → 0 token tra cứu.
+2. **Boot mỗi phiên:** 3–4 tool calls + 10–20k tok (resolve → HANDOFF → todo → PLAYBOOK), hay bị bỏ qua khi vội. *Giải pháp:* mục 1 — plugin hook `session.created` (OpenCode) / skill `project-memory` (Antigravity, đã cài 08/12) → 1 call + ~2k tok summary.
+3. **Ghi vault sau mốc:** rule có nhưng dễ quên; HANDOFF chỉ prepend (91KB, chưa compaction) → agent mới đọc top được, agent cũ grep chậm dần. *Giải pháp:* mục 4 — hook `session.idle` nhắc; + policy compaction: HANDOFF section >30 ngày → chuyển `notes/archived/process/` hoặc `docs/history/`.
+4. **Search artifact:** 4,334 notes (21.5MB) + vault 241KB — tri thức trùng lặp với `docs/`, không có index tổng. *Giải pháp:* manifest index cho notes (name, category, status, date, summary 1 dòng) → rg trong 1 file thay vì quét 4,334 file; định kỳ gộp notes "implemented" đã ≥N ngày mà nội dung đã nằm trong docs.
+5. **Hygiene root:** 2.4MB junk untracked + 545KB playwright artifacts → nhiễu tìm kiếm + rủi ro nhầm file. *Giải pháp:* mục 3 mở rộng — `stale-path-lint` + hygiene check (root chỉ cho phép danh sách file trắng); xoá junk sau khi user duyệt (không mất gì vì untracked).
 
 ---
 
@@ -98,13 +92,7 @@
 
 ## 6. Kết quả chốt (08/12 — user đã duyệt)
 
-1. ✅ **Root junk ĐÃ XOÁ**: 13 file + 2 thư mục rác (`%TEMP%`, `~` — literal) = 15 mục, **2,424.3 KB**
-   giải phóng; từng mục verify untracked trước khi xoá; git tree không đổi.
-2. ✅ **Policy archive: 30 ngày** — notes `implemented/` >30 ngày mà nội dung đã có trong `docs/` →
-   chuyển `archived/<cat>/`; HANDOFF section >30 ngày → `projects\<slug>\archive\`. Đã ghi vào
-   block memory (rule mọi CLI) + PLAN mục 4.
-3. ❌ **`uvicorn 8520` KHÔNG tồn tại trong repo** (grep toàn `python/` — 0 hit; `python/` là SDK
-   `deepseek_harness` thuần). Bảng automation gốc đã stale → bỏ mục `serve.md`.
-4. ✅ **Protocol CLAIM/LOCK ĐÃ CÀI cho 6 CLI**: block `library-skill\rules\blocks\memory.md` +
-   `sync-skills.ps1 -Rules` → OpenCode AGENTS.md, `.agents`, `.claude/CLAUDE.md`, `.codex`,
-   `.dsh`, `.gemini/GEMINI.md` đều có protocol (verify 08/12).
+1. ✅ **Root junk ĐÃ XOÁ**: 13 file + 2 thư mục rác (`%TEMP%`, `~` — literal) = 15 mục, **2,424.3 KB** giải phóng; từng mục verify untracked trước khi xoá; git tree không đổi.
+2. ✅ **Policy archive: 30 ngày** — notes `implemented/` >30 ngày mà nội dung đã có trong `docs/` → chuyển `archived/<cat>/`; HANDOFF section >30 ngày → `projects\<slug>\archive\`. Đã ghi vào block memory (rule mọi CLI) + PLAN mục 4.
+3. ❌ **`uvicorn 8520` KHÔNG tồn tại trong repo** (grep toàn `python/` — 0 hit; `python/` là SDK `deepseek_harness` thuần). Bảng automation gốc đã stale → bỏ mục `serve.md`.
+4. ✅ **Protocol CLAIM/LOCK ĐÃ CÀI cho 6 CLI**: block `library-skill\rules\blocks\memory.md` + `sync-skills.ps1 -Rules` → OpenCode AGENTS.md, `.agents`, `.claude/CLAUDE.md`, `.codex`, `.dsh`, `.gemini/GEMINI.md` đều có protocol (verify 08/12).

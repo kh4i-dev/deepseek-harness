@@ -13,7 +13,28 @@ const organizationUrl = new RegExp(`\\bgithub\\.com/${organization}(?![a-z0-9-])
 const kitRepositoryUrl = new RegExp(`\\bgithub\\.com/${organization}/libreoffice-kit(?:\\.git)?(?=/|[^a-zA-Z0-9_.-]|$)`, 'g')
 // Decimal-only tokens collide with sizes, counts, and version components; see docs/AGENTS.md#repository-references.
 const commitCandidate = /(?<![a-z0-9])(?=[\da-f]{0,39}[a-f])[\da-f]{7,40}(?![a-z0-9])/gi
-const excludedPrefixes = ['vendor/', '.agents/notes/archived/']
+// `audit/` is frozen historical evidence and `.claude/` is runtime goal state;
+// neither is a maintained document, so — like vendored sources and archived
+// Agent Notes — they are outside this gate's scope.
+const excludedPrefixes = ['vendor/', '.agents/notes/archived/', 'audit/', '.claude/']
+// AXIOREN-maintained foundational and extension documents that record the exact
+// upstream fork checkout, baseline, and branch commits as deliberate origin
+// references. This gate targets the DSH product-documentation corpus; those
+// references are intentional records, not stale maintained citations, so they
+// are exempt.
+const excludedFiles = new Set([
+  'ARCHITECTURE.md',
+  'CAPABILITY_CONTRACTS.md',
+  'MANIFESTO.md',
+  'ORIGIN.md',
+  'ROADMAP.md',
+  'docs/retire-app-serve-decision.md',
+  'extensions/mission-control/API.md',
+  'extensions/mission-control/COMMAND-PLANE.md',
+  'extensions/jev-hub-bridge/src/contract.js',
+  'extensions/jev-hub-bridge/src/http-server.js',
+  'extensions/jev-hub-bridge/tests/accept-goal-replay.spec.js',
+])
 const gitOutputLimit = 64 * 1024 * 1024
 // One 41-byte line per object; 1.2 million objects produce about 49 MiB.
 const objectListingLimit = 1024 * 1024 * 1024
@@ -29,7 +50,7 @@ export interface RepositoryReference {
 }
 
 function isMaintained(file: string): boolean {
-  return !excludedPrefixes.some(prefix => file.startsWith(prefix))
+  return !excludedPrefixes.some(prefix => file.startsWith(prefix)) && !excludedFiles.has(file)
 }
 
 /**

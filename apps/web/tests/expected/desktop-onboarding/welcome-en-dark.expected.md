@@ -1,6 +1,0 @@
-- region "Welcome to Axioren":
-  - heading "Welcome to Axioren" [level=1]:
-    - text: Welcome to
-    - emphasis: Axioren
-  - paragraph: Axioren works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.
-  - button "Get started"

@@ -8,6 +8,19 @@
     "docs/cordis-api/inherited.md",
     "docs/i18n/style-samples.md",
     "docs/i18n/terminology.md",
-    "docs/i18n/translation-prompt.md"
+    "docs/i18n/translation-prompt.md",
+    "audit/harness-deep-analysis-2026-12-09/README.md",
+    "docs/PLAN-AGENT-MEMORY-AUTOMATION.md",
+    "docs/RESEARCH-AGENT-BURDEN.md",
+    "docs/UI-P6-SPEC.md",
+    "docs/adr/adr-axio-core-standalone-runtime.md",
+    "docs/axioren-ui-v4-spec.md",
+    "docs/retire-app-serve-decision.md",
+    "docs/sidecar-ipc.md",
+    "docs/superpowers/plans/2026-12-04-rust-primary-bridge-runtime.md",
+    "extensions/mission-control/README.md",
+    "native/sidecar/README.md",
+    "packages/experimental/axioren-observability/README.md",
+    "packages/subprocess/worker-host/README.md"
   ]
 }

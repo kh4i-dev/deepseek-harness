@@ -184,7 +184,7 @@ export async function dispatchDeepSeekWeb<T>(
       // invalidates the credential the status rejected.
       try { await auth.reject?.() }
       catch (_invalidationFailed) { /* The HTTP rejection stays the reported failure when the invalidation itself fails. */ }
-      // The account service released its credential only for its inference origin, so the endpoint is not what the
+      // The account sign-in released this credential only for its inference origin, so the endpoint is not what the
       // user must change.
       if (auth.kind === 'account') throw aborted ?? accountRejectedError(message)
     }

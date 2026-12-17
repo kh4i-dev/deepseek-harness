@@ -2,7 +2,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
 import DeepSeekAuth from '@deepseek-ai/dsh-deepseek-auth'
-import type { DeepSeekAccount } from '@deepseek-ai/dsh-deepseek-account'
+import type { AccountService } from '../../../account/deepseek-auth/tests/harness.ts'
 import SpeechToText, { SpeechTranscriptionError } from '@deepseek-ai/dsh-experimental-speech-to-text'
 import type { SpeechPreparationState, SpeechProviderId } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -24,7 +24,7 @@ function account(signedIn: boolean) {
     },
   }
   return {
-    service: service as Partial<DeepSeekAccount> as DeepSeekAccount, rejected,
+    service: service as AccountService, rejected,
     signIn: () => { current = true },
     signOut: () => { current = false; revoked.abort(); revoked = new AbortController() },
   }
@@ -42,7 +42,7 @@ async function rejection(pending: Promise<unknown>): Promise<SpeechTranscription
 interface Setup {
   /** Deployment both kinds are connected to. */
   readonly baseURL: string
-  readonly account?: DeepSeekAccount
+  readonly account?: AccountService
   /** Stored API keys by reference. */
   readonly stored?: Record<string, string>
   /** Settings of the connected account route; a throw marks the kind unresolved. */

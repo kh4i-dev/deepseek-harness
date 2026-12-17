@@ -1,6 +1,7 @@
 Axioren
 Axioren
-欢迎使用 Axioren
-组装无限可能，共探智能上限
-登录
-添加 API Key
+添加一个 API Key 开始使用
+配置 DeepSeek 官方模型，即可开始使用
+输入 API 密钥 [password]
+保存并继续 [disabled]
+稍后配置

@@ -1,6 +1,5 @@
 /** Operations available to the isolated native welcome renderer. */
 
-import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/types'
 import type { DesktopLocale } from './locale.ts'
 
@@ -10,18 +9,10 @@ export const WELCOME_IPC = {
   analytics: 'dsh-welcome:analytics',
   analyticsEnabled: 'dsh-welcome:analytics-enabled',
   skip: 'dsh-welcome:skip',
-  start: 'dsh-welcome:start',
-  cancel: 'dsh-welcome:cancel',
-  copyLink: 'dsh-welcome:copy-link',
-  state: 'dsh-welcome:state',
-  takeNotice: 'dsh-welcome:take-notice',
 } as const
 
 /** Credential writes return a safe outcome without exposing Host diagnostics. */
 export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false }
-
-/** One-time notification retained by the main process until Welcome receives it. */
-export type WelcomeNotice = 'session-expired'
 
 type WelcomeEventName = 'auth_page_view' | 'auth_page_click' | 'api_key_save_click'
 
@@ -31,14 +22,6 @@ export interface WelcomeOperations {
   analytics?<K extends WelcomeEventName>(eventName: K, attributes: ProductEventMap[K]): Promise<void>
   /** @returns the Host's current effective collection policy. */
   analyticsEnabled(): Promise<boolean>
-  /** @returns the pending notification, clearing it before another renderer can receive it. */
-  takeNotice(): Promise<WelcomeNotice | undefined>
-  /** @returns account state after starting a login attempt. */
-  startSignIn(): Promise<AccountView>
-  /** @param id - attempt to cancel. @returns the settled state. */
-  cancelSignIn(id: SignInAttemptId): Promise<AccountView>
-  /** @param id - current waiting attempt whose authorization URL is copied to the system clipboard. */
-  copySignInLink(id: SignInAttemptId): Promise<void>
 
   /**
    * Store the official provider's key before entering the workspace.
@@ -53,39 +36,19 @@ export interface WelcomeOperations {
   skip(): Promise<void>
 }
 
-/** The renderer receives localized copy, login operations, and safe account snapshots. */
-export type WelcomeApi = DesktopLocale & WelcomeOperations & {
-  /** @param listener - safe account snapshot recipient. @returns subscription disposer. */
-  onAccountState(listener: (state: AccountView) => void): () => void
-}
+/** The renderer receives localized copy and write-only credential actions. */
+export type WelcomeApi = DesktopLocale & WelcomeOperations
 
-/** Authentication facts supplied at cold start or after a completed sign-out. */
+/** Credential facts supplied at cold start. */
 export interface WelcomeAuthentication {
-  readonly loggedIn: boolean
   readonly hasApiKey: boolean
 }
 
 /**
- * Read whether the Desktop Host included the account UI in its client graph.
- * @param injections - index injections from the ready Host.
- * @returns true when the profile enables the account UI package.
+ * Decide whether a startup displays the native welcome entry.
+ * @param authentication - current independently stored API-key facts.
+ * @returns true when no API key is configured.
  */
-export function hasDesktopAccountUi(injections: readonly unknown[]): boolean {
-  return injections.some(row =>
-    typeof row === 'object' && row !== null && 'kind' in row && row.kind === 'global'
-    && 'name' in row && row.name === '__DSH_BOOT__' && 'value' in row
-    && typeof row.value === 'object' && row.value !== null && 'entries' in row.value
-    && Array.isArray(row.value.entries) && row.value.entries.some((entry: unknown) =>
-      typeof entry === 'object' && entry !== null && 'id' in entry
-      && entry.id === '@deepseek-ai/dsh-client-ui-settings-account'))
-}
-
-/**
- * Decide whether a startup or sign-out displays the native welcome entry.
- * @param authentication - current account and independently stored API-key facts.
- * @param accountUiEnabled - whether the Host includes the optional account UI.
- * @returns true when the account UI is enabled and neither credential is configured.
- */
-export function needsWelcome(authentication: WelcomeAuthentication, accountUiEnabled: boolean): boolean {
-  return accountUiEnabled && !authentication.loggedIn && !authentication.hasApiKey
+export function needsWelcome(authentication: WelcomeAuthentication): boolean {
+  return !authentication.hasApiKey
 }

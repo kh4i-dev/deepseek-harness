@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-17-api-key-only-no-account-signin.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-17-api-key-only-no-account-signin.md
+/agent-note-axioren-ships-api-key-authentication-without-account-sign-in:
+  en: f3c63a446fbc43b8
+  zh: 32a5b7c430d1b6ec
+/agent-note-axioren-ships-api-key-authentication-without-account-sign-in/problem:
+  en: 8e0bafcff11ae054
+  zh: 1618e7c326d70191
+/agent-note-axioren-ships-api-key-authentication-without-account-sign-in/decision:
+  en: 41ab3d4ffac2369c
+  zh: ae620deb15d8ba28
+/agent-note-axioren-ships-api-key-authentication-without-account-sign-in/alternatives-considered:
+  en: 440bdd093997f80f
+  zh: b779704b6dd489d3
+/agent-note-axioren-ships-api-key-authentication-without-account-sign-in/consequences:
+  en: 8c924f6305ba1880
+  zh: f5644aeb66d0bb68

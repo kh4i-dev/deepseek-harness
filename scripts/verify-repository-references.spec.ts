@@ -284,4 +284,14 @@ describe('maintained repository reference policy', () => {
     expect(findRepositoryReferences('.agents/notes/implemented/process/current.md', organizationUrl, new Set()))
       .toEqual([{ file: '.agents/notes/implemented/process/current.md', line: 1, kind: 'organization-url' }])
   })
+
+  it('excludes frozen audit records, runtime goal state, and AXIOREN origin-reference documents', () => {
+    expect(findRepositoryReferences('audit/chatgpt-bridge-2026-11-15/REPORT.md', organizationUrl, new Set())).toEqual([])
+    expect(findRepositoryReferences('.claude/goal/goal_state.json', organizationUrl, new Set())).toEqual([])
+    expect(findRepositoryReferences('ARCHITECTURE.md', organizationUrl, new Set())).toEqual([])
+    expect(findRepositoryReferences('extensions/mission-control/API.md', organizationUrl, new Set())).toEqual([])
+    // A maintained document outside those exclusions is still checked.
+    expect(findRepositoryReferences('source.md', organizationUrl, new Set()))
+      .toEqual([{ file: 'source.md', line: 1, kind: 'organization-url' }])
+  })
 })

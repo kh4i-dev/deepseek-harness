@@ -9,8 +9,8 @@
   en: e66a018af9e2de3c
   zh: d7188003d01964bb
 /deepseek-ai-dsh-llm-deepseek/summary:
-  en: c76085f3ddeaa1e4
-  zh: 40bde51391cd9d10
+  en: 415adb44c1c95f28
+  zh: 0ddb6f550fbb523a
 /deepseek-ai-dsh-llm-deepseek/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -24,11 +24,11 @@
   en: 6831ed97c9973e2e
   zh: a8044f87791fd568
 /deepseek-ai-dsh-llm-deepseek/use-this-package/endpoint-and-wire-format:
-  en: 2cbb7da28f41aa98
-  zh: 3ecb9d17c7e77a03
-/deepseek-ai-dsh-llm-deepseek/use-this-package/account-credentials:
-  en: 5f8cda73f2c10260
-  zh: 2a507d9ee8b9c67a
+  en: 5e3f501c27e459fb
+  zh: fe1e6f4b64ac7719
+/deepseek-ai-dsh-llm-deepseek/use-this-package/credentials:
+  en: e6bc99aa0e0e5968
+  zh: 0cc3f60500201576
 /deepseek-ai-dsh-llm-deepseek/use-this-package/streaming-with-thinking-and-images:
   en: baab62ea4b39b382
   zh: d00aca9dde9383bb
@@ -39,8 +39,8 @@
   en: 539116f171633d40
   zh: 144402f47426b1ab
 /deepseek-ai-dsh-llm-deepseek/use-this-package/failures-and-recovery:
-  en: 56c2ec70abc19cd0
-  zh: 7c9d176f24893500
+  en: fb5d2014fd71c7a9
+  zh: 4ee791b3330458e5
 /deepseek-ai-dsh-llm-deepseek/understand-the-implementation:
   en: 1598ac8a8bb9b6bf
   zh: fdd089c5ae7722cd
@@ -87,5 +87,5 @@
   en: 232b09e9f33d9b1a
   zh: bf838648f8ba4e62
 /deepseek-ai-dsh-llm-deepseek/known-limitations-and-deferred-work/dev-note:
-  en: ddc6cf85ac5d9520
-  zh: d61436104184ce7c
+  en: ec8cd3b8848534b9
+  zh: b8548047573494d8

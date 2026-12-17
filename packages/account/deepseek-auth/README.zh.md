@@ -140,8 +140,8 @@ ctx.effect(() => ctx.deepseekAuth.connect('api-key', 'deepseek-official', () => 
 <a id="further-exploration"></a>
 ## 进一步探索
 
-- [账号包映射](../README.zh.md)——账号服务与本服务。
-- [DeepSeek 账号子系统](../../../docs/subsystems/account.zh.md)——账号登录以及本服务释放的请求凭据。
+- [账号包映射](../README.zh.md)——账号能力族与本服务。
+- [DeepSeek 请求认证参考](../../../docs/subsystems/deepseek-auth.zh.md)——本服务实现的凭据种类与部署绑定。
 - [凭据引用 seam](../../credentials/credentials/README.zh.md)——密钥引用如何读取与检查。
 - [DeepSeek 请求鉴权](../../../.agents/notes/implemented/architecture/2026-11-10-deepseek-request-authentication.zh.md)——决策及被否决的替代方案。
 

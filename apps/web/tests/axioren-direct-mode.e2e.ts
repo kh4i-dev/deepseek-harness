@@ -20,7 +20,7 @@ import { acknowledgeReloadConnectionLoss, launchWebScaffold, watchConsole, webSn
 import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
 
 it('Direct Mode opens a session with a composer and model picker', async () => {
-  const scaffold = await launchWebScaffold({ deepSeekAccountUi: false })
+  const scaffold = await launchWebScaffold()
   try {
     const browser = await chromium.launch()
     let failurePage: Page | undefined
@@ -44,7 +44,6 @@ it('Direct Mode opens a session with a composer and model picker', async () => {
       await page.keyboard.type('axioren direct mode draft')
       await expect.poll(() => composer.textContent()).toContain('axioren direct mode draft')
 
-      expect(await page.getByRole('button', { name: 'Account menu', exact: true }).count()).toBe(0)
       await page.getByRole('button', { name: 'Settings', exact: true }).click()
       await page.getByRole('button', { name: 'Models', exact: true }).click()
       await page.keyboard.press('Escape')
@@ -70,7 +69,7 @@ it('Direct Mode opens a session with a composer and model picker', async () => {
 })
 
 it('Direct Workspace exposes Tool Activity with a useful empty state', async () => {
-  const scaffold = await launchWebScaffold({ deepSeekAccountUi: false })
+  const scaffold = await launchWebScaffold()
   try {
     const browser = await chromium.launch()
     let failurePage: Page | undefined
@@ -105,7 +104,7 @@ it('Direct Workspace exposes Tool Activity with a useful empty state', async () 
 })
 
 it('Tool Activity renders the real Session tool call and result', async () => {
-  const scaffold = await launchWebScaffold({ deepSeekAccountUi: false })
+  const scaffold = await launchWebScaffold()
   try {
     const browser = await chromium.launch()
     let failurePage: Page | undefined
@@ -167,7 +166,7 @@ it('Tool Activity renders the real Session tool call and result', async () => {
 })
 
 it('Direct Workspace searches history and copies a response', async () => {
-  const scaffold = await launchWebScaffold({ deepSeekAccountUi: false })
+  const scaffold = await launchWebScaffold()
   try {
     const browser = await chromium.launch()
     try {

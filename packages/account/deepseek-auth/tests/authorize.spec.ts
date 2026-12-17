@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { DeepSeekAuthError } from '@deepseek-ai/dsh-deepseek-auth'
-import { accountStub } from '../../deepseek-account/tests/account-stub.ts'
+import { accountStub } from './account-stub.ts'
 import { candidate, disposeMounted, mount, request } from './harness.ts'
 
 afterEach(disposeMounted)

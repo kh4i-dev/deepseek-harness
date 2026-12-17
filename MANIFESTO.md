@@ -15,8 +15,8 @@
 | Tagline | **One Goal. The Right Intelligence. Verified Outcomes.** — Một mục tiêu. Đúng trí tuệ. Kết quả có kiểm chứng. | Directive |
 | Cội nguồn tên | gợi axiom (nguyên lý) + orchestration (điều phối) + adaptive. Chỉ tra cứu sơ bộ, **chưa xác minh nhãn hiệu / tên miền**. | Vision (tự ghi nhận); mức: inferred |
 | Tên nội bộ cũ | "JEV / JEV NEXT" trong tài liệu audit của Lealia-HUB ≡ AXIOREN — đổi tên theo Vision 14/11. Đọc tài liệu audit cũ phải hiểu "JEV Next" = AXIOREN. | Vision:526 ("Mình chọn AXIOREN thay cho Lealia-HUB/JEV như tên sản phẩm mới") |
-| Kế nhiệm | Lealia-HUB (`E:\Tools\Lealia-HUB`) — **giữ nguyên làm reference, KHÔNG xoá / KHÔNG rename** | Directive §5; `PROVENANCE.md:7` |
-| Nền kỹ thuật ban đầu | fork DeepSeek Harness (DSH), verified checkout `39163dd30f703a79079e2d2446545cff3c453738`, MIT | `PROVENANCE.md:3-8` |
+| Kế nhiệm | Lealia-HUB (`E:\Tools\Lealia-HUB`) — **giữ nguyên làm reference, KHÔNG xoá / KHÔNG rename** | Directive §5; `ORIGIN.md:7` |
+| Nền kỹ thuật ban đầu | fork DeepSeek Harness (DSH), verified checkout `39163dd30f703a79079e2d2446545cff3c453738`, MIT | `ORIGIN.md:3-8` |
 | Workspace | `E:\Workspace\Projects\Axioren` | Directive §5; repo hiện hữu (observed, git HEAD = `39163dd3...` tại thời điểm tạo docs này) |
 
 **AXIOREN là gì / không phải gì** (Directive §1):
@@ -92,7 +92,7 @@ Mode A và Mode B không phải hai sản phẩm: cùng một control plane, cù
 
 ## 7. Bản đồ bộ tài liệu canonical (Directive §7)
 
-Bảy tài liệu + PROVENANCE, mỗi tài liệu một phạm vi duy nhất; **không có hai tài liệu nào cùng tuyên bố một nguồn sự thật**:
+Bảy tài liệu + ORIGIN, mỗi tài liệu một phạm vi duy nhất; **không có hai tài liệu nào cùng tuyên bố một nguồn sự thật**:
 
 | Tài liệu | MỘT nguồn sự thật cho |
 | --- | --- |
@@ -103,7 +103,7 @@ Bảy tài liệu + PROVENANCE, mỗi tài liệu một phạm vi duy nhất; **
 | `RECOVERY_AND_VERIFICATION.md` | hợp đồng recovery có biên + hợp đồng evidence-before-completion |
 | `MIGRATION_FROM_LEALIA_HUB.md` | thứ tự, điều kiện, giới hạn chuyển năng lực từ Lealia-HUB |
 | `ROADMAP.md` | gates G0-G6 (thứ tự Directive §9), tiêu chí PASS, bằng chứng cần, trạng thái tiến độ |
-| `PROVENANCE.md` | nguồn gốc repo, license, upstream tracking (tài liệu provenance, không tuyên bố capability) |
+| `ORIGIN.md` | nguồn gốc repo, license, upstream tracking (tài liệu ghi nguồn gốc, không tuyên bố capability) |
 
 Khi hai tài liệu có vẻ mâu thuẫn: tài liệu sở hữu phạm vi đó (bảng trên) thắng; chỗ còn lại phải sửa cho khớp — không giữ hai cách nói.
 

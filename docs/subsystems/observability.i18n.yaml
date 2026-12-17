@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record for observability.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/observability.md
+/axioren-observability:
+  en: d1f52a869f2a7d74
+  zh: 37982e9ddc84dd0f

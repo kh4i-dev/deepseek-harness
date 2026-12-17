@@ -7,11 +7,11 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-## Summary
+## 概述
 
 挂载本插件后，当某个 Session 的模型请求持续失败时，会自动切换到配置的备用模型。你可以按失败路由配置有序的备用链，以及允许切换的失败码——配额耗尽、供应商故障，或部署自定义的任何错误码。当下游恢复策略放弃重试后，插件把下一个备用路由持久记录为 Session 的选择，并在同一 turn 内用它重试失败的请求；只重发请求本身，绝不重放已完成工具调用的 turn。之后的 step 附带标准的模型切换提示。
 
-## Table of Contents
+## 目录
 
 - [Use this package](#use-this-package)
 - [Understand the implementation](#understand-the-implementation)
@@ -114,7 +114,7 @@ kind: "package-reference"
 - **链位置是推导的，不是跟踪的** - 位置来自选择投影，手动选择模型会把链重新锚定到该路由。
 
 <a id="dev-note"></a>
-### Dev Note
+### 开发备注
 
 <details>
 <summary>Working context for maintainers - click to expand</summary>

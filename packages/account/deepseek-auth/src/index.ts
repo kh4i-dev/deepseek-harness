@@ -17,7 +17,6 @@
 import { Context, Service } from '@deepseek-ai/cordis'
 import { credentialRef, credentialRefConfigured, normalizeApiKey, resolveCredentialRef } from '@deepseek-ai/dsh-credentials'
 import type { ApiKeyRejection } from '@deepseek-ai/dsh-credentials'
-import type {} from '@deepseek-ai/dsh-deepseek-account'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
 import type {
@@ -29,6 +28,24 @@ export type * from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context { deepseekAuth: DeepSeekAuth }
+}
+
+/**
+ * The account credential released for one request destination, as deepseek-auth carries it; the account service
+ * owns the full contract.
+ */
+interface AccountRequestCredential {
+  readonly headers: Readonly<Record<string, string>>
+  readonly revoked: AbortSignal
+  reject(): Promise<void>
+}
+
+/**
+ * The request-credential surface of the account sign-in service that deepseek-auth reads; a deployment without
+ * account sign-in mounts no such service, and the account kind then resolves nothing.
+ */
+interface AccountCredentialService {
+  resolveRequestCredential(url: string): Promise<AccountRequestCredential | undefined>
 }
 
 /** Base URL of the official DeepSeek API, where `DEEPSEEK_API_KEY` is sent without a connected API-key route. */
@@ -238,12 +255,13 @@ export class DeepSeekAuth extends Service {
   /** The account sign-in the account service releases for the endpoint; absent without that service. */
   private account(endpoint: string): DeepSeekAuthCandidate {
     const { ctx } = this
+    const service = (): AccountCredentialService | undefined => ctx.get('deepseekAccount')
     return {
       kind: 'account', endpoint,
-      configured: async () => (await ctx.get('deepseekAccount')?.resolveRequestCredential(endpoint)) !== undefined,
+      configured: async () => (await service()?.resolveRequestCredential(endpoint)) !== undefined,
       resolve: async (signal) => {
         signal?.throwIfAborted()
-        const credential = await ctx.get('deepseekAccount')?.resolveRequestCredential(endpoint)
+        const credential = await service()?.resolveRequestCredential(endpoint)
         if (credential === undefined) return undefined
         return {
           kind: 'account', endpoint, headers: credential.headers, revoked: credential.revoked,

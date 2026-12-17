@@ -51,17 +51,6 @@ function DisplayRow() { return <span>Targeted display preference</span> }
 const it = createClientTest({
   roster: ClientRoster.of([
     ...webApp.rows,
-    // The web-app bundle ships the account row `disabled: true` (the Axioren
-    // composition leaves DeepSeek account sign-in off); the Account menu this
-    // spec opens boots it explicitly, with the manifest's inject edges.
-    {
-      name: '@deepseek-ai/dsh-client-ui-settings-account', immediately: false,
-      inject: [
-        '@deepseek-ai/dsh-api-remotes', '@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-chat',
-        '@deepseek-ai/dsh-client-ui-layout', '@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-client-ui-theme',
-        '@deepseek-ai/dsh-client-ui-responsive',
-      ],
-    },
     { name: GROUP_OWNER, inject: [], immediately: false },
     { name: ROW_OWNER, inject: [], immediately: false },
   ]),
@@ -151,8 +140,7 @@ it('assembles ordered localized groups, legacy and targeted rows, and restores c
   expect(client.ctx.slots.spec(CUSTOM_SLOT)).toEqual({ kind: 'list', scope: 'root' })
   expect(client.ctx.slots.entries(CUSTOM_SLOT).map(row => row.options.id)).toEqual(['custom-child', 'null-child'])
 
-  fireEvent.click(screen.getByRole('button', { name: '账号菜单' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: '设置' }))
+  fireEvent.click(screen.getByRole('button', { name: '设置' }))
   const custom = screen.getByRole('region', { name: '扩展偏好' })
   expect(within(custom).getByText('Custom child preference')).toBeTruthy()
   expect(within(screen.getByRole('region', { name: '常规' })).getByText('Legacy general preference')).toBeTruthy()

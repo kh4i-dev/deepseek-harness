@@ -15,24 +15,9 @@ import type { DesktopUpdatePresentation } from '../src/types.ts'
 
 const SELF = '@deepseek-ai/dsh-client-ui-settings-general'
 const SIDEBAR = '@deepseek-ai/dsh-client-ui-sidebar'
-/**
- * The web-app bundle ships the account row `disabled: true` (the Axioren
- * composition leaves DeepSeek account sign-in off); the Account-section
- * projection boots it explicitly. Inject edges mirror the `dsh.client` manifest.
- */
-const withAccountRow = ClientRoster.of([
-  ...webApp.rows,
-  {
-    name: '@deepseek-ai/dsh-client-ui-settings-account', immediately: false,
-    inject: [
-      '@deepseek-ai/dsh-api-remotes', '@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-chat',
-      '@deepseek-ai/dsh-client-ui-layout', '@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-client-ui-theme',
-      '@deepseek-ai/dsh-client-ui-responsive',
-    ],
-  },
-])
-const it = createClientTest({ roster: withAccountRow })
-const withoutSettingsAccess = createClientTest({ roster: withAccountRow }, { access: action => action !== 'settings/describe' })
+const roster = ClientRoster.of([...webApp.rows])
+const it = createClientTest({ roster })
+const withoutSettingsAccess = createClientTest({ roster }, { access: action => action !== 'settings/describe' })
 /** The whole roster's first boot pays the cold module transform of every plugin package. */
 const COLD_BOOT_TIMEOUT_MS = 60_000
 
@@ -134,21 +119,6 @@ describe('ui-settings-general shell', () => {
     expect(listener).toHaveBeenCalled()
     expect(sections.getSnapshot()).not.toBe(rows)
     off()
-  })
-
-  it('shows Account first only while signed in and removes it on sign-out', async ({ start }) => {
-    const c = await start()
-    const { sections } = injectedOf(c).hooks
-    await c.mock.streams.opened('account/watch', 1)
-    expect(sections.getSnapshot().map(row => row.id)).toEqual(PRODUCT_SECTIONS)
-    c.mock.streams.push('account/watch', { type: 'snapshot', state: { status: 'credential-stored', attempt: null } })
-    await vi.waitFor(() => {
-      expect(sections.getSnapshot().map(row => row.id)).toEqual(['account', ...PRODUCT_SECTIONS])
-    })
-    c.mock.streams.push('account/watch', { type: 'snapshot', state: { status: 'credential-stored', attempt: null } })
-    await vi.waitFor(() => { expect(sections.getSnapshot().filter(row => row.id === 'account')).toHaveLength(1) })
-    c.mock.streams.push('account/watch', { type: 'snapshot', state: { status: 'signed-out', attempt: null } })
-    await vi.waitFor(() => { expect(sections.getSnapshot().map(row => row.id)).toEqual(PRODUCT_SECTIONS) })
   })
 
   it('projects the roster Connection control without copying its state; reconnect opens a new $events generation', async ({ start }) => {

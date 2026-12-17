@@ -7,9 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { DeepSeekAccount } from '@deepseek-ai/dsh-deepseek-account'
 import DeepSeekAuth from '@deepseek-ai/dsh-deepseek-auth'
-import { accountStub } from '../../../account/deepseek-account/tests/account-stub.ts'
+import type { AccountService } from '../../../account/deepseek-auth/tests/harness.ts'
+import { accountStub } from '../../../account/deepseek-auth/tests/account-stub.ts'
 import { DSH_LAUNCH_ENVIRONMENT_KEY, createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import SessionStore, { type SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -41,7 +41,7 @@ interface Setup {
   /** Model routes connected to the authentication service. */
   routes?: readonly RouteRow[]
   /** Account service stand-in. */
-  account?: DeepSeekAccount
+  account?: AccountService
   /** Credentials service stand-in. */
   credentials?: object
   /** API response status. */
@@ -111,13 +111,13 @@ function ready(ctx: Context, operation: Operation, route: string | undefined): P
 }
 
 /** The account service of a signed-in user, recording the URLs it is asked for and the tokens it is told to reject. */
-function signedIn(asked: string[] = [], reject?: (token: string) => Promise<void>): DeepSeekAccount {
+function signedIn(asked: string[] = [], reject?: (token: string) => Promise<void>): AccountService {
   return accountStub({ token: (url) => { asked.push(url); return 'account-token' }, ...reject === undefined ? {} : { reject } })
 }
 /** The account service of a signed-out user. */
-const signedOut = (): DeepSeekAccount => accountStub({ token: () => undefined })
+const signedOut = (): AccountService => accountStub({ token: () => undefined })
 /** An account service whose stored grant cannot be read. */
-const unreadable = (): DeepSeekAccount => accountStub({ token: () => Promise.reject(new Error('grant unreadable')) })
+const unreadable = (): AccountService => accountStub({ token: () => Promise.reject(new Error('grant unreadable')) })
 
 const officialRoute = (config: Record<string, unknown> = { baseURL: 'https://route.deepseek.test/anthropic' }): RouteRow =>
   ({ provider: 'deepseek-official', config })

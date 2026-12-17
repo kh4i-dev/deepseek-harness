@@ -9,20 +9,7 @@ import { expect, onTestFinished } from 'vitest'
 usePinnedBrowserLanguages('en-US')
 
 const it = createClientTest({
-  roster: ClientRoster.of([
-    ...webApp.without(['@deepseek-ai/dsh-client-ui-settings-models']).rows,
-    // The web-app bundle ships the account row `disabled: true` (the Axioren
-    // composition leaves DeepSeek account sign-in off); the Account menu this
-    // spec opens boots it explicitly, with the manifest's inject edges.
-    {
-      name: '@deepseek-ai/dsh-client-ui-settings-account', immediately: false,
-      inject: [
-        '@deepseek-ai/dsh-api-remotes', '@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-chat',
-        '@deepseek-ai/dsh-client-ui-layout', '@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-client-ui-theme',
-        '@deepseek-ai/dsh-client-ui-responsive',
-      ],
-    },
-  ]),
+  roster: ClientRoster.of([...webApp.without(['@deepseek-ai/dsh-client-ui-settings-models']).rows]),
 }, { mount: true })
 
 function Section() { return null }
@@ -60,8 +47,7 @@ it('renders a contributed section icon and restores the default after its plugin
   const c = await start()
   const plugin = c.ctx.plugin(contribution)
   await act(async () => { await plugin })
-  fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
   const row = screen.getByRole('button', { name: 'Custom' })
   const icon = screen.getByTestId('section-icon')
   expect(row.contains(icon)).toBe(true)

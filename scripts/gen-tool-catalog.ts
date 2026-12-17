@@ -6,7 +6,7 @@
  * `.agents/notes/archived/process/2026-07-02-tool-schema-catalog.md`.
  */
 
-import { globSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
@@ -826,8 +826,13 @@ export type ToolCatalog = CatalogPackage[]
  */
 export function assertManifestComplete(packages: ToolPackage[] = TOOL_PACKAGES, scanRoot: string = root): void {
   // Native execution owns no tool definitions; PTC contributes run_code.
+  // Only real packages (a `package.json` leaf) are catalogued: a `tool-*`
+  // directory without one is not an importable package and can own no tool
+  // schema, so leftover stub directories (legacy names renamed away per the
+  // upgrade guides) must not fail the completeness guard.
   const onDisk = globSync('packages/*/tool-*', { cwd: scanRoot })
     .filter(path => basename(dirname(path)) !== 'test-support')
+    .filter(path => existsSync(resolve(scanRoot, path, 'package.json')))
     .map(p => basename(p))
     .filter(dir => dir !== 'tool-registry-native').sort()
   const listed = new Set(packages.map(p => p.dir))

@@ -114,11 +114,11 @@ export function createDispatcherExecutionAdapter({ createDispatcher, capabilitie
     },
     /**
      * usage() — nguồn cho contract usage(): tổng usage TỪNG call của vòng gần
-     * nhất, provenance là model response (m1), không đoán. Thiếu usage ở bất kỳ
+     * nhất, usageSource là model response (m1), không đoán. Thiếu usage ở bất kỳ
      * turn nào ⇒ known=false (UNKNOWN — không bịa 0, đúng luật budget G1.4).
      */
     usage() {
-      if (!lastRun) return { known: false, totalTokens: null, reason: 'chưa có vòng chạy nào', provenance: null, turns: 0 }
+      if (!lastRun) return { known: false, totalTokens: null, reason: 'chưa có vòng chạy nào', usageSource: null, turns: 0 }
       let total = 0
       let known = true
       for (const turn of lastRun.turns) {
@@ -130,7 +130,7 @@ export function createDispatcherExecutionAdapter({ createDispatcher, capabilitie
         known,
         totalTokens: known ? total : null,
         reason: known ? null : 'thiếu usage từ model response ở ít nhất một turn',
-        provenance: 'model response usage per call (m1_api_accepted.id gắn turn)',
+        usageSource: 'model response usage per call (m1_api_accepted.id gắn turn)',
         turns: lastRun.turns.length,
       }
     },

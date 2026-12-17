@@ -116,7 +116,7 @@ Việc chọn **loại executor nào, model nào** cho một subtask là hợp �
 
 ## 5. Nền DSH fork — những gì giữ nguyên
 
-Fork giữ lịch sử upstream (`PROVENANCE.md:6` — origin GitHub + remote reference local). Các khối nền, quyết định giữ nguyên (bảng trạng thái đầy đủ: `CAPABILITY_CONTRACTS.md` §2):
+Fork giữ lịch sử upstream (`ORIGIN.md:6` — origin GitHub + remote reference local). Các khối nền, quyết định giữ nguyên (bảng trạng thái đầy đủ: `CAPABILITY_CONTRACTS.md` §2):
 
 1. **Cordis plugin + patch layering** — giao diện nối mọi năng lực mới: bundle patches → profile `cordis.patch.yml` → home-level → `--patch` overlay, layer sau thắng per row; out-of-tree plugin cài qua profile `node_modules` — `apps/cli/reference/README.md:13-15` ✓ đã soát. AXIOREN thêm năng lực bằng **plugin out-of-tree**, không sửa bundle base.
 2. **Session runtime + persistence JSONL** — root sessions `dshHomePath('sessions')` — `cordis.patch.yml:138-141` ✓ đã soát. KHÔNG đổi persistence (migrations v0→v4, storage/lease — matrix K2). Cô lập qua `DSH_HOME`/`--profile`/`DSH_AGENTS_HOME`/telemetry env — cơ chế chính thức của DSH (research §3.c, observed-đọc-mã).

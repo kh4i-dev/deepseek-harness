@@ -46,7 +46,7 @@ The sign-in page presents token entry and pairing in separate cards. Paste eithe
 
 **Settings → Models** displays **DeepSeek API**, using `DEEPSEEK_API_KEY`. The default is `deepseek-official` / `deepseek-flash` (DeepSeek-V4.1-Flash). The [DeepSeek plugin](../../llm/llm-deepseek/README.md#endpoint-and-wire-format) uses the Messages API.
 
-Web and Desktop expose provider setup through Settings → Models. To offer DeepSeek account login, enable the two account UI rows in the [profile configuration](../../../docs/upgrade-guide/v0.2.2-rc.3/axioren-account-ui/guide.md).
+Web and Desktop expose provider setup through Settings → Models. Axioren authenticates with provider API keys and ships no account sign-in.
 
 Saved model selections override the composition default. The settings card accepts a Messages-compatible API address and a credential reference.
 
@@ -242,4 +242,4 @@ None.
 
 </details>
 
-The Web composition includes the account Remote controller and Account settings section.
+The Web composition includes the account Remote controller but mounts no account UI rows.

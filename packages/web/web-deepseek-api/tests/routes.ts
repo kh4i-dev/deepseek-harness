@@ -1,13 +1,12 @@
 /**
- * Connect DeepSeek model route settings to `ctx.deepseekAuth` the way the route plugins do. It reimplements their
- * connection over the plugins' config resolvers, so `composition.spec.ts`, which boots the real route plugins through
- * the Loader, is what covers the production path.
+ * Connect DeepSeek model route settings to `ctx.deepseekAuth` the way the route plugins do. The API-key row boots the
+ * real route plugin through the Loader in `composition.spec.ts`, which is what covers the production path; the account
+ * route package no longer exists, so the account row resolves its protocol settings through the same shared resolver
+ * without a key reference.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-deepseek-auth'
 import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
-import { Config as AccountConfig } from '@deepseek-ai/dsh-llm-deepseek-account'
-import { plainAccountOptions, resolveAccountOptions } from '@deepseek-ai/dsh-llm-deepseek-account/src/config.ts'
 import { Config as OfficialConfig } from '@deepseek-ai/dsh-llm-deepseek-api-key'
 import { plainOptions, resolveAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek-api-key/src/config.ts'
 
@@ -15,7 +14,7 @@ import { plainOptions, resolveAdapterOptions } from '@deepseek-ai/dsh-llm-deepse
 export interface RouteRow {
   /** Provider id the route registers. */
   provider: 'deepseek-official' | 'deepseek-account'
-  /** Route plugin config; the route package's own resolver turns it into the connected base URL and key reference. */
+  /** Route plugin config; the shared resolver turns it into the connected base URL and key reference. */
   config?: Record<string, unknown>
   /** Connect no deployment, as an adapter another package registers under this id does. Defaults to false. */
   withoutConnection?: boolean
@@ -36,12 +35,11 @@ export function provideRoutes(ctx: Context, routes: readonly RouteRow[]): void {
     ctx.effect(() => ctx.deepseekAuth.connect(route.provider === 'deepseek-official' ? 'api-key' : 'account', route.provider, () => {
       if (route.throws !== undefined) throw route.throws
       const environment = launchEnvironmentOf(ctx)
+      const resolved = resolveAdapterOptions(plainOptions(OfficialConfig(route.config ?? {})), environment)
       if (route.provider === 'deepseek-official') {
-        const resolved = resolveAdapterOptions(plainOptions(OfficialConfig(route.config ?? {})), environment)
         return { baseURL: route.connectedBaseURL ?? resolved.baseURL, reference: resolved.apiKeyEnv, owner: 'llm-deepseek' }
       }
-      const resolved = resolveAccountOptions(plainAccountOptions(AccountConfig(route.config ?? {})), environment)
-      return { baseURL: route.connectedBaseURL ?? resolved.protocol.baseURL }
+      return { baseURL: route.connectedBaseURL ?? resolved.baseURL }
     }))
   }
 }

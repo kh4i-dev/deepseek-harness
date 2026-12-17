@@ -52,10 +52,14 @@ describe('concrete terminology policy', () => {
     )).toEqual([])
   })
 
-  it('excludes vendored sources and frozen Agent Notes', () => {
+  it('excludes vendored sources, frozen Agent Notes, and frozen audit records', () => {
     expect(findConcreteTermViolations(`vendor/example/${blockedTerm}.ts`, blockedTerm)).toEqual([])
     expect(findConcreteTermViolations(
       `.agents/notes/archived/process/${blockedTerm}.md`,
+      blockedTerm,
+    )).toEqual([])
+    expect(findConcreteTermViolations(
+      `audit/chatgpt-bridge-2026-11-15/evidence/${blockedTerm}.json`,
       blockedTerm,
     )).toEqual([])
     expect(findConcreteTermViolations(

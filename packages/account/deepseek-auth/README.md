@@ -140,8 +140,8 @@ The service holds only the connections model route plugins registered; each disp
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [Account package map](../README.md) — the account service and this service.
-- [DeepSeek account subsystem](../../../docs/subsystems/account.md) — the account sign-in and the request credentials this service releases.
+- [Account package map](../README.md) — the account family and this service.
+- [DeepSeek request authentication reference](../../../docs/subsystems/deepseek-auth.md) — the credential kinds and deployment binding this service implements.
 - [Credential-reference seam](../../credentials/credentials/README.md) — how a key reference is read and checked.
 - [DeepSeek request authentication](../../../.agents/notes/implemented/architecture/2026-11-10-deepseek-request-authentication.md) — the decision and its rejected alternatives.
 

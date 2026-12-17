@@ -10,10 +10,9 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import LocalCredentialProvider from '@deepseek-ai/dsh-credentials-local'
 import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '@deepseek-ai/dsh-launch-environment'
-import type { DeepSeekAccount } from '@deepseek-ai/dsh-deepseek-account'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
-import * as AccountRoute from '@deepseek-ai/dsh-llm-deepseek-account'
 import DeepSeekAuth from '@deepseek-ai/dsh-deepseek-auth'
+import type { AccountService } from '../../../account/deepseek-auth/tests/harness.ts'
 import SessionStore, { type SessionId } from '@deepseek-ai/dsh-session'
 import WebRuntime, { WebError, type WebSearchResult } from '@deepseek-ai/dsh-web'
 import {
@@ -23,7 +22,7 @@ import {
 import * as deepseekPlugin from '@deepseek-ai/dsh-web-search-deepseek'
 import { citationSnippets, mapAnthropicResponse } from '../src/provider.ts'
 import type { AnthropicResponse } from '@deepseek-ai/dsh-web-search-deepseek/src/types.ts'
-import { accountStub } from '../../../account/deepseek-account/tests/account-stub.ts'
+import { accountStub } from '../../../account/deepseek-auth/tests/account-stub.ts'
 
 /** Construct the provider over a fixed options value; production passes a live thunk. */
 import type { DeepSeekSearchProviderOptions } from '@deepseek-ai/dsh-web-search-deepseek'
@@ -77,8 +76,8 @@ async function rejectedWebError(operation: Promise<unknown>): Promise<WebError> 
 }
 
 /**
- * Base URL of the account route the composed suites mount, set in the route's config so that a `DEEPSEEK_BASE_URL` in
- * the environment running them cannot move the route off the origin of the default search endpoint.
+ * Base URL the composed suites connect for the account kind, set on the connection so that a `DEEPSEEK_BASE_URL` in
+ * the environment running them cannot move the account deployment off the origin of the default search endpoint.
  */
 const ACCOUNT_ROUTE_BASE = 'https://api.deepseek.com/anthropic'
 
@@ -869,7 +868,7 @@ describe('web-search-deepseek account route selection', () => {
    * initiator whose latest request context names `provider`.
    * @param provider - route recorded by the initiating Session's request context; undefined runs the
    *   search without an initiator while a Session on the account route exists.
-   * @param routeBaseURL - base URL of the mounted account route, whose origin receives the account sign-in.
+   * @param routeBaseURL - base URL connected for the account kind, whose origin receives the account sign-in.
    * @returns the headers the search sent and the URLs the account was asked about.
    */
   async function searchAs(
@@ -886,7 +885,7 @@ describe('web-search-deepseek account route selection', () => {
       await ctx.plugin(WebRuntime, { searchProvider: DEEPSEEK_PROVIDER_ID })
       await ctx.plugin(LlmRuntime)
       await ctx.plugin(DeepSeekAuth)
-      await ctx.plugin(AccountRoute, { baseURL: routeBaseURL })
+      ctx.deepseekAuth.connect('account', 'deepseek-account', () => ({ baseURL: routeBaseURL }))
       ctx.provide('deepseekAccount', accountStub({ token: (url) => { asked.push(url); return 'account-token' } }))
       await ctx.plugin(deepseekPlugin, { apiKey: 'ds-key' })
       const session = ctx.sessions.create(brandString<SessionId>(`web-search-account-${provider ?? 'none'}`))
@@ -932,7 +931,7 @@ describe('web-search-deepseek account route selection', () => {
       await ctx.plugin(WebRuntime, { searchProvider: DEEPSEEK_PROVIDER_ID })
       await ctx.plugin(LlmRuntime)
       await ctx.plugin(DeepSeekAuth)
-      await ctx.plugin(AccountRoute, { baseURL: ACCOUNT_ROUTE_BASE })
+      ctx.deepseekAuth.connect('account', 'deepseek-account', () => ({ baseURL: ACCOUNT_ROUTE_BASE }))
       ctx.provide('deepseekAccount', accountStub({ token: () => current, reject: rejectToken }))
       await ctx.plugin(deepseekPlugin, { apiKey: 'ds-key' })
       const session = ctx.sessions.create(brandString<SessionId>('web-search-account-late-401'))
@@ -960,7 +959,7 @@ describe('web-search-deepseek account route selection', () => {
       await ctx.plugin(WebRuntime, { searchProvider: DEEPSEEK_PROVIDER_ID })
       await ctx.plugin(LlmRuntime)
       await ctx.plugin(DeepSeekAuth)
-      await ctx.plugin(AccountRoute, { baseURL: ACCOUNT_ROUTE_BASE })
+      ctx.deepseekAuth.connect('account', 'deepseek-account', () => ({ baseURL: ACCOUNT_ROUTE_BASE }))
       ctx.provide('credentials', { resolve: readKey } as never)
       ctx.provide('deepseekAccount', accountStub({ token: () => { controller.abort(new Error('caller stopped')); return undefined } }))
       await ctx.plugin(deepseekPlugin)
@@ -1001,7 +1000,7 @@ describe('web-search-deepseek search readiness', () => {
 
   interface Setup {
     config?: Record<string, unknown>
-    account?: DeepSeekAccount
+    account?: AccountService
     credentialsDir?: string
   }
 
@@ -1011,7 +1010,7 @@ describe('web-search-deepseek search readiness', () => {
    * @param asked - receives every URL the account is asked to authenticate.
    * @returns the account double.
    */
-  function officialOriginAccount(asked: string[] = []): DeepSeekAccount {
+  function officialOriginAccount(asked: string[] = []): AccountService {
     return accountStub({ token: (url) => {
       asked.push(url)
       return new URL(url).origin === 'https://api.deepseek.com' ? 'account-token' : undefined
@@ -1020,7 +1019,7 @@ describe('web-search-deepseek search readiness', () => {
 
   /**
    * Mount the web seam with the DeepSeek provider selected for search, beside the DeepSeek authentication service and
-   * the account model route that connects the account deployment.
+   * a connected account deployment.
    * @param setup - provider config, account double, and credential store.
    * @returns the composed context.
    */
@@ -1030,7 +1029,7 @@ describe('web-search-deepseek search readiness', () => {
     await ctx.plugin(WebRuntime, { searchProvider: DEEPSEEK_PROVIDER_ID })
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(DeepSeekAuth)
-    await ctx.plugin(AccountRoute, { baseURL: ACCOUNT_ROUTE_BASE })
+    ctx.deepseekAuth.connect('account', 'deepseek-account', () => ({ baseURL: ACCOUNT_ROUTE_BASE }))
     if (setup.credentialsDir !== undefined) {
       await ctx.plugin(LocalCredentialProvider, { path: join(setup.credentialsDir, '.credentials.yaml'), watch: false })
     }
@@ -1147,7 +1146,7 @@ describe('web-search-deepseek search readiness', () => {
     mounted.push(ctx)
     await ctx.plugin(WebRuntime, { searchProvider: DEEPSEEK_PROVIDER_ID })
     await ctx.plugin(DeepSeekAuth)
-    // The account route plugin connects its settings this way; here they fail as broken route settings do.
+    // A connected account deployment reads its settings this way; here they fail as broken route settings do.
     ctx.effect(() => ctx.deepseekAuth.connect('account', 'deepseek-account', accountRoute))
     await ctx.plugin(deepseekPlugin, { apiKey: 'ds-key' })
     expect(await ctx.web.searchReady('deepseek-account')).toBe(false)

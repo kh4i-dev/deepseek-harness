@@ -80,6 +80,7 @@ const PACKAGE_LIBRARIES: Readonly<Record<string, string>> = {
   'packages/session/session-telemetry': 'Telemetry Service Definition and capture library; providers mount the backend.',
   'packages/session/session-title-llm': 'Shared LLM title-provider registration and request policy.',
   'packages/subprocess/win32-process': 'Low-level Win32 process and Job Object primitives.',
+  'packages/subprocess/worker-host': 'Typed Native WorkerHost contract and ownership registry; plain module exports without a plugin entry.',
   'packages/test-support/session-snapshot': 'Test infrastructure; mounts nothing into a product composition.',
   'packages/test-support/agent-loop-testkit': 'Test helper library; mounts nothing into a product composition.',
   'packages/test-support/tool-testkit': 'Tool fixture library; exports helpers without a plugin entry.',

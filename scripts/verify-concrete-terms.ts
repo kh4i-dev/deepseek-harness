@@ -8,7 +8,10 @@ import { historicalSchemaRegion } from './historical-schema-region.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const blockedTerm = 'prove' + 'nance'
-const excludedPrefixes = ['vendor/', '.agents/notes/archived/'] as const
+// `audit/` holds frozen historical audit records (dated review/evidence bundles);
+// rewriting them would tamper with the evidence, so — like archived Agent Notes —
+// they are outside the maintained-file scope this gate owns.
+const excludedPrefixes = ['vendor/', '.agents/notes/archived/', 'audit/'] as const
 
 /** One blocked term occurrence in a tracked path or text line. */
 export interface ConcreteTermViolation {

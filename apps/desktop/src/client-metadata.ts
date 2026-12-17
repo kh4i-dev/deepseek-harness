@@ -1,5 +1,5 @@
 /** Desktop client identity for one Platform account call. */
-import type { AccountClientMetadata } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { AccountClientMetadata } from './platform-protocol.ts'
 
 /**
  * Read the client build version inlined by the Desktop build.

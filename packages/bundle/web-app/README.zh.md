@@ -46,7 +46,7 @@ dsh --profile web --no-open --port 8080
 
 **设置 → 模型**显示 **DeepSeek API**，使用 `DEEPSEEK_API_KEY`。默认模型为 `deepseek-official` / `deepseek-flash`（DeepSeek-V4.1-Flash）。[DeepSeek 插件](../../llm/llm-deepseek/README.zh.md#endpoint-and-wire-format)使用 Messages API。
 
-Web 和 Desktop 通过「设置 → 模型」提供服务商配置。如需提供 DeepSeek 账号登录，请在 [profile 配置](../../../docs/upgrade-guide/v0.2.2-rc.3/axioren-account-ui/guide.zh.md) 中启用两个账号界面配置项。
+Web 和 Desktop 通过「设置 → 模型」提供服务商配置。Axioren 使用服务商 API Key 认证，不提供账号登录。
 
 已保存的模型选择覆盖组合默认值。设置卡接受兼容 Messages 的 API 地址与凭据引用。
 
@@ -242,4 +242,4 @@ preset 提供一条目录项。没有其他 skill 的会话还会收到目录的
 
 </details>
 
-Web 组合包含账号 Remote 控制器和账号设置页面。
+Web 组合包含账号 Remote 控制器，但不挂载任何账号界面行。

@@ -238,6 +238,15 @@ interface Model {
    */
   select(selection: Readonly<ModelSelection>): void
 
+  /**
+   * The Session's recorded selection without the Agent's live options fallback:
+   * the pending choice when one is recorded, else the last used route, else
+   * nothing. Composition and config code reads this to respect an in-flight
+   * failover or UI choice instead of re-recording a configured route over it.
+   * @returns a detached recorded selection, or null when the Session records none.
+   */
+  recorded(): Readonly<ModelSelection> | null
+
 }
 ```
 
@@ -400,7 +409,7 @@ type PreStepDecision =
 
 ```ts type-equiv
 /** Action returned by a listener that owns model-request recovery. */
-type RequestErrorAction = { kind: 'retry' } | undefined
+type RequestErrorAction = { kind: 'retry'; selection?: ModelSelection } | undefined
 ```
 
 `agent/pre-step` is the only waterfall listener chain before request derivation. `agent/turn-stopping` runs when a turn has no tool or steering continuation, before one final steering drain.

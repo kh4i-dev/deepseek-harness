@@ -7,7 +7,7 @@
 //        structural guard); vòng đóng xong ⇒ start tuần tự tiếp theo hợp lệ.
 //   A3 — correlation stamp: runId/attemptId do caller cấp được stamp vào từng receipt
 //        (G1.3 — journal qua engine là writer duy nhất đưa vào canonical events).
-//   A4 — usage(): provenance từ model response; thiếu usage ở một turn ⇒ known=false
+//   A4 — usage(): nguồn usage (usageSource) từ model response; thiếu usage ở một turn ⇒ known=false
 //        (UNKNOWN — không bịa 0).
 //   A5 — cancel()/dispose(): phản ánh đúng declaration; dispose khi vòng đang chạy bị chặn.
 
@@ -147,7 +147,7 @@ test('A3b — runId tự cấp khi caller không cung cấp; format một nguồ
   assert.match(run.loopId, /^axio-run-\d+-[a-z0-9]+$/)
 })
 
-test('A4 — usage(): provenance model response; thiếu usage một turn ⇒ known=false (không bịa 0)', async () => {
+test('A4 — usage(): nguồn usage model response; thiếu usage một turn ⇒ known=false (không bịa 0)', async () => {
   const root = tmpRoot()
   let turn = 0
   const execution = createDispatcherExecutionAdapter({ createDispatcher: () => buildDispatcher(root), capabilities: FULL_DECLARATION })
@@ -160,7 +160,7 @@ test('A4 — usage(): provenance model response; thiếu usage một turn ⇒ kn
     messages: [{ role: 'user', content: 'ghi' }],
     maxTurns: 4,
   })
-  assert.deepEqual(execution.usage(), { known: true, totalTokens: 40, reason: null, provenance: 'model response usage per call (m1_api_accepted.id gắn turn)', turns: 2 })
+  assert.deepEqual(execution.usage(), { known: true, totalTokens: 40, reason: null, usageSource: 'model response usage per call (m1_api_accepted.id gắn turn)', turns: 2 })
 
   const root2 = tmpRoot()
   const execution2 = createDispatcherExecutionAdapter({ createDispatcher: () => buildDispatcher(root2), capabilities: FULL_DECLARATION })
@@ -226,7 +226,7 @@ test('A6 — requestCancel hợp tác: không unit mới sau cancel (tool_call p
   assert.equal(run.turns[0].receipts.length, 0)
   assert.equal(fs.existsSync(path.join(root, 'cancel.md')), false)
   assert.equal(execution.loopActive, false)
-  // usage của model call đã chạy vẫn provenance thật (một turn, 20 tokens) — không bịa, không mất.
+  // usage của model call đã chạy vẫn là nguồn usage thật (một turn, 20 tokens) — không bịa, không mất.
   assert.equal(execution.usage().known, true)
   assert.equal(execution.usage().totalTokens, 20)
 })

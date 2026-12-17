@@ -9,6 +9,14 @@ kind: "package-library"
 
 G1.1 slice of AXIOREN G4 (Windows Event-Driven Worker Runtime, authorized by AXIOREN-REVIEW-17 after G0 PASS). This package owns the typed WorkerHost contract and the in-memory ownership registry behind it. It performs no OS calls and owns no execution loop; the Win32 process layer in `packages/subprocess/win32-process` drives the registry from G1.2.
 
+## Table of Contents
+
+- [Summary](#summary)
+- [Behavior](#behavior)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
 ## Behavior
 
 - **Contract** — `WorkerHost` exposes `spawnWorker`, `observeWorker`, `sendInput`, `cancelWorker`, `stopWorker`, `getStatus`, `reconcileWorker`, `dispose`. Every command carries `workerId`, `attemptId` and `leaseGeneration`; stale leases are rejected before any process is touched. IDs are branded (`dsh-brand`), never bare strings.
@@ -38,3 +46,13 @@ None; no model-facing prompts, prefixes, or tool schemas are registered or mutat
 - The registry is in-memory per host instance; crash-safe persistence into the canonical journal is G1.4/G3 work, not this package.
 - `WorkerHost` has no OS-backed implementation yet; that is G1.2/G1.3 on top of `win32-process`.
 - PERSIST_AND_RECONCILE termination policy stays UNSUPPORTED until an independent supervisor exists; TERMINATE_ON_HOST_EXIT is the only supported policy.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

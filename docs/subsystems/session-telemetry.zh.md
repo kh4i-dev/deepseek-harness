@@ -172,6 +172,13 @@ queryCountEvents(): number
  * @returns the span count, or `0` when no store is configured.
  */
 queryCountSpans(): number
+
+/**
+ * Read the stored spans of one session in sequence order.
+ * @param sessionId - session whose spans are returned.
+ * @returns the stored spans, empty when no store is configured.
+ */
+querySpans(sessionId: string): AxiorenSpan[]
 ```
 
 Source: [`packages/experimental/axioren-observability/src/service.ts`](../../packages/experimental/axioren-observability/src/service.ts)

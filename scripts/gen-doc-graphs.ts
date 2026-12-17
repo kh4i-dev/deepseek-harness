@@ -585,22 +585,21 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Configuration carries references to secrets; providers own the values. Consumers resolve per operation, so a rotated credential reaches the very next request; the settings controller exposes value-free views and write-only storage.',
   },
   {
-    key: 'deepseekAccount',
-    pkg: 'deepseek-account',
-    title: 'DeepSeek account',
-    mode: 'service',
-    implementations: [],
-    consumers: ['deepseek-auth', 'llm-deepseek-account'],
-    note: 'The Host owns browser authorization and local credentials and releases per-request credentials to DeepSeek request authentication; the account model route registers its running-task report, and UI consumers receive state without tokens.',
-  },
-  {
     key: 'deepseekAuth',
     pkg: 'deepseek-auth',
     title: 'DeepSeek request authentication',
     mode: 'service',
     implementations: [],
-    consumers: ['llm-deepseek-account', 'llm-deepseek-api-key', 'web-deepseek-api', 'web-search-deepseek'],
-    note: 'Every DeepSeek API consumer names the credential kinds its API accepts; the service orders the API key and the account sign-in by billing, binds each to its deployment, and releases request headers.',
+    consumers: ['llm-deepseek-api-key', 'web-deepseek-api', 'web-search-deepseek'],
+    note: 'Every DeepSeek API consumer names the credential kinds its API accepts; the service orders the kinds by billing, binds each to its deployment, and releases request headers.',
+  },
+  {
+    key: 'axiorenObservability',
+    pkg: 'axioren-observability',
+    title: 'AXIOREN execution observability',
+    mode: 'service',
+    implementations: [],
+    note: 'Derives AI execution telemetry from the canonical session journal into bounded-queue trace spans, persists them to SQLite when configured, and serves the browser dashboard; it never inserts into the journal and is never authoritative over task state.',
   },
   {
     key: 'authorization',
@@ -1704,6 +1703,15 @@ function listenerPackages(listeners: Set<string>, pkgsByShort: Map<string, Pkg>)
   return [...listeners].sort().map(pkg => pkgLink(pkgsByShort.get(pkg), pkg)).join(', ')
 }
 
+/**
+ * Declared events whose dispatcher lives outside the scanned repository TypeScript program
+ * (application extensions, out-of-tree plugins). Each entry names the real dispatcher, so the
+ * exemption stays reviewable and never hides dead vocabulary silently.
+ */
+const EVENT_DISPATCH_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'axio:journal-event': 'the dispatcher is the application extension extensions/jev-hub-bridge; the declaration is owned by packages/experimental/axioren-observability',
+}
+
 function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): string {
   const relations = collectEventRelations()
   const pkgsByShort = new Map(pkgs.map(pkg => [pkg.short, pkg]))
@@ -1729,6 +1737,7 @@ function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): strin
   // invisible here; their rows stay in the table for the declarations' sake.
   const undispatched = [...events]
     .filter(event => !event.source.startsWith('packages/client/'))
+    .filter(event => !Object.hasOwn(EVENT_DISPATCH_EXEMPTIONS, event.name))
     .filter(event => (relations.get(event.name)?.dispatchers.size ?? 0) === 0)
     .map(event => event.name)
     .sort()

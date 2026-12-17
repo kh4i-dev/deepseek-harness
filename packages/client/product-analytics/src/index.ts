@@ -3,7 +3,6 @@ import { type Context, type Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-host-product-telemetry-otel'
-import type {} from '@deepseek-ai/dsh-deepseek-account'
 import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-session'
@@ -29,9 +28,17 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+/**
+ * The identity surface of the account sign-in service that analytics reads per event when it is mounted; the
+ * account service owns the full contract, and a deployment without account sign-in mounts no such service.
+ */
+interface AccountIdentityService {
+  getDeviceIdentity(): Promise<{ readonly deviceId?: string; readonly userId?: string }>
+}
+
 /** Authenticated event intake; disabled instances do not inspect identity or accept new events. */
 export default class ProductAnalytics extends TypertRemoteService {
-  static inject = ['deepseekAccount', 'productTelemetry']
+  static inject = ['productTelemetry']
   static Config = z.object({
     enabled: z.boolean().default(true).volatile(), appVersion: z.string(),
     environmentQueryTimeoutMillis: z.number().step(1).min(1).max(2_147_483_647).default(5000),
@@ -105,8 +112,9 @@ export default class ProductAnalytics extends TypertRemoteService {
         maxOutputBytes: this.config.environmentQueryMaxOutputBytes,
         signal: this.environmentLifetime.signal,
       })
+      const account: AccountIdentityService | undefined = this.ctx.get('deepseekAccount')
       const [environment, identity] = await Promise.all([
-        this.environment, this.ctx.deepseekAccount.getDeviceIdentity().catch(() => undefined),
+        this.environment, account?.getDeviceIdentity().catch(() => undefined),
       ])
       if (!this.enabled()) return
       const { missing_fields: missingFields, ...metadata } = environment
