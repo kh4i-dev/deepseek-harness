@@ -63,7 +63,9 @@ describe('Scenario 2 — FAIL→PASS promotion & secret filtering', () => {
     expect(body.async).toBe(true)
     expect(body.items.length).toBe(1)
     const item = body.items[0]
-    expect(item.metadata.verified).toBe(true)
+    // Wire contract: the daemon requires STRING metadata values (HTTP 422
+    // otherwise), so the client coerces at the transport boundary.
+    expect(item.metadata.verified).toBe('true')
     expect(item.metadata.errorSignature).toMatch(/^[0-9a-f]{10}$/)
     expect(item.metadata.rootCauseSignal).toBeTruthy()
     expect(item.metadata.verificationCommand).toBe('test-cmd {files}')

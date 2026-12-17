@@ -27,7 +27,7 @@ export function toToolMatcher(pattern) {
   return new RegExp(`^${escaped}$`, 'i')
 }
 
-function extractRecallItems(response) {
+export function extractRecallItems(response) {
   if (response === null || response === undefined) return []
   const list = Array.isArray(response)
     ? response
@@ -44,12 +44,33 @@ function extractRecallItems(response) {
   }).filter(text => text !== '')
 }
 
-function formatRecall(items, maxChars) {
+export function formatRecall(items, maxChars) {
   if (items.length === 0) return ''
   const header = 'Hindsight sandbox recall (verified lessons only):'
   let text = `${header}\n${items.map(item => `- ${item}`).join('\n')}`
   if (text.length > maxChars) text = `${text.slice(0, maxChars)}…`
   return text
+}
+
+/**
+ * The model-facing circuit-breaker denial text, shared by the in-process
+ * waterfall wiring and out-of-process hook adapters (which stage the same
+ * reminder instead of hard-denying).
+ * @param {{ tool?: string, streak: number, files: string[], signature?: string | null }} state - what tripped.
+ * @returns {string} the full deny/reminder reason.
+ */
+export function breakerDenyReason({ tool, streak, files, signature }) {
+  const fileText = files.length > 0 ? files.map(file => `\`${file}\``).join(', ') : 'these files'
+  const subject = signature
+    ? `tool \`${tool}\` failed ${streak} consecutive times with signature ${signature}`
+    : `file \`${files[0]}\` was written ${streak} consecutive times without a passing verification`
+  return [
+    `CircuitBreaker: ${subject}.`,
+    'STOP blind retrying. Required next actions:',
+    '(1) restate the root-cause hypothesis;',
+    `(2) recall knowledge for ${signature ? `signature ${signature} ` : ''}+ the current module (Hindsight sandbox tools, or the /verified-reflector skill);`,
+    `(3) propose a fix strategy DIFFERENT from previous attempts before editing ${fileText} again.`,
+  ].join(' ')
 }
 
 export class VerifiedLoopController {
@@ -97,19 +118,11 @@ export class VerifiedLoopController {
     return [...new Set(files)]
   }
 
-  #deny(detail, files, signature) {
-    const fileText = files.length > 0 ? files.map(file => `\`${file}\``).join(', ') : 'these files'
-    const reason = [
-      `CircuitBreaker: ${detail}.`,
-      'STOP blind retrying. Required next actions:',
-      '(1) restate the root-cause hypothesis;',
-      `(2) recall knowledge for ${signature ? `signature ${signature} ` : ''}+ the current module (Hindsight sandbox tools, or the /verified-reflector skill);`,
-      `(3) propose a fix strategy DIFFERENT from previous attempts before editing ${fileText} again.`,
-    ].join(' ')
+  #deny(reason) {
     return {
       kind: 'deny',
       reason,
-      info: { name: 'VerifiedLoopBreaker', code: 'REPEAT_FAILURE', reason: detail },
+      info: { name: 'VerifiedLoopBreaker', code: 'REPEAT_FAILURE', reason },
     }
   }
 
@@ -123,12 +136,12 @@ export class VerifiedLoopController {
     for (const [signature, state] of this.signatureStreaks) {
       if (state.streak < this.config.breakerThreshold) continue
       if (this.config.breakerScope === 'tool' && state.tool !== exec.name) continue
-      return this.#deny(`tool \`${state.tool}\` failed ${state.streak} consecutive times with signature ${signature}`, state.files, signature)
+      return this.#deny(breakerDenyReason({ tool: state.tool, streak: state.streak, files: state.files, signature }))
     }
     for (const file of files) {
       const streak = this.writeStreaks.get(file) ?? 0
       if (streak >= this.config.breakerThreshold) {
-        return this.#deny(`file \`${file}\` was written ${streak} consecutive times without a passing verification`, files, null)
+        return this.#deny(breakerDenyReason({ tool: exec.name, streak, files: [file], signature: null }))
       }
     }
     return undefined
@@ -187,9 +200,31 @@ export class VerifiedLoopController {
       })
       if (verification.exitCode !== 0) {
         const pruned = pruneFailureLog(verification.output, this.config.maxFeedbackChars)
+        // A deterministic check failure is itself a FAIL with a signature:
+        // hosts whose tool results stay invisible (per-invocation hook adapters)
+        // still get breaker counters and the FAIL→PASS promotion signal from it.
+        const failure = { error: { name: 'VerifyError', code: 'CHECK_FAILED' }, content: [{ type: 'text', text: pruned }] }
+        const signature = errorSignature(failure)
+        const normalized = normalizeFailure(failure)
+        const failState = this.signatureStreaks.get(signature) ?? { streak: 0, tool: exec.name, files: [] }
+        failState.streak += 1
+        failState.tool = exec.name
+        failState.files = [...new Set([...failState.files, ...files])]
+        this.signatureStreaks.set(signature, failState)
+        const pendingFail = this.pendingPromotions.get(signature)
+        this.pendingPromotions.set(signature, {
+          signature,
+          normalized,
+          tool: exec.name,
+          files: [...new Set([...(pendingFail?.files ?? []), ...files])],
+          failCount: (pendingFail?.failCount ?? 0) + 1,
+          firstFailTs: pendingFail?.firstFailTs ?? this.config.now(),
+        })
+        for (const file of files) this.writeStreaks.set(file, (this.writeStreaks.get(file) ?? 0) + 1)
         this.trace.append(sessionId, {
           ts: this.config.now(), phase: 'verify-fail', toolName: exec.name, targetFiles: files,
           verifyCommand: this.config.verifyCommand, checkStatus: 'FAIL', exitCode: verification.exitCode,
+          errorSignature: signature, errorNormalized: normalized,
         })
         return {
           kind: 'block',
@@ -343,5 +378,39 @@ export class VerifiedLoopController {
     this.signatureStreaks.clear()
     this.writeStreaks.clear()
     this.pendingPromotions.clear()
+  }
+
+  /**
+   * Serialize the mutable state (breaker streaks, write streaks, pending
+   * promotions, per-session recall bookkeeping) for out-of-process hosts
+   * (e.g. per-invocation hook runners) that must persist between calls.
+   * @returns {object} a JSON-serializable snapshot.
+   */
+  snapshot() {
+    return {
+      version: 1,
+      signatureStreaks: [...this.signatureStreaks],
+      writeStreaks: [...this.writeStreaks],
+      pendingPromotions: [...this.pendingPromotions],
+      sessions: [...this.sessions],
+    }
+  }
+
+  /**
+   * Rehydrate state from a {@link snapshot}. Unknown shapes are ignored
+   * field-by-field so an older snapshot never breaks a newer controller.
+   * @param {object} snap - a snapshot produced by {@link snapshot}.
+   * @returns {void}
+   */
+  restore(snap) {
+    this.signatureStreaks.clear()
+    this.writeStreaks.clear()
+    this.pendingPromotions.clear()
+    this.sessions.clear()
+    if (snap === null || typeof snap !== 'object') return
+    for (const [key, value] of snap.signatureStreaks ?? []) this.signatureStreaks.set(key, value)
+    for (const [key, value] of snap.writeStreaks ?? []) this.writeStreaks.set(key, value)
+    for (const [key, value] of snap.pendingPromotions ?? []) this.pendingPromotions.set(key, value)
+    for (const [key, value] of snap.sessions ?? []) this.sessions.set(key, value)
   }
 }

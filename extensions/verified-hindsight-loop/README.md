@@ -56,6 +56,20 @@ Listener wiring:
       name: 'verified-hindsight-loop'   # resolved từ node_modules của profile
 ```
 
+## Multi-harness deployment (OpenCode + Antigravity)
+
+Core `src/` harness-agnostic. Ba adapter đã triển khai + smoke test thật (17/12/2026):
+
+| Harness | Adapter | Vị trí | Trạng thái |
+|---|---|---|---|
+| Axioren/DSH | plugin Cordis này | junction `~\.dsh\profiles\headless\node_modules\verified-hindsight-loop` + dòng insert trong `cordis.patch.yml` của profile | Verified: `--dump-config` liệt kê row + boot thật chạm LLM-401 với plugin load sạch |
+| OpenCode | v2 plugin — hooks `tool.execute.before/after`, `chat.message`, `event` | `~\.config\opencode\plugins\verified-hindsight-loop\` + entry trong `opencode.json` `plugins[]` | Đã đăng ký; effect từ lần khởi động OpenCode kế tiếp. Breaker = HARD (throw trong `tool.execute.before` — contract env-protection của docs) |
+| Antigravity | lifecycle hooks — SessionStart/UserPromptSubmit/PostToolUse/PreInvocation | `E:\Workspace\Tools\Plugin\verified-hindsight-loop\` (cài vào IDE như `antigravity-dsh-harness`) | E2E verified với daemon thật: verify-fail → `injectSteps`; FAIL→PASS → retain HTTP 200. Breaker = ADVISORY (Antigravity không có PreToolUse) |
+
+Adapter ngoài repo import core qua `VLOOP_CORE_PATH` (default `E:/Workspace/Projects/Axioren/extensions/verified-hindsight-loop/src`) — một nguồn lõi duy nhất, ba wiring.
+
+**Wire contract (đo với daemon thật `:9077`, không suy đoán)**: retain = `POST /v1/default/banks/<encoded-bank>/memories` body `{items:[{content, metadata, tags}], async:true}` → `{success, operation_id}`; **mọi value trong `metadata` phải là STRING** (non-string → HTTP 422 `string_type`) — `HindsightClient.retain` coerce tại transport boundary; recall = `POST .../memories/recall` → `{results:[...]}`.
+
 ## Test
 
 ```sh
@@ -67,7 +81,10 @@ Listener wiring:
 
 ## Known Limitations and Deferred Work
 
-- Chưa có `/verify-loop` command (`ctx.commands`) — `controller.status()/reset()` đã có sẵn, wiring là việc nhỏ.
+- Chưa có `/verify-loop` command (`ctx.commands`) — `controller.status()/reset()/snapshot()/restore()` đã có sẵn, wiring là việc nhỏ.
 - Verify đồng bộ từng call ghi; chưa debounce nhiều edit trong cùng step.
 - Reflector Skill (`.agents/skills/verified-reflector/`) đọc trace + Hindsight và xuất patch đề xuất — chưa có phần nào tự động hóa việc phân loại Rule/Skill vs Hook (có chủ đích: người duyệt tay theo nhiệm vụ).
-- Plugin này là sandbox nghiên cứu (experimental): chưa pass REAL-composition test theo policy `packages/` — wiring test dùng fake ctx thu listener; boot thật cần profile có plugin được cài đặt.
+- Plugin này là sandbox nghiên cứu (experimental): chưa pass REAL-composition test theo policy `packages/` — wiring test dùng fake ctx thu listener; boot thật đã verify cho profile headless (dump-config + boot chạm LLM-401).
+- OpenCode adapter: feedback khi verification fail chỉ append best-effort nếu host expose output string mutable; bằng chứng durable luôn là trace + log.
+- Antigravity adapter: không có hook compaction → recall re-arm chỉ theo SessionStart; PostToolUse không expose tool result → tín hiệu FAIL đến từ verification gate (verify-fail tự đăng ký signature/streak trong core).
+- Mount hiện chỉ áp cho profile `headless`; profile khác (`web`/`desktop`/`acp`) cần junction + patch line tương tự (cùng 2 bước).

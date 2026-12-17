@@ -110,6 +110,27 @@ describe('Scenario 1 — Circuit Breaker & memory-noise prevention', () => {
     expect(await ctrl.onPreExecute(exec())).toBeUndefined()
   })
 
+  it('verification failures feed the breaker counters (hook-adapter FAIL signal)', async () => {
+    // Hosts without visible tool results (Antigravity hooks) rely on the
+    // deterministic verification gate: 3 identical verify-failures on one file
+    // must trip the breaker like 3 tool failures would.
+    const retainsBefore = stub.retainCalls().length // the stub is shared across tests
+    const spawn = fakeSpawn(1, 'src/a.js:12:5 VerifyError: deterministic failure')
+    const ctrl = controller({ verifyMode: 'on-edit', verifyCommand: 'v {files}', spawnImpl: spawn.impl })
+    const agent = fakeAgent('s1-f')
+    const edit = () => execCall({ name: 'edit-file', args: { file_path: 'src/a.js' }, agent })
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const decision = await ctrl.onPostExecute(edit(), okResult('edited'))
+      expect(decision?.kind).toBe('block')
+      expect(decision.info.code).toBe('CHECK_FAILED')
+    }
+    const denied = await ctrl.onPreExecute(edit())
+    expect(denied?.kind).toBe('deny')
+    expect(denied.info.code).toBe('REPEAT_FAILURE')
+    expect(denied.reason).toContain('CircuitBreaker')
+    expect(stub.retainCalls().length).toBe(retainsBefore) // verify failures never retain
+  })
+
   it('reset() clears counters and keeps traces', async () => {
     const ctrl = controller()
     const agent = fakeAgent('s1-e')

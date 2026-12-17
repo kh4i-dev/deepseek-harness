@@ -12,6 +12,7 @@ import { collectEnvValues, redactSecrets, shannonEntropy } from '../src/scrubber
 import { TraceStore } from '../src/trace.js'
 import { pruneFailureLog, runVerification } from '../src/verification.js'
 import { apply, resolveConfig } from '../src/index.js'
+import { VerifiedLoopController } from '../src/loop.js'
 import { baseConfig, execCall, failResult, fakeAgent, fakeSpawn, okResult, startStubHindsight, userMessages } from './helpers.js'
 
 describe('signature normalization', () => {
@@ -183,6 +184,10 @@ describe('resolveConfig', () => {
     expect(config.hindsight.bank).toBe('coding-agent::sandbox-test')
     expect(config.hindsight.apiUrl).toBe('http://127.0.0.1:9077')
     expect(config.traceDir).toBe('.dsh/verified-loop/traces')
+    // Production callers (hook adapters, OpenCode plugin) do not inject a
+    // clock — the resolved config must carry a callable default.
+    expect(typeof config.now).toBe('function')
+    expect(Number.isFinite(config.now())).toBe(true)
   })
 
   it('lets VLOOP_* env override the patch config', () => {
@@ -200,6 +205,36 @@ describe('resolveConfig', () => {
     expect(() => resolveConfig({ breakerScope: 'whatever' })).toThrow(/VLOOP_BREAKER_SCOPE/)
     process.env.VLOOP_BREAKER_THRESHOLD = 'abc'
     expect(() => resolveConfig({})).toThrow(/positive integer/)
+  })
+})
+
+describe('controller snapshot/restore', () => {
+  it('round-trips breaker and session state through JSON', async () => {
+    const stub = await startStubHindsight()
+    const dir = mkdtempSync(path.join(tmpdir(), 'vloop-snap-'))
+    try {
+      const config = baseConfig({ traceDir: dir, apiUrl: stub.url, recallEnabled: true, verifyMode: 'on-edit', verifyCommand: 'v {files}', spawnImpl: fakeSpawn(0, 'ok').impl })
+      const controller = new VerifiedLoopController(config)
+      const agent = fakeAgent('sSnap')
+      const edit = () => execCall({ name: 'edit-file', args: { file_path: 'src/a.js' }, agent })
+      await controller.onPostExecute(edit(), failResult('Error: snapshot seed failure 1'))
+      await controller.recallInjection('sSnap', userMessages('prompt one'))
+      const snapshot = JSON.parse(JSON.stringify(controller.snapshot()))
+      const restored = new VerifiedLoopController(config)
+      restored.restore(snapshot)
+      expect(restored.status().pendingPromotions).toBe(controller.status().pendingPromotions)
+      // The restored breaker still denies at the threshold.
+      for (let attempt = 2; attempt <= 3; attempt++) {
+        await restored.onPostExecute(edit(), failResult(`Error: snapshot seed failure ${attempt}`))
+      }
+      const denied = await restored.onPreExecute(edit())
+      expect(denied?.kind).toBe('deny')
+      // Session bookkeeping survived: the same prompt does not re-inject.
+      expect(await restored.recallInjection('sSnap', userMessages('prompt one'))).toBeNull()
+    } finally {
+      await stub.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

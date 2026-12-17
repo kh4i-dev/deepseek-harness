@@ -70,7 +70,7 @@ export function resolveConfig(config = {}) {
       apiUrl: String(envValue('VLOOP_HINDSIGHT_URL', config.hindsight?.apiUrl ?? 'http://127.0.0.1:9077')),
       bank: String(envValue('VLOOP_SANDBOX_BANK', config.hindsight?.bank ?? 'coding-agent::sandbox-test')),
     },
-    now: config.now,
+    now: config.now ?? (() => Date.now()),
     spawnImpl: config.spawnImpl,
     fetchImpl: config.fetchImpl,
     client: config.client,

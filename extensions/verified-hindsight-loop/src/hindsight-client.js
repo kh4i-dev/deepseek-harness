@@ -43,7 +43,8 @@ export class HindsightClient {
         })
         if (response.status === 404) return null
         if (!response.ok) {
-          const error = new Error(`hindsight ${method} ${url} -> HTTP ${response.status}`)
+          const detail = await response.text().catch(() => '')
+          const error = new Error(`hindsight ${method} ${url} -> HTTP ${response.status} ${detail.slice(0, 300)}`)
           if (response.status < 500) throw error
           lastError = error
           continue
@@ -59,11 +60,22 @@ export class HindsightClient {
 
   /**
    * Retain one or more items asynchronously (fire-and-track via operation id).
+   *
+   * Wire contract (verified against the live daemon): every metadata value
+   * MUST be a string — the server rejects non-string values with HTTP 422
+   * (`string_type` validation) — so values are coerced at this boundary while
+   * the domain record keeps its natural types.
    * @param {Array<{ content: string, metadata?: object, tags?: string[] }>} items - the records to retain.
    * @returns {Promise<object | null>} the server settlement, or null on 404.
    */
   async retain(items) {
-    return this.#request('POST', this.bankUrl('/memories'), { items, async: true })
+    const coerced = items.map((item) => {
+      if (item === null || typeof item !== 'object' || item.metadata === undefined || item.metadata === null) return item
+      const metadata = {}
+      for (const [key, value] of Object.entries(item.metadata)) metadata[key] = String(value)
+      return { ...item, metadata }
+    })
+    return this.#request('POST', this.bankUrl('/memories'), { items: coerced, async: true })
   }
 
   /**
