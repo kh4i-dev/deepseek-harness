@@ -42,7 +42,7 @@ Outer loop của sandbox Verified Inner Loop (xem `docs/02-fork-blueprint.md` §
 Mọi vấn đề tìm thấy từ session trace hoặc Hindsight `recall` PHẢI xếp vào đúng 1 trong 3 nhóm kèm trích dẫn `file:line` hoặc `error_signature`:
 - **P0 — Blocker (Được phép xuất `git diff`):**
   - Lỗi thực sự làm fail kiểm chứng cứng (test/lint/typecheck/build) hoặc vi phạm guardrail (lộ secret, chạm core, ghi bank sai).
-  - Lỗi lặp lại có hệ thống: cùng một `error_signature` đã xuất hiện ở **>= 2 phiên khác nhau** (xắc nhận qua Hindsight `recall`) hoặc từng kích hoạt Circuit Breaker trong phiên hiện tại.
+  - Lỗi lặp lại có hệ thống: cùng một `error_signature` đã xuất hiện ở **>= 2 phiên khác nhau** (xác nhận qua Hindsight `recall`) hoặc từng kích hoạt Circuit Breaker trong phiên hiện tại.
 - **P1 — Unverified Risk (CHỈ ghi nhận, CẤM tạo patch):**
   - Giả định về hiệu năng, khả năng mở rộng, hoặc edge case chưa có bằng chứng lỗi thực tế trong trace.
 - **P2 — Style / Preference (BỎ QUA hoàn toàn):**
