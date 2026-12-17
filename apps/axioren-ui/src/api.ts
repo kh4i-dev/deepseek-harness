@@ -77,14 +77,41 @@ export interface ProjectionResponse {
   tasks: TaskRecord[]
 }
 
+export interface GraphV2Node {
+  id: string
+  kind?: string
+  label?: string
+  goalId?: string
+  status?: string
+  taskIds?: string[]
+  [key: string]: unknown
+}
+
+export interface GraphV2Edge {
+  id: string
+  kind?: string
+  from: string
+  to: string
+  seq?: number
+  taskId?: string
+}
+
+export interface GraphV2 {
+  nodes: GraphV2Node[]
+  edges: GraphV2Edge[]
+  tasks?: Record<string, Record<string, unknown>>
+}
+
 export interface OrchestrationResponse {
   ok: boolean
   live: boolean
   headSeq: number
+  replay: { seq: number; headSeq: number; known: boolean } | null
+  outOfRange: boolean
   timeline: Array<{ seq: number; at: string; type: string; goalId: string | null; taskId: string | null }>
   projection: Record<string, unknown>
   views: Record<string, unknown>
-  graphV2: Record<string, unknown>
+  graphV2: GraphV2
   [key: string]: unknown
 }
 
@@ -94,9 +121,43 @@ export interface EventsResponse {
   headSeq: number
 }
 
+export interface AdapterProbe {
+  ok?: boolean
+  state?: string
+  detail?: string | null
+}
+
+export interface AdapterRecord {
+  id: string
+  kind?: string
+  displayName?: string
+  disabled?: boolean
+  probe?: AdapterProbe
+  [key: string]: unknown
+}
+
+export interface PermissionsDockItem {
+  id: string
+  source?: string
+  kind?: string
+  status?: string
+  title?: string
+  detail?: Record<string, unknown>
+  createdAt?: string | null
+  actions?: string[]
+}
+
+export interface PermissionsDockResponse {
+  ok: boolean
+  version?: number
+  fullAccess?: { enabled?: boolean; reason?: string | null; by?: string | null }
+  items?: PermissionsDockItem[]
+  summary?: { total?: number; pending?: number; blocked?: number; active?: number }
+}
+
 export interface AdaptersResponse {
   ok: boolean
-  adapters: Array<Record<string, unknown> & { id?: string; name?: string; available?: boolean }>
+  adapters: AdapterRecord[]
 }
 
 export interface ModelsResponse {
@@ -111,7 +172,16 @@ export interface SwarmMessagesResponse {
   ok: boolean
   goalId?: string | null
   headSeq?: number
-  messages: Array<Record<string, unknown> & { seq: number; from?: string; to?: string; topic?: string; body?: string }>
+  messages: Array<{
+    seq: number
+    at: string
+    goalId?: string
+    taskId?: string | null
+    from?: string
+    to?: string
+    topic?: string
+    body?: string
+  }>
 }
 
 export interface HealthResponse {
@@ -146,7 +216,7 @@ export const bridge = {
   swarmMessages: (goalId?: string) => get<SwarmMessagesResponse>(
     goalId ? `/swarm/messages?goalId=${encodeURIComponent(goalId)}` : '/swarm/messages',
   ),
-  permissionsDock: () => get<Record<string, unknown>>('/permissions/dock'),
+  permissionsDock: () => get<PermissionsDockResponse>('/permissions/dock'),
   commandSurface: () => get<CommandSurfaceResponse>('/command/surface'),
   projects: () => get<Record<string, unknown>>('/projects'),
 
@@ -187,7 +257,8 @@ export function usePoll<T>(fetcher: () => Promise<T>, intervalMs: number, deps: 
       }
     }
     void tick()
-    timer = setInterval(tick, intervalMs)
+    // intervalMs <= 0 means "fetch once per deps change" (event-driven views).
+    if (intervalMs > 0) timer = setInterval(tick, intervalMs)
     return () => {
       alive = false
       if (timer !== null) clearInterval(timer)

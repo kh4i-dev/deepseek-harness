@@ -48,6 +48,8 @@ export interface ShellState {
   /** Goal draft survives tab switches (spec §3.1: chuyển tab giữ bản nháp). */
   goalDraft: string
   setGoalDraft: (text: string) => void
+  /** Cross-tab navigation (empty-state CTAs link to Work/Orchestrate). */
+  navigate: (tab: TabId) => void
 }
 
 export function App(): React.JSX.Element {
@@ -68,7 +70,7 @@ export function App(): React.JSX.Element {
   const goalCount = projection.data?.goals.length ?? 0
   const taskCount = projection.data?.tasks.length ?? 0
 
-  const shell: ShellState = { selection, setSelection, goalDraft, setGoalDraft }
+  const shell: ShellState = { selection, setSelection, goalDraft, setGoalDraft, navigate: setTab }
 
   const counts: Partial<Record<TabId, number>> = {
     orchestrate: goalCount,
@@ -124,11 +126,11 @@ export function App(): React.JSX.Element {
           {tab === 'orchestrate' && <OrchestrateTab shell={shell} projection={projection} />}
           {tab === 'direct' && <DirectTab />}
           {tab === 'board' && <BoardTab shell={shell} projection={projection} />}
-          {tab === 'graph' && <GraphTab />}
+          {tab === 'graph' && <GraphTab shell={shell} />}
           {tab === 'review' && <ReviewTab shell={shell} />}
-          {tab === 'agents' && <AgentsTab />}
-          {tab === 'replay' && <ReplayTab />}
-          {tab === 'apps' && <AppsTab />}
+          {tab === 'agents' && <AgentsTab shell={shell} projection={projection} />}
+          {tab === 'replay' && <ReplayTab shell={shell} />}
+          {tab === 'apps' && <AppsTab shell={shell} />}
           {tab === 'settings' && <SettingsTab />}
         </div>
       </div>
