@@ -20243,7 +20243,8 @@ function apply(ctx) {
 			if (document.title === "AXIOREN" && prevTitle) document.title = prevTitle;
 		};
 	}, "jev-hub-bridge: document title");
-	if (ctx.get("layout") === void 0) throw new Error("AXIOREN requires the layout service");
+	const layout = ctx.get("layout");
+	if (layout === void 0) throw new Error("AXIOREN requires the layout service");
 	const openRightTab = (tabId) => {
 		try {
 			const sr = ctx.get("sidebarRight");
@@ -20293,6 +20294,16 @@ function apply(ctx) {
 		order: -100,
 		label: "AXIOREN Orchestrate"
 	}, AxWorkspacePanelIcon));
+	ctx.effect(() => {
+		let attempts = 0;
+		const info = layout.panelInfo;
+		const timer = setInterval(() => {
+			attempts += 1;
+			layout.selectPanel(AXIO_WORKSPACE_PANEL_ID);
+			if ((info === void 0 ? void 0 : info.getSnapshot().activePanelId) === AXIO_WORKSPACE_PANEL_ID || attempts >= 25) clearInterval(timer);
+		}, 200);
+		return () => clearInterval(timer);
+	}, "jev-hub-bridge: auto-open workspace");
 	ctx.slots.inject("conversation.input.left", () => ctx.slots.register({
 		name: "conversation.input.left",
 		id: "axio-orchestrate-controls",
