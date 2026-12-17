@@ -10,6 +10,9 @@
     "docs/i18n/terminology.md",
     "docs/i18n/translation-prompt.md",
     "audit/harness-deep-analysis-2026-12-09/README.md",
+    "docs/01-seam-audit.md",
+    "docs/02-fork-blueprint.md",
+    "docs/03-learning-notes.md",
     "docs/PLAN-AGENT-MEMORY-AUTOMATION.md",
     "docs/RESEARCH-AGENT-BURDEN.md",
     "docs/UI-P6-SPEC.md",
@@ -19,6 +22,8 @@
     "docs/sidecar-ipc.md",
     "docs/superpowers/plans/2026-12-04-rust-primary-bridge-runtime.md",
     "extensions/mission-control/README.md",
+    "extensions/verified-hindsight-loop/README.md",
+    ".agents/skills/verified-reflector/SKILL.md",
     "native/sidecar/README.md",
     "packages/experimental/axioren-observability/README.md",
     "packages/subprocess/worker-host/README.md"

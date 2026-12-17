@@ -1,0 +1,9 @@
+# Bundle patch của verified-hindsight-loop (out-of-tree, mount qua `dsh plugin add` hoặc `--patch` overlay).
+#
+# Guardrail: plugin luôn dùng bank sandbox explicit `coding-agent::sandbox-test`
+# (đổi qua VLOOP_SANDBOX_BANK) — KHÔNG bao giờ ghi vào bank dự án thật.
+# Cấu hình đầy đủ qua ENV `VLOOP_*` hoặc khối `config:` dưới đây (xem README.md).
+
+- insert:
+    - id: verified-hindsight-loop
+      name: 'verified-hindsight-loop'

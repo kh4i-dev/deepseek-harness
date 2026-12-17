@@ -1,0 +1,30 @@
+{
+  "name": "verified-hindsight-loop",
+  "version": "0.1.0",
+  "description": "Verified Inner Loop sandbox for Axioren: ephemeral fix traces, circuit breaker, deterministic verification gate, and verified-only retain into an isolated Hindsight sandbox bank (coding-agent::sandbox-test). Out-of-tree Cordis plugin - zero core changes.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./loop": "./src/loop.js",
+    "./scrubber": "./src/scrubber.js",
+    "./signature": "./src/signature.js",
+    "./trace": "./src/trace.js",
+    "./verification": "./src/verification.js",
+    "./hindsight-client": "./src/hindsight-client.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "src",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "vitest run"
+  },
+  "license": "MIT"
+}

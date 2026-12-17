@@ -66,3 +66,6 @@ undefined/
 
 # playwright-cli runtime artifacts (log/yml), không track
 .playwright-cli/
+
+# verified-hindsight-loop sandbox: ephemeral traces + reflector proposals (không track)
+.dsh/verified-loop/
