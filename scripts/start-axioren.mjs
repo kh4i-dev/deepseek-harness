@@ -199,8 +199,10 @@ async function main() {
   // `--ui dsh` keeps the legacy shell on webPort until the D1-D4 cleanup lands.
   const uiMode = opts.ui ?? (opts.mode === 'orchestrator' ? 'p6' : 'dsh')
   const p6Mode = opts.mode === 'orchestrator' && uiMode === 'p6'
-  const webPort = p6Mode ? (opts.port ?? 3081) : (opts.port ?? await findFreePort())
-  const hostPort = p6Mode ? await findFreePort() : webPort
+  // P6 binds the fixed user-facing port to the gateway; the legacy shell binds
+  // webPort to the DSH host. P6 has no separate host port (D2: the bridge runs
+  // standalone, the harness shell is not part of the product surface).
+  const webPort = opts.port ?? (p6Mode ? 3081 : await findFreePort())
   const bridgePort = opts.mode === 'orchestrator' ? await findFreePort() : 0
   const bridgeToken = p6Mode ? randomBytes(32).toString('base64url') : null
   const env = {
@@ -227,6 +229,7 @@ async function main() {
   }
 
   let cliArgs
+  const children = []
   const byoaAgents = opts.mode === 'orchestrator' ? probeByoaBinaries() : null
   if (opts.mode === 'direct') {
     env.AXIO_ORCHESTRATOR = '0'
@@ -260,6 +263,9 @@ async function main() {
     Object.assign(env, {
       AXIO_HOME: bridgeHome,
       AXIO_WORK_ROOT: workRoot,
+      // AXIO_WORK is the neutral name for the Task B workspace (D2); the legacy
+      // AXIO_DSH_WORK stays as a one-release alias.
+      AXIO_WORK: dshWork,
       AXIO_DSH_WORK: dshWork,
       AXIO_SCRATCH_ROOT: root,
       AXIO_DSH_HOME: dshHome,
@@ -275,11 +281,21 @@ async function main() {
       AXIO_MAX_WORKERS: String(maxWorkers),
       AXIO_REVIEWER_MODE: reviewerMode,
     })
-    ensureOrchestratorProfile(dshHome, env)
-    cliArgs = [cliBin, '--profile', 'jev', '--host', '127.0.0.1', '--port', String(hostPort)]
+    if (p6Mode) {
+      // D2: P6 runs the bridge standalone (src/standalone.js) — no DSH host and
+      // no jev profile; the gateway on webPort is the only product surface.
+      children.push(spawn(process.execPath, [path.join(bridgePkg, 'src', 'standalone.js')], {
+        cwd: repoRoot,
+        env,
+        stdio: 'inherit',
+      }))
+    } else {
+      ensureOrchestratorProfile(dshHome, env)
+      cliArgs = [cliBin, '--profile', 'jev', '--host', '127.0.0.1', '--port', String(webPort)]
+    }
   }
   // P6: the child never opens a browser — the gateway URL is the product entry.
-  if (!opts.open || p6Mode) cliArgs.push('--no-open')
+  if (cliArgs !== undefined && (!opts.open || p6Mode)) cliArgs.push('--no-open')
 
   let gateway = null
   if (p6Mode) {
@@ -304,7 +320,7 @@ async function main() {
     mode: opts.mode,
     ui: uiMode,
     webPort,
-    hostPort: p6Mode ? hostPort : null,
+    hostPort: p6Mode ? null : webPort,
     p6Url: p6Mode ? `http://127.0.0.1:${webPort}/` : null,
     bridgePort: opts.mode === 'orchestrator' ? bridgePort : null,
     sidecar: opts.mode === 'orchestrator' ? env.AXIO_SIDECAR : null,
@@ -318,11 +334,13 @@ async function main() {
     workDir: dshWork,
   }))
 
-  const child = spawn(process.execPath, cliArgs, {
-    cwd: repoRoot,
-    env,
-    stdio: 'inherit',
-  })
+  const child = cliArgs !== undefined
+    ? spawn(process.execPath, cliArgs, {
+      cwd: repoRoot,
+      env,
+      stdio: 'inherit',
+    })
+    : children[0]
 
   const forwardSignal = (sig) => {
     if (child.exitCode !== null || child.signalCode !== null) return
@@ -341,7 +359,9 @@ async function main() {
   // giữ port + nhận dispatch với env mặc định. Verify các port này thực sự
   // đóng sau kill; còn mở → cảnh báo rõ để operator xử lý thủ công.
   const verifyPortsClosed = async () => {
-    const ports = [p6Mode ? hostPort : webPort, ...(opts.mode === 'orchestrator' && bridgePort ? [bridgePort] : [])]
+    const ports = p6Mode
+      ? [bridgePort]
+      : [webPort, ...(opts.mode === 'orchestrator' && bridgePort ? [bridgePort] : [])]
     for (let attempt = 0; attempt < 20; attempt++) {
       const open = await Promise.all(ports.map((port) => new Promise((resolve) => {
         const socket = net.connect({ port, host: '127.0.0.1', timeout: 500 })
