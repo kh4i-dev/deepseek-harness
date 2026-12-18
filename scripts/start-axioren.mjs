@@ -78,7 +78,10 @@ manifest.dsh = {
 }
 fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 const bridgeLink = path.join(jevProfile, 'node_modules', 'jev-hub-bridge')
-if (!fs.existsSync(bridgeLink)) fs.symlinkSync(bridgePackage, bridgeLink, 'junction')
+if (!fs.existsSync(bridgeLink)) {
+  fs.mkdirSync(path.join(jevProfile, 'node_modules'), { recursive: true })
+  fs.symlinkSync(bridgePackage, bridgeLink, 'junction')
+}
 
 const nim = resolveNimKey({ ...process.env }, repo)
 let nimLines = []
