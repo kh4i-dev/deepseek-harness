@@ -1,11 +1,10 @@
-// standalone.js — host-free bridge runner (D2, docs/UI-P6-SPEC.md §7).
+// standalone.js — host-free bridge runner (D2 split).
 //
 // Boots the same core runtime as the Cordis plugin (src/core.js) in its own
-// process: the P6 product entry (scripts/start-axioren.mjs) spawns THIS instead
-// of a DSH host, so the orchestrator no longer depends on the harness shell.
+// process for loopback-only runs (audit harnesses, tests); the product web
+// entry mounts the bridge as a profile plugin inside the web host instead.
 // There is no webServer here: the loopback listener keeps its Bearer-token
-// fence and rejects browser Origins (getWebOrigin null) — the P6 gateway talks
-// to it as a loopback driver.
+// fence and rejects browser Origins (getWebOrigin null).
 //
 // Env contract: see src/core.js header. Exit codes: 0 clean stop, 1 boot error.
 import { createBridgeCore, BridgeConfigError } from './core.js'

@@ -29,8 +29,6 @@ const excludedFiles = new Set([
   'ORIGIN.md',
   'ROADMAP.md',
   'docs/retire-app-serve-decision.md',
-  'extensions/mission-control/API.md',
-  'extensions/mission-control/COMMAND-PLANE.md',
   'extensions/jev-hub-bridge/src/contract.js',
   'extensions/jev-hub-bridge/src/http-server.js',
   'extensions/jev-hub-bridge/tests/accept-goal-replay.spec.js',

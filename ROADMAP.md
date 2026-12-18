@@ -42,7 +42,7 @@ Research doc dùng nhãn GATE 0-4 theo nghĩa khác. Từ nay AXIOREN dùng nhã
 | G2 | Adaptive execution prototype | **VERIFIED (local/sidecar)** — Adaptive Router 8 tiêu chí (`src/routing/router.js`) + P1 (worktree-per-task + parallel `dsh-agent-loop`), P3 (BYOA `ExecutorRegistry` + 4 CLI adapters + `R-preferred-agent`), P5 (`AXIO_REVIEWER_MODE=deterministic+llm` fail-closed), P6 AI Auto-Planner (`src/goal-planner.js`, `POST /plan`, `POST /goal { autoPlan: true }`), P7 Swarm Shared Message Board (`src/swarm-board.js`, `swarm_post`/`swarm_read`, `axio.swarm.message`), Runtime Budget Hard Cap (`budget-runtime-hardcap.test.js`), G2 Vertical Slice qua Rust Sidecar (`g2-vertical-slice.test.js`), và smoke test live NIM (`live-nim-real-project.mjs`, `live-nim-swarm-autopilot.mjs`) PASS |
 | G3 | Crash recovery + verification | **VERIFIED (local/sidecar)** — 4 kịch bản G3 crash recovery qua Rust Sidecar (`g3-crash-recovery.test.js`, 0 duplicate writes, torn-tail recovery, fail-closed verify/review, budget-blocked persistence), bảo toàn worktree khi crash/restart (`P1`), layer-2 fail-closed LLM reviewer (`P5`), `recover.test.js` + `verify-independence.test.js` PASS |
 | G4 | Hub capability migration (+ SaaS Multi-tenant MVP theo ADR-001) | **VERIFIED (core modules)** — 7 module `src/saas/` (`tenant-manager`, `worktree-isolation`, `tenant-router`, `a2a-delegation`, `llm-provider-parity`, `usage-metering`, `admin-api`) + `G4-2` Worktree Isolation Mode (`WorkspaceAllocator` + `BridgeEngine` + `worktree-git-ops.js`: auto-checkpoint trước `mergeTask`, checkpoint/rollback/diff/`merge_conflict`/PR) + BYOA/Apps Center probe PASS; đã retire hoàn toàn `Lealia-HUB` khỏi runtime AXIOREN |
-| G5 | UI redesign (trên nền UI DSH) | **SUPERSEDED by [docs/UI-P6-SPEC.md](docs/UI-P6-SPEC.md)** — UI Axioren-native P6 (dark, 8 tab, swarm projection từ jev-hub-bridge) đã triển khai + nghiệm thu 17/12/2026: lane `pnpm run test:p6-ui`, evidence `audit/ui-p6/`; các mảnh của hướng cũ (Permission Dock hợp nhất, Command Plane E2E, Apps Center probe) sống tiếp trong bridge/P6. Plan cũ: [docs/history/AXIOREN_UI_PLAN.md](docs/history/AXIOREN_UI_PLAN.md) |
+| G5 | UI redesign (trên nền UI DSH) | **SUPERSEDED — 18/12/2026: product quay lại DSH web shell + AXIOREN bridge** (quyết định user); hướng P6-native đã thử rồi retire — code P6 xóa khỏi product line, evidence `audit/ui-p6/` giữ làm lịch sử |
 | G6 | Full acceptance | **PARTIAL** — Đã gỡ `Lealia-HUB` và chạy 2-Mode native qua `scripts/start-axioren.mjs` (xem [retire-app-serve-decision.md](docs/retire-app-serve-decision.md)); phát hành installer Desktop & benchmark dài hạn chờ owner phê duyệt (Directive §8) |
 
 ---
@@ -161,16 +161,12 @@ GUI EXE/Electron, Tailscale, Telegram và Discord vẫn PLANNED. Các wave P1-P7
 
 ## 7. G5 — UI redesign (trên nền UI DSH)
 
-> **⚠ UPDATE 08/12/2026 — HƯỚNG MỚI (user chốt, superseded plan dưới đây):** UI chuẩn = **Axioren
-> native DARK full-orchestration hướng P6** — KHÔNG build trên deepseek harness; UI DSH gốc sẽ bị
-> DỌN. Đặc tả + tiêu chí nghiệm thu: `docs/UI-P6-SPEC.md` (thay `AXIOREN_UI_PLAN.md` — bản cũ chỉ
-> để đối chiếu, KHÔNG nghiệm thu theo nó). **Agent triển khai UI (Antigravity/phiên khác) làm theo
-> spec; sau khi spec §5 PASS → chạy RUNBOOK dọn UI cũ tại `docs/UI-P6-SPEC.md` §7: D1 Ẩn → D2 tách
-> bridge khỏi DSH host → D3 xoá code DSH (giữ bridge/sidecar/session store) → D4 dọn docs/kho.
-> Mỗi giai đoạn = 1 commit + tag `ui-legacy-removed-Dx` + 1 lần duyệt của user. Chưa PASS §5 thì
-> KHÔNG xoá gì.**
+> **⚠ UPDATE 18/12/2026 (user chốt): product quay lại DSH web shell + AXIOREN bridge.** Hướng
+> P6-native (spec + code đã xóa 18/12) bị retire sau một ngày; RUNBOOK dọn UI cũ (D1-D4, tag
+> `ui-legacy-removed-D1..D4`) được restore ngược trên nhánh `feat/axioren-web-ui`. Plan dưới đây
+> và kế hoạch giao diện cũ chỉ còn giá trị lịch sử.
 
-[Kế hoạch giao diện Axioren](docs/history/AXIOREN_UI_PLAN.md) mô tả thứ tự triển khai và nghiệm thu các luồng Direct và Orchestrate.
+Kế hoạch giao diện Axioren cũ (đã archive) mô tả thứ tự triển khai và nghiệm thu các luồng Direct và Orchestrate.
 
 **Mục tiêu**: trải nghiệm AXIOREN trên chính UI DSH (React 18) — redesign, không dựng framework thứ hai (matrix K9/C).
 

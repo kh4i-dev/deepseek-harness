@@ -12,7 +12,7 @@
 
 `POST /goal` 接收 `text`、可选 `goalId` 和 `parts[]`。每个 part 有唯一 `name`、`complexity`、`spec` 和可选 `dependsOn`。在事件或进程之前验证定义、重复名称、缺失依赖和循环；无效请求返回 HTTP 422。已有 goalId 返回 HTTP 409，不重新执行任务。
 
-所有前置任务必须为 `done` 且 verdict 为 `verified`，任务才能调度。失败、阻止或取消的前置任务会阻止下游。`AXIO_MAX_WORKERS` 是正整数，默认 2（通过 `scripts/start-axioren.mjs` 在 `worktree` 模式下默认为 4）。在 `AXIO_WORKSPACE_MODE=worktree` 下，独立的 `dsh-agent-loop`、`axio-dispatcher` 与 BYOA 任务可在每任务隔离的 Git worktree 中并发执行，并支持 checkpoint、rollback、diff、merge 与 PR；共用工作区的 DSH 任务串行执行，确保清单能够归属变更。
+所有前置任务必须为 `done` 且 verdict 为 `verified`，任务才能调度。失败、阻止或取消的前置任务会阻止下游。`AXIO_MAX_WORKERS` 是正整数，默认 2（设 `AXIO_WORKSPACE_MODE=worktree` 后默认 4）。在 `AXIO_WORKSPACE_MODE=worktree` 下，独立的 `dsh-agent-loop`、`axio-dispatcher` 与 BYOA 任务可在每任务隔离的 Git worktree 中并发执行，并支持 checkpoint、rollback、diff、merge 与 PR；共用工作区的 DSH 任务串行执行，确保清单能够归属变更。
 
 调用方提供 parts；引擎通过确定性规则路由至 `dsh-agent-loop`（聚焦单文件）、`axio-dispatcher`（进程内多步骤 NIM 工具循环，支持按任务覆盖 `spec.dispatcher.model`）与首选 BYOA 适配器（`R-preferred-agent`：`claude-code`、`codex`、`opencode`、`gemini-cli`）。所有验证与确定性/二层 LLM 审查（`AXIO_REVIEWER_MODE=deterministic|deterministic+llm`）均在桥接器内 fail-closed 执行。
 
@@ -67,7 +67,7 @@ BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通�
 | `AXIO_PLANNER_TIMEOUT_MS` | planner 调用的单次尝试 NIM 超时；planner 客户端只跑单次尝试（不重试），因此失败会在 goal handler 预算内返回 422/503，默认 90000 |
 | `AXIO_VERIFY_BROWSER_TIMEOUT_MS` | `html-runtime-smoke` 校验的 Chromium 预算；12s 在全量套件负载下证明过紧，默认 30000 |
 
-本地可通过 `node ../../scripts/start-axioren.mjs --workdir <repo> --open`（或 `--mode direct` 启动 Mode 1）直接拉起双模式运行。
+本地从仓库根目录通过 `node scripts/start-axioren.mjs` 直接拉起产品 web shell（DSH web composition + bridge，home bền）。
 
 命令 endpoint 使用每个 home 独立的 Bearer token、Host/Origin/CSRF 检查，且不提供 wildcard CORS。UI 通过 host authentication 读取 same-origin `/axio-bridge/*`，不从 localStorage 猜测端口。读取路由包括 health、projection、events 和 orchestration/replay。Same-origin POST 被拒绝；已认证的命令 POST 使用独立监听器。
 

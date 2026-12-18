@@ -1,4 +1,4 @@
-// core.js — host-agnostic bridge runtime (D2, docs/UI-P6-SPEC.md §7).
+// core.js — host-agnostic bridge runtime (D2).
 //
 // One source for the bridge boot sequence: store + sidecar + isolation +
 // executors + engine + command plane + loopback HTTP server. The Cordis plugin
