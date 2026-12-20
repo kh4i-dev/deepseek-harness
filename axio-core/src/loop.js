@@ -81,7 +81,7 @@ export async function runLoop(cfg) {
       const error = String(err?.message ?? err).slice(0, 300)
       ctxFs.appendEvent('loop.provider.error', { turn, reason, error })
       ctxFs.writeState({ status: 'blocked', reason, stats })
-      return { status: 'blocked', reason, error, stats, refs: collectRefs(messages), messages }
+      return { status: 'blocked', reason, error, ...(reason === 'provider-timeout' ? { requestTimeoutMs: err.requestTimeoutMs, elapsedMs: err.elapsedMs } : {}), stats, refs: collectRefs(messages), messages }
     }
     stats.llmCalls += 1; stats.tokensUsed += res.usage?.totalTokens ?? res.usage?.total_tokens ?? 0; stats.costUsd += res.usage?.costUsd ?? 0
     emit('loop.llm.turn', { turn, usage: res.usage })

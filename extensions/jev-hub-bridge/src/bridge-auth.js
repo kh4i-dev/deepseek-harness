@@ -41,7 +41,7 @@ export function resolveBridgeToken({ authHome, envToken } = {}) {
   }
   if (!authHome) {
     // Không có AXIO_HOME ⇒ không có chỗ lưu token bền — fail-closed (không đoán).
-    throw new BridgeAuthError('missing-auth-home', 'resolveBridgeToken: thiếu AXIO_HOME — không sinh token được (fail-closed)')
+    throw new BridgeAuthError('missing-auth-home', 'resolveBridgeToken: missing AXIO_HOME — cannot create token (fail-closed)')
   }
   const file = path.join(authHome, AUTH_FILE)
   if (fs.existsSync(file)) {
@@ -127,27 +127,27 @@ export function checkCommandAuth({ headers = {}, token, getWebOrigin } = {}) {
   const host = headers.host ?? headers.Host
   const hostBare = bareLoopbackHost(host)
   if (hostBare === null) {
-    return { ok: false, status: 403, reason: `Host "${host == null ? String(host) : String(host).slice(0, 60)}" không phải loopback (DNS rebinding fence)`, rule: 'host-loopback' }
+    return { ok: false, status: 403, reason: `Host "${host == null ? String(host) : String(host).slice(0, 60)}" is not loopback (DNS rebinding fence)`, rule: 'host-loopback' }
   }
   // Cross-site marker — trình duyệt gắn khi request do trang KHÁC khởi phát.
   if ((headers['sec-fetch-site'] ?? headers['Sec-Fetch-Site']) === 'cross-site') {
-    return { ok: false, status: 403, reason: 'sec-fetch-site: cross-site bị từ chối (CSRF fence)', rule: 'cross-site' }
+    return { ok: false, status: 403, reason: 'sec-fetch-site: cross-site rejected (CSRF fence)', rule: 'cross-site' }
   }
   // Origin fence: request browser MANG Origin ⇒ phải trùng gốc web DSH cùng profile.
   const origin = headers.origin ?? headers.Origin
   if (typeof origin === 'string' && origin !== '') {
     const webOrigin = typeof getWebOrigin === 'function' ? getWebOrigin() : null
     if (!webOrigin || !sameAuthority(origin, webOrigin)) {
-      return { ok: false, status: 403, reason: `Origin "${origin.slice(0, 60)}" không phải gốc web của profile này (fail-closed)`, rule: 'origin' }
+      return { ok: false, status: 403, reason: `Origin "${origin.slice(0, 60)}" is not this profile's web origin (fail-closed)`, rule: 'origin' }
     }
   }
   // Token fence — CUỐI cùng để reason không tiết lộ thứ tự kiểm tra cho dò token.
   const presented = bearerOf(headers)
   if (presented === null) {
-    return { ok: false, status: 401, reason: 'thiếu Authorization: Bearer <token> (loopback không đồng nghĩa an toàn)', rule: 'token' }
+    return { ok: false, status: 401, reason: 'missing Authorization: Bearer <token> (loopback does not imply safe)', rule: 'token' }
   }
   if (!tokenMatches(presented, token)) {
-    return { ok: false, status: 401, reason: 'token không đúng', rule: 'token' }
+    return { ok: false, status: 401, reason: 'invalid token', rule: 'token' }
   }
   return { ok: true }
 }

@@ -175,8 +175,12 @@ async function runQaSuite({ url, screenshotDir, timeoutMs }) {
     await cdp.send('Page.enable')
     await cdp.setViewport(1440, 900)
 
+    // A new browser profile has no open session, so the app lands on the Orchestrate panel.
     const booted = await cdp.evalJs(`
+      let left = false;
       for (let i = 0; i < 60; i++) {
+        const start = left ? null : Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'New session');
+        if (start) { start.click(); left = true; }
         if (document.querySelector('[data-axio-status-strip="true"]') && document.querySelector('[data-axio-mode-segment="true"]')) return true;
         await new Promise((r) => setTimeout(r, 200));
       }
@@ -351,8 +355,8 @@ async function runQaSuite({ url, screenshotDir, timeoutMs }) {
             id: r.getAttribute('data-axio-provider-row'),
             text: (r.textContent || '').trim(),
           }));
-          const dsh = rows.find((r) => r.id === 'dsh-agent-loop');
-          if (dsh && /Ready/.test(dsh.text)) break;
+          const native = rows.find((r) => r.id === 'axio-dispatcher');
+          if (native && /Ready/.test(native.text)) break;
         }
         const hasUnknown = rows.some((r) => /\\bUNKNOWN\\b/i.test(r.text));
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -361,9 +365,9 @@ async function runQaSuite({ url, screenshotDir, timeoutMs }) {
       `)
       if (!res.foundBtn || res.rowCount < 6) throw new Error(`Providers rows missing: ${JSON.stringify(res)}`)
       if (res.hasUnknown) throw new Error(`UNKNOWN found in Providers popover: ${JSON.stringify(res.rows)}`)
-      const dshOk = res.rows.some((r) => r.id === 'dsh-agent-loop' && /Ready/.test(r.text))
+      // The product launcher keeps dsh-agent-loop offline: its worker patch runs a simulated model.
       const dispOk = res.rows.some((r) => r.id === 'axio-dispatcher' && /Ready/.test(r.text))
-      if (!dshOk || !dispOk) throw new Error(`Native executors not Ready: ${JSON.stringify(res.rows)}`)
+      if (!dispOk) throw new Error(`Native executor not Ready: ${JSON.stringify(res.rows)}`)
       return `${res.rowCount} providers verified via footer popover, 0 UNKNOWN`
     })()
 

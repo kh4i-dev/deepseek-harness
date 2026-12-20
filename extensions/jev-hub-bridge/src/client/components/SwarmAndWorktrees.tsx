@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import type { BridgeGoal, BridgeTask, ExecutorInfo, GraphInspectorTarget, ModelsCatalog, OrchestrationSnapshotData, SwarmExchange } from '../types.ts'
-import { AVAILABILITY_TONE, AXIO_CONSTANTS, DOT_KIND, STATUS_TONE } from '../styles.ts'
+import { AVAILABILITY_TONE, AXIO_CONSTANTS, DOT_KIND, STATUS_TONE, displayStatus } from '../styles.ts'
 import { fmtBytes, resolveTaskModelOrExecutor } from '../state/swarm-store.ts'
+import { discardTaskWorktree, showToast } from '../state/session-mode-store.ts'
 import { AxButton, EmptyState, KeyVal, StatusChip, UnifiedDiffView } from './Primitives.tsx'
 
 export function SwarmBoardPane({
@@ -41,7 +42,12 @@ export function SwarmBoardPane({
       if (res.ok) {
         setBodyText('')
         onPosted?.()
+      } else {
+        const failure = (await res.json().catch(() => null)) as { error?: string } | null
+        showToast('bad', failure?.error ?? `Message not sent (HTTP ${res.status})`)
       }
+    } catch (error: unknown) {
+      showToast('bad', `Message not sent: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
       setPosting(false)
     }
@@ -78,6 +84,7 @@ export function SwarmBoardPane({
       {goalId ? (
         <div style={{ display: 'flex', gap: 6, padding: '8px 10px', borderTop: `1px solid ${AXIO_CONSTANTS.BORDER}`, flex: '0 0 auto' }}>
           <select
+            aria-label="Message topic"
             value={topic}
             onChange={(e) => setTopic(e.target.value as 'contract' | 'handoff' | 'blocker')}
             style={{ borderRadius: 7, border: `1px solid ${AXIO_CONSTANTS.BORDER}`, background: 'transparent', color: 'inherit', fontSize: 12, padding: '0 6px' }}
@@ -88,6 +95,7 @@ export function SwarmBoardPane({
           </select>
           <input
             type="text"
+            aria-label="Message swarm workers"
             placeholder="Message swarm workers…"
             value={bodyText}
             onChange={(e) => setBodyText(e.target.value)}
@@ -100,6 +108,9 @@ export function SwarmBoardPane({
     </div>
   )
 }
+
+const MERGEABLE_STATUS: ReadonlySet<string> = new Set(['done', 'merge_conflict'])
+const ACTIVE_STATUS: ReadonlySet<string> = new Set(['accepted', 'running', 'verifying', 'recovering', 'interrupted'])
 
 export function WorktreesPane({
   goal,
@@ -114,19 +125,21 @@ export function WorktreesPane({
 }) {
   const tasks = goal?.tasks ?? []
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(() => tasks[0]?.taskId ?? null)
-  const [diffBody, setDiffBody] = useState<{ ok?: boolean; patch?: string } | null>(null)
+  const [diffBody, setDiffBody] = useState<{ ok?: boolean; patch?: string; error?: string } | null>(null)
 
   const targetId = tasks.some((t) => t.taskId === selectedTaskId) ? selectedTaskId : (tasks[0]?.taskId ?? null)
+  const targetStatus = tasks.find((t) => t.taskId === targetId)?.status
 
   useEffect(() => {
     if (!targetId || typeof fetch !== 'function') { setDiffBody(null); return undefined }
     let cancelled = false
+    setDiffBody(null)
     fetch(`/axio-bridge/tasks/${encodeURIComponent(targetId)}/diff`, { cache: 'no-store', credentials: 'same-origin' })
       .then((r) => r.json().catch(() => null))
-      .then((b: { ok?: boolean; patch?: string } | null) => { if (!cancelled) setDiffBody(b) })
-      .catch(() => { if (!cancelled) setDiffBody(null) })
+      .then((b: { ok?: boolean; patch?: string; error?: string } | null) => { if (!cancelled) setDiffBody(b ?? { ok: false, error: 'the server sent no readable answer' }) })
+      .catch((error: unknown) => { if (!cancelled) setDiffBody({ ok: false, error: String(error) }) })
     return () => { cancelled = true }
-  }, [targetId])
+  }, [targetId, targetStatus])
 
   if (tasks.length === 0) {
     return <EmptyState what="No worktrees yet" hint="Dispatch an Orchestrate run to inspect isolated git worktree diffs and merge cleanly." />
@@ -134,7 +147,9 @@ export function WorktreesPane({
 
   const activeTask = tasks.find((t) => t.taskId === targetId) ?? tasks[0]
   const fence = Math.max(1, Number(activeTask?.attempts?.count ?? 1))
-  const canMerge = commands.has('task.merge') && Boolean(activeTask?.workspace?.branch) && activeTask?.merge?.status !== 'merged'
+  const hasWorktree = Boolean(activeTask?.workspace?.branch) && activeTask?.workspace?.status !== 'released' && activeTask?.merge?.status !== 'merged'
+  const canMerge = hasWorktree && commands.has('task.merge') && MERGEABLE_STATUS.has(activeTask?.status ?? '')
+  const canDiscard = hasWorktree && !ACTIVE_STATUS.has(activeTask?.status ?? '')
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, overflowY: 'auto', flex: '1 1 auto' }}>
@@ -148,7 +163,7 @@ export function WorktreesPane({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <span style={{ fontWeight: 500, fontSize: 12 }}>{t.name ?? t.taskId}</span>
-            <StatusChip status={t.status} />
+            <StatusChip status={displayStatus(t)} />
           </div>
           <div className="ax-caption ax-mono">{t.workspace?.branch ?? 'Shared workspace (no branch)'}</div>
         </button>
@@ -159,28 +174,23 @@ export function WorktreesPane({
             <span style={{ fontWeight: 500, fontSize: 12 }}>{`Diff · ${activeTask.name ?? activeTask.taskId}`}</span>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               {canMerge ? (
-                <>
-                  <AxButton label="Merge" size="sm" variant="primary" disabled={busy} onClick={() => onCommand('task.merge', { taskId: activeTask.taskId, expectedFence: fence })} />
-                  <AxButton
-                    label="Discard"
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => {
-                      void fetch(`/axio-bridge/tasks/${encodeURIComponent(activeTask.taskId)}/discard`, {
-                        method: 'POST',
-                        cache: 'no-store',
-                        credentials: 'same-origin',
-                        headers: { 'content-type': 'application/json' },
-                        body: JSON.stringify({ reason: 'discarded from worktree tab' }),
-                      }).then(() => onCommand('adapter.describe', {}))
-                    }}
-                  />
-                </>
+                <AxButton label="Merge" size="sm" variant="primary" disabled={busy} onClick={() => onCommand('task.merge', { taskId: activeTask.taskId, expectedFence: fence })} />
+              ) : null}
+              {canDiscard ? (
+                <AxButton
+                  label="Discard"
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => { void discardTaskWorktree(activeTask.taskId, activeTask.workspace?.branch) }}
+                />
               ) : null}
             </div>
           </div>
-          <UnifiedDiffView patch={diffBody?.patch} />
+          {activeTask.merge?.status === 'merged' ? <div className="ax-caption" data-tone="ok">{`Merged into ${activeTask.merge.targetBranch ?? 'the base branch'}`}</div> : null}
+          {diffBody === null ? <div className="ax-caption" role="status">Loading diff…</div>
+            : diffBody.ok === false ? <div className="ax-caption" role="alert" data-tone="bad">{`Diff unavailable: ${diffBody.error ?? 'unknown error'}`}</div>
+              : <UnifiedDiffView patch={diffBody.patch} />}
         </div>
       ) : null}
     </div>
@@ -223,7 +233,9 @@ export function TaskWorktreeSection({
   const diffBody = diffState?.body ?? null
   const checkpoints = Array.isArray(checkpointsState?.body?.checkpoints) ? checkpointsState.body.checkpoints : (task.checkpoints ?? [])
   const fence = Math.max(1, Number(task.attempts?.count ?? 1))
-  const canMerge = commands.has('task.merge') && Boolean(ws?.branch || diffBody?.branch) && replaySeq == null && merge?.status !== 'merged'
+  const hasWorktree = Boolean(ws?.branch || diffBody?.branch) && ws?.status !== 'released' && replaySeq == null && merge?.status !== 'merged'
+  const canMerge = hasWorktree && commands.has('task.merge') && MERGEABLE_STATUS.has(task.status)
+  const canDiscard = hasWorktree && !ACTIVE_STATUS.has(task.status)
   const canRollback = commands.has('task.rollback') && replaySeq == null
 
   return (
@@ -234,32 +246,24 @@ export function TaskWorktreeSection({
           merge ? { key: 'Merge', tone: merge.status === 'merged' ? 'ok' : merge.status === 'merge_conflict' ? 'bad' : undefined, value: merge.status ?? 'pending' } : null,
         ]}
       />
-      {canMerge ? (
+      {canMerge || canDiscard ? (
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <AxButton
+          {canMerge ? <AxButton
             label="Merge to base"
             variant="primary"
             size="sm"
             disabled={busy}
             onClick={() => onCommand?.('task.merge', { taskId, expectedFence: fence })}
             attributes={{ 'data-axio-task-cmd': `${taskId}:task.merge` }}
-          />
-          <AxButton
+          /> : null}
+          {canDiscard ? <AxButton
             label="Discard"
             variant="ghost"
             size="sm"
             disabled={busy}
-            onClick={() => {
-              void fetch(`/axio-bridge/tasks/${encodeURIComponent(taskId)}/discard`, {
-                method: 'POST',
-                cache: 'no-store',
-                credentials: 'same-origin',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ reason: 'discarded from inspector' }),
-              }).then(() => onCommand?.('adapter.describe', {}))
-            }}
+            onClick={() => { void discardTaskWorktree(taskId, ws?.branch ?? diffBody?.branch) }}
             attributes={{ 'data-axio-task-cmd': `${taskId}:task.discard` }}
-          />
+          /> : null}
         </div>
       ) : null}
       {diffBody?.ok ? <UnifiedDiffView patch={diffBody.patch} /> : null}
@@ -319,7 +323,7 @@ export function NodeInspectorPane({
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <div className="ax-subtabs">
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-          <span className="ax-dot" data-kind={DOT_KIND[node.status] ?? 'idle'} />
+          <span className="ax-dot" data-kind={DOT_KIND[task ? displayStatus(task) : node.status] ?? 'idle'} />
           <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{node.title}</span>
         </div>
         {onClose ? <AxButton label="✕" size="sm" variant="ghost" onClick={onClose} /> : null}
@@ -329,7 +333,7 @@ export function NodeInspectorPane({
           <>
             <KeyVal
               rows={[
-                { key: 'Status', value: <StatusChip status={task.status} /> },
+                { key: 'Status', value: <StatusChip status={displayStatus(task)} /> },
                 { key: 'Model / Executor', value: resolveTaskModelOrExecutor(task) },
                 { key: 'Attempts', value: `${task.attempts?.count ?? 0}/${task.attempts?.max ?? '?'}` },
                 { key: 'Verify', tone: task.verify?.passed === true ? 'ok' : task.verify?.passed === false ? 'bad' : undefined, value: task.verify?.passed === true ? 'PASS' : task.verify?.passed === false ? 'FAIL' : (task.verify?.source ?? 'Pending') },
@@ -339,7 +343,7 @@ export function NodeInspectorPane({
             {task.statusReason ? (
               <div
                 className="ax-caption"
-                data-tone={task.status === 'failed' || task.status === 'blocked' || task.status === 'merge_conflict' ? 'bad' : undefined}
+                data-tone={displayStatus(task) === 'failed' || displayStatus(task) === 'blocked' || displayStatus(task) === 'merge_conflict' ? 'bad' : undefined}
                 style={{
                   padding: '6px 8px',
                   borderRadius: 8,
@@ -356,7 +360,7 @@ export function NodeInspectorPane({
                   label="Stop Worker"
                   size="sm"
                   disabled={busy}
-                  onClick={() => onCommand('worker.stop', { taskId: task.taskId, expectedFence: stopInfo.expectedFence, expectedStateVersion: stopInfo.expectedStateVersion })}
+                  onClick={() => onCommand('worker.stop', { taskId: task.taskId, expectedFence: stopInfo.expectedFence })}
                 />
               </div>
             ) : null}

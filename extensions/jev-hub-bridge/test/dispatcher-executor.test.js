@@ -75,7 +75,7 @@ test('E1 — spec.dispatcher route tới axio-dispatcher; thiếu model ⇒ bloc
   assert.equal(rejected.tasks[0].executor, null, 'availability gate: không model ⇒ router không chọn, không fallback mù')
   await settle(withoutModel.engine)
   assert.equal(rejected.tasks[0].status, 'blocked')
-  assert.match(String(rejected.tasks[0].statusReason), /axio-dispatcher.*không có model thật/)
+  assert.match(String(rejected.tasks[0].statusReason), /axio-dispatcher.*no real model available/)
 })
 
 test('E2 — pipeline đầy đủ qua engine: fs_write trong ranh giới → verify/review → VERIFIED', async () => {
@@ -107,6 +107,49 @@ test('E2 — pipeline đầy đủ qua engine: fs_write trong ranh giới → ve
   assert.equal(receipt?.m4, true, 'adapter đã thực thi')
   assert.equal(receipt?.m6ok, true, 'tool result ok')
   assert.equal(task.dispatcher?.usedTokens, 40, 'usage đếm THẬT từ model response (30+10)')
+})
+
+test('an answer cut off by the output limit is continued, at most twice, until the declared file exists', async () => {
+  const cutOff = { ...finalTurn(''), finishReason: 'length' }
+  const turns = [cutOff, toolTurn([toolCall('fs_write', { file_path: 'note.md', content: 'dispatcher loop baseline' })]), finalTurn()]
+  const prompts = []
+  const f = fixture({ callModel: async ({ messages }) => { prompts.push(messages.at(-1).content); return turns.shift() } })
+  const { tasks: [task] } = f.engine.acceptGoal({ goalId: 'disp-cut', text: 'probe', parts: [structuredClone(DISPATCH_PART)] })
+  await settle(f.engine)
+  assert.equal(task.status, 'done', task.statusReason)
+  assert.equal(task.attempts, 1)
+  assert.match(prompts[1], /output limit.*note\.md/)
+
+  let calls = 0
+  const stuck = fixture({ callModel: async () => { calls += 1; return finalTurn() } })
+  const part = structuredClone(DISPATCH_PART)
+  part.spec.maxReviewerRepairs = 0
+  const { tasks: [failed] } = stuck.engine.acceptGoal({ goalId: 'disp-stuck', text: 'probe', parts: [part] })
+  await settle(stuck.engine)
+  assert.equal(calls, 3)
+  assert.equal(failed.status, 'failed')
+
+  // On the last turn there is nothing left to continue: the answer is kept.
+  const last = fixture({ callModel: async () => finalTurn('không làm được') })
+  const onlyTurn = structuredClone(part)
+  onlyTurn.spec.dispatcher = { maxTurns: 1 }
+  last.engine.acceptGoal({ goalId: 'disp-last', text: 'probe', parts: [onlyTurn] })
+  await settle(last.engine)
+  assert.equal(last.store.eventsSince(0, 100000).find((e) => e.type === 'axio.dispatcher.run').payload.stoppedBy, 'final')
+})
+
+test('a run that only reads is told to write while it still has turns for it', async () => {
+  let reminder = null
+  const f = fixture({ callModel: async ({ messages }) => {
+    const last = messages.at(-1)
+    if (last.role === 'user' && last.content.includes('turns are left')) reminder = last.content
+    if (reminder === null) return toolTurn([toolCall('fs_list', {})])
+    return messages.some((m) => m.name === 'fs_write') ? finalTurn() : toolTurn([toolCall('fs_write', { file_path: 'note.md', content: 'dispatcher loop baseline' })])
+  } })
+  const { tasks: [task] } = f.engine.acceptGoal({ goalId: 'disp-reader', text: 'probe', parts: [structuredClone(DISPATCH_PART)] })
+  await settle(f.engine)
+  assert.equal(task.status, 'done', task.statusReason)
+  assert.match(reminder, /Only 2 turns.*note\.md/)
 })
 
 test('E3 — policy deny: model xin ghi NGOÀI ranh giới ⇒ không execute, file không tồn tại', async () => {

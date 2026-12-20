@@ -48,6 +48,15 @@ async function startStubNim(script) {
 }
 
 const tc = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } })
+/** Poll a run until it has a result; a fixed sleep failed whenever the machine was slow to start its commands. */
+async function finishedRun(port, runId) {
+  const deadline = Date.now() + 20_000
+  for (;;) {
+    const view = await (await bearerFetch(port, `/runs/${runId}`)).json()
+    if (view.result || Date.now() > deadline) return view
+    await new Promise((r) => setTimeout(r, 50))
+  }
+}
 const W = (s) => `node -e "require('fs').writeFileSync('${s}','ok')"`
 const bearerFetch = (port, path, { method = 'GET', headers = {}, body } = {}) => fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { ...AUTH, ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(20_000) })
 
@@ -138,16 +147,14 @@ test('runtime cross-runId SavedPlan pre-hit: Run 2 qua daemon ⇒ planHits===1, 
   const cwd = mkTempDir(join(tmpdir(), 'axio-rt-memo-'))
   try {
     const r1 = await (await bearerFetch(handle.port, '/runs', { method: 'POST', body: { prompt: 'lượt 1', mode: 'orchestrated', cwd, memoKey: 'rt-k1', maxTurns: 6 } })).json()
-    await new Promise((r) => setTimeout(r, 300))
-    const view1 = await (await bearerFetch(handle.port, `/runs/${r1.runId}`)).json()
+    const view1 = await finishedRun(handle.port, r1.runId)
     assert.equal(view1.result.status, 'done', `lượt 1 phải done: ${JSON.stringify(view1.result).slice(0, 200)}`)
     assert.equal(view1.result.stats.planHits, 0)
     assert.ok(existsSync(join(cwd, '.axio', 'plans', 'rt-k1.json')), 'lượt 1 phải auto-save SavedPlan kho chung')
     // Run 2: runId MỚI (không idempotency key), cùng memoKey ⇒ pre-hit 0 LLM
     const r2 = await (await bearerFetch(handle.port, '/runs', { method: 'POST', body: { prompt: 'lượt 2 pre-hit', mode: 'orchestrated', cwd, memoKey: 'rt-k1', maxTurns: 6 } })).json()
     assert.notEqual(r2.runId, r1.runId, '2 lượt phải là 2 runId khác nhau')
-    await new Promise((r) => setTimeout(r, 300))
-    const view2 = await (await bearerFetch(handle.port, `/runs/${r2.runId}`)).json()
+    const view2 = await finishedRun(handle.port, r2.runId)
     assert.equal(view2.result.status, 'done')
     assert.equal(view2.result.stats.planHits, 1, `planHits phải === 1: ${JSON.stringify(view2.result.stats)}`)
     assert.equal(view2.result.stats.llmCalls, 0, `llmCalls phải === 0 (pre-hit): ${JSON.stringify(view2.result.stats)}`)

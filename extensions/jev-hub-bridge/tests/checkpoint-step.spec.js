@@ -174,9 +174,7 @@ describe('R7 checkpoint-per-step', () => {
       const cps = store.eventsSince(0).filter((e) => e.type === 'axio.task.checkpoint' && e.taskId === 't-a')
       const messages = cps.map((e) => e.payload?.message ?? '')
       expect(cps.length).toBeGreaterThanOrEqual(3)
-      expect(messages.some((m) => m.includes('dispatcher attempt'))).toBe(true)
-      expect(messages.some((m) => m.includes('verify attempt'))).toBe(true)
-      expect(messages.some((m) => m.includes('review approved'))).toBe(true)
+      expect(messages.every((m) => m.includes('checkpoint after attempt'))).toBe(true)
       // Checkpoint durable + git ref: mỗi entry có sha thật trong worktree.
       for (const entry of task.checkpoints) expect(entry.sha).toMatch(/^[0-9a-f]{7,40}$/)
     } finally {

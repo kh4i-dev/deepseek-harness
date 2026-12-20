@@ -93,6 +93,9 @@ function applyEventToState(state, e) {
     // R4 Decision Gate: resolution hợp lệ (first-resolution-wins) trả task về
     // 'accepted' — rebuild từ events tái lập đúng trạng thái sau resolution.
     case 'team/gate': {
+      if (e.payload?.status === 'open' && task) {
+        task.gate = { gateId: e.payload.gateId, type: e.payload.type, paths: structuredClone(e.payload.paths ?? []), status: 'open', openedAt: e.at ?? null }
+      }
       if (e.payload?.status === 'resolved' && task) {
         task.status = 'accepted'
         task.statusReason = `gate resolved: ${e.payload.resolution ?? ''}`
@@ -109,6 +112,11 @@ function applyEventToState(state, e) {
           effect.expectedSha256 = e.payload.newPlannedSha
           effect.reconcileState = 'replanned'
           effect.replannedFrom = e.payload.gateId ?? null
+          // The reviewer checks these against the replanned event, so a rebuilt task needs them too.
+          effect.replannedDispatchId = e.payload.dispatchId ?? null
+          effect.replannedSupersedesSha = e.payload.supersedesPlannedSha
+          effect.replannedNewSha = e.payload.newPlannedSha
+          task.replannedEvents = [...(task.replannedEvents ?? []), structuredClone(e.payload)]
           // R4c: đồng bộ hợp đồng ghi (spec.writes.content) theo mergedContent —
           // replay từ log tái lập đúng spec.writes mà admission đã chốt.
           if (typeof e.payload?.mergedContent === 'string' && task.spec) {
@@ -271,6 +279,10 @@ function applyEventToState(state, e) {
         // dispatch event twice (append then load) must not double-count a spawn.
         const attempt = Number.isInteger(p.attempt) ? p.attempt : (task.dsh?.attempt ?? 0) + 1
         task.dsh = { ...(task.dsh ?? {}), pid: p.pid ?? task.dsh?.pid ?? null, attempt, spawnCount: Math.max(task.dsh?.spawnCount ?? 0, attempt), exitCode: task.dsh?.exitCode ?? null }
+      } else if ('pid' in p) {
+        // An external CLI agent: boot recovery needs its pid and attempt to prove it is gone.
+        task.byoa = { ...(task.byoa ?? {}), executor: p.executor, attempt: p.attempt ?? null, runId: p.runId ?? null, pid: p.pid ?? null, cwd: p.cwd ?? null, model: p.model ?? null }
+        task.workerExited = false
       }
       break
     }
@@ -395,6 +407,8 @@ function applyEventToState(state, e) {
       // rebuild state.json từ events vẫn giữ được bằng chứng G1-A01.
       if (task && p && typeof p === 'object' && typeof p.runId === 'string') {
         task.loopOwner = { ...p }
+        // The engine closes a CLI agent's loop only after the process is gone.
+        if (p.open === false && task.byoa?.runId === p.runId) task.workerExited = true
       }
       break
     }

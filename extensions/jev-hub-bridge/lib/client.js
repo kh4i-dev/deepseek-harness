@@ -53,6 +53,10 @@ const AXIO_CONSTANTS = {
 	WARN: "#eab308",
 	MUTED: "var(--dsw-alias-label-secondary, #a1a1aa)"
 };
+/** An operator stop leaves the task `blocked`, which keeps its worktree; on screen it is not an error. */
+function displayStatus(task) {
+	return task.status === "blocked" && /^(cancelled by operator|stopped by supervisor)/.test(task.statusReason ?? "") ? "stopped" : task.status;
+}
 const STATUS_LABEL = {
 	accepted: "Queued",
 	running: "Running",
@@ -62,6 +66,7 @@ const STATUS_LABEL = {
 	done: "Done",
 	merge_conflict: "Merge conflict",
 	blocked: "Blocked",
+	stopped: "Stopped",
 	failed: "Rejected",
 	cancelled: "Cancelled",
 	ready: "Ready"
@@ -75,6 +80,7 @@ const DOT_KIND = {
 	done: "done",
 	merge_conflict: "error",
 	blocked: "error",
+	stopped: "idle",
 	failed: "error",
 	cancelled: "idle",
 	ready: "done"
@@ -88,6 +94,7 @@ const STATUS_TONE = {
 	recovering: "warn",
 	merge_conflict: "bad",
 	blocked: "bad",
+	stopped: "muted",
 	failed: "bad",
 	accepted: "muted",
 	cancelled: "muted"
@@ -459,7 +466,7 @@ button[class*="panelRow"] {
   font-size: 13px;
   font-weight: 400;
 }
-.ax-root *, .ax-dock-wrap *, .ax-sidebar-tab *, .ax-popover *, .ax-toolbar-inline *, .ax-toast * { box-sizing: border-box; }
+.ax-root *, .ax-dock-wrap, .ax-dock-wrap *, .ax-sidebar-tab *, .ax-popover *, .ax-toolbar-inline *, .ax-toast * { box-sizing: border-box; }
 .ax-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; }
 .ax-caption { font-size: 12px; color: var(--dsw-alias-label-secondary, #a1a1aa); font-weight: 400; }
 
@@ -536,7 +543,11 @@ button[class*="panelRow"] {
   background: color-mix(in srgb, var(--dsw-alias-label-primary, #f0f0f0) 11%, var(--dsw-alias-bg-layer-1, #161617));
   color: var(--dsw-alias-label-primary, #f0f0f0);
 }
-.ax-toolbar-inline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; max-width: 100%; min-width: 0; }
+.ax-toolbar-inline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 100%; min-width: 0; }
+/* The composer row is the size container; the swarm settings button already names the leader there. */
+@container (max-width: 560px) {
+  .ax-toolbar-inline [data-axio-model-picker] { display: none; }
+}
 
 /* Segmented [Direct | Swarm] pill in composer bottom bar */
 .ax-mode-seg {
@@ -573,11 +584,6 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 
 /* Keep DSH Mode 1 ModelSelect readable & prevent line wrapping on desktop/split views */
 @media (min-width: 520px) {
-  [data-model-compact] {
-    --dsh-composer-model-text-display: block !important;
-    --dsh-composer-model-icon-display: none !important;
-    max-width: 185px;
-  }
   button[aria-label*="Select model" i] {
     max-width: 185px;
     overflow: hidden;
@@ -623,7 +629,7 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 .ax-status-mini-dot[data-kind="error"] { background: #ef4444; }
 
 /* ActiveMissionStrip (Orca flat hairline card + nested worker update rows) */
-.ax-dock-wrap { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 760px; margin: 0 auto 6px; }
+.ax-dock-wrap { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 792px; padding: 0 16px; margin: 0 auto 6px; }
 .ax-dock-card {
   border-radius: 10px;
   border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.08));
@@ -645,14 +651,19 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 .ax-dock-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ax-dock-actions { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 .ax-dock-workers { display: flex; flex-direction: column; gap: 4px; }
+.ax-dock-workers[data-scroll="true"] { max-height: 220px; overflow-y: auto; }
+/* The name keeps room for about 12 characters; a longer model label then moves to its own line. */
+.ax-mission-name { display: inline-flex; align-items: center; gap: 7px; min-width: 0; flex: 1 1 110px; }
+.ax-mission-name > span:last-child, .ax-worker-meta > .ax-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-mission-reason { flex: 1 0 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .ax-dock-worker-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px;
   padding: 5px 8px; border-radius: 6px;
   border: 1px solid var(--dsw-alias-border-l1, rgba(255,255,255,0.05));
   background: var(--dsw-alias-bg-layer-1, #161617);
   font-size: 12px;
 }
-.ax-worker-meta { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.ax-worker-meta { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; font-variant-numeric: tabular-nums; }
 .ax-diff-pill { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: var(--dsw-alias-state-success-primary, #22c55e); }
 .ax-progress-bar {
   height: 2px; border-radius: 999px; overflow: hidden;
@@ -687,16 +698,19 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 .ax-orchestrate-headtext { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
 .ax-orchestrate-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.25; }
 .ax-orchestrate-body { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 120px; width: 100%; max-width: 760px; margin: 0 auto; }
-.ax-orchestrate-hint {
-  padding: 8px 12px; border-radius: 10px; font-size: 12px;
-  border: 1px solid var(--dsw-alias-border-l1, rgba(255,255,255,0.05));
-  background: var(--dsw-alias-bg-layer-1, #161617);
-  color: var(--dsw-alias-label-secondary, #a1a1aa);
-}
+.ax-orchestrate-recent { display: flex; flex-direction: column; gap: 6px; }
+.ax-orchestrate-recent h3 { margin: 4px 0 2px; font-weight: 500; }
+button.ax-dock-worker-row { width: 100%; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+button.ax-dock-worker-row:disabled { cursor: default; }
+button.ax-dock-worker-row:not(:disabled):hover { border-color: var(--dsw-alias-border-l2, rgba(255,255,255,0.16)); }
+button.ax-dock-worker-row:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #5b9dd9); outline-offset: 1px; }
+.ax-orchestrate-recent-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 0; }
+.ax-orchestrate-recent-title > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Portal Popovers (Orca floating dark surface) */
 .ax-popover {
   position: fixed; z-index: 9999; min-width: 300px; max-width: min(440px, calc(100vw - 24px));
+  box-sizing: border-box;
   max-height: min(440px, calc(100vh - 24px));
   display: flex; flex-direction: column;
   border-radius: 10px;
@@ -707,6 +721,12 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
   overflow: hidden;
   font-size: 13px;
 }
+.ax-pop-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 0 auto;
+  padding: 10px 12px; border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.08));
+}
+.ax-pop-title { font-weight: 600; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-pop-body { padding: 12px; overflow-y: auto; min-height: 0; }
 .ax-popover-search { padding: 8px; border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.08)); }
 .ax-popover-search input {
   width: 100%; height: 30px; padding: 0 10px; border-radius: 6px;
@@ -1295,12 +1315,17 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 }
 .ax-target-select {
   height: 24px; padding: 0 8px; border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.06);
-  color: #ececef; font-size: 11.5px; font-family: inherit; cursor: pointer; outline: none;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.28));
+  background: var(--dsw-alias-bg-layer-2, rgba(127, 127, 127, 0.10));
+  color: var(--dsw-alias-label-primary, #ececef); font-size: 11.5px; font-family: inherit; cursor: pointer; outline: none;
 }
-.ax-target-select:hover { border-color: rgba(255, 255, 255, 0.24); background: rgba(255, 255, 255, 0.1); }
-.ax-target-select option { background: #161618; color: #ececef; }
+.ax-target-select:hover { border-color: var(--dsw-alias-border-l3, rgba(127, 127, 127, 0.42)); background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.16)); }
+.ax-target-select option { background: var(--dsw-alias-bg-layer-1, #161618); color: var(--dsw-alias-label-primary, #ececef); }
+.ax-part-assign { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+.ax-part-model { width: 180px; min-width: 0; cursor: text; }
+.ax-part-model:focus-visible, .ax-part-assign select:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #6ea8fe); outline-offset: 1px; }
+.ax-part-model[aria-invalid="true"] { border-color: var(--dsw-alias-state-error-primary, #f87171); }
+.ax-part-model:disabled { opacity: 0.5; cursor: not-allowed; }
 .ax-orca-send-btn {
   width: 28px; height: 28px; border-radius: 999px; border: none; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
@@ -2113,10 +2138,61 @@ function filterGoalsForWorkspace(goals, workspacePath) {
 	return list.filter((g) => normalizePathKey(g.projectDir) === target);
 }
 function resolveTaskModelOrExecutor(task) {
-	const m = task.dispatcher?.model ?? task.spec?.dispatcher?.model;
+	const requested = task.requestedModel ?? null;
+	const m = task.status === "running" && requested ? requested : task.dispatcher?.model ?? requested ?? task.spec?.dispatcher?.model;
 	if (m) return shortModelName(m);
 	const ex = task.executor?.id ?? "";
-	return EX_SHORT_NAME[ex] ?? (ex || "worker");
+	const name = EX_SHORT_NAME[ex] ?? (ex || "worker");
+	return task.cli?.model ? `${name} · ${shortModelName(task.cli.model)}` : name;
+}
+const NO_CLI_MODELS = {
+	models: [],
+	error: null
+};
+const cliModelRequests = /* @__PURE__ */ new Map();
+async function fetchCliModels(agent) {
+	try {
+		const res = await fetch(`/axio-bridge/cli-models?agent=${encodeURIComponent(agent)}`, {
+			cache: "no-store",
+			credentials: "same-origin"
+		});
+		const body = await res.json().catch(() => null);
+		if (res.ok && body?.ok) return {
+			models: body.models ?? [],
+			error: null
+		};
+		cliModelRequests.delete(agent);
+		return {
+			models: [],
+			error: `Model suggestions unavailable: ${body?.error ?? `HTTP ${res.status}`}`
+		};
+	} catch (error) {
+		cliModelRequests.delete(agent);
+		return {
+			models: [],
+			error: `Model suggestions unavailable: ${error instanceof Error ? error.message : String(error)}`
+		};
+	}
+}
+/** Model suggestions reported by one CLI agent; rows using the same agent share a single request. */
+function useCliModels(agent) {
+	const [loaded, setLoaded] = (0, react.useState)(null);
+	(0, react.useEffect)(() => {
+		if (agent === null) return void 0;
+		let cancelled = false;
+		const request = cliModelRequests.get(agent) ?? fetchCliModels(agent);
+		cliModelRequests.set(agent, request);
+		request.then((value) => {
+			if (!cancelled) setLoaded({
+				agent,
+				value
+			});
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [agent]);
+	return loaded !== null && loaded.agent === agent ? loaded.value : NO_CLI_MODELS;
 }
 function fmtBytes(value) {
 	const n = Number(value ?? 0);
@@ -2128,22 +2204,22 @@ function fmtBytes(value) {
 function useStoreValue(storeObj, selector) {
 	const selRef = (0, react.useRef)(selector);
 	selRef.current = selector;
-	const [val, setVal] = (0, react.useState)(() => selector(storeObj.getSnapshot()));
-	const valRef = (0, react.useRef)(val);
-	valRef.current = val;
+	const [, forceRender] = (0, react.useReducer)((n) => n + 1, 0);
 	const currentSlice = selector(storeObj.getSnapshot());
+	const renderedRef = (0, react.useRef)(currentSlice);
+	renderedRef.current = currentSlice;
 	(0, react.useEffect)(() => {
 		const sync = () => {
 			const next = selRef.current(storeObj.getSnapshot());
-			if (!Object.is(valRef.current, next)) {
-				valRef.current = next;
-				setVal(() => next);
+			if (!Object.is(renderedRef.current, next)) {
+				renderedRef.current = next;
+				forceRender();
 			}
 		};
 		sync();
 		return storeObj.subscribe(sync);
 	}, [storeObj]);
-	return Object.is(val, currentSlice) ? val : currentSlice;
+	return currentSlice;
 }
 function createOrchestrationStore() {
 	const store = (0, _deepseek_ai_dsh_client_store.createSnapshotStore)({
@@ -2162,6 +2238,7 @@ function createOrchestrationStore() {
 	let stopped = true;
 	let eventSource = null;
 	let fallbackTimer = null;
+	let pollingEpoch = 0;
 	let debounceTimer = null;
 	let pendingFetch = null;
 	let headSeq = 0;
@@ -2214,9 +2291,31 @@ function createOrchestrationStore() {
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
 			const body = await res.json();
 			if (body.ok !== true) throw new Error(body.error ?? "Orchestration data is not ready yet");
-			applySnapshot(body, {
-				isReplay,
-				requestedSeq: isReplay ? Number(seq) : null
+			if (isReplay) {
+				const requestedSeq = Number(seq);
+				if (mode !== "replay" || replaySeq !== requestedSeq) {
+					store.update((draft) => {
+						draft.replayCache = {
+							...draft.replayCache,
+							[requestedSeq]: body
+						};
+					});
+					failures = 0;
+					return body;
+				}
+				applySnapshot(body, {
+					isReplay: true,
+					requestedSeq
+				});
+			} else if (mode !== "live") {
+				liveSnapshot = body;
+				headSeq = Math.max(headSeq, Number(body.headSeq ?? 0));
+				store.update((draft) => {
+					draft.headSeq = headSeq;
+				});
+			} else applySnapshot(body, {
+				isReplay: false,
+				requestedSeq: null
 			});
 			failures = 0;
 			return body;
@@ -2259,35 +2358,47 @@ function createOrchestrationStore() {
 	};
 	const startPollingFallback = () => {
 		if (fallbackTimer) return;
+		const epoch = ++pollingEpoch;
 		const tick = async () => {
-			if (stopped || mode !== "live") return;
+			if (stopped || epoch !== pollingEpoch) return;
 			try {
-				const res = await fetch(`/axio-bridge/events?since=${headSeq}`, {
-					cache: "no-store",
-					credentials: "same-origin",
-					signal: AbortSignal.timeout(8e3)
-				});
-				if (res.status === 401 || res.status === 403) {
-					authError(res.status);
-					return;
+				if (mode === "live") {
+					const res = await fetch(`/axio-bridge/events?since=${headSeq}`, {
+						cache: "no-store",
+						credentials: "same-origin",
+						signal: AbortSignal.timeout(8e3)
+					});
+					if (epoch !== pollingEpoch) return;
+					if (res.status === 401 || res.status === 403) authError(res.status);
+					else {
+						if (!res.ok) throw new Error(`HTTP ${res.status}`);
+						const body = await res.json();
+						if (epoch !== pollingEpoch) return;
+						const fresh = Array.isArray(body.events) ? body.events : [];
+						const remoteHead = Number(body.headSeq ?? headSeq);
+						if (fresh.length > 0 || remoteHead !== headSeq || !liveSnapshot) {
+							await fetchProjection();
+							if (epoch !== pollingEpoch) return;
+						} else {
+							failures = 0;
+							store.update((draft) => {
+								draft.connection = "connected";
+								draft.error = null;
+							});
+						}
+					}
 				}
-				if (!res.ok) throw new Error(`HTTP ${res.status}`);
-				const body = await res.json();
-				const fresh = Array.isArray(body.events) ? body.events : [];
-				const remoteHead = Number(body.headSeq ?? headSeq);
-				if (fresh.length > 0 || remoteHead !== headSeq || !liveSnapshot) await fetchProjection();
-				else store.update((draft) => {
-					draft.connection = "connected";
-					draft.error = null;
-				});
 			} catch (error) {
+				if (epoch !== pollingEpoch) return;
 				failures += 1;
 				store.update((draft) => {
 					draft.connection = failures >= 3 ? "disconnected" : "reconnecting";
 					draft.error = error instanceof Error ? error.message : String(error);
 				});
 			}
-			if (!stopped) fallbackTimer = setTimeout(() => {
+			if (stopped || epoch !== pollingEpoch) return;
+			fallbackTimer = null;
+			fallbackTimer = setTimeout(() => {
 				tick();
 			}, Math.min(2e3 * Math.max(1, failures), 1e4));
 		};
@@ -2369,6 +2480,7 @@ function createOrchestrationStore() {
 		stop() {
 			if (--consumers !== 0) return;
 			stopped = true;
+			pollingEpoch += 1;
 			if (debounceTimer) {
 				clearTimeout(debounceTimer);
 				debounceTimer = null;
@@ -2552,6 +2664,67 @@ function readModelsCatalogSnapshot() {
 	return catalogStore.getSnapshot();
 }
 //#endregion
+//#region src/client/state/plan-assignment.ts
+/** Mirrors `isValidCliModel` in src/executors/cli-model.js, which enforces it at goal admission. */
+const CLI_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/@#+~[\]-]{0,199}$/;
+function isValidModelId(model) {
+	return CLI_MODEL_PATTERN.test(model);
+}
+/**
+* Read a part's effective assignment. An undefined `preferredAgent` follows the session-wide
+* target CLI; null records an explicit choice of the native worker.
+*/
+function readAssignment(part, targetApp) {
+	const own = part.preferredAgent === void 0 ? part.spec?.preferredAgent : part.preferredAgent;
+	const agent = own === void 0 ? targetApp : own;
+	if (agent !== null) return {
+		agent,
+		model: own === void 0 ? null : part.spec?.model ?? null
+	};
+	return {
+		agent: null,
+		model: part.spec?.dispatcher?.model ?? null
+	};
+}
+/** Return a copy of `part` assigned to the given worker, with no model left over from the other worker kind. */
+function assignPart(part, { agent, model }) {
+	const { preferredAgent: _agent, model: _model, dispatcher, ...spec } = part.spec ?? {};
+	const { model: _nativeModel, fallbackModels, ...dispatcherRest } = dispatcher ?? {};
+	if (agent !== null) return {
+		...part,
+		preferredAgent: agent,
+		spec: {
+			...spec,
+			preferredAgent: agent,
+			...model ? { model } : {},
+			dispatcher: dispatcherRest
+		}
+	};
+	const fallbacks = (fallbackModels ?? []).filter((m) => m !== model);
+	return {
+		...part,
+		preferredAgent: null,
+		spec: {
+			...spec,
+			dispatcher: {
+				...dispatcherRest,
+				...model ? { model } : {},
+				...fallbacks.length > 0 ? { fallbackModels: fallbacks } : {}
+			}
+		}
+	};
+}
+/** Resolve every part for `POST /goal`: apply the session-wide target CLI and drop the explicit-native marker. */
+function partsForDispatch(parts, targetApp) {
+	return parts.map((part) => {
+		const { preferredAgent, ...rest } = assignPart(part, readAssignment(part, targetApp));
+		return preferredAgent === null ? rest : {
+			...rest,
+			preferredAgent
+		};
+	});
+}
+//#endregion
 //#region src/client/state/session-mode-store.ts
 let initialPrefs = {
 	leaderModel: null,
@@ -2573,10 +2746,30 @@ try {
 		}
 	}
 } catch {}
+const SWARM_SESSIONS_KEY = "axio.swarm-sessions.v1";
+/** Sessions left in Swarm mode; without this a reload silently turned the next Enter into a Direct turn. */
+function readSwarmSessions() {
+	try {
+		if (typeof localStorage === "undefined") return {};
+		const saved = JSON.parse(localStorage.getItem(SWARM_SESSIONS_KEY) ?? "[]");
+		if (!Array.isArray(saved)) return {};
+		return Object.fromEntries(saved.filter((id) => typeof id === "string").map((id) => [id, true]));
+	} catch {
+		return {};
+	}
+}
+function persistSwarmSessions() {
+	try {
+		if (typeof localStorage === "undefined") return;
+		const modes = sessionModeStore.getSnapshot().orchestrateBySession;
+		const on = Object.keys(modes).filter((id) => modes[id]).slice(-200);
+		localStorage.setItem(SWARM_SESSIONS_KEY, JSON.stringify(on));
+	} catch {}
+}
 let toastTimer = null;
 let toastSeq = 0;
 const sessionModeStore = (0, _deepseek_ai_dsh_client_store.createSnapshotStore)({
-	orchestrateBySession: {},
+	orchestrateBySession: readSwarmSessions(),
 	cwdBySession: {},
 	planBySession: {},
 	selectedMissionByProject: {},
@@ -2635,19 +2828,23 @@ function toggleSessionOrchestrate(sessionId) {
 			[sessionId]: null
 		};
 	});
+	persistSwarmSessions();
 }
 function setSessionOrchestrate(sessionId, enabled) {
 	if (!sessionId) return;
 	sessionModeStore.update((d) => {
-		d.orchestrateBySession = {
-			...d.orchestrateBySession,
-			[sessionId]: enabled
-		};
+		const next = { ...d.orchestrateBySession };
+		if (enabled) {
+			delete next[sessionId];
+			next[sessionId] = true;
+		} else next[sessionId] = false;
+		d.orchestrateBySession = next;
 		if (!enabled) d.inlineErrorBySession = {
 			...d.inlineErrorBySession,
 			[sessionId]: null
 		};
 	});
+	persistSwarmSessions();
 }
 function recordSessionCwd(sessionId, cwd) {
 	if (!sessionId) return;
@@ -2671,6 +2868,39 @@ function setSessionPlan(sessionId, plan) {
 			[sessionId]: plan
 		};
 	});
+}
+function assignSessionPlanPart(sessionId, index, next) {
+	const plan = sessionModeStore.getSnapshot().planBySession[sessionId];
+	if (!plan) return;
+	setSessionPlan(sessionId, {
+		...plan,
+		parts: plan.parts.map((part, i) => i === index ? assignPart(part, next) : part)
+	});
+}
+function isTimeoutError(error) {
+	const name = typeof error === "object" && error !== null && "name" in error ? error.name : void 0;
+	return name === "TimeoutError" || name === "AbortError";
+}
+/** Permanently drop a task's worktree and branch after the operator confirms. */
+async function discardTaskWorktree(taskId, branch) {
+	if (!window.confirm(`Discard ${branch ?? taskId}? Its worktree and branch are deleted and cannot be restored.`)) return;
+	try {
+		const res = await fetch(`/axio-bridge/tasks/${encodeURIComponent(taskId)}/discard`, {
+			method: "POST",
+			cache: "no-store",
+			credentials: "same-origin",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ reason: "discarded by operator" }),
+			signal: AbortSignal.timeout(3e4)
+		});
+		const body = await res.json().catch(() => null);
+		if (res.ok && body?.discarded) showToast("ok", "Worktree discarded");
+		else if (res.ok && body?.ok) showToast("warn", "This task has no worktree left to discard");
+		else showToast("bad", body?.error ?? `Discard failed (HTTP ${res.status})`);
+	} catch (error) {
+		showToast("bad", isTimeoutError(error) ? "Discard timed out; the server may still be changing this worktree." : error instanceof Error ? error.message : String(error));
+	}
+	orchestration.refresh();
 }
 function setSessionInlineError(sessionId, error) {
 	if (!sessionId) return;
@@ -2726,7 +2956,8 @@ async function dispatchGoalFromSession({ sessionId, text, cwdOverride, openGraph
 				body: JSON.stringify({
 					path: cwd,
 					workspaceMode: "auto"
-				})
+				}),
+				signal: AbortSignal.timeout(3e4)
 			});
 			const probeBody = await probe.json().catch(() => null);
 			const probedIsGit = probeBody?.active?.isGit ?? probeBody?.current?.isGit ?? probeBody?.project?.isGit;
@@ -2738,13 +2969,10 @@ async function dispatchGoalFromSession({ sessionId, text, cwdOverride, openGraph
 		const cleanText = text.trim();
 		const payload = existingPlan?.parts?.length ? {
 			text: cleanText,
-			parts: targetApp ? existingPlan.parts.map((p) => ({
-				...p,
-				preferredAgent: p.preferredAgent ?? targetApp
-			})) : existingPlan.parts,
+			parts: partsForDispatch(existingPlan.parts, targetApp),
 			cwd,
 			sessionId,
-			plannerModel: effectiveLeader,
+			plannerModel: existingPlan.plannerModel ?? effectiveLeader,
 			workspaceMode: effectiveWorkspaceMode
 		} : targetApp ? {
 			text: cleanText,
@@ -2768,7 +2996,8 @@ async function dispatchGoalFromSession({ sessionId, text, cwdOverride, openGraph
 			cache: "no-store",
 			credentials: "same-origin",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify(payload)
+			body: JSON.stringify(payload),
+			signal: AbortSignal.timeout(13e4)
 		});
 		const body = await res.json().catch(() => null);
 		if (!res.ok || body?.ok !== true) {
@@ -2789,8 +3018,10 @@ async function dispatchGoalFromSession({ sessionId, text, cwdOverride, openGraph
 			count
 		};
 	} catch (error) {
-		const msg = error instanceof Error ? error.message : String(error);
+		const timedOut = isTimeoutError(error);
+		const msg = timedOut ? "Mission dispatch timed out; the mission may still be created on the server." : error instanceof Error ? error.message : String(error);
 		setSessionInlineError(sessionId, msg);
+		if (timedOut) orchestration.refresh();
 		return {
 			ok: false,
 			error: msg
@@ -2880,7 +3111,8 @@ function PortalPopover({ open, anchorRef, onClose, prefer = "bottom-start", widt
 			const rect = el.getBoundingClientRect();
 			const vw = window.innerWidth;
 			const vh = window.innerHeight;
-			const estH = Math.min(420, popRef.current?.offsetHeight || 340);
+			const measuredH = popRef.current?.offsetHeight || 340;
+			const estH = Math.min(Math.max(measuredH, 120), Math.max(120, vh - 20));
 			const estW = Math.min(width, vw - 24);
 			const top = (prefer.startsWith("top") ? rect.top - estH - 8 > 8 || rect.bottom + estH > vh - 12 : rect.bottom + estH > vh - 12 && rect.top - estH > 8) ? Math.max(10, rect.top - estH - 6) : Math.min(vh - estH - 10, rect.bottom + 6);
 			const rawLeft = prefer.endsWith("end") ? rect.right - estW : rect.left;
@@ -3171,6 +3403,55 @@ function AxCrystalIcon({ size = 24 }) {
 		r: "1.45",
 		fill: "#2dd4bf"
 	}));
+}
+//#endregion
+//#region src/client/components/PlanPartAssignment.tsx
+const NATIVE = "native";
+/** Worker and model pickers for one part of the plan preview. */
+function PlanPartAssignment({ part, listId, targetApp, catalog, disabled, onAssign }) {
+	const { agent, model } = readAssignment(part, targetApp === NATIVE ? null : targetApp);
+	const agents = catalog.byoaAgents ?? [];
+	const entry = agents.find((a) => a.id === agent);
+	const cli = useCliModels(entry ? agent : null);
+	const modelSupported = agent === null || entry?.supportsModel !== false;
+	const suggestions = entry ? cli.models : catalog.models.map((m) => m.id);
+	const invalid = model !== null && !isValidModelId(model);
+	const label = part.title ?? part.name ?? "part";
+	const hint = !modelSupported ? "This CLI always uses its own default model" : invalid ? "Model ids use letters, digits and . _ : / @ # + ~ [ ] -" : cli.error ?? "Leave empty to use the default model";
+	return /* @__PURE__ */ react.default.createElement("span", {
+		className: "ax-part-assign",
+		"data-axio-part-assign": part.name
+	}, /* @__PURE__ */ react.default.createElement("select", {
+		className: "ax-target-select",
+		"aria-label": `Worker for ${label}`,
+		disabled,
+		value: agent ?? NATIVE,
+		onChange: (e) => onAssign({
+			agent: e.target.value === NATIVE ? null : e.target.value,
+			model: null
+		})
+	}, /* @__PURE__ */ react.default.createElement("option", { value: NATIVE }, "Native"), agent !== null && !entry ? /* @__PURE__ */ react.default.createElement("option", { value: agent }, EX_SHORT_NAME[agent] ?? agent) : null, agents.map((a) => /* @__PURE__ */ react.default.createElement("option", {
+		key: a.id,
+		value: a.id,
+		disabled: !a.available
+	}, `${a.displayName ?? a.id}${a.available ? "" : " (off)"}`))), /* @__PURE__ */ react.default.createElement("input", {
+		className: "ax-target-select ax-part-model",
+		type: "text",
+		list: listId,
+		"aria-label": `Model for ${label}`,
+		"aria-invalid": invalid,
+		placeholder: "Default model",
+		title: hint,
+		disabled: disabled || !modelSupported,
+		value: model ?? "",
+		onChange: (e) => onAssign({
+			agent,
+			model: e.target.value.trim() || null
+		})
+	}), /* @__PURE__ */ react.default.createElement("datalist", { id: listId }, suggestions.map((id) => /* @__PURE__ */ react.default.createElement("option", {
+		key: id,
+		value: id
+	}))));
 }
 //#endregion
 //#region src/client/components/ComposerControls.tsx
@@ -3554,6 +3835,50 @@ function OrchestrateToolbarControls({ sessionId, useSessions, useInput }) {
 		}, a.available ? "CLI ready" : "Missing"));
 	})) : null)))) : null);
 }
+const NEEDS_ATTENTION = new Set([
+	"blocked",
+	"failed",
+	"merge_conflict",
+	"interrupted"
+]);
+/** One row per worker; a worker that needs the operator also says why. */
+function MissionTaskRows({ tasks }) {
+	return /* @__PURE__ */ react.default.createElement("div", {
+		className: "ax-dock-workers",
+		"data-scroll": "true"
+	}, tasks.map((t) => /* @__PURE__ */ react.default.createElement("div", {
+		key: t.taskId,
+		className: "ax-dock-worker-row"
+	}, /* @__PURE__ */ react.default.createElement("span", { className: "ax-mission-name" }, /* @__PURE__ */ react.default.createElement("span", {
+		className: "ax-dot",
+		"data-kind": DOT_KIND[displayStatus(t)] ?? "idle",
+		"aria-hidden": "true"
+	}), /* @__PURE__ */ react.default.createElement("span", { title: t.name ?? t.taskId }, t.name ?? t.taskId)), /* @__PURE__ */ react.default.createElement("div", { className: "ax-worker-meta" }, /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption ax-mono" }, resolveTaskModelOrExecutor(t)), /* @__PURE__ */ react.default.createElement("span", { "data-tone": STATUS_TONE[displayStatus(t)] ?? "muted" }, STATUS_LABEL[displayStatus(t)] ?? displayStatus(t))), t.statusReason && NEEDS_ATTENTION.has(t.status) ? /* @__PURE__ */ react.default.createElement("span", {
+		className: "ax-caption ax-mission-reason",
+		title: t.statusReason
+	}, t.statusReason) : null)));
+}
+/**
+* Stop every worker of one mission that the command plane still reports as stoppable. The fence names the
+* exact attempt. A state version is the head of the whole journal, so the first stop would void the rest.
+*/
+async function stopRunningTasks(tasks) {
+	const surface = await commandApi.surface();
+	if (!surface.available) {
+		showToast("bad", `Stop failed: ${surface.reason ?? "command plane unavailable"}`);
+		return;
+	}
+	const stoppable = surface.stoppable.filter((item) => tasks.some((t) => t.taskId === item.taskId));
+	if (stoppable.length === 0) showToast("warn", "No worker is running; the checks finish on their own");
+	for (const item of stoppable) {
+		const res = await commandApi.send("worker.stop", {
+			taskId: item.taskId,
+			expectedFence: item.expectedFence
+		});
+		if (!res.body?.ok) showToast("bad", res.body?.reason ?? res.body?.error ?? "Stop failed");
+	}
+	orchestration.refresh();
+}
 /**
 * Compact header mission pill + popover (`conversation.session.header.actions`).
 * Keeps the Direct Chat composer clean by placing Leader & worker status in the top session header.
@@ -3573,19 +3898,6 @@ function HeaderMissionPill({ sessionId, openGraphTab, onOpenIde }) {
 	const doneTasks = tasks.filter((t) => t.status === "done");
 	const blockedTasks = tasks.filter((t) => t.status === "blocked" || t.status === "merge_conflict" || t.status === "failed");
 	const dotKind = runningTasks.length > 0 ? "ongoing" : blockedTasks.length > 0 ? "error" : "done";
-	const handleStopRunning = async () => {
-		const surface = await commandApi.surface();
-		if (!surface.available) return;
-		for (const item of surface.stoppable) if (tasks.some((t) => t.taskId === item.taskId)) {
-			const res = await commandApi.send("worker.stop", {
-				taskId: item.taskId,
-				expectedFence: item.expectedFence,
-				expectedStateVersion: item.expectedStateVersion
-			});
-			if (!res.body?.ok) showToast("bad", res.body?.reason ?? res.body?.error ?? "Stop failed");
-		}
-		orchestration.refresh();
-	};
 	return /* @__PURE__ */ react.default.createElement(react.default.Fragment, null, /* @__PURE__ */ react.default.createElement("button", {
 		ref: anchorRef,
 		type: "button",
@@ -3633,7 +3945,7 @@ function HeaderMissionPill({ sessionId, openGraphTab, onOpenIde }) {
 		label: "Stop",
 		size: "sm",
 		onClick: () => {
-			handleStopRunning();
+			stopRunningTasks(tasks);
 		}
 	}) : null)), /* @__PURE__ */ react.default.createElement("div", { className: "ax-pop-body" }, tasks.length > 0 ? /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-seg-bar",
@@ -3648,26 +3960,7 @@ function HeaderMissionPill({ sessionId, openGraphTab, onOpenIde }) {
 	}) : null, blockedTasks.length > 0 ? /* @__PURE__ */ react.default.createElement("span", {
 		"data-kind": "bad",
 		style: { width: `${blockedTasks.length / tasks.length * 100}%` }
-	}) : null) : null, /* @__PURE__ */ react.default.createElement("div", { style: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 4
-	} }, tasks.slice(0, 8).map((t) => /* @__PURE__ */ react.default.createElement("div", {
-		key: t.taskId,
-		className: "ax-dock-worker-row"
-	}, /* @__PURE__ */ react.default.createElement("div", { style: {
-		display: "inline-flex",
-		alignItems: "center",
-		gap: 7,
-		minWidth: 0
-	} }, /* @__PURE__ */ react.default.createElement("span", {
-		className: "ax-dot",
-		"data-kind": DOT_KIND[t.status] ?? "idle"
-	}), /* @__PURE__ */ react.default.createElement("span", { style: {
-		overflow: "hidden",
-		textOverflow: "ellipsis",
-		whiteSpace: "nowrap"
-	} }, t.name ?? t.taskId)), /* @__PURE__ */ react.default.createElement("div", { className: "ax-worker-meta" }, /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption ax-mono" }, resolveTaskModelOrExecutor(t)), /* @__PURE__ */ react.default.createElement("span", { "data-tone": STATUS_TONE[t.status] ?? "muted" }, STATUS_LABEL[t.status] ?? t.status))))))));
+	}) : null) : null, /* @__PURE__ */ react.default.createElement(MissionTaskRows, { tasks }))));
 }
 /**
 * Compact Mode & Preset switcher in Session header (`conversation.session.header.actions`).
@@ -3728,8 +4021,9 @@ function HeaderModeSwitcher({ sessionId, onNewSession, openGraphTab }) {
 	}) : null))));
 }
 /**
-* Ambient Plan Preview & Error strip (`conversation.input.dock`).
-* Historical/completed mission cards live in HeaderMissionPill so the Direct Chat composer stays clean.
+* Plan preview, dispatch error and mission progress above the composer (`conversation.input.dock`).
+* Only Swarm mode shows it: a swarm goal adds no chat message, so without the progress card the main
+* pane looked empty while workers ran. Direct chat keeps the header pill alone.
 */
 function ActiveMissionStrip({ sessionId, useSessions, useInput, inputActions, openGraphTab }) {
 	(0, react.useEffect)(() => {
@@ -3744,9 +4038,12 @@ function ActiveMissionStrip({ sessionId, useSessions, useInput, inputActions, op
 	const planned = sessionId ? state.planBySession[sessionId] ?? null : null;
 	const inlineError = sessionId ? state.inlineErrorBySession[sessionId] ?? null : null;
 	const submitting = Boolean(sessionId && state.submittingBySession[sessionId]);
+	const goals = useStoreValue(orchestration, (s) => s.data?.views?.board?.goals) ?? [];
+	const mission = sessionId ? goals.findLast((g) => g.sessionId === sessionId) ?? null : null;
+	const missionTasks = mission?.tasks ?? [];
 	const effectiveLeader = state.leaderModel ?? catalog.defaultModel ?? catalog.models[0]?.id ?? null;
 	if (!sessionId || !state.orchestrateBySession[sessionId]) return null;
-	if (!submitting && !planned && !inlineError) return null;
+	if (!submitting && !planned && !inlineError && missionTasks.length === 0) return null;
 	return /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-dock-wrap",
 		"data-axio-active-strip": "true"
@@ -3759,7 +4056,24 @@ function ActiveMissionStrip({ sessionId, useSessions, useInput, inputActions, op
 	}), /* @__PURE__ */ react.default.createElement("span", { className: "ax-dock-title-text" }, state.targetApp && state.targetApp !== "native" ? `Starting ${EX_SHORT_NAME[state.targetApp] ?? state.targetApp} CLI…` : `Decomposing DAG & starting Swarm (${shortModelName(effectiveLeader)})…`)), /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption" }, state.targetApp && state.targetApp !== "native" ? "Dispatching" : "Planning")), /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-progress-bar",
 		"aria-hidden": "true"
-	}, /* @__PURE__ */ react.default.createElement("span", null))) : null, planned?.parts?.length ? /* @__PURE__ */ react.default.createElement("div", {
+	}, /* @__PURE__ */ react.default.createElement("span", null))) : null, missionTasks.length > 0 && !submitting && !planned ? /* @__PURE__ */ react.default.createElement("section", {
+		className: "ax-dock-card",
+		"data-axio-mission-card": "true",
+		"aria-label": "Mission progress"
+	}, /* @__PURE__ */ react.default.createElement("div", { className: "ax-dock-head" }, /* @__PURE__ */ react.default.createElement("div", { className: "ax-dock-title" }, /* @__PURE__ */ react.default.createElement("span", {
+		className: "ax-dock-title-text",
+		title: mission?.text
+	}, mission?.text ?? mission?.goalId)), /* @__PURE__ */ react.default.createElement("div", { className: "ax-dock-actions" }, /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption" }, `${missionTasks.filter((t) => t.status === "done").length}/${missionTasks.length} done`), missionTasks.some((t) => t.status === "running") ? /* @__PURE__ */ react.default.createElement(AxButton, {
+		label: "Stop",
+		size: "sm",
+		onClick: () => {
+			stopRunningTasks(missionTasks);
+		}
+	}) : null, /* @__PURE__ */ react.default.createElement(AxButton, {
+		label: "Inspector",
+		size: "sm",
+		onClick: () => openGraphTab?.(sessionId)
+	}))), /* @__PURE__ */ react.default.createElement(MissionTaskRows, { tasks: missionTasks })) : null, planned?.parts?.length ? /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-dock-card",
 		"data-axio-plan-card": "true"
 	}, /* @__PURE__ */ react.default.createElement("div", { className: "ax-dock-head" }, /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption" }, `DAG Preview (${planned.parts.length} steps · ${shortModelName(planned.plannerModel)}) — press Enter or ↑ in chat to run`), /* @__PURE__ */ react.default.createElement("div", { className: "ax-dock-actions" }, /* @__PURE__ */ react.default.createElement(AxButton, {
@@ -3784,8 +4098,8 @@ function ActiveMissionStrip({ sessionId, useSessions, useInput, inputActions, op
 		variant: "ghost",
 		onClick: () => sessionId && setSessionPlan(sessionId, null)
 	}))), /* @__PURE__ */ react.default.createElement("div", { className: "ax-dock-workers" }, planned.parts.map((p, idx) => {
-		const targetHint = p.writes?.length ? p.writes.slice(0, 2).join(", ") : null;
-		const depHint = p.dependencies?.length ? `after ${p.dependencies.join(", ")}` : null;
+		const targetHint = p.spec?.writes?.length ? p.spec.writes.slice(0, 2).map((w) => w.path).join(", ") : null;
+		const depHint = p.dependsOn?.length ? `after ${p.dependsOn.join(", ")}` : null;
 		return /* @__PURE__ */ react.default.createElement("div", {
 			key: p.name ?? idx,
 			className: "ax-dock-worker-row"
@@ -3806,10 +4120,14 @@ function ActiveMissionStrip({ sessionId, useSessions, useInput, inputActions, op
 				textOverflow: "ellipsis",
 				whiteSpace: "nowrap"
 			}
-		}, [targetHint, depHint].filter(Boolean).join(" · ")) : null), /* @__PURE__ */ react.default.createElement("span", {
-			className: "ax-pill",
-			style: { flex: "0 0 auto" }
-		}, p.model ? shortModelName(p.model) : p.executor === "axio-dispatcher" ? shortModelName(effectiveLeader) : EX_SHORT_NAME[p.executor ?? ""] ?? (p.executor || "Auto")));
+		}, [targetHint, depHint].filter(Boolean).join(" · ")) : null), /* @__PURE__ */ react.default.createElement(PlanPartAssignment, {
+			part: p,
+			listId: `axio-dock-models-${idx}`,
+			targetApp: state.targetApp,
+			catalog,
+			disabled: submitting,
+			onAssign: (next) => assignSessionPlanPart(sessionId, idx, next)
+		}));
 	}))) : null, inlineError ? /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-dock-card",
 		"data-axio-inline-error": "true"
@@ -17091,7 +17409,7 @@ var $o = {
 const NODE_WIDTH = 232;
 const NODE_HEIGHT = 96;
 const FIT_VIEW_OPTIONS = {
-	padding: .28,
+	padding: "6%",
 	maxZoom: 1
 };
 const DEFAULT_EDGE_OPTIONS = { markerEnd: {
@@ -17273,6 +17591,13 @@ function buildMissionFlowGraph({ goal, exchanges, direction, layers }) {
 	const allDone = tasks.length > 0 && tasks.every((t) => t.status === "done");
 	const anyRunning = tasks.some((t) => t.status === "running" || t.status === "verifying");
 	const anyBad = tasks.some((t) => t.status === "failed" || t.status === "blocked" || t.status === "merge_conflict");
+	const gatePending = tasks.some((t) => [
+		"accepted",
+		"running",
+		"verifying",
+		"recovering",
+		"interrupted"
+	].includes(t.status));
 	const nodes = [{
 		id: leaderId,
 		type: "leader",
@@ -17305,8 +17630,8 @@ function buildMissionFlowGraph({ goal, exchanges, direction, layers }) {
 			kind: "task",
 			title: t.name ?? t.title ?? t.taskId,
 			subtitle: resolveTaskModelOrExecutor(t),
-			status: t.status ?? AXIO_CONSTANTS.UNKNOWN,
-			tone: STATUS_TONE[t.status] ?? "muted",
+			status: displayStatus(t) ?? AXIO_CONSTANTS.UNKNOWN,
+			tone: STATUS_TONE[displayStatus(t)] ?? "muted",
 			meta: t.workspace?.branch ?? t.statusReason ?? (t.dispatcher?.turns != null ? `${t.dispatcher.turns} turns` : null),
 			task: t,
 			goal,
@@ -17326,9 +17651,9 @@ function buildMissionFlowGraph({ goal, exchanges, direction, layers }) {
 			id: gateId,
 			kind: "gate",
 			title: "Verify & Merge Gate",
-			subtitle: goal.verdict ? VERDICT_LABEL[goal.verdict] ?? goal.verdict : `${verifiedCount}/${tasks.length} verified`,
-			status: goal.verdict === "verified" ? "done" : goal.verdict ? "failed" : anyRunning ? "verifying" : "accepted",
-			tone: goal.verdict ? VERDICT_TONE[goal.verdict] ?? "muted" : allDone ? "ok" : "muted",
+			subtitle: gatePending ? `${verifiedCount}/${tasks.length} verified` : goal.verdict ? VERDICT_LABEL[goal.verdict] ?? goal.verdict : `${verifiedCount}/${tasks.length} verified`,
+			status: gatePending ? "verifying" : goal.verdict === "verified" ? "done" : goal.verdict ? "failed" : anyRunning ? "verifying" : "accepted",
+			tone: gatePending ? "accent" : goal.verdict ? VERDICT_TONE[goal.verdict] ?? "muted" : allDone ? "ok" : "muted",
 			meta: goal.projectDir ? goal.projectDir.split(/[/\\]/).filter(Boolean).pop() : "workspace",
 			goal,
 			direction,
@@ -17504,8 +17829,7 @@ function FlowViewportSync({ trigger, wrapRef }) {
 				if (!el || el.clientWidth < 40 || el.clientHeight < 40) return;
 				try {
 					fitView({
-						padding: .24,
-						maxZoom: 1,
+						...FIT_VIEW_OPTIONS,
 						duration: 120
 					});
 				} catch {}
@@ -17658,7 +17982,7 @@ function SwarmBoardPane({ goalId, exchanges, filterTaskId = null, onPosted }) {
 		if (!goalId || !bodyText.trim() || posting) return;
 		setPosting(true);
 		try {
-			if ((await fetch("/axio-bridge/swarm/message", {
+			const res = await fetch("/axio-bridge/swarm/message", {
 				method: "POST",
 				cache: "no-store",
 				credentials: "same-origin",
@@ -17671,10 +17995,13 @@ function SwarmBoardPane({ goalId, exchanges, filterTaskId = null, onPosted }) {
 					topic,
 					body: bodyText.trim()
 				})
-			})).ok) {
+			});
+			if (res.ok) {
 				setBodyText("");
 				onPosted?.();
-			}
+			} else showToast("bad", (await res.json().catch(() => null))?.error ?? `Message not sent (HTTP ${res.status})`);
+		} catch (error) {
+			showToast("bad", `Message not sent: ${error instanceof Error ? error.message : String(error)}`);
 		} finally {
 			setPosting(false);
 		}
@@ -17722,6 +18049,7 @@ function SwarmBoardPane({ goalId, exchanges, filterTaskId = null, onPosted }) {
 		borderTop: `1px solid ${AXIO_CONSTANTS.BORDER}`,
 		flex: "0 0 auto"
 	} }, /* @__PURE__ */ react.default.createElement("select", {
+		"aria-label": "Message topic",
 		value: topic,
 		onChange: (e) => setTopic(e.target.value),
 		style: {
@@ -17734,6 +18062,7 @@ function SwarmBoardPane({ goalId, exchanges, filterTaskId = null, onPosted }) {
 		}
 	}, /* @__PURE__ */ react.default.createElement("option", { value: "contract" }, "contract"), /* @__PURE__ */ react.default.createElement("option", { value: "handoff" }, "handoff"), /* @__PURE__ */ react.default.createElement("option", { value: "blocker" }, "blocker")), /* @__PURE__ */ react.default.createElement("input", {
 		type: "text",
+		"aria-label": "Message swarm workers",
 		placeholder: "Message swarm workers…",
 		value: bodyText,
 		onChange: (e) => setBodyText(e.target.value),
@@ -17764,36 +18093,54 @@ function SwarmBoardPane({ goalId, exchanges, filterTaskId = null, onPosted }) {
 		}
 	})) : null);
 }
+const MERGEABLE_STATUS = new Set(["done", "merge_conflict"]);
+const ACTIVE_STATUS = new Set([
+	"accepted",
+	"running",
+	"verifying",
+	"recovering",
+	"interrupted"
+]);
 function WorktreesPane({ goal, commands, onCommand, busy }) {
 	const tasks = goal?.tasks ?? [];
 	const [selectedTaskId, setSelectedTaskId] = (0, react.useState)(() => tasks[0]?.taskId ?? null);
 	const [diffBody, setDiffBody] = (0, react.useState)(null);
 	const targetId = tasks.some((t) => t.taskId === selectedTaskId) ? selectedTaskId : tasks[0]?.taskId ?? null;
+	const targetStatus = tasks.find((t) => t.taskId === targetId)?.status;
 	(0, react.useEffect)(() => {
 		if (!targetId || typeof fetch !== "function") {
 			setDiffBody(null);
 			return;
 		}
 		let cancelled = false;
+		setDiffBody(null);
 		fetch(`/axio-bridge/tasks/${encodeURIComponent(targetId)}/diff`, {
 			cache: "no-store",
 			credentials: "same-origin"
 		}).then((r) => r.json().catch(() => null)).then((b) => {
-			if (!cancelled) setDiffBody(b);
-		}).catch(() => {
-			if (!cancelled) setDiffBody(null);
+			if (!cancelled) setDiffBody(b ?? {
+				ok: false,
+				error: "the server sent no readable answer"
+			});
+		}).catch((error) => {
+			if (!cancelled) setDiffBody({
+				ok: false,
+				error: String(error)
+			});
 		});
 		return () => {
 			cancelled = true;
 		};
-	}, [targetId]);
+	}, [targetId, targetStatus]);
 	if (tasks.length === 0) return /* @__PURE__ */ react.default.createElement(EmptyState, {
 		what: "No worktrees yet",
 		hint: "Dispatch an Orchestrate run to inspect isolated git worktree diffs and merge cleanly."
 	});
 	const activeTask = tasks.find((t) => t.taskId === targetId) ?? tasks[0];
 	const fence = Math.max(1, Number(activeTask?.attempts?.count ?? 1));
-	const canMerge = commands.has("task.merge") && Boolean(activeTask?.workspace?.branch) && activeTask?.merge?.status !== "merged";
+	const hasWorktree = Boolean(activeTask?.workspace?.branch) && activeTask?.workspace?.status !== "released" && activeTask?.merge?.status !== "merged";
+	const canMerge = hasWorktree && commands.has("task.merge") && MERGEABLE_STATUS.has(activeTask?.status ?? "");
+	const canDiscard = hasWorktree && !ACTIVE_STATUS.has(activeTask?.status ?? "");
 	return /* @__PURE__ */ react.default.createElement("div", { style: {
 		display: "flex",
 		flexDirection: "column",
@@ -17815,7 +18162,7 @@ function WorktreesPane({ goal, commands, onCommand, busy }) {
 	} }, /* @__PURE__ */ react.default.createElement("span", { style: {
 		fontWeight: 500,
 		fontSize: 12
-	} }, t.name ?? t.taskId), /* @__PURE__ */ react.default.createElement(StatusChip, { status: t.status })), /* @__PURE__ */ react.default.createElement("div", { className: "ax-caption ax-mono" }, t.workspace?.branch ?? "Shared workspace (no branch)"))), activeTask ? /* @__PURE__ */ react.default.createElement("div", { style: {
+	} }, t.name ?? t.taskId), /* @__PURE__ */ react.default.createElement(StatusChip, { status: displayStatus(t) })), /* @__PURE__ */ react.default.createElement("div", { className: "ax-caption ax-mono" }, t.workspace?.branch ?? "Shared workspace (no branch)"))), activeTask ? /* @__PURE__ */ react.default.createElement("div", { style: {
 		display: "flex",
 		flexDirection: "column",
 		gap: 8,
@@ -17833,7 +18180,7 @@ function WorktreesPane({ goal, commands, onCommand, busy }) {
 		display: "inline-flex",
 		alignItems: "center",
 		gap: 6
-	} }, canMerge ? /* @__PURE__ */ react.default.createElement(react.default.Fragment, null, /* @__PURE__ */ react.default.createElement(AxButton, {
+	} }, canMerge ? /* @__PURE__ */ react.default.createElement(AxButton, {
 		label: "Merge",
 		size: "sm",
 		variant: "primary",
@@ -17842,21 +18189,25 @@ function WorktreesPane({ goal, commands, onCommand, busy }) {
 			taskId: activeTask.taskId,
 			expectedFence: fence
 		})
-	}), /* @__PURE__ */ react.default.createElement(AxButton, {
+	}) : null, canDiscard ? /* @__PURE__ */ react.default.createElement(AxButton, {
 		label: "Discard",
 		size: "sm",
 		variant: "ghost",
 		disabled: busy,
 		onClick: () => {
-			fetch(`/axio-bridge/tasks/${encodeURIComponent(activeTask.taskId)}/discard`, {
-				method: "POST",
-				cache: "no-store",
-				credentials: "same-origin",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ reason: "discarded from worktree tab" })
-			}).then(() => onCommand("adapter.describe", {}));
+			discardTaskWorktree(activeTask.taskId, activeTask.workspace?.branch);
 		}
-	})) : null)), /* @__PURE__ */ react.default.createElement(UnifiedDiffView, { patch: diffBody?.patch })) : null);
+	}) : null)), activeTask.merge?.status === "merged" ? /* @__PURE__ */ react.default.createElement("div", {
+		className: "ax-caption",
+		"data-tone": "ok"
+	}, `Merged into ${activeTask.merge.targetBranch ?? "the base branch"}`) : null, diffBody === null ? /* @__PURE__ */ react.default.createElement("div", {
+		className: "ax-caption",
+		role: "status"
+	}, "Loading diff…") : diffBody.ok === false ? /* @__PURE__ */ react.default.createElement("div", {
+		className: "ax-caption",
+		role: "alert",
+		"data-tone": "bad"
+	}, `Diff unavailable: ${diffBody.error ?? "unknown error"}`) : /* @__PURE__ */ react.default.createElement(UnifiedDiffView, { patch: diffBody.patch })) : null);
 }
 function TaskWorktreeSection({ task, replaySeq, commands, onCommand, busy }) {
 	const [diffState, setDiffState] = (0, react.useState)(null);
@@ -17900,7 +18251,9 @@ function TaskWorktreeSection({ task, replaySeq, commands, onCommand, busy }) {
 	const diffBody = diffState?.body ?? null;
 	const checkpoints = Array.isArray(checkpointsState?.body?.checkpoints) ? checkpointsState.body.checkpoints : task.checkpoints ?? [];
 	const fence = Math.max(1, Number(task.attempts?.count ?? 1));
-	const canMerge = commands.has("task.merge") && Boolean(ws?.branch || diffBody?.branch) && replaySeq == null && merge?.status !== "merged";
+	const hasWorktree = Boolean(ws?.branch || diffBody?.branch) && ws?.status !== "released" && replaySeq == null && merge?.status !== "merged";
+	const canMerge = hasWorktree && commands.has("task.merge") && MERGEABLE_STATUS.has(task.status);
+	const canDiscard = hasWorktree && !ACTIVE_STATUS.has(task.status);
 	const canRollback = commands.has("task.rollback") && replaySeq == null;
 	return /* @__PURE__ */ react.default.createElement("div", {
 		style: {
@@ -17916,11 +18269,11 @@ function TaskWorktreeSection({ task, replaySeq, commands, onCommand, busy }) {
 		key: "Merge",
 		tone: merge.status === "merged" ? "ok" : merge.status === "merge_conflict" ? "bad" : void 0,
 		value: merge.status ?? "pending"
-	} : null] }), canMerge ? /* @__PURE__ */ react.default.createElement("div", { style: {
+	} : null] }), canMerge || canDiscard ? /* @__PURE__ */ react.default.createElement("div", { style: {
 		display: "inline-flex",
 		alignItems: "center",
 		gap: 6
-	} }, /* @__PURE__ */ react.default.createElement(AxButton, {
+	} }, canMerge ? /* @__PURE__ */ react.default.createElement(AxButton, {
 		label: "Merge to base",
 		variant: "primary",
 		size: "sm",
@@ -17930,22 +18283,16 @@ function TaskWorktreeSection({ task, replaySeq, commands, onCommand, busy }) {
 			expectedFence: fence
 		}),
 		attributes: { "data-axio-task-cmd": `${taskId}:task.merge` }
-	}), /* @__PURE__ */ react.default.createElement(AxButton, {
+	}) : null, canDiscard ? /* @__PURE__ */ react.default.createElement(AxButton, {
 		label: "Discard",
 		variant: "ghost",
 		size: "sm",
 		disabled: busy,
 		onClick: () => {
-			fetch(`/axio-bridge/tasks/${encodeURIComponent(taskId)}/discard`, {
-				method: "POST",
-				cache: "no-store",
-				credentials: "same-origin",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ reason: "discarded from inspector" })
-			}).then(() => onCommand?.("adapter.describe", {}));
+			discardTaskWorktree(taskId, ws?.branch ?? diffBody?.branch);
 		},
 		attributes: { "data-axio-task-cmd": `${taskId}:task.discard` }
-	})) : null, diffBody?.ok ? /* @__PURE__ */ react.default.createElement(UnifiedDiffView, { patch: diffBody.patch }) : null, checkpoints.length > 0 ? /* @__PURE__ */ react.default.createElement("div", { style: {
+	}) : null) : null, diffBody?.ok ? /* @__PURE__ */ react.default.createElement(UnifiedDiffView, { patch: diffBody.patch }) : null, checkpoints.length > 0 ? /* @__PURE__ */ react.default.createElement("div", { style: {
 		display: "flex",
 		flexDirection: "column",
 		gap: 4
@@ -17988,7 +18335,7 @@ function NodeInspectorPane({ node, goal, exchanges, replaySeq, commands, stoppab
 		minWidth: 0
 	} }, /* @__PURE__ */ react.default.createElement("span", {
 		className: "ax-dot",
-		"data-kind": DOT_KIND[node.status] ?? "idle"
+		"data-kind": DOT_KIND[task ? displayStatus(task) : node.status] ?? "idle"
 	}), /* @__PURE__ */ react.default.createElement("span", { style: {
 		fontWeight: 500,
 		overflow: "hidden",
@@ -18011,7 +18358,7 @@ function NodeInspectorPane({ node, goal, exchanges, replaySeq, commands, stoppab
 	}, task ? /* @__PURE__ */ react.default.createElement(react.default.Fragment, null, /* @__PURE__ */ react.default.createElement(KeyVal, { rows: [
 		{
 			key: "Status",
-			value: /* @__PURE__ */ react.default.createElement(StatusChip, { status: task.status })
+			value: /* @__PURE__ */ react.default.createElement(StatusChip, { status: displayStatus(task) })
 		},
 		{
 			key: "Model / Executor",
@@ -18033,7 +18380,7 @@ function NodeInspectorPane({ node, goal, exchanges, replaySeq, commands, stoppab
 		} : null
 	] }), task.statusReason ? /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-caption",
-		"data-tone": task.status === "failed" || task.status === "blocked" || task.status === "merge_conflict" ? "bad" : void 0,
+		"data-tone": displayStatus(task) === "failed" || displayStatus(task) === "blocked" || displayStatus(task) === "merge_conflict" ? "bad" : void 0,
 		style: {
 			padding: "6px 8px",
 			borderRadius: 8,
@@ -18046,8 +18393,7 @@ function NodeInspectorPane({ node, goal, exchanges, replaySeq, commands, stoppab
 		disabled: busy,
 		onClick: () => onCommand("worker.stop", {
 			taskId: task.taskId,
-			expectedFence: stopInfo.expectedFence,
-			expectedStateVersion: stopInfo.expectedStateVersion
+			expectedFence: stopInfo.expectedFence
 		})
 	})) : null, /* @__PURE__ */ react.default.createElement(TaskWorktreeSection, {
 		task,
@@ -18293,7 +18639,8 @@ function RightSidebarGraphTab({ sessionId, useSessions }) {
 	const runCommand = (0, react.useCallback)(async (cmd, payload) => {
 		setBusy(true);
 		try {
-			await commandApi.send(cmd, payload);
+			const res = await commandApi.send(cmd, payload);
+			if (res.body?.ok !== true || res.status >= 400) showToast("bad", res.body?.reason ?? res.body?.error ?? `Command failed (HTTP ${res.status})`);
 			await orchestration.refresh();
 		} finally {
 			setBusy(false);
@@ -18662,7 +19009,7 @@ const UnifiedSidebar = (0, react.memo)(function UnifiedSidebar({ connectionOk, w
 					minWidth: 0
 				} }, /* @__PURE__ */ react.default.createElement("span", {
 					className: "ax-dot",
-					"data-kind": DOT_KIND[t.status] ?? "idle"
+					"data-kind": DOT_KIND[displayStatus(t)] ?? "idle"
 				}), /* @__PURE__ */ react.default.createElement("span", { style: {
 					overflow: "hidden",
 					textOverflow: "ellipsis",
@@ -18924,7 +19271,7 @@ function computeElapsedLabel(goal, tasks) {
 	if (sec < 60) return `Worked for ${sec}s`;
 	return `Worked for ${Math.floor(sec / 60)}m ${sec % 60}s${tasks.length > 0 ? ` · ${tasks.filter((t) => t.status === "done").length}/${tasks.length} tasks` : ""}`;
 }
-const CoordinatorPane = (0, react.memo)(function CoordinatorPane({ currentGoal, tasks, activeCount, blockedCount, effectiveLeader, catalog, workerPool, workspaceMode, targetApp, fullAccessEnabled, draft, planning, submitting, planned, inlineError, setDraft, onSelectTask, onNewMission, onPlan, onDispatch, onClearPlan, onOpenSandbox, onCycleWorkspaceMode, onChangeLeader, onChangePool, onChangeTargetApp }) {
+const CoordinatorPane = (0, react.memo)(function CoordinatorPane({ currentGoal, tasks, activeCount, blockedCount, effectiveLeader, catalog, workerPool, workspaceMode, targetApp, fullAccessEnabled, draft, planning, submitting, planned, inlineError, setDraft, onSelectTask, onNewMission, onPlan, onDispatch, onClearPlan, onAssignPart, onOpenSandbox, onCycleWorkspaceMode, onChangeLeader, onChangePool, onChangeTargetApp }) {
 	const [expandedWorkers, setExpandedWorkers] = (0, react.useState)({});
 	const byoaAgents = catalog.byoaAgents ?? [];
 	const targetOptions = [{
@@ -18964,7 +19311,7 @@ const CoordinatorPane = (0, react.memo)(function CoordinatorPane({ currentGoal, 
 		gap: 6,
 		flex: "0 0 auto"
 	} }, targetApp !== "native" ? /* @__PURE__ */ react.default.createElement("span", {
-		className: "ax-badge",
+		className: "ax-pill",
 		"data-tone": "accent"
 	}, EX_SHORT_NAME[targetApp] ?? targetApp) : null, /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption ax-mono" }, shortModelName(currentGoal?.plannerModel ?? effectiveLeader)))), /* @__PURE__ */ react.default.createElement("div", { className: "ax-orca-thread" }, /* @__PURE__ */ react.default.createElement("div", { className: "ax-orca-thread-inner" }, !currentGoal ? /* @__PURE__ */ react.default.createElement("div", { className: "ax-empty" }, /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-orca-brand-badge",
@@ -19078,7 +19425,14 @@ const CoordinatorPane = (0, react.memo)(function CoordinatorPane({ currentGoal, 
 	}))), /* @__PURE__ */ react.default.createElement("div", { className: "ax-orca-update-body" }, planned.parts.map((p, idx) => /* @__PURE__ */ react.default.createElement("div", {
 		key: p.name ?? idx,
 		className: "ax-orca-file-line"
-	}, /* @__PURE__ */ react.default.createElement("span", null, `${idx + 1}. ${p.title ?? p.name}`), /* @__PURE__ */ react.default.createElement("span", { className: "ax-mono" }, p.model ? shortModelName(p.model) : p.executor ?? "Auto"))))) : null, inlineError ? /* @__PURE__ */ react.default.createElement("div", {
+	}, /* @__PURE__ */ react.default.createElement("span", null, `${idx + 1}. ${p.title ?? p.name}`), /* @__PURE__ */ react.default.createElement(PlanPartAssignment, {
+		part: p,
+		listId: `axio-studio-models-${idx}`,
+		targetApp,
+		catalog,
+		disabled: submitting,
+		onAssign: (next) => onAssignPart(idx, next)
+	}))))) : null, inlineError ? /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-caption",
 		"data-tone": "bad",
 		style: {
@@ -19153,6 +19507,7 @@ const WorkerSplitPane = (0, react.memo)(function WorkerSplitPane({ task, goal, e
 	const stopInfo = stoppable.find((s) => s.taskId === task.taskId);
 	const canStop = Boolean(commands.has("worker.stop") && task.status === "running" && stopInfo);
 	const taskFiles = task.artifact?.files ?? [];
+	const taskTokens = task.usage?.usedTokens ?? task.dispatcher?.usedTokens ?? null;
 	const taskSwarm = (0, react.useMemo)(() => exchanges.filter((ex) => ex.taskId === task.taskId || ex.to === task.name || ex.from === task.name).slice(-8), [
 		exchanges,
 		task.taskId,
@@ -19211,8 +19566,7 @@ const WorkerSplitPane = (0, react.memo)(function WorkerSplitPane({ task, goal, e
 		disabled: busy,
 		onClick: () => onCommand("worker.stop", {
 			taskId: task.taskId,
-			expectedFence: stopInfo.expectedFence,
-			expectedStateVersion: stopInfo.expectedStateVersion
+			expectedFence: stopInfo.expectedFence
 		})
 	}) : null, headerActions ?? null)), /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-orca-thread",
@@ -19244,7 +19598,7 @@ const WorkerSplitPane = (0, react.memo)(function WorkerSplitPane({ task, goal, e
 			whiteSpace: "nowrap",
 			flex: "0 0 auto"
 		}
-	}, `${task.attempts?.count ?? 0}/${task.attempts?.max ?? "?"}`)), /* @__PURE__ */ react.default.createElement("div", { className: "ax-orca-worked-row" }, /* @__PURE__ */ react.default.createElement("span", null, `${STATUS_LABEL[task.status] ?? task.status} · verify ${task.verify?.passed === true ? "PASS" : task.verify?.passed === false ? "FAIL" : "pending"}`), task.dispatcher?.usedTokens ? /* @__PURE__ */ react.default.createElement("span", { className: "ax-mono" }, `· ${task.dispatcher.usedTokens.toLocaleString()} tok`) : null), task.statusReason ? /* @__PURE__ */ react.default.createElement("div", {
+	}, `${task.attempts?.count ?? 0}/${task.attempts?.max ?? "?"}`)), /* @__PURE__ */ react.default.createElement("div", { className: "ax-orca-worked-row" }, /* @__PURE__ */ react.default.createElement("span", null, `${STATUS_LABEL[task.status] ?? task.status} · verify ${task.verify?.passed === true ? "PASS" : task.verify?.passed === false ? "FAIL" : "pending"}`), taskTokens ? /* @__PURE__ */ react.default.createElement("span", { className: "ax-mono" }, `· ${taskTokens.toLocaleString()} tok`) : null), task.statusReason ? /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-caption",
 		"data-tone": task.status === "failed" || task.status === "blocked" || task.status === "merge_conflict" ? "bad" : void 0,
 		style: {
@@ -19546,7 +19900,7 @@ function OrcaWorkspaceIde({ openProjectChat, openRightTab }) {
 			Array.from(document.querySelectorAll("button")).find((b) => !b.hasAttribute("data-axio-settings-btn") && (b.textContent ?? "").trim() === "Settings")?.click();
 		}, 60);
 	}, [openProjectChat, activeWorkspace]);
-	const totalTokensUsed = (0, react.useMemo)(() => tasks.reduce((sum, t) => sum + (Number(t.dispatcher?.usedTokens) || 0), 0), [tasks]);
+	const totalTokensUsed = (0, react.useMemo)(() => tasks.reduce((sum, t) => sum + (Number(t.usage?.usedTokens ?? t.dispatcher?.usedTokens) || 0), 0), [tasks]);
 	const activeCount = (0, react.useMemo)(() => tasks.filter((t) => t.status === "running" || t.status === "verifying").length, [tasks]);
 	const blockedCount = (0, react.useMemo)(() => tasks.filter((t) => t.status === "blocked" || t.status === "failed" || t.status === "merge_conflict").length, [tasks]);
 	const wsLabel = activeWorkspace?.title ?? activeWorkspace?.name ?? "Axioren";
@@ -19706,6 +20060,7 @@ function OrcaWorkspaceIde({ openProjectChat, openRightTab }) {
 			handleDispatch();
 		},
 		onClearPlan: () => setSessionPlan(studioSessionId, null),
+		onAssignPart: (index, next) => assignSessionPlanPart(studioSessionId, index, next),
 		onOpenSandbox: () => setSandboxOpen(true),
 		onCycleWorkspaceMode: () => {
 			const order = [
@@ -20102,7 +20457,10 @@ const __v4 = {
 	ProvidersPopoverBody,
 	RadialQuickMenu,
 	sessionModeStore,
-	setSessionOrchestrate
+	setSessionOrchestrate,
+	orchestration,
+	dispatchGoalFromSession,
+	discardTaskWorktree
 };
 const inject = ["slots", "layout"];
 function AxSidebarMark() {
@@ -20249,7 +20607,7 @@ function AxWorkspacePanelIcon({ size }) {
 * components over the session-mode and orchestration stores; the latest
 * Orchestrate-ON session carries the mission strip.
 */
-function OrchestrateWorkspacePanel({ useSessions, openGraphTab }) {
+function OrchestrateWorkspacePanel({ useSessions, openGraphTab, onNewSession, onOpenSession }) {
 	(0, react.useEffect)(() => {
 		ensureAxioStyles();
 		orchestration.start();
@@ -20261,6 +20619,7 @@ function OrchestrateWorkspacePanel({ useSessions, openGraphTab }) {
 	const sessionId = onSessions.at(-1) ?? null;
 	const missionActive = sessionId !== null && Boolean(mode.submittingBySession[sessionId] || (mode.planBySession[sessionId]?.parts?.length ?? 0) > 0 || mode.inlineErrorBySession[sessionId]);
 	const summary = snapshot.data?.views?.board?.summary;
+	const recentGoals = (snapshot.data?.views?.board?.goals ?? []).slice(-8).reverse();
 	const status = snapshot.error ? "engines disconnected" : !snapshot.ok ? "connecting to engines…" : `${summary?.active ?? 0} active · ${summary?.tasks ?? 0} tasks total`;
 	return /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-orchestrate-panel",
@@ -20270,6 +20629,11 @@ function OrchestrateWorkspacePanel({ useSessions, openGraphTab }) {
 		className: "ax-orchestrate-glyph",
 		"aria-hidden": "true"
 	}, /* @__PURE__ */ react.default.createElement(OrchestrateIcon, { size: 18 })), /* @__PURE__ */ react.default.createElement("div", { className: "ax-orchestrate-headtext" }, /* @__PURE__ */ react.default.createElement("h2", { className: "ax-orchestrate-title" }, "AXIOREN Orchestrate"), /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption" }, status)), /* @__PURE__ */ react.default.createElement(AxButton, {
+		label: "New session",
+		size: "sm",
+		variant: "primary",
+		onClick: () => onNewSession?.()
+	}), /* @__PURE__ */ react.default.createElement(AxButton, {
 		label: "Open Inspector",
 		size: "sm",
 		onClick: () => openGraphTab?.(sessionId ?? void 0)
@@ -20277,7 +20641,39 @@ function OrchestrateWorkspacePanel({ useSessions, openGraphTab }) {
 		sessionId,
 		useSessions,
 		openGraphTab
-	}) : /* @__PURE__ */ react.default.createElement("div", { className: "ax-empty" }, /* @__PURE__ */ react.default.createElement("h3", null, "No active mission"), /* @__PURE__ */ react.default.createElement("p", null, onSessions.length > 0 ? "Orchestrate is on for the latest session — describe what to orchestrate in the composer and press Enter to dispatch." : "Turn on Orchestrate in the composer (Direct | Swarm switcher), then describe a goal to run it across models and isolated worktrees.")), /* @__PURE__ */ react.default.createElement("div", { className: "ax-orchestrate-hint" }, /* @__PURE__ */ react.default.createElement(OrchestratePlaceholder, { sessionId: sessionId ?? void 0 }))));
+	}) : recentGoals.length > 0 ? null : /* @__PURE__ */ react.default.createElement("div", { className: "ax-empty" }, /* @__PURE__ */ react.default.createElement("h3", null, "No active mission"), /* @__PURE__ */ react.default.createElement("p", null, onSessions.length > 0 ? "Orchestrate is on for the latest session — describe what to orchestrate in the composer and press Enter to dispatch." : "Turn on Orchestrate in the composer (Direct | Swarm switcher), then describe a goal to run it across models and isolated worktrees.")), recentGoals.length > 0 ? /* @__PURE__ */ react.default.createElement("section", {
+		"aria-label": "Recent missions",
+		className: "ax-orchestrate-recent"
+	}, /* @__PURE__ */ react.default.createElement("h3", { className: "ax-caption" }, "Recent missions"), recentGoals.map((goal) => {
+		const tasks = goal.tasks ?? [];
+		const done = tasks.filter((t) => t.status === "done").length;
+		const lead = tasks.find((t) => t.status === "running" || t.status === "verifying") ?? tasks.find((t) => t.status !== "done") ?? tasks[0];
+		const { sessionId: missionSession } = goal;
+		return /* @__PURE__ */ react.default.createElement("button", {
+			key: goal.goalId,
+			type: "button",
+			className: "ax-dock-worker-row",
+			disabled: !missionSession,
+			title: missionSession ? "Open this mission in its session" : "This mission was not started from a session",
+			onClick: () => {
+				if (missionSession) onOpenSession?.(missionSession);
+			}
+		}, /* @__PURE__ */ react.default.createElement("span", { className: "ax-orchestrate-recent-title" }, /* @__PURE__ */ react.default.createElement("span", {
+			className: "ax-dot",
+			"data-kind": DOT_KIND[lead?.status ?? ""] ?? "idle",
+			"aria-hidden": "true"
+		}), /* @__PURE__ */ react.default.createElement("span", null, goal.text ?? goal.goalId)), /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption" }, `${done}/${tasks.length} done`));
+	})) : null));
+}
+/** The conversation the shell has open or will restore at boot: ui-workspace persists its selection here. */
+function selectedSessionId() {
+	if (typeof localStorage === "undefined") return null;
+	try {
+		const saved = JSON.parse(localStorage.getItem("dsh.sessions.current") ?? "null");
+		return typeof saved?.sessionId === "string" ? saved.sessionId : null;
+	} catch {
+		return null;
+	}
 }
 function apply(ctx) {
 	ensureAxioStyles();
@@ -20301,6 +20697,41 @@ function apply(ctx) {
 		}
 	};
 	const openGraphTab = () => openRightTab("axio-graph");
+	const openMissionSession = (sessionId) => {
+		const uiWs = ctx.get("uiWorkspace");
+		if (typeof uiWs?.openSession !== "function") return;
+		setSessionOrchestrate(sessionId, true);
+		uiWs.openSession(sessionId);
+	};
+	let besideMissionInFlight = false;
+	/** Create a session beside one that has missions but no chat turns, which the shell would hand out again as new. */
+	const startBesideMission = () => {
+		if (besideMissionInFlight) return true;
+		const current = selectedSessionId();
+		const goals = orchestration.getSnapshot().data?.views?.board?.goals ?? [];
+		if (current === null || !goals.some((goal) => goal.sessionId === current)) return false;
+		const workspaces = ctx.get("workspaces");
+		const sessions = ctx.get("sessions");
+		const uiWs = ctx.get("uiWorkspace");
+		const workspace = workspaces?.list.getSnapshot().items.find((item) => item.sessionIds.includes(current));
+		if (!sessions || !uiWs || !workspace) return false;
+		besideMissionInFlight = true;
+		sessions.create({ workspaceId: workspace.workspaceId }).then((id) => uiWs.openSession(id), (error) => showToast("bad", error instanceof Error ? error.message : String(error))).finally(() => {
+			besideMissionInFlight = false;
+		});
+		return true;
+	};
+	const triggerNewSession = () => {
+		if (startBesideMission()) return;
+		try {
+			const uiWs = ctx.get("uiWorkspace");
+			if (uiWs && typeof uiWs.startSession === "function") {
+				uiWs.startSession(uiWs.currentId);
+				return;
+			}
+		} catch {}
+		if (typeof document !== "undefined") Array.from(document.querySelectorAll("button")).find((b) => /New Session/i.test(b.textContent ?? ""))?.click();
+	};
 	const toggleStudioPanel = () => {
 		requestRightSubTab("swarm");
 		openGraphTab();
@@ -20331,7 +20762,11 @@ function apply(ctx) {
 	ctx.slots.inject("main", () => ctx.slots.register({
 		name: "main",
 		key: AXIO_WORKSPACE_PANEL_ID,
-		inject: () => ({ openGraphTab })
+		inject: () => ({
+			openGraphTab,
+			onNewSession: triggerNewSession,
+			onOpenSession: openMissionSession
+		})
 	}, OrchestrateWorkspacePanel));
 	ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
 		name: "sidebar.panellist",
@@ -20339,7 +20774,7 @@ function apply(ctx) {
 		order: -100,
 		label: "AXIOREN Orchestrate"
 	}, AxWorkspacePanelIcon));
-	ctx.effect(() => {
+	if (selectedSessionId() === null) ctx.effect(() => {
 		let attempts = 0;
 		const info = layout.panelInfo;
 		const timer = setInterval(() => {
@@ -20367,16 +20802,6 @@ function apply(ctx) {
 		priority: 50,
 		select: (owner) => owner?.sessionId ?? null
 	}, OrchestratePlaceholder));
-	const triggerNewSession = () => {
-		try {
-			const uiWs = ctx.get("uiWorkspace");
-			if (uiWs && typeof uiWs.startSession === "function") {
-				uiWs.startSession(uiWs.currentId);
-				return;
-			}
-		} catch {}
-		if (typeof document !== "undefined") Array.from(document.querySelectorAll("button")).find((b) => /New Session/i.test(b.textContent ?? ""))?.click();
-	};
 	ctx.slots.inject("conversation.session.header.actions", () => ctx.slots.register({
 		name: "conversation.session.header.actions",
 		id: "axio-header-graph",

@@ -6,6 +6,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { createBridgeCore, BridgeConfigError } from '../src/core.js'
@@ -90,5 +91,67 @@ test('AXIO_WORK is the neutral workspace name; AXIO_DSH_WORK stays as alias', ()
     assert.equal(core2.dirs.dshWork, path.join(withWork.home, 'custom-work'), 'AXIO_WORK wins over the legacy alias')
   } finally {
     void core2.close()
+  }
+})
+
+test('same-origin UI route lets a task discard through and still refuses unlisted writes', async () => {
+  const { env } = tempEnv()
+  const core = createBridgeCore({ env, log: () => {}, warn: () => {} })
+  const ui = http.createServer((req, res) => { void core.sameOriginHandler(req, res) })
+  await new Promise((resolve) => ui.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${ui.address().port}/axio-bridge`
+  try {
+    const discard = await fetch(`${base}/tasks/missing/discard`, { method: 'POST', body: '{}' })
+    assert.equal(discard.status, 404)
+    assert.equal((await discard.json()).code, 'NOT_FOUND')
+    assert.equal((await fetch(`${base}/tasks/missing/verify`, { method: 'POST', body: '{}' })).status, 405)
+    assert.equal((await fetch(`${base}/tasks/missing/discard`, { method: 'DELETE' })).status, 405)
+  } finally {
+    await new Promise((resolve) => ui.close(resolve))
+    await core.close()
+  }
+})
+
+test('same-origin body lỗi: JSON hỏng ⇒ 400 INVALID_COMMAND, quá lớn ⇒ 413 BODY_TOO_LARGE', async () => {
+  const { env } = tempEnv()
+  const core = createBridgeCore({ env, log: () => {}, warn: () => {} })
+  const ui = http.createServer((req, res) => { void core.sameOriginHandler(req, res) })
+  await new Promise((resolve) => ui.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${ui.address().port}/axio-bridge`
+  try {
+    const badJson = await fetch(`${base}/goal`, { method: 'POST', body: '{bad' })
+    assert.equal(badJson.status, 400)
+    const badJsonBody = await badJson.json()
+    assert.equal(badJsonBody.code, 'INVALID_COMMAND')
+    assert.equal(badJsonBody.reason, 'body is not valid JSON')
+
+    const tooLarge = await fetch(`${base}/goal`, { method: 'POST', body: 'x'.repeat(300 * 1024) })
+    assert.equal(tooLarge.status, 413)
+    const tooLargeBody = await tooLarge.json()
+    assert.equal(tooLargeBody.code, 'BODY_TOO_LARGE')
+    assert.equal(tooLargeBody.reason, `body exceeds ${256 * 1024} bytes`)
+  } finally {
+    await new Promise((resolve) => ui.close(resolve))
+    await core.close()
+  }
+})
+
+test('bearer route: JSON hỏng ⇒ 400 INVALID_COMMAND, error rõ ràng', async () => {
+  const { home, env } = tempEnv()
+  const core = createBridgeCore({ env, log: () => {}, warn: () => {} })
+  const port = await core.listen()
+  try {
+    const auth = JSON.parse(fs.readFileSync(path.join(home, 'bridge-auth.json'), 'utf8'))
+    const res = await fetch(`http://127.0.0.1:${port}/goal`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${auth.token}`, 'content-type': 'application/json' },
+      body: '{bad',
+    })
+    assert.equal(res.status, 400)
+    const data = await res.json()
+    assert.equal(data.code, 'INVALID_COMMAND')
+    assert.equal(data.error, 'body is not valid JSON')
+  } finally {
+    await core.close()
   }
 })

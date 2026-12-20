@@ -16,6 +16,7 @@ function createReactStub() {
     useLayoutEffect: () => {},
     useMemo: (fn) => fn(),
     useRef: (init) => ({ current: init ?? null }),
+    useReducer: (_reducer, initial) => [initial, () => undefined],
     useState: (val) => [typeof val === 'function' ? val() : val, () => {}],
     useSyncExternalStore: (_sub, getSnap) => getSnap(),
   }

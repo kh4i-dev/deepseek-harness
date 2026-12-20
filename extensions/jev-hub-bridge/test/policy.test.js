@@ -111,7 +111,7 @@ test('WRITE NGOÀI → chặn: đường E:\ khác (plugin dir) ⇒ deny khi mod
   const r = checkWritePath(outsidePath(), { ...policy, workspaceDir: dirs.dshWork })
   assert.equal(r.decision, 'deny')
   assert.equal(r.rule, 'boundary-deny')
-  assert.match(r.reason, /ngoài ranh giới/)
+  assert.match(r.reason, /outside the write boundary/)
 })
 
 test('path traversal `../` ra ngoài workspace ⇒ chặn (không chỉ so tiền tố chữ)', () => {

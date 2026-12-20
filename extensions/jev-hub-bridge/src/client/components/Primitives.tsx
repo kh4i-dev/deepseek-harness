@@ -134,7 +134,9 @@ export function PortalPopover({
       const rect = el.getBoundingClientRect()
       const vw = window.innerWidth
       const vh = window.innerHeight
-      const estH = Math.min(420, popRef.current?.offsetHeight || 340)
+      // Measure the real popover height (the model picker can be 442px, above the old 420px guess).
+      const measuredH = popRef.current?.offsetHeight || 340
+      const estH = Math.min(Math.max(measuredH, 120), Math.max(120, vh - 20))
       const estW = Math.min(width, vw - 24)
       const openUp = prefer.startsWith('top')
         ? (rect.top - estH - 8 > 8 || rect.bottom + estH > vh - 12)

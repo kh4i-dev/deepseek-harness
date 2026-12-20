@@ -17,6 +17,7 @@ import {
   sessionModeStore,
   setOrchestratePrefs,
   setSessionInlineError,
+  assignSessionPlanPart,
   setSessionPlan,
   showToast,
 } from '../state/session-mode-store.ts'
@@ -235,7 +236,7 @@ export function OrcaWorkspaceIde({
   }, [openProjectChat, activeWorkspace])
 
   const totalTokensUsed = useMemo(
-    () => tasks.reduce((sum, t) => sum + (Number(t.dispatcher?.usedTokens) || 0), 0),
+    () => tasks.reduce((sum, t) => sum + (Number(t.usage?.usedTokens ?? t.dispatcher?.usedTokens) || 0), 0),
     [tasks],
   )
   const activeCount = useMemo(
@@ -430,6 +431,7 @@ export function OrcaWorkspaceIde({
             onPlan={() => { void handlePlan() }}
             onDispatch={() => { void handleDispatch() }}
             onClearPlan={() => setSessionPlan(studioSessionId, null)}
+            onAssignPart={(index, next) => assignSessionPlanPart(studioSessionId, index, next)}
             onOpenSandbox={() => setSandboxOpen(true)}
             onCycleWorkspaceMode={() => {
               const order = ['auto', 'worktree', 'shared'] as const

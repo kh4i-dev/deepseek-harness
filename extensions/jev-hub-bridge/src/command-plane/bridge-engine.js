@@ -6,10 +6,12 @@
  * after its executor call, so there is no fake ACK.
  */
 import { BYOA_EXECUTORS } from '../contract.js'
+import { dshAgentLoopAvailability } from '../adapter-registry.js'
+import { BYOA_STOP_TIMEOUT_MS, withinTime } from './host-ports.js'
 
 const BYOA_SET = new Set(BYOA_EXECUTORS)
 
-export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000 } = {}) {
+export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000, byoaStopTimeoutMs = BYOA_STOP_TIMEOUT_MS } = {}) {
   if (!engine || typeof engine.dispatchTask !== 'function') throw new Error('bridge engine adapter requires the existing BridgeEngine')
   if (!store || typeof store.eventsSince !== 'function' || !Number.isInteger(store.eventSeq)) throw new Error('bridge engine adapter requires the existing bridge store')
   const events = () => store.eventsSince(0, maxEvents)
@@ -76,15 +78,15 @@ export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000 } =
           return { available: false, id: executor, reason: 'axio-dispatcher has no configured model (AXIO_CORE_API_KEY/NENE_KEY_NVIDIA missing)' }
         }
         if (executor === 'dsh-agent-loop') {
-          const ok = Boolean(engine.dsh?.cliEntry) && engine.isolation?.ok === true
-          if (ok) {
+          const status = dshAgentLoopAvailability(engine)
+          if (status.available) {
             return {
               available: true,
               id: executor,
-              evidence: { source: 'dsh spawn gate', cliEntry: engine.dsh.cliEntry },
+              evidence: { source: 'dsh spawn gate', cliEntry: engine.dsh.cliEntry, model: engine.dsh.defaultWorkerModel ?? null },
             }
           }
-          return { available: false, id: executor, reason: 'dsh executor or isolation not ready' }
+          return { available: false, id: executor, reason: status.reason ?? 'dsh executor is not ready' }
         }
         if (BYOA_SET.has(executor)) {
           const adapter = engine.executors?.get?.(executor) ?? null
@@ -96,7 +98,7 @@ export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000 } =
             if (probe?.available === true) {
               return { available: true, id: executor, evidence: { source: `${executor}.detect()`, version: probe.version ?? null, binaryPath: probe.binaryPath ?? null } }
             }
-            return { available: false, id: executor, reason: `${executor} CLI binary is not installed or unavailable` }
+            return { available: false, id: executor, reason: probe?.reason ?? `${executor} CLI binary is not installed or unavailable` }
           } catch (error) {
             return { available: false, id: executor, reason: `${executor} probe failed: ${error?.message ?? 'unknown error'}` }
           }
@@ -117,7 +119,7 @@ export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000 } =
       /** Restart an interrupted task from its recorded checkpoint. */
       resume: ({ task, lease, requestId }) => dispatch({ task, executor: task.executor, lease, requestId, requeue: true }),
       /** Cancel a task that has not started writing, through the engine's own transition. */
-      cancel: ({ task, reason, requestId }) => {
+      cancel: async ({ task, reason, requestId }) => {
         if (task.status === 'accepted') {
           engine.setTask(task, 'cancelled', reason ?? 'cancelled by supervisor command')
           engine.finishTask(task)
@@ -131,6 +133,13 @@ export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000 } =
             payload: { runId: task.loopOwner?.runId ?? null, attemptId: task.loopOwner?.attemptId ?? null, requestId: requestId ?? null, reason: reason ?? null, by: 'command-plane' },
           })
           return { accepted: true, evidence: { source: 'bridge-engine.cancel:dispatcher-loop', taskId: task.taskId, runId: ack.loopId ?? task.loopOwner?.runId ?? null, cooperative: true, requestId: requestId ?? null } }
+        }
+        if (task.status === 'running' && engine.activeByoaHandles?.has(task.taskId)) {
+          const run = engine.activeByoaHandles.get(task.taskId)
+          // Commands run one at a time: a CLI that never exits must not hold back an emergency stop.
+          const out = await withinTime(engine.cancelTask(task.taskId, { reason: reason ?? undefined }), byoaStopTimeoutMs)
+          if (out?.ok !== true) return { accepted: false, reason: out?.reason ?? 'the CLI agent did not confirm its exit' }
+          return { accepted: true, evidence: { source: 'bridge-engine.cancel:cli-agent', taskId: task.taskId, runId: run.runId, pid: run.handle?.pid ?? null, exitCode: out.exitCode, signal: out.signal, requestId: requestId ?? null } }
         }
         return { accepted: false, reason: `task ${task.taskId} is ${task.status}, not accepted or a cancellable running dispatcher task` }
       },

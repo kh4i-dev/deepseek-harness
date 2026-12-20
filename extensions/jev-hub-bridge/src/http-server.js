@@ -68,7 +68,7 @@ export function createBridgeHttpServer({
   goalHandlerTimeoutMs = Number(process.env.AXIO_GOAL_HANDLER_TIMEOUT_MS ?? 120_000),
 }) {
   if (auth === undefined) {
-    throw new Error('http-server: thiếu auth — bridge thật bắt buộc { token, getWebOrigin } (fail-closed; null chỉ cho unit test)')
+    throw new Error('http-server: missing auth — real bridge requires { token, getWebOrigin } (fail-closed; null only for unit test)')
   }
   const server = http.createServer((req, res) => {
     const chunks = []
@@ -81,9 +81,22 @@ export function createBridgeHttpServer({
       bytes += c.length
       if (bytes > maxBodyBytes) {
         aborted = true
-        res.writeHead(413, { 'content-type': 'application/json', 'connection': 'close' })
-        res.end(JSON.stringify({ ok: false, error: `body vượt ${maxBodyBytes} bytes` }))
-        req.destroy()
+        chunks.length = 0
+        const payload = Buffer.from(JSON.stringify({ ok: false, error: `body exceeds ${maxBodyBytes} bytes` }), 'utf8')
+        // Send the 413 now; keep draining so the client can read it, then end.
+        const destroyTimer = setTimeout(() => { req.destroy() }, 2000)
+        destroyTimer.unref()
+        const clearDestroyTimer = () => clearTimeout(destroyTimer)
+        if (!res.headersSent) {
+          res.writeHead(413, { 'content-type': 'application/json', 'content-length': payload.length, 'connection': 'close' })
+          res.write(payload)
+        }
+        req.once('end', () => {
+          clearDestroyTimer()
+          if (!res.writableEnded && !res.destroyed) res.end()
+        })
+        req.once('close', clearDestroyTimer)
+        req.once('error', clearDestroyTimer)
         return
       }
       chunks.push(c)
@@ -128,7 +141,7 @@ export function createBridgeHttpServer({
         if (settled || res.writableEnded) return
         settled = true
         res.writeHead(504, { 'content-type': 'application/json', 'connection': 'close' })
-        res.end(JSON.stringify({ ok: false, error: `handler timeout sau ${handlerBudgetMs}ms` }))
+        res.end(JSON.stringify({ ok: false, error: `handler timeout after ${handlerBudgetMs}ms` }))
       }, handlerBudgetMs)
       Promise.resolve()
         .then(() => handler(ctx))

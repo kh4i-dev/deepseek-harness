@@ -432,6 +432,7 @@ test('lib/client.js renders PermissionsPopoverBody, TaskWorktreeSection, and BYO
     task: {
       taskId: 't-wt',
       name: 'wt-task',
+      status: 'merge_conflict',
       attempts: { count: 1 },
       workspace: { mode: 'worktree', status: 'allocated', branch: 'axio/t-wt', baseRef: 'main' },
       checkpoints: [{ turn: 1, sha: '1234567890abcdef', message: 'turn 1' }],

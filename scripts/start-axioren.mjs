@@ -20,7 +20,8 @@ import os from 'node:os'
 import net from 'node:net'
 import { execFileSync, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { resolveNimKey, buildNimProviderYamlLinesAsync, buildNimProviderYamlLines } from './nim-provider.mjs'
+import { withBridgeBundle, bridgeWorkerPaths } from './axioren-profile.mjs'
+import { resolveNimKey, buildNimProviderYamlLinesAsync, buildNimProviderYamlLines, buildWorkerModelPatchYaml } from './nim-provider.mjs'
 
 /** One ephemeral loopback port, released before the bridge claims it. */
 async function freePort() {
@@ -44,12 +45,13 @@ const portIndex = argv.indexOf('--port')
 const port = portIndex >= 0 && argv[portIndex + 1] !== undefined ? Number(argv[portIndex + 1]) : 3081
 
 const jevProfile = path.join(dshHome, 'profiles', 'jev')
+const workerPaths = bridgeWorkerPaths({ bridgeHome })
 const webDist = path.join(repo, 'apps', 'web', 'dist')
 if (!fs.existsSync(webDist)) {
   console.error(`web frontend dist missing (${webDist}); build it first: pnpm run build:web`)
   process.exit(1)
 }
-for (const dir of [jevProfile, bridgeHome, path.join(bridgeHome, 'work')]) fs.mkdirSync(dir, { recursive: true })
+for (const dir of [jevProfile, bridgeHome, path.join(bridgeHome, 'work'), workerPaths.workerDshHome]) fs.mkdirSync(dir, { recursive: true })
 
 const cli = path.join(repo, 'apps/cli/lib/bin.js')
 const builtCli = fs.existsSync(cli)
@@ -70,12 +72,7 @@ if (!fs.existsSync(path.join(jevProfile, 'cordis.yml'))) {
 // bundle patch spliced into the patch layer.
 const bridgePackage = path.join(repo, 'extensions', 'jev-hub-bridge')
 const manifestPath = path.join(jevProfile, 'package.json')
-const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
-manifest.dependencies = { ...(manifest.dependencies ?? {}), 'jev-hub-bridge': `file:${bridgePackage}` }
-manifest.dsh = {
-  ...(manifest.dsh ?? {}),
-  profile: { ...(manifest.dsh?.profile ?? {}), bundles: [...(manifest.dsh?.profile?.bundles ?? []), 'jev-hub-bridge'] },
-}
+const manifest = withBridgeBundle(JSON.parse(fs.readFileSync(manifestPath, 'utf8')), bridgePackage)
 fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 const bridgeLink = path.join(jevProfile, 'node_modules', 'jev-hub-bridge')
 if (!fs.existsSync(bridgeLink)) {
@@ -91,6 +88,9 @@ if (nim !== null) {
   } catch {
     nimLines = buildNimProviderYamlLines()
   }
+  fs.writeFileSync(workerPaths.workerPatchFile, buildWorkerModelPatchYaml(nimLines))
+} else {
+  fs.rmSync(workerPaths.workerPatchFile, { force: true })
 }
 fs.writeFileSync(path.join(jevProfile, 'cordis.patch.yml'), [
   '# Installed by scripts/start-axioren.mjs (product launcher).',
@@ -121,10 +121,10 @@ const env = {
   AXIO_WORK_ROOT: workRoot,
   AXIO_DSH_WORK: path.join(bridgeHome, 'work'),
   AXIO_SCRATCH_ROOT: bridgeHome,
-  AXIO_DSH_HOME: dshHome,
+  AXIO_DSH_HOME: workerPaths.workerDshHome,
   AXIO_AGENTS_HOME: path.join(bridgeHome, 'agents'),
   AXIO_CLI_ENTRY: builtCli ? cli : path.join(repo, 'apps', 'cli', 'src', 'bin.ts'),
-  AXIO_PATCH_FILE: path.join(bridgePackage, 'patches', 'axio-headless.patch.yml'),
+  AXIO_PATCH_FILE: nim !== null ? workerPaths.workerPatchFile : '',
   AXIO_BRIDGE_PORT: String(await freePort()),
   ...(process.env.AXIO_NIM_KEY !== undefined && process.env.AXIO_NIM_KEY !== '' && process.env.NENE_KEY_NVIDIA === undefined
     ? { NENE_KEY_NVIDIA: process.env.AXIO_NIM_KEY }

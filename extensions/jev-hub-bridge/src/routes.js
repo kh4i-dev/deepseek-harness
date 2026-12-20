@@ -6,22 +6,22 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { buildOrchestrationProjection } from './projection.js'
-import { buildOrchestrationViews, buildGraphV2, eventsUpto, UNKNOWN } from './orchestration-views.js'
+import { buildOrchestrationViews, buildGraphV2, eventsUpto } from './orchestration-views.js'
 import { HTTP_STATUS_BY_CODE, supervisorPrincipal } from './command-plane/host-mount.js'
 import { ADAPTER_IDS, UnknownAdapterError, adapterDisabledState, describeAdapter, probeAdapter } from './adapter-registry.js'
 import { buildUnifiedPermissionDock, deriveFullAccessState } from './permission-dock.js'
 import { planGoalWithModel } from './goal-planner.js'
 import { NimClient } from './nim-client.js'
 import { isGitRepository } from './workspace-allocator.js'
-import { NIM_FAST_FALLBACK_MODEL } from './axio-dispatcher.js'
 
-const FAST_NVIDIA_PLANNER_MODEL = NIM_FAST_FALLBACK_MODEL
+// Chosen by measurement on 2026-12-19: 8/8 usable plans in 2-11 s. The dispatcher's fast fallback
+// model returned broken JSON, merged independent items, or invented parts in half of its plans.
+const FAST_NVIDIA_PLANNER_MODEL = 'qwen/qwen4-35b-a3b'
 // Planner fail-fast: 1 attempt voi timeout rieng (AXIO_PLANNER_TIMEOUT_MS) — planner
 // phai tra loi trong ngan sach handler cua /goal + /plan (AXIO_GOAL_HANDLER_TIMEOUT_MS
 // trong http-server.js), retry 3 lan chi lam caller cho ma khong nhan duoc loi.
 const PLANNER_TIMEOUT_MS = Number(process.env.AXIO_PLANNER_TIMEOUT_MS ?? 90_000)
 const SLOW_PLANNER_MODELS = new Set([
-  'z-ai/glm-5.3-flash',
   'minimaxai/minimax-m3.1-flash',
   'mistralai/mistral-large-4-1t-a52b',
 ])
@@ -50,6 +50,51 @@ export function resolvePlannerNim(engine, requestedModel) {
     maxConcurrent: baseNim.maxConcurrent,
     circuitThreshold: baseNim.circuitThreshold,
   })
+}
+
+/**
+ * Plan with the operator's model; when it times out or returns no usable plan, try the fast model
+ * once inside the same time budget, so the caller still gets an answer before the handler deadline.
+ * @param {object|null} engine Bridge engine whose NIM client supplies the key and base URL.
+ * @param {object} body `/plan` or `/goal` request body.
+ * @param {object} [seams]
+ * @param {typeof planGoalWithModel} [seams.plan] Planner call; tests replace it.
+ * @param {number} [seams.budgetMs] Total time for all planner attempts, including a dependency repair retry.
+ * @param {() => number} [seams.now] Clock used to enforce the shared budget; tests replace it.
+ * @returns {ReturnType<typeof planGoalWithModel>}
+ */
+export async function planRequestedGoal(engine, body, { plan = planGoalWithModel, budgetMs = PLANNER_TIMEOUT_MS, now = Date.now } = {}) {
+  const workDir = typeof body.cwd === 'string' && body.cwd.trim()
+    ? body.cwd.trim()
+    : (typeof body.projectDir === 'string' && body.projectDir.trim() ? body.projectDir.trim() : (engine?.dirs?.dshWork ?? null))
+  const request = {
+    text: body.text,
+    workDir,
+    availableModels: resolvePlannerAvailableModels(body),
+    maxParts: Number.isInteger(body.maxParts) && body.maxParts > 0 ? body.maxParts : 6,
+  }
+  const nim = resolvePlannerNim(engine, body.plannerModel)
+  const fallback = resolvePlannerNim(engine, null)
+  const startedAt = now()
+  const deadline = startedAt + budgetMs
+  const timeLeft = () => deadline - now()
+  const retryDependency = (first) => {
+    const left = timeLeft()
+    if (left <= 0) {
+      return { ...first, error: `${first.error} (no time left in the ${budgetMs}ms planner budget to retry)` }
+    }
+    return plan({ ...request, nim, plannerTimeoutMs: Math.max(1, left), repairReason: first.error })
+  }
+  if (!nim || nim.model === fallback?.model) {
+    const first = await plan({ ...request, nim, plannerTimeoutMs: budgetMs })
+    if (first.ok || !first.dependencyError) return first
+    return retryDependency(first)
+  }
+  const first = await plan({ ...request, nim, plannerTimeoutMs: Math.round(budgetMs * 2 / 3) })
+  if (first.ok) return first
+  if (first.dependencyError) return retryDependency(first)
+  const second = await plan({ ...request, nim: fallback, plannerTimeoutMs: Math.max(1, timeLeft()) })
+  return second.ok ? second : { ...first, error: `${nim.model}: ${first.error}; ${fallback.model}: ${second.error}` }
 }
 
 function resolvePlannerAvailableModels(body) {
@@ -200,7 +245,7 @@ async function listAdaptersWithProbes(engine, events) {
                 ok: false,
                 state: 'OFFLINE',
                 source: 'byoa.detect()',
-                detail: detected?.error ?? 'CLI binary not found',
+                detail: detected?.reason ?? 'CLI binary not found',
                 version: null,
                 binaryPath: null,
                 measuredAt,
@@ -284,6 +329,11 @@ function listFsRoots() {
 
 const BROWSE_SKIP = new Set(['.git', 'node_modules', '$RECYCLE.BIN', 'System Volume Information'])
 
+function pathKey(dir) {
+  const resolved = path.resolve(dir)
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
 function buildProjectsPayload(engine, listHostWorkspaces) {
   const active = typeof engine?.getProjectInfo === 'function'
     ? engine.getProjectInfo()
@@ -294,14 +344,14 @@ function buildProjectsPayload(engine, listHostWorkspaces) {
         workspaceMode: engine?.workspaceMode ?? 'shared',
         maxWorkers: engine?.maxWorkers ?? 2,
       }
-  const activeNorm = path.resolve(active.path).toLowerCase()
+  const activeNorm = pathKey(active.path)
   const rawList = typeof listHostWorkspaces === 'function' ? listHostWorkspaces() : []
   const seen = new Set()
   const workspaces = []
   const pushEntry = (entry) => {
     if (!entry?.path) return
     const resolved = path.resolve(entry.path)
-    const key = resolved.toLowerCase()
+    const key = pathKey(resolved)
     if (seen.has(key)) return
     seen.add(key)
     const exists = fs.existsSync(resolved)
@@ -332,19 +382,24 @@ function syncRequestedProjectDir(engine, body) {
     : (typeof body?.projectDir === 'string' && body.projectDir.trim() ? body.projectDir.trim() : null)
   if (!rawDir || typeof engine?.setProject !== 'function') return { ok: true }
   const reqMode = typeof body?.workspaceMode === 'string' ? body.workspaceMode : 'auto'
-  const current = engine?.getProjectInfo?.()?.path
+  const current = engine?.dirs?.dshWork
   const currentMode = engine?.workspaceMode ?? 'auto'
   if (
     current
-    && path.resolve(current).toLowerCase() === path.resolve(rawDir).toLowerCase()
+    && pathKey(current) === pathKey(rawDir)
     && (reqMode === 'auto' || reqMode === currentMode)
   ) {
     return { ok: true }
   }
-  const hasRunning = Array.isArray(engine?.store?.state?.tasks)
-    && engine.store.state.tasks.some((t) => t.status === 'running' || t.status === 'verifying')
-  if (hasRunning) return { ok: true }
   return engine.setProject({ dir: rawDir, workspaceMode: reqMode })
+}
+
+function decodeTaskId(raw) {
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return null
+  }
 }
 
 export function createBridgeHandler({ store, engine, commandPlane, instanceId, surfaceExtras = null, getDshApprovals = null, listHostWorkspaces = null, registerHostWorkspace = null, listHostLlmCatalog = null }) {
@@ -374,24 +429,14 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       })
     }
     if (method === 'POST' && pathname === '/plan') {
-      if (typeof body.text !== 'string' || body.text.trim() === '') return json(400, { ok: false, error: 'thiếu text' })
-      const syncRes = syncRequestedProjectDir(engine, body)
-      if (!syncRes.ok) return json(syncRes.status ?? 422, { ok: false, code: syncRes.code, error: syncRes.error })
-      const plannerModel = body.plannerModel
-      const nimForPlanner = resolvePlannerNim(engine, plannerModel)
-      const planned = await planGoalWithModel({
-        text: body.text,
-        workDir: engine?.dirs?.dshWork ?? null,
-        nim: nimForPlanner,
-        callModel: null,
-        availableModels: resolvePlannerAvailableModels(body),
-        maxParts: Number.isInteger(body.maxParts) && body.maxParts > 0 ? body.maxParts : 6,
-        plannerTimeoutMs: PLANNER_TIMEOUT_MS,
-      })
+      if (typeof body.text !== 'string' || body.text.trim() === '') return json(400, { ok: false, error: 'text is required' })
+      const planned = await planRequestedGoal(engine, body)
       if (!planned.ok) {
         const status = planned.code === 'PLANNER_UNAVAILABLE' ? 503 : 422
         return json(status, { ok: false, code: planned.code, error: planned.error })
       }
+      const syncRes = syncRequestedProjectDir(engine, body)
+      if (!syncRes.ok) return json(syncRes.status ?? 422, { ok: false, code: syncRes.code, error: syncRes.error })
       return json(200, {
         ok: true,
         plan: {
@@ -403,32 +448,35 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       })
     }
     if (method === 'POST' && pathname === '/goal') {
-      if (typeof body.text !== 'string' || body.text.trim() === '') return json(400, { ok: false, error: 'thiếu text' })
-      const syncRes = syncRequestedProjectDir(engine, body)
-      if (!syncRes.ok) return json(syncRes.status ?? 422, { ok: false, code: syncRes.code, error: syncRes.error })
+      if (typeof body.text !== 'string' || body.text.trim() === '') return json(400, { ok: false, error: 'text is required' })
+      if (body.goalId !== undefined && (typeof body.goalId !== 'string' || !body.goalId.trim())) return json(422, { ok: false, code: 'invalid-goal', error: 'goalId must be a nonempty string' })
+      if (body.goalId !== undefined && store.getGoal(body.goalId)) {
+        // IDEMPOTENCY ADMISSION: duplicate goalId is rejected before changing the active project.
+        return json(409, { ok: false, error: 'goalId already exists — idempotency admission, not dispatched again', goalId: String(body.goalId) })
+      }
       let parts = body.parts
+      if ((!Array.isArray(parts) || parts.length === 0) && body.autoPlan !== true) {
+        return json(400, { ok: false, error: 'missing parts (task intent — routing contract decides executor)' })
+      }
       let plannedMeta = null
+      let pinnedProjectDir = null
       if ((!Array.isArray(parts) || parts.length === 0) && body.autoPlan === true) {
-        const planned = await planGoalWithModel({
-          text: body.text,
-          workDir: engine?.dirs?.dshWork ?? null,
-          nim: resolvePlannerNim(engine, body.plannerModel),
-          availableModels: resolvePlannerAvailableModels(body),
-          maxParts: Number.isInteger(body.maxParts) && body.maxParts > 0 ? body.maxParts : 6,
-          plannerTimeoutMs: PLANNER_TIMEOUT_MS,
-        })
+        // Pin the target dir before planning: another request may switch projects while the planner runs.
+        pinnedProjectDir = typeof body.cwd === 'string' && body.cwd.trim()
+          ? body.cwd.trim()
+          : (typeof body.projectDir === 'string' && body.projectDir.trim() ? body.projectDir.trim() : (engine?.dirs?.dshWork ?? null))
+        const planned = await planRequestedGoal(engine, body)
         if (!planned.ok) {
           const status = planned.code === 'PLANNER_UNAVAILABLE' ? 503 : 422
           return json(status, { ok: false, code: planned.code, error: planned.error })
         }
         parts = planned.parts
         plannedMeta = { plannedBy: 'ai-auto-planner', plannerModel: planned.plannerModel, parts }
-      }
-      if (!Array.isArray(parts) || parts.length === 0) return json(400, { ok: false, error: 'thiếu parts (nghiệp vụ task — routing contract quyết executor)' })
-      if (body.goalId !== undefined && (typeof body.goalId !== 'string' || !body.goalId.trim())) return json(422, { ok: false, code: 'invalid-goal', error: 'goalId must be a nonempty string' })
-      if (body.goalId !== undefined && store.getGoal(body.goalId)) {
-        // IDEMPOTENCY ADMISSION: cùng goalId đã nhận ⇒ KHÔNG dispatch lại (GATE 1.5 mục 1).
-        return json(409, { ok: false, error: 'goalId đã tồn tại — idempotency admission, không dispatch lại', goalId: String(body.goalId) })
+        const resync = syncRequestedProjectDir(engine, { cwd: pinnedProjectDir, workspaceMode: body.workspaceMode })
+        if (!resync.ok) return json(resync.status ?? 422, { ok: false, code: resync.code, error: resync.error })
+      } else {
+        const syncRes = syncRequestedProjectDir(engine, body)
+        if (!syncRes.ok) return json(syncRes.status ?? 422, { ok: false, code: syncRes.code, error: syncRes.error })
       }
       let admitted
       try {
@@ -436,9 +484,9 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
           text: body.text,
           parts,
           goalId: body.goalId,
-          projectDir: typeof body.cwd === 'string' && body.cwd.trim() ? body.cwd.trim() : (typeof body.projectDir === 'string' && body.projectDir.trim() ? body.projectDir.trim() : (engine?.dirs?.dshWork ?? null)),
+          projectDir: pinnedProjectDir ?? (typeof body.cwd === 'string' && body.cwd.trim() ? body.cwd.trim() : (typeof body.projectDir === 'string' && body.projectDir.trim() ? body.projectDir.trim() : (engine?.dirs?.dshWork ?? null))),
           sessionId: typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : null,
-          plannerModel: typeof body.plannerModel === 'string' && body.plannerModel.trim() ? body.plannerModel.trim() : (plannedMeta?.plannerModel ?? null),
+          plannerModel: plannedMeta?.plannerModel ?? (typeof body.plannerModel === 'string' && body.plannerModel.trim() ? body.plannerModel.trim() : null),
         })
       } catch (error) {
         if (error?.code === 'invalid-goal') return json(422, { ok: false, code: error.code, error: error.message })
@@ -474,8 +522,12 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       // `?seq=N` (projection + views dựng lại TẠI seq — fold đọc-thuần, KHÔNG thực
       // thi lại side effect). `timeline` = danh sách event rút gọn cho picker replay.
       const seqRaw = query.get('seq')
-      const replaySeq = seqRaw != null && seqRaw !== '' ? Number(seqRaw) : null
-      const replayValid = replaySeq != null && Number.isFinite(replaySeq) && replaySeq >= 0
+      const hasSeq = seqRaw != null && seqRaw !== ''
+      const replaySeq = hasSeq ? Number(seqRaw) : null
+      if (hasSeq && (!Number.isFinite(replaySeq) || replaySeq < 0)) {
+        return json(400, { ok: false, code: 'INVALID_SEQ', error: `invalid seq: ${seqRaw}` })
+      }
+      const replayValid = replaySeq != null
       const events = store.eventsSince(0, 200000)
       const headSeq = store.eventSeq
       const usedEvents = replayValid ? eventsUpto(events, replaySeq) : events
@@ -495,7 +547,7 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         replay: replayValid ? { seq: replaySeq, headSeq, known: replaySeq <= headSeq } : null,
         headSeq,
         // seq lạ (ngoài head) ⇒ báo rõ — UI hiển thị UNKNOWN, không tự kẹp về head.
-        outOfRange: replayValid ? !Number.isFinite(Number(replaySeq)) ? UNKNOWN : replaySeq > headSeq : false,
+        outOfRange: replayValid ? replaySeq > headSeq : false,
         timeline: events.map((e) => ({ seq: e.seq, at: e.at, type: e.type, goalId: e.goalId ?? null, taskId: e.taskId ?? null })),
         projection,
         views,
@@ -506,7 +558,8 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
     }
     const diffMatch = method === 'GET' ? /^\/tasks\/([^/]+)\/diff$/.exec(pathname) : null
     if (diffMatch) {
-      const taskId = decodeURIComponent(diffMatch[1])
+      const taskId = decodeTaskId(diffMatch[1])
+      if (taskId === null) return json(400, { ok: false, code: 'INVALID_TASK_ID', error: `invalid task id encoding: ${diffMatch[1]}` })
       if (typeof engine?.diffTask !== 'function') {
         return json(501, { ok: false, code: 'NOT_IMPLEMENTED', error: 'engine.diffTask is not implemented in this deployment' })
       }
@@ -528,7 +581,8 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
     }
     const cpMatch = method === 'GET' ? /^\/tasks\/([^/]+)\/checkpoints$/.exec(pathname) : null
     if (cpMatch) {
-      const taskId = decodeURIComponent(cpMatch[1])
+      const taskId = decodeTaskId(cpMatch[1])
+      if (taskId === null) return json(400, { ok: false, code: 'INVALID_TASK_ID', error: `invalid task id encoding: ${cpMatch[1]}` })
       if (typeof engine?.listTaskCheckpoints !== 'function') {
         return json(501, { ok: false, code: 'NOT_IMPLEMENTED', error: 'engine.listTaskCheckpoints is not implemented in this deployment' })
       }
@@ -544,12 +598,14 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         return json(200, { ok: true, taskId, checkpoints: out?.checkpoints ?? [], ...(typeof out === 'object' ? out : {}) })
       } catch (error) {
         if (error?.code === 'NOT_FOUND' || error?.status === 404) return json(404, { ok: false, code: 'NOT_FOUND', error: String(error.message ?? error) })
+        if (error?.code === 'UNSUPPORTED' || error?.code === 'NOT_IMPLEMENTED') return json(501, { ok: false, code: error.code, error: String(error.message ?? error) })
         return json(409, { ok: false, code: error?.code ?? 'CHECKPOINTS_FAILED', error: String(error?.message ?? error) })
       }
     }
     const discardMatch = method === 'POST' ? /^\/tasks\/([^/]+)\/discard$/.exec(pathname) : null
     if (discardMatch) {
-      const taskId = decodeURIComponent(discardMatch[1])
+      const taskId = decodeTaskId(discardMatch[1])
+      if (taskId === null) return json(400, { ok: false, code: 'INVALID_TASK_ID', error: `invalid task id encoding: ${discardMatch[1]}` })
       if (typeof engine?.discardTask !== 'function') {
         return json(501, { ok: false, code: 'NOT_IMPLEMENTED', error: 'engine.discardTask is not implemented in this deployment' })
       }
@@ -657,6 +713,7 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
           available: a.probe?.ok === true && !a.disabled,
           state: a.disabled ? 'DISABLED' : (a.probe?.state ?? 'UNKNOWN'),
           detail: a.probe?.detail ?? null,
+          supportsModel: engine?.executors?.get?.(a.id)?.supportsModel === true,
         }))
       return json(200, {
         ok: true,
@@ -675,6 +732,16 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         },
         project: typeof engine?.getProjectInfo === 'function' ? engine.getProjectInfo() : null,
       })
+    }
+    if (method === 'GET' && pathname === '/cli-models') {
+      const agent = query.get('agent') ?? ''
+      const adapter = engine?.executors?.get?.(agent) ?? null
+      if (adapter === null) return json(404, { ok: false, code: 'NOT_FOUND', error: `unknown CLI agent: ${agent}` })
+      try {
+        return json(200, { ok: true, agent, supportsModel: adapter.supportsModel === true, models: await adapter.listModels() })
+      } catch (error) {
+        return json(502, { ok: false, code: 'CLI_MODELS_FAILED', error: String(error?.message ?? error).slice(0, 240) })
+      }
     }
     if (method === 'GET' && pathname === '/projects') {
       return json(200, buildProjectsPayload(engine, listHostWorkspaces))
@@ -741,11 +808,13 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       const dock = buildUnifiedPermissionDock({ bridgeEvents: events, dshApprovals, fullAccess, auditEvents })
       return json(200, { ok: true, ...dock })
     }
-    if (method === 'POST' && pathname.startsWith('/tasks/') && pathname.endsWith('/verify')) {
+    const verifyMatch = method === 'POST' ? /^\/tasks\/([^/]+)\/verify$/.exec(pathname) : null
+    if (verifyMatch) {
       // Kích verify thủ công (driver dùng cho kịch bản đặc biệt) — không vượt quyền gì.
-      const taskId = decodeURIComponent(pathname.split('/')[2] ?? '')
+      const taskId = decodeTaskId(verifyMatch[1])
+      if (taskId === null) return json(400, { ok: false, code: 'INVALID_TASK_ID', error: `invalid task id encoding: ${verifyMatch[1]}` })
       const task = store.getTask(taskId)
-      if (!task) return json(404, { ok: false, error: 'không có task' })
+      if (!task) return json(404, { ok: false, error: 'task not found' })
       try { await engine.track(engine.verifyTask(task)) } catch (error) {
         if (error?.status === 409) return json(409, { ok: false, code: error.code, error: error.message })
         throw error
@@ -765,11 +834,11 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       const gateId = typeof body.gateId === 'string' ? body.gateId : ''
       const resolution = typeof body.resolution === 'string' ? body.resolution : ''
       const mergedWrites = Array.isArray(body.writes) ? body.writes : []
-      if (!gateId.trim() || !resolution.trim()) return json(400, { ok: false, error: 'thiếu gateId/resolution' })
+      if (!gateId.trim() || !resolution.trim()) return json(400, { ok: false, error: 'missing gateId/resolution' })
       // R5 stale fence: writes injection ngoài gate.paths (khác đường gate bao
       // phủ) bị chặn fail-closed — side effect không được mở rộng qua resolution.
       if (mergedWrites.some((w) => !w || typeof w.path !== 'string' || !w.path.trim())) {
-        return json(400, { ok: false, code: 'INVALID_WRITES', error: 'mỗi write phải có path (chuỗi không rỗng)' })
+        return json(400, { ok: false, code: 'INVALID_WRITES', error: 'each write must have a path (nonempty string)' })
       }
       let outcome
       try {
@@ -784,7 +853,7 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
     }
     if (method === 'GET' && pathname === '/swarm/messages') {
       const goalId = query.get('goalId') ?? ''
-      if (!goalId.trim()) return json(400, { ok: false, error: 'thiếu goalId' })
+      if (!goalId.trim()) return json(400, { ok: false, error: 'missing goalId' })
       const since = Number(query.get('since') ?? 0)
       const to = query.get('to')
       const out = engine?.swarm?.read?.({ goalId, sinceSeq: since, to }) ?? { ok: true, goalId, headSeq: store.eventSeq, messages: [] }
@@ -815,10 +884,10 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         .filter((m) => m !== null && typeof m === 'object' && typeof m.role === 'string' && typeof m.content === 'string')
         .map((m) => ({ role: m.role, content: m.content }))
       if (model === '') {
-        return json(422, { ok: false, code: 'INVALID_COMMAND', reason: 'model là bắt buộc (chuỗi rỗng không gọi được NIM)' })
+        return json(422, { ok: false, code: 'INVALID_COMMAND', reason: 'model is required (empty string cannot call NIM)' })
       }
       if (messages.length === 0) {
-        return json(422, { ok: false, code: 'INVALID_COMMAND', reason: 'messages phải là mảng role/content không rỗng' })
+        return json(422, { ok: false, code: 'INVALID_COMMAND', reason: 'messages must be a nonempty array of role/content entries' })
       }
       let nim
       try {
@@ -827,7 +896,7 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         return json(502, { ok: false, code: 'CHAT_FAILED', error: String(error?.message ?? error) })
       }
       if (nim === null) {
-        return json(503, { ok: false, code: 'NIM_UNAVAILABLE', error: 'Chưa cấu hình NIM key (AXIO_CORE_API_KEY/NENE_KEY_NVIDIA) — Direct chat không thể chạy' })
+        return json(503, { ok: false, code: 'NIM_UNAVAILABLE', error: 'NIM key not configured (AXIO_CORE_API_KEY/NENE_KEY_NVIDIA) — Direct chat cannot run' })
       }
       const requestedMaxTokens = Number(body?.maxTokens)
       const maxTokens = Number.isFinite(requestedMaxTokens) && requestedMaxTokens > 0
@@ -882,7 +951,7 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       }
       return json(HTTP_STATUS_BY_CODE[result.code] ?? 500, result)
     }
-    return json(404, { ok: false, error: 'không có route' })
+    return json(404, { ok: false, error: 'route not found' })
   }
 }
 

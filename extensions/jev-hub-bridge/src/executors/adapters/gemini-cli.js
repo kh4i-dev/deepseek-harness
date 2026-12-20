@@ -17,6 +17,7 @@ export class GeminiCliAdapter extends CliAgentAdapter {
       id: 'gemini-cli',
       label: 'Gemini CLI',
       binary: options.binary ?? 'gemini',
+      supportsModel: true,
       command: options.command ?? null,
       baseArgs: options.baseArgs ?? [],
       env: options.env ?? {},
@@ -32,11 +33,11 @@ export class GeminiCliAdapter extends CliAgentAdapter {
 
   /**
    * Build non-interactive `gemini -p <prompt> --output-format stream-json` arguments.
-   * @param {{ prompt: string }} params
+   * @param {{ prompt: string, model?: string | null }} params
    * @returns {string[]}
    */
-  buildArgs({ prompt }) {
-    return ['-p', prompt, '--output-format', 'stream-json']
+  buildArgs({ prompt, model = null }) {
+    return ['-p', prompt, '--output-format', 'stream-json', ...(model ? ['--model', model] : [])]
   }
 
   /**

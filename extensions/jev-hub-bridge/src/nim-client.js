@@ -7,8 +7,9 @@
 //   - Timeout 120s/request (AbortController).
 //   - Retry ≤ 2 với backoff (1s, 2s) — CHỈ cho lỗi tạm thời (429/5xx/timeout/network);
 //     4xx cú pháp (400/401/403/404) KHÔNG retry (retry vô ích, tiêu quota).
-//   - Circuit breaker: 3 lỗi LIÊN TIẾP ⇒ mở mạch — bỏ model đó (mọi call sau trả
-//     circuit-open KHÔNG gọi mạng cho đến khi reset bằng tay).
+//   - Circuit breaker: 3 lỗi tạm thời LIÊN TIẾP ⇒ mở mạch — mọi call sau trả circuit-open
+//     KHÔNG gọi mạng trong circuitCooldownMs, rồi cho thử lại: thành công đóng mạch, lỗi mở lại.
+//     4xx nói về request, không nói về sức khoẻ model, nên không tính vào mạch.
 //   - Token accounting TỪNG call + CỘNG DỒN (usage của NIM trả về — không bịa).
 //   - KHÔNG secret logging: key chỉ dùng trong header, không bao giờ vào log/evidence.
 //   - KHÔNG paid fallback: client chỉ nói chuyện 1 baseUrl được cấp.
@@ -16,8 +17,8 @@
 const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504, 529])
 
 export class NimCircuitOpenError extends Error {
-  constructor(model, failures) {
-    super(`circuit OPEN cho model ${model} sau ${failures} lỗi liên tiếp — bỏ model (không gọi mạng)`)
+  constructor(model, failures, lastError) {
+    super(`circuit OPEN for model ${model} after ${failures} consecutive errors${lastError ? ` (${lastError})` : ''} — model skipped for now`)
     this.name = 'NimCircuitOpenError'
     this.circuitOpen = true
   }
@@ -33,9 +34,10 @@ export class NimClient {
    * @param {number} [opts.maxRetries=2] — số lần retry (tổng call ≤ 1+maxRetries).
    * @param {number} [opts.maxConcurrent=2]
    * @param {number} [opts.circuitThreshold=3]
+   * @param {number} [opts.circuitCooldownMs=60000] — thời gian mạch mở trước khi được thử lại.
    */
-  constructor({ apiKey, baseUrl = 'https://integrate.api.nvidia.com/v1', model = 'z-ai/glm-5.3-flash', timeoutMs = 120000, maxRetries = 2, maxConcurrent = 2, circuitThreshold = 3, log = () => {} }) {
-    if (!apiKey || typeof apiKey !== 'string') throw new Error('NimClient: thiếu apiKey (caller đọc từ env user AXIO_CORE_API_KEY/NENE_KEY_NVIDIA — không in giá trị)')
+  constructor({ apiKey, baseUrl = 'https://integrate.api.nvidia.com/v1', model = 'z-ai/glm-5.3-flash', timeoutMs = 120000, maxRetries = 2, maxConcurrent = 2, circuitThreshold = 3, circuitCooldownMs = 60_000, log = () => {} }) {
+    if (!apiKey || typeof apiKey !== 'string') throw new Error('NimClient: missing apiKey (caller reads from user env AXIO_CORE_API_KEY/NENE_KEY_NVIDIA — value not printed)')
     this.apiKey = apiKey
     this.baseUrl = String(baseUrl).replace(/\/$/, '')
     this.model = model
@@ -43,9 +45,11 @@ export class NimClient {
     this.maxRetries = maxRetries
     this.maxConcurrent = maxConcurrent
     this.circuitThreshold = circuitThreshold
+    this.circuitCooldownMs = circuitCooldownMs
     this.log = log
     this.consecutiveErrors = 0
-    this.circuitOpen = false
+    this.circuitOpenUntil = 0
+    this.lastFailure = null
     this.inFlight = 0
     this.queue = []
     this.usage = { calls: 0, errors: 0, promptTokens: 0, completionTokens: 0, reasoningTokens: 0, totalTokens: 0, perCall: [] }
@@ -58,26 +62,25 @@ export class NimClient {
       return
     }
     await new Promise((resolve) => this.queue.push(resolve))
-    this.inFlight += 1
   }
 
   _release() {
-    this.inFlight -= 1
+    // A waiting call takes over this slot, so a call that arrives in between cannot take it as well.
     const next = this.queue.shift()
     if (next) next()
+    else this.inFlight -= 1
   }
 
-  resetCircuit() {
-    this.circuitOpen = false
-    this.consecutiveErrors = 0
+  get circuitOpen() {
+    return Date.now() < this.circuitOpenUntil
   }
 
   /**
    * Gọi chat/completions. Trả { httpStatus, id, model, message, finishReason, usage, elapsedMs, attempts }.
    * Lỗi hệ thống (mọi attempt đều hỏng) ⇒ throw Error có `status`/`attempts`.
    */
-  async chat({ messages, tools, toolChoice, maxTokens = 1024, temperature = 0.2, timeoutMs = this.timeoutMs, chatTemplateKwargs = null, responseFormat = null }) {
-    if (this.circuitOpen) throw new NimCircuitOpenError(this.model, this.circuitThreshold)
+  async chat({ messages, tools, toolChoice, maxTokens = 1024, temperature = 0.2, timeoutMs = this.timeoutMs, chatTemplateKwargs = null, responseFormat = null, signal = undefined }) {
+    if (this.circuitOpen) throw new NimCircuitOpenError(this.model, this.consecutiveErrors, this.lastFailure)
     await this._acquire()
     try {
       const body = { model: this.model, messages, max_tokens: maxTokens, temperature, stream: false }
@@ -93,9 +96,10 @@ export class NimClient {
       }
       let lastError = null
       for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
+        signal?.throwIfAborted()
         const t0 = Date.now()
         try {
-          const res = await this._once(body, timeoutMs)
+          const res = await this._once(body, timeoutMs, signal)
           const elapsedMs = Date.now() - t0
           this.consecutiveErrors = 0
           this.usage.calls += 1
@@ -117,22 +121,26 @@ export class NimClient {
             attempts: attempt + 1,
           }
         } catch (error) {
+          // An operator stop says nothing about the provider's health: no retry, no circuit count.
+          if (signal?.aborted) throw signal.reason
           lastError = error
           const status = error.status ?? 0
           const retryable = status === 0 || RETRYABLE_STATUS.has(status) // network/timeout hoặc 5xx/429
           if (error.name === 'NimCircuitOpenError') throw error
           this.usage.errors += 1
-          this.consecutiveErrors += 1
           this.log(`NIM call lỗi (attempt ${attempt + 1}/${this.maxRetries + 1}) status=${status}: ${String(error.message).slice(0, 160)}`)
+          if (!retryable) break
+          this.consecutiveErrors += 1
+          this.lastFailure = String(error.message).slice(0, 160)
           if (this.consecutiveErrors >= this.circuitThreshold) {
-            this.circuitOpen = true
-            throw new NimCircuitOpenError(this.model, this.consecutiveErrors)
+            this.circuitOpenUntil = Date.now() + this.circuitCooldownMs
+            throw new NimCircuitOpenError(this.model, this.consecutiveErrors, this.lastFailure)
           }
-          if (!retryable || attempt === this.maxRetries) break
+          if (attempt === this.maxRetries) break
           await new Promise((r) => setTimeout(r, 1000 * (attempt + 1))) // backoff 1s, 2s
         }
       }
-      const err = new Error(`NIM chat thất bại sau ${this.maxRetries + 1} attempt: ${lastError?.message ?? 'unknown'}`)
+      const err = new Error(`NIM chat failed after ${this.maxRetries + 1} attempts: ${lastError?.message ?? 'unknown'}`)
       err.status = lastError?.status ?? 0
       err.attempts = this.maxRetries + 1
       throw err
@@ -141,7 +149,7 @@ export class NimClient {
     }
   }
 
-  async _once(body, timeoutMs = this.timeoutMs) {
+  async _once(body, timeoutMs = this.timeoutMs, signal = undefined) {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
@@ -149,7 +157,7 @@ export class NimClient {
         method: 'POST',
         headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(body),
-        signal: controller.signal,
+        signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
       })
       const text = await res.text()
       let json = null
@@ -162,7 +170,7 @@ export class NimClient {
       return { status: res.status, json }
     } catch (error) {
       if (error.name === 'AbortError') {
-        const err = new Error(`timeout ${timeoutMs}ms — NIM không trả lời`)
+        const err = new Error(`timeout ${timeoutMs}ms — NIM did not respond`)
         err.status = 0
         err.timeout = true
         throw err
@@ -177,9 +185,9 @@ export class NimClient {
 
 /** Model-call adapter cho dispatcher.runLoop — bọc NimClient.chat thành callModel. */
 export function nimCallModel(nim, { maxTokens, temperature, timeoutMs, chatTemplateKwargs = null, responseFormat = null } = {}) {
-  return async ({ messages, tools }) => {
+  return async ({ messages, tools, signal }) => {
     try {
-      const res = await nim.chat({ messages, tools, maxTokens, temperature, timeoutMs, chatTemplateKwargs, responseFormat })
+      const res = await nim.chat({ messages, tools, maxTokens, temperature, timeoutMs, chatTemplateKwargs, responseFormat, signal })
       return { httpStatus: res.httpStatus, id: res.id, model: res.model, message: res.message, usage: res.usage, elapsedMs: res.elapsedMs, finishReason: res.finishReason }
     } catch (error) {
       return { httpStatus: error.status ?? 0, id: null, message: {}, usage: null, elapsedMs: null, error: String(error.message).slice(0, 300) }

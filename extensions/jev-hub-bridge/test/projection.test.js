@@ -136,7 +136,7 @@ test('P2.1 — shape chuẩn hoá: goal + dependencies + executor identity + att
     // GATE 3.5 mục 9: + hubSubtasks (census — quan hệ bridge-task ↔ Hub-subtask)
     // G1.4 A2: + worker (native worker lifecycle folded từ worker.* events)
     // G2 D1.3: + io (structured-stdio fault counters — metadata only)
-    ['taskId', 'goalId', 'name', 'kind', 'status', 'statusReason', 'verdict', 'dependencies', 'executor', 'attempts', 'review', 'recovery', 'usage', 'verify', 'gates', 'hubSubtasks', 'dispatcher', 'worker', 'io'].sort(),
+    ['taskId', 'goalId', 'name', 'kind', 'status', 'statusReason', 'verdict', 'dependencies', 'executor', 'attempts', 'cli', 'review', 'recovery', 'usage', 'verify', 'gates', 'hubSubtasks', 'dispatcher', 'requestedModel', 'worker', 'io'].sort(),
     Object.keys(b).sort(),
     'task shape cố định v1 (+hubSubtasks GATE 3.5, +worker G1.4 A2, +io G2 D1.3)',
   )
@@ -150,6 +150,7 @@ test('P2.1 — shape chuẩn hoá: goal + dependencies + executor identity + att
 
   // executor identity: A=axio-dispatcher (runId), B=DSH (pid + spawnCount=2 sau repair).
   assert.equal(a.executor.id, 'axio-dispatcher')
+  assert.equal(a.requestedModel, 'test-nim')
   assert.equal(a.executor.identity.kind, 'dispatcher')
   assert.equal(typeof a.executor.identity.runId, 'string')
   assert.equal(b.executor.id, 'dsh-agent-loop')
@@ -213,6 +214,25 @@ test('P2.3 — event có isolation/permission blocked ⇒ projection gates phả
   assert.equal(b.gates.isolation.code, 'missing-env')
   assert.equal(b.status, 'blocked')
   assert.equal(p.goals[0].verdict, 'blocked')
+})
+
+test('requestedModel comes from the last dispatched event and is null for old journals', () => {
+  const events = [
+    { seq: 1, at: 't1', type: 'axio.goal.accepted', goalId: 'g20', taskId: null, payload: { text: 'model' } },
+    { seq: 2, at: 't2', type: 'axio.task.planned', goalId: 'g20', taskId: 'axio-g20:new', payload: { taskId: 'axio-g20:new', name: 'new', executor: 'axio-dispatcher', idempotencyKey: 'axio:g20:new', spec: {}, verifyChecks: [] } },
+    { seq: 3, at: 't3', type: 'axio.task.dispatched', goalId: 'g20', taskId: 'axio-g20:new', payload: { executor: 'axio-dispatcher', attempt: 1, model: 'first/model' } },
+    { seq: 4, at: 't4', type: 'axio.task.dispatched', goalId: 'g20', taskId: 'axio-g20:new', payload: { executor: 'axio-dispatcher', attempt: 2, model: 'z-ai/glm-5.3-flash' } },
+    { seq: 5, at: 't5', type: 'axio.task.running', goalId: 'g20', taskId: 'axio-g20:new', payload: { from: 'accepted' } },
+    { seq: 6, at: 't6', type: 'axio.task.planned', goalId: 'g20', taskId: 'axio-g20:old', payload: { taskId: 'axio-g20:old', name: 'old', executor: 'axio-dispatcher', idempotencyKey: 'axio:g20:old', spec: {}, verifyChecks: [] } },
+    { seq: 7, at: 't7', type: 'axio.task.dispatched', goalId: 'g20', taskId: 'axio-g20:old', payload: { executor: 'axio-dispatcher', attempt: 1 } },
+    { seq: 8, at: 't8', type: 'axio.task.running', goalId: 'g20', taskId: 'axio-g20:old', payload: { from: 'accepted' } },
+  ]
+  const p = buildOrchestrationProjection(events, { generatedAt: 'X' })
+  const fresh = p.tasks.find((t) => t.name === 'new')
+  const old = p.tasks.find((t) => t.name === 'old')
+  assert.equal(fresh.status, 'running')
+  assert.equal(fresh.requestedModel, 'z-ai/glm-5.3-flash')
+  assert.equal(old.requestedModel, null)
 })
 
 test('P2.4 — events trống/rác ⇒ projection rỗng an toàn (không throw, không bịa)', () => {

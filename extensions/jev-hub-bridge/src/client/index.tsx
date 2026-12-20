@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ensureAxioStyles } from './styles.ts'
+import { DOT_KIND, ensureAxioStyles } from './styles.ts'
 import { commandApi, orchestration, useModelsCatalog, useStoreValue } from './state/swarm-store.ts'
-import { dispatchGoalFromSession, requestRightSubTab, sessionModeStore, setSessionOrchestrate, showToast } from './state/session-mode-store.ts'
+import { discardTaskWorktree, dispatchGoalFromSession, requestRightSubTab, sessionModeStore, setSessionOrchestrate, showToast } from './state/session-mode-store.ts'
 import { ActiveMissionStrip, HeaderMissionPill, HeaderModeSwitcher, OrchestratePlaceholder, OrchestrateToolbarControls } from './components/ComposerControls.tsx'
 import { RightSidebarGraphTab } from './components/RightSidebarTab.tsx'
 import { ProjectGraphStudio } from './components/ProjectGraphStudio.tsx'
@@ -40,6 +40,9 @@ export const __v4 = {
   RadialQuickMenu,
   sessionModeStore,
   setSessionOrchestrate,
+  orchestration,
+  dispatchGoalFromSession,
+  discardTaskWorktree,
 }
 
 export const inject = ['slots', 'layout'] as const
@@ -232,9 +235,13 @@ function AxWorkspacePanelIcon({ size }: { size?: number }) {
 function OrchestrateWorkspacePanel({
   useSessions,
   openGraphTab,
+  onNewSession,
+  onOpenSession,
 }: {
   useSessions?: <R>(selector: (state: { byId?: Record<string, { cwd?: string }> }) => R) => R
   openGraphTab?: (sid?: string) => void
+  onNewSession?: () => void
+  onOpenSession?: (sessionId: string) => void
 }) {
   useEffect(() => {
     ensureAxioStyles()
@@ -252,6 +259,7 @@ function OrchestrateWorkspacePanel({
     || mode.inlineErrorBySession[sessionId],
   )
   const summary = snapshot.data?.views?.board?.summary
+  const recentGoals = (snapshot.data?.views?.board?.goals ?? []).slice(-8).reverse()
   const status = snapshot.error
     ? 'engines disconnected'
     : !snapshot.ok
@@ -266,12 +274,13 @@ function OrchestrateWorkspacePanel({
           <h2 className="ax-orchestrate-title">AXIOREN Orchestrate</h2>
           <span className="ax-caption">{status}</span>
         </div>
+        <AxButton label="New session" size="sm" variant="primary" onClick={() => onNewSession?.()} />
         <AxButton label="Open Inspector" size="sm" onClick={() => openGraphTab?.(sessionId ?? undefined)} />
       </header>
       <div className="ax-orchestrate-body">
         {sessionId !== null && missionActive ? (
           <ActiveMissionStrip sessionId={sessionId} useSessions={useSessions} openGraphTab={openGraphTab} />
-        ) : (
+        ) : recentGoals.length > 0 ? null : (
           <div className="ax-empty">
             <h3>No active mission</h3>
             <p>
@@ -281,9 +290,35 @@ function OrchestrateWorkspacePanel({
             </p>
           </div>
         )}
-        <div className="ax-orchestrate-hint">
-          <OrchestratePlaceholder sessionId={sessionId ?? undefined} />
-        </div>
+        {recentGoals.length > 0 ? (
+          <section aria-label="Recent missions" className="ax-orchestrate-recent">
+            <h3 className="ax-caption">Recent missions</h3>
+            {recentGoals.map((goal) => {
+              const tasks = goal.tasks ?? []
+              const done = tasks.filter((t) => t.status === 'done').length
+              const lead = tasks.find((t) => t.status === 'running' || t.status === 'verifying')
+                ?? tasks.find((t) => t.status !== 'done')
+                ?? tasks[0]
+              const { sessionId: missionSession } = goal
+              return (
+                <button
+                  key={goal.goalId}
+                  type="button"
+                  className="ax-dock-worker-row"
+                  disabled={!missionSession}
+                  title={missionSession ? 'Open this mission in its session' : 'This mission was not started from a session'}
+                  onClick={() => { if (missionSession) onOpenSession?.(missionSession) }}
+                >
+                  <span className="ax-orchestrate-recent-title">
+                    <span className="ax-dot" data-kind={DOT_KIND[lead?.status ?? ''] ?? 'idle'} aria-hidden="true" />
+                    <span>{goal.text ?? goal.goalId}</span>
+                  </span>
+                  <span className="ax-caption">{`${done}/${tasks.length} done`}</span>
+                </button>
+              )
+            })}
+          </section>
+        ) : null}
       </div>
     </div>
   )
@@ -297,6 +332,17 @@ interface CordisClientLike {
   slots: {
     inject(slotName: string, fn: () => (() => void) | void): void
     register(opts: Record<string, unknown>, comp: unknown): () => void
+  }
+}
+
+/** The conversation the shell has open or will restore at boot: ui-workspace persists its selection here. */
+function selectedSessionId(): string | null {
+  if (typeof localStorage === 'undefined') return null
+  try {
+    const saved = JSON.parse(localStorage.getItem('dsh.sessions.current') ?? 'null') as { sessionId?: unknown } | null
+    return typeof saved?.sessionId === 'string' ? saved.sessionId : null
+  } catch {
+    return null
   }
 }
 
@@ -329,6 +375,51 @@ export function apply(ctx: CordisClientLike): void {
   }
 
   const openGraphTab = () => openRightTab('axio-graph')
+
+  // The shell hides a session without chat turns from its list, and a Swarm session may have none:
+  // the mission is the way back to it.
+  const openMissionSession = (sessionId: string) => {
+    const uiWs = ctx.get('uiWorkspace') as { openSession?(id: string): void } | undefined
+    if (typeof uiWs?.openSession !== 'function') return
+    setSessionOrchestrate(sessionId, true)
+    uiWs.openSession(sessionId)
+  }
+
+  let besideMissionInFlight = false
+  /** Create a session beside one that has missions but no chat turns, which the shell would hand out again as new. */
+  const startBesideMission = (): boolean => {
+    if (besideMissionInFlight) return true
+    const current = selectedSessionId()
+    const goals = orchestration.getSnapshot().data?.views?.board?.goals ?? []
+    if (current === null || !goals.some((goal) => goal.sessionId === current)) return false
+    const workspaces = ctx.get('workspaces') as { list: { getSnapshot(): { items: { workspaceId: string; sessionIds: string[] }[] } } } | undefined
+    const sessions = ctx.get('sessions') as { create(request: { workspaceId: string }): Promise<string> } | undefined
+    const uiWs = ctx.get('uiWorkspace') as { openSession(id: string): void } | undefined
+    const workspace = workspaces?.list.getSnapshot().items.find((item) => item.sessionIds.includes(current))
+    if (!sessions || !uiWs || !workspace) return false
+    besideMissionInFlight = true
+    void sessions.create({ workspaceId: workspace.workspaceId }).then(
+      (id) => uiWs.openSession(id),
+      (error: unknown) => showToast('bad', error instanceof Error ? error.message : String(error)),
+    ).finally(() => { besideMissionInFlight = false })
+    return true
+  }
+
+  const triggerNewSession = () => {
+    if (startBesideMission()) return
+    try {
+      const uiWs = ctx.get('uiWorkspace') as { startSession?(id?: string): void; currentId?: string } | undefined
+      if (uiWs && typeof uiWs.startSession === 'function') {
+        uiWs.startSession(uiWs.currentId)
+        return
+      }
+    } catch { /* fallback below */ }
+    if (typeof document !== 'undefined') {
+      const buttons = Array.from(document.querySelectorAll('button'))
+      const newBtn = buttons.find((b) => /New Session/i.test(b.textContent ?? ''))
+      newBtn?.click()
+    }
+  }
 
   const toggleStudioPanel = () => {
     requestRightSubTab('swarm')
@@ -367,7 +458,7 @@ export function apply(ctx: CordisClientLike): void {
   // the row shows only when a sidebar.panellist entry carries the same id,
   // and layout.selectPanel accepts only a registered main key.
   ctx.slots.inject('main', () => ctx.slots.register(
-    { name: 'main', key: AXIO_WORKSPACE_PANEL_ID, inject: () => ({ openGraphTab }) },
+    { name: 'main', key: AXIO_WORKSPACE_PANEL_ID, inject: () => ({ openGraphTab, onNewSession: triggerNewSession, onOpenSession: openMissionSession }) },
     OrchestrateWorkspacePanel,
   ))
 
@@ -377,10 +468,11 @@ export function apply(ctx: CordisClientLike): void {
   ))
 
   // Phase 1 product landing (reversible): the AXIOREN workspace is the default
-  // main panel at boot. layout.selectPanel accepts only registered main keys
+  // main panel at first boot. A reload returns to the open conversation instead,
+  // which may be streaming or waiting for an approval. layout.selectPanel accepts only registered main keys
   // and the main-slot registration runs inside the slots.inject callback, so
   // retry with a bounded cap (5 s) and stop as soon as the panel is active.
-  ctx.effect(() => {
+  if (selectedSessionId() === null) ctx.effect(() => {
     let attempts = 0
     const info = (layout as { panelInfo?: { getSnapshot(): { activePanelId: string | null } } }).panelInfo
     const timer = setInterval(() => {
@@ -412,21 +504,6 @@ export function apply(ctx: CordisClientLike): void {
     },
     OrchestratePlaceholder,
   ))
-
-  const triggerNewSession = () => {
-    try {
-      const uiWs = ctx.get('uiWorkspace') as { startSession?(id?: string): void; currentId?: string } | undefined
-      if (uiWs && typeof uiWs.startSession === 'function') {
-        uiWs.startSession(uiWs.currentId)
-        return
-      }
-    } catch { /* fallback below */ }
-    if (typeof document !== 'undefined') {
-      const buttons = Array.from(document.querySelectorAll('button'))
-      const newBtn = buttons.find((b) => /New Session/i.test(b.textContent ?? ''))
-      newBtn?.click()
-    }
-  }
 
   ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register(
     { name: 'conversation.session.header.actions', id: 'axio-header-graph', order: 20, inject: () => ({ openGraphTab, onNewSession: triggerNewSession }) },

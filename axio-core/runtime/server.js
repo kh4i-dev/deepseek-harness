@@ -86,7 +86,11 @@ export function createAxioCoreServer(cfg = {}) {
         ...(cfg.maxPlanWakes !== undefined ? { maxPlanWakes: cfg.maxPlanWakes } : {}),
         signal: record.controller.signal,
       })
-      record.result = { status: res.status, reason: res.reason ?? null, output: res.output ?? null, stats: res.stats, refs: res.refs }
+      record.result = {
+        status: res.status, reason: res.reason ?? null, output: res.output ?? null, stats: res.stats, refs: res.refs,
+        ...(res.error ? { error: res.error } : {}),
+        ...(res.reason === 'provider-timeout' ? { requestTimeoutMs: res.requestTimeoutMs, elapsedMs: res.elapsedMs } : {}),
+      }
       record.status = res.status === 'done' ? 'done' : `blocked:${res.reason ?? 'unknown'}`
     } catch (error) {
       const isTimeout = error?.code === 'provider-timeout'

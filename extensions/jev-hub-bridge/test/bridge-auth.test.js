@@ -160,6 +160,6 @@ test('B6 — server thật với auth: 401 không token · 200 đúng token · K
 test('B7 — server không auth (undefined) chết ngay: fail-closed, không bind', async () => {
   assert.throws(
     () => createBridgeHttpServer({ port: 0, log: () => {}, handler: async () => ({ status: 200, body: {} }), auth: undefined }),
-    /thiếu auth/,
+    /missing auth/,
   )
 })

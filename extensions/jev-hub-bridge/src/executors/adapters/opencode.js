@@ -17,6 +17,8 @@ export class OpenCodeAdapter extends CliAgentAdapter {
       id: 'opencode',
       label: 'OpenCode CLI',
       binary: options.binary ?? 'opencode',
+      supportsModel: true,
+      listModelsArgs: ['models'],
       command: options.command ?? null,
       baseArgs: options.baseArgs ?? [],
       env: options.env ?? {},
@@ -32,11 +34,11 @@ export class OpenCodeAdapter extends CliAgentAdapter {
 
   /**
    * Build non-interactive `opencode run --format json` arguments.
-   * @param {{ prompt: string }} params
+   * @param {{ prompt: string, model?: string | null }} params
    * @returns {string[]}
    */
-  buildArgs({ prompt }) {
-    return ['run', '--format', 'json', prompt]
+  buildArgs({ prompt, model = null }) {
+    return ['run', '--format', 'json', ...(model ? ['--model', model] : []), prompt]
   }
 
   /**

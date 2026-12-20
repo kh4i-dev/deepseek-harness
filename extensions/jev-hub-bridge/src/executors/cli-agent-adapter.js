@@ -1,10 +1,14 @@
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { isValidCliModel } from './cli-model.js'
 
 const MAX_TAIL_CHARS = 16384
 const DEFAULT_DETECT_TIMEOUT_MS = 5000
 const DEFAULT_CANCEL_GRACE_MS = 1000
+const KILL_COMMAND_TIMEOUT_MS = 10_000
+const LIST_MODELS_TIMEOUT_MS = 20_000
+const LIST_MODELS_CACHE_MS = 300_000
 const winCommandCache = new Map()
 
 const FILE_WRITE_TOOLS = new Set([
@@ -119,15 +123,17 @@ export function extractFileWriteFromTool(toolName, input, callId = null, raw = u
 }
 
 /**
- * Resolve Windows `.cmd`/`.bat` npm shims into direct `.exe`, Node JS entrypoint, or `cmd.exe` vector with `shell: false`.
+ * Resolve Windows `.cmd`/`.bat` shims into a direct `.exe`, Node JS entrypoint or PowerShell script.
+ * Nothing here ever launches through cmd.exe: it re-parses arguments, so prompt text could run as commands.
  * @param {string} executable
  * @param {string[]} args
  * @returns {{ executable: string, args: string[], resolvedPath: string | null }}
+ * @throws {Error} `BYOA_UNSAFE_SHIM` when the only launcher found is a batch file this cannot see through.
  */
 function resolveWindowsCommand(executable, args) {
-  if (process.platform !== 'win32') return { executable, args, resolvedPath: null, shell: false }
+  if (process.platform !== 'win32') return { executable, args, resolvedPath: null }
   if (!executable || executable === process.execPath || /\.(exe|com)$/i.test(executable)) {
-    return { executable, args, resolvedPath: null, shell: false }
+    return { executable, args, resolvedPath: null }
   }
 
   const cacheKey = `${executable}::${process.env.PATH ?? ''}`
@@ -137,12 +143,17 @@ function resolveWindowsCommand(executable, args) {
     winCommandCache.set(cacheKey, entry)
   }
 
-  if (!entry) return { executable, args, resolvedPath: null, shell: false }
+  if (!entry) return { executable, args, resolvedPath: null }
+  if (entry.unsafeShim) {
+    throw Object.assign(
+      new Error(`${entry.unsafeShim} is a batch file that can only run through cmd.exe, where prompt text could execute as commands; install the CLI as an .exe or with npm`),
+      { code: 'BYOA_UNSAFE_SHIM' },
+    )
+  }
   return {
     executable: entry.executable,
     args: [...entry.prefixArgs, ...args],
     resolvedPath: entry.resolvedPath,
-    shell: Boolean(entry.shell),
   }
 }
 
@@ -162,7 +173,7 @@ function computeWindowsShimTarget(executable) {
 
   const directExe = candidates.find((c) => /\.(exe|com)$/i.test(c) && fs.existsSync(c))
   if (directExe) {
-    return { executable: directExe, prefixArgs: [], resolvedPath: directExe, shell: false }
+    return { executable: directExe, prefixArgs: [], resolvedPath: directExe }
   }
 
   const shimCmd = candidates.find((c) => /\.(cmd|bat)$/i.test(c) && fs.existsSync(c))
@@ -173,7 +184,6 @@ function computeWindowsShimTarget(executable) {
         executable: 'powershell.exe',
         prefixArgs: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', directPs1],
         resolvedPath: directPs1,
-        shell: false,
       }
     }
     return null
@@ -191,33 +201,34 @@ function computeWindowsShimTarget(executable) {
       const candidateTarget = path.resolve(baseDir, rel)
       if (!fs.existsSync(candidateTarget)) continue
       if (/\.(m|c)?js$/i.test(candidateTarget)) {
-        return { executable: process.execPath, prefixArgs: [candidateTarget], resolvedPath: shimCmd, shell: false }
+        return { executable: process.execPath, prefixArgs: [candidateTarget], resolvedPath: shimCmd }
       }
       if (/\.ps1$/i.test(candidateTarget) && !ps1Fallback) {
         ps1Fallback = {
           executable: 'powershell.exe',
           prefixArgs: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', candidateTarget],
           resolvedPath: candidateTarget,
-          shell: false,
         }
       }
       if (/\.(exe|com)$/i.test(candidateTarget) && !exeFallback) {
-        exeFallback = { executable: candidateTarget, prefixArgs: [], resolvedPath: candidateTarget, shell: false }
+        exeFallback = { executable: candidateTarget, prefixArgs: [], resolvedPath: candidateTarget }
       }
     }
     if (exeFallback) return exeFallback
     if (ps1Fallback) return ps1Fallback
+    // Hand-written shims: a single command that forwards every argument untouched (`%~dp0` has no closing %).
+    const own = /^[ \t]*@?(?:"?node(?:\.exe)?"?[ \t]+"%~dp0[\\/]*([^"%]+\.[cm]?js)"|"%~dp0[\\/]*([^"%]+\.exe)")[ \t]+%\*[ \t]*\r?$/im.exec(body)
+    const ownTarget = own ? path.resolve(baseDir, own[1] ?? own[2]) : null
+    if (ownTarget && fs.existsSync(ownTarget)) {
+      return own[1]
+        ? { executable: process.execPath, prefixArgs: [ownTarget], resolvedPath: shimCmd }
+        : { executable: ownTarget, prefixArgs: [], resolvedPath: ownTarget }
+    }
   } catch {
-    // Fall back cleanly to cmd.exe via shell: true if reading the shim fails
+    // An unreadable shim is refused below like any other it cannot see through.
   }
 
-  const quotedCmd = /\s/.test(shimCmd) ? `"${shimCmd}"` : shimCmd
-  return {
-    executable: quotedCmd,
-    prefixArgs: [],
-    resolvedPath: shimCmd,
-    shell: true,
-  }
+  return { unsafeShim: shimCmd }
 }
 
 /**
@@ -272,13 +283,13 @@ function validateStartParams(cwd, prompt) {
 }
 
 /**
- * Force-terminate a child process (including process tree on Windows) as a cancel escalation fallback.
+ * Force-terminate a child process, including its process tree on Windows.
  * @param {import('node:child_process').ChildProcess} child
  */
-function forceKillChild(child) {
+export function forceKillChild(child) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return
   if (process.platform === 'win32' && child.pid) {
-    execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {
+    execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: KILL_COMMAND_TIMEOUT_MS }, () => {
       try { child.kill('SIGKILL') } catch { /* already exited */ }
     })
     return
@@ -301,6 +312,9 @@ export class CliAgentAdapter {
    * @param {Record<string, string>} [options.env] - Default environment overrides.
    * @param {number} [options.detectTimeoutMs] - Timeout for `--version` detection.
    * @param {number} [options.cancelGraceMs] - Grace period before hard-kill escalation on cancel.
+   * @param {boolean} [options.supportsModel] - Whether `buildArgs` can pass a per-run model to this CLI.
+   * @param {string[]} [options.knownModels] - Fixed model suggestions for CLIs without a listing command.
+   * @param {string[]} [options.listModelsArgs] - Arguments that make the CLI print one model id per line.
    */
   constructor({
     id,
@@ -312,12 +326,19 @@ export class CliAgentAdapter {
     env = {},
     detectTimeoutMs = DEFAULT_DETECT_TIMEOUT_MS,
     cancelGraceMs = DEFAULT_CANCEL_GRACE_MS,
+    supportsModel = false,
+    knownModels = [],
+    listModelsArgs = null,
   } = {}) {
     if (typeof id !== 'string' || id.trim().length === 0) {
       throw new TypeError('CliAgentAdapter requires a non-empty string id')
     }
     this.id = id
     this.label = typeof label === 'string' && label.length > 0 ? label : id
+    this.supportsModel = supportsModel === true
+    this.knownModels = Object.freeze([...knownModels])
+    this.listModelsArgs = listModelsArgs
+    this.modelListCache = null
     if (Array.isArray(command) && command.length > 0) {
       this.command = command.map(String)
       this.binary = typeof binary === 'string' && binary.length > 0
@@ -353,7 +374,7 @@ export class CliAgentAdapter {
   }
 
   /**
-   * Resolve `[executable, args]` for child_process.spawn with `shell: false`.
+   * Resolve `[executable, args]` for child_process.spawn without a shell.
    * @param {string[]} [extraArgs]
    * @returns {{ executable: string, args: string[], scriptPath: string | null, resolvedPath: string | null }}
    */
@@ -364,7 +385,7 @@ export class CliAgentAdapter {
       ? path.resolve(cmdArgs[0])
       : null
     if (scriptPath) {
-      return { executable, args: baseArgs, scriptPath, resolvedPath: scriptPath, shell: false }
+      return { executable, args: baseArgs, scriptPath, resolvedPath: scriptPath }
     }
     const winResolved = resolveWindowsCommand(executable, baseArgs)
     return {
@@ -372,14 +393,13 @@ export class CliAgentAdapter {
       args: winResolved.args,
       scriptPath: null,
       resolvedPath: winResolved.resolvedPath,
-      shell: Boolean(winResolved.shell),
     }
   }
 
   /**
    * Construct CLI arguments for a single non-interactive agent run.
    * Subclasses override this for provider-specific flags.
-   * @param {{ prompt: string, budget?: object, cwd: string }} params
+   * @param {{ prompt: string, budget?: object, cwd: string, model?: string | null }} params
    * @returns {string[]}
    */
   buildArgs({ prompt }) {
@@ -398,13 +418,51 @@ export class CliAgentAdapter {
     return { type: 'message', role: 'assistant', text: trimmed }
   }
 
+  /** Refuse a model this CLI cannot honor instead of silently running its default. */
+  #assertModel(model) {
+    if (model === null || model === undefined) return
+    if (!isValidCliModel(model)) {
+      throw Object.assign(new Error(`invalid model id for ${this.id}: ${JSON.stringify(model)}`), { code: 'BYOA_MODEL_INVALID' })
+    }
+    if (!this.supportsModel) {
+      throw Object.assign(new Error(`${this.id} has no per-run model option; clear the model or pick another CLI`), { code: 'BYOA_MODEL_UNSUPPORTED' })
+    }
+  }
+
+  /**
+   * Suggest model ids for this CLI: the fixed list, or the CLI's own listing (cached for five minutes).
+   * @returns {Promise<string[]>} Rejects when the listing command fails or times out.
+   */
+  async listModels() {
+    if (!Array.isArray(this.listModelsArgs)) return [...this.knownModels]
+    if (this.modelListCache !== null && Date.now() - this.modelListCache.at < LIST_MODELS_CACHE_MS) return [...this.modelListCache.models]
+    const { executable, args } = this.resolveLaunch(this.listModelsArgs)
+    const stdout = await new Promise((resolve, reject) => {
+      execFile(executable, args, {
+        windowsHide: true,
+        timeout: LIST_MODELS_TIMEOUT_MS,
+        maxBuffer: 4 * 1024 * 1024,
+        env: { ...process.env, ...this.env },
+      }, (error, out) => { if (error) reject(error); else resolve(String(out)) })
+    })
+    const models = [...new Set(stdout.split(/\r?\n/).map((line) => line.trim()).filter(isValidCliModel))]
+    this.modelListCache = { at: Date.now(), models }
+    return [...models]
+  }
+
   /**
    * Probe whether the CLI binary is available and report its version and path.
    * Never throws; unavailable or failing binaries resolve with `available: false`.
-   * @returns {Promise<{ id: string, available: boolean, version: string | null, binaryPath: string | null }>}
+   * @returns {Promise<{ id: string, available: boolean, version: string | null, binaryPath: string | null, reason?: string }>}
    */
   async detect() {
-    const { executable, args, scriptPath, resolvedPath, shell } = this.resolveLaunch(['--version'])
+    let launch
+    try {
+      launch = this.resolveLaunch(['--version'])
+    } catch (error) {
+      return { id: this.id, available: false, version: null, binaryPath: null, reason: String(error?.message ?? error) }
+    }
+    const { executable, args, scriptPath, resolvedPath } = launch
     return await new Promise((resolve) => {
       let child
       let settled = false
@@ -432,7 +490,6 @@ export class CliAgentAdapter {
 
       try {
         child = spawn(executable, args, {
-          shell: Boolean(shell),
           windowsHide: true,
           stdio: ['ignore', 'pipe', 'pipe'],
           env: { ...process.env, ...this.env },
@@ -468,16 +525,19 @@ export class CliAgentAdapter {
    * @param {object} options
    * @param {string} options.cwd - Existing absolute worktree directory path.
    * @param {string} options.prompt - Prompt/task text passed to the CLI.
+   * @param {string | null} [options.model] - Model for this run; omitted ⇒ the CLI's own default.
    * @param {object} [options.budget] - Advisory budget metadata.
    * @param {Record<string, string>} [options.env] - Per-run environment overrides.
+   * @param {number | null} [options.timeoutMs] - Wall-clock limit; the process tree is killed when it passes.
    * @param {(event: object) => void} [options.onEvent] - Callback receiving normalized events.
    * @returns {{ pid: number | undefined, cancel: () => Promise<object>, exitPromise: Promise<object> }}
    */
-  start({ cwd, prompt, budget = undefined, env = {}, onEvent = undefined } = {}) {
+  start({ cwd, prompt, model = null, budget = undefined, env = {}, timeoutMs = null, onEvent = undefined } = {}) {
     validateStartParams(cwd, prompt)
+    this.#assertModel(model)
 
-    const cliArgs = this.buildArgs({ prompt, budget, cwd })
-    const { executable, args, shell } = this.resolveLaunch(cliArgs)
+    const cliArgs = this.buildArgs({ prompt, budget, cwd, model })
+    const { executable, args } = this.resolveLaunch(cliArgs)
     const mergedEnv = { ...process.env, ...this.env, ...(env && typeof env === 'object' ? env : {}) }
     delete mergedEnv.ELECTRON_RUN_AS_NODE
 
@@ -488,7 +548,11 @@ export class CliAgentAdapter {
     let cancelled = false
     let sawDone = false
     let sawError = false
+    let timedOut = false
+    let stopping = false
     let graceTimer = null
+    let drainTimer = null
+    let limitTimer = null
     let closed = false
 
     const emitNormalized = (rawEvent) => {
@@ -529,7 +593,6 @@ export class CliAgentAdapter {
       child = spawn(executable, args, {
         cwd,
         env: mergedEnv,
-        shell: Boolean(shell),
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
@@ -569,12 +632,20 @@ export class CliAgentAdapter {
         spawnError = err
       })
 
+      // A background process the CLI leaves behind keeps the pipes open, so `close` would wait for it
+      // until the run limit and a finished run would be reported as timed out.
+      child.once('exit', () => {
+        drainTimer = setTimeout(() => {
+          child.stdout?.destroy()
+          child.stderr?.destroy()
+        }, this.cancelGraceMs)
+      })
+
       child.once('close', (code, signal) => {
         closed = true
-        if (graceTimer) {
-          clearTimeout(graceTimer)
-          graceTimer = null
-        }
+        clearTimeout(graceTimer)
+        clearTimeout(drainTimer)
+        clearTimeout(limitTimer)
         if (stdoutBuffer.length > 0) {
           consumeLine(stdoutBuffer)
           stdoutBuffer = ''
@@ -613,6 +684,23 @@ export class CliAgentAdapter {
             stdoutTail,
             stderrTail,
             error: null,
+          })
+          return
+        }
+
+        if (timedOut) {
+          const message = `${this.id} exceeded the ${timeoutMs} ms run limit and was stopped`
+          emitNormalized({ type: 'error', message, code: 'RUN_TIMEOUT', exitCode: code })
+          resolve({
+            ok: false,
+            code,
+            signal: signal ?? null,
+            cancelled: false,
+            timedOut: true,
+            events,
+            stdoutTail,
+            stderrTail,
+            error: message,
           })
           return
         }
@@ -656,17 +744,33 @@ export class CliAgentAdapter {
       })
     })
 
+    const terminate = () => {
+      if (closed || stopping) return
+      stopping = true
+      // On Windows child.kill() ends only the launcher and orphans the agent it started, so take the tree first.
+      if (process.platform === 'win32') forceKillChild(child)
+      else try { child.kill('SIGTERM') } catch { /* ignore if already exiting */ }
+      graceTimer = setTimeout(() => {
+        forceKillChild(child)
+        // A detached descendant can keep the pipes open after the CLI is gone; closing them lets the run settle.
+        child.stdout?.destroy()
+        child.stderr?.destroy()
+      }, this.cancelGraceMs)
+    }
+
     const cancel = () => {
-      if (closed) return exitPromise
-      if (!cancelled) {
-        cancelled = true
-        try { child.kill('SIGTERM') } catch { /* ignore if already exiting */ }
-        graceTimer = setTimeout(() => {
-          forceKillChild(child)
-        }, this.cancelGraceMs)
-        graceTimer.unref?.()
-      }
+      if (!closed && !timedOut) cancelled = true
+      terminate()
       return exitPromise
+    }
+
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      limitTimer = setTimeout(() => {
+        if (closed || stopping) return
+        timedOut = true
+        terminate()
+      }, timeoutMs)
+      limitTimer.unref?.()
     }
 
     return {

@@ -30,7 +30,7 @@ export function gitDiffForFile(absPath, { maxChars = MAX_DIFF_CHARS } = {}) {
       // git --no-index trả exit 1 khi CÓ khác biệt (không phải lỗi) — stdout vẫn là diff.
       const text = typeof stdout === 'string' ? stdout : ''
       if (!text.trim()) {
-        resolve({ source: 'unavailable', text: null, truncated: false, reason: error ? `git lỗi: ${String(error.message).slice(0, 120)}` : 'git không trả diff' })
+        resolve({ source: 'unavailable', text: null, truncated: false, reason: error ? `git error: ${String(error.message).slice(0, 120)}` : 'git returned no diff' })
         return
       }
       const truncated = text.length > maxChars

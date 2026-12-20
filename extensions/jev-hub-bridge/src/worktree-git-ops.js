@@ -504,20 +504,22 @@ export function diffWorktree({ repoDir, baseRef, branch } = {}) {
   const cwd = assertGitRepo(repoDir, 'repoDir')
   const resolvedBase = resolveCommitSha(cwd, baseRef, 'baseRef')
   const resolvedBranch = resolveCommitSha(cwd, branch, 'branch')
+  // Three dots: only what the branch added since it left the base, even when the base has moved on.
+  const range = `${resolvedBase}...${resolvedBranch}`
 
-  const stat = runGit(['-c', 'core.quotePath=false', 'diff', '--stat', resolvedBase, resolvedBranch], {
+  const stat = runGit(['-c', 'core.quotePath=false', 'diff', '--stat', range], {
     cwd,
     errorCode: GIT_OP_CODES.DIFF_FAILED,
     errorContext: 'Failed to compute diff stat',
   }).trimEnd()
 
-  const nameStatusRaw = runGit(['-c', 'core.quotePath=false', 'diff', '--name-status', '-z', resolvedBase, resolvedBranch], {
+  const nameStatusRaw = runGit(['-c', 'core.quotePath=false', 'diff', '--name-status', '-z', range], {
     cwd,
     errorCode: GIT_OP_CODES.DIFF_FAILED,
     errorContext: 'Failed to list changed files',
   })
 
-  const numstatRaw = runGit(['-c', 'core.quotePath=false', 'diff', '--numstat', '-z', resolvedBase, resolvedBranch], {
+  const numstatRaw = runGit(['-c', 'core.quotePath=false', 'diff', '--numstat', '-z', range], {
     cwd,
     errorCode: GIT_OP_CODES.DIFF_FAILED,
     errorContext: 'Failed to compute file line statistics',
@@ -533,7 +535,7 @@ export function diffWorktree({ repoDir, baseRef, branch } = {}) {
     }
   })
 
-  const patch = runGit(['-c', 'core.quotePath=false', 'diff', '--unified=3', resolvedBase, resolvedBranch], {
+  const patch = runGit(['-c', 'core.quotePath=false', 'diff', '--unified=3', range], {
     cwd,
     errorCode: GIT_OP_CODES.DIFF_FAILED,
     errorContext: 'Failed to compute diff patch',

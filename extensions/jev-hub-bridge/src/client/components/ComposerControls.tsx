@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { AXIO_CONSTANTS, DOT_KIND, EX_SHORT_NAME, STATUS_LABEL, STATUS_TONE, ensureAxioStyles } from '../styles.ts'
+import { AXIO_CONSTANTS, DOT_KIND, EX_SHORT_NAME, STATUS_LABEL, STATUS_TONE, displayStatus, ensureAxioStyles } from '../styles.ts'
 import {
   commandApi,
   filterGoalsForWorkspace,
@@ -10,6 +10,7 @@ import {
   useStoreValue,
 } from '../state/swarm-store.ts'
 import {
+  assignSessionPlanPart,
   dispatchGoalFromSession,
   recordSessionCwd,
   sessionModeStore,
@@ -22,6 +23,7 @@ import {
 } from '../state/session-mode-store.ts'
 import { AxButton, PortalPopover } from './Primitives.tsx'
 import { PlanIcon, PoolIcon } from './Icons.tsx'
+import { PlanPartAssignment } from './PlanPartAssignment.tsx'
 
 type UseSessionsHook = <R>(selector: (state: { byId?: Record<string, { cwd?: string }> }) => R) => R
 type UseInputHook = <R>(selector: (state: { draft?: string } | undefined) => R) => R
@@ -452,6 +454,54 @@ export function OrchestrateToolbarControls({
   )
 }
 
+const NEEDS_ATTENTION: ReadonlySet<string> = new Set(['blocked', 'failed', 'merge_conflict', 'interrupted'])
+
+/** One row per worker; a worker that needs the operator also says why. */
+function MissionTaskRows({ tasks }: { tasks: readonly BridgeTask[] }) {
+  return (
+    <div className="ax-dock-workers" data-scroll="true">
+      {tasks.map((t) => (
+        <div key={t.taskId} className="ax-dock-worker-row">
+          <span className="ax-mission-name">
+            <span className="ax-dot" data-kind={DOT_KIND[displayStatus(t)] ?? 'idle'} aria-hidden="true" />
+            <span title={t.name ?? t.taskId}>{t.name ?? t.taskId}</span>
+          </span>
+          <div className="ax-worker-meta">
+            <span className="ax-caption ax-mono">{resolveTaskModelOrExecutor(t)}</span>
+            <span data-tone={STATUS_TONE[displayStatus(t)] ?? 'muted'}>{STATUS_LABEL[displayStatus(t)] ?? displayStatus(t)}</span>
+          </div>
+          {t.statusReason && NEEDS_ATTENTION.has(t.status) ? (
+            <span className="ax-caption ax-mission-reason" title={t.statusReason}>{t.statusReason}</span>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Stop every worker of one mission that the command plane still reports as stoppable. The fence names the
+ * exact attempt. A state version is the head of the whole journal, so the first stop would void the rest.
+ */
+async function stopRunningTasks(tasks: readonly BridgeTask[]): Promise<void> {
+  const surface = await commandApi.surface()
+  if (!surface.available) {
+    showToast('bad', `Stop failed: ${surface.reason ?? 'command plane unavailable'}`)
+    return
+  }
+  const stoppable = surface.stoppable.filter((item) => tasks.some((t) => t.taskId === item.taskId))
+  // A task that is being verified has no worker left to stop.
+  if (stoppable.length === 0) showToast('warn', 'No worker is running; the checks finish on their own')
+  for (const item of stoppable) {
+    const res = await commandApi.send('worker.stop', {
+      taskId: item.taskId,
+      expectedFence: item.expectedFence,
+    })
+    if (!res.body?.ok) showToast('bad', res.body?.reason ?? res.body?.error ?? 'Stop failed')
+  }
+  void orchestration.refresh()
+}
+
 /**
  * Compact header mission pill + popover (`conversation.session.header.actions`).
  * Keeps the Direct Chat composer clean by placing Leader & worker status in the top session header.
@@ -482,24 +532,6 @@ export function HeaderMissionPill({
   const blockedTasks = tasks.filter((t) => t.status === 'blocked' || t.status === 'merge_conflict' || t.status === 'failed')
   const dotKind = runningTasks.length > 0 ? 'ongoing' : (blockedTasks.length > 0 ? 'error' : 'done')
 
-  const handleStopRunning = async () => {
-    const surface = await commandApi.surface()
-    if (!surface.available) return
-    for (const item of surface.stoppable) {
-      if (tasks.some((t) => t.taskId === item.taskId)) {
-        const res = await commandApi.send('worker.stop', {
-          taskId: item.taskId,
-          expectedFence: item.expectedFence,
-          expectedStateVersion: item.expectedStateVersion,
-        })
-        if (!res.body?.ok) {
-          showToast('bad', res.body?.reason ?? res.body?.error ?? 'Stop failed')
-        }
-      }
-    }
-    void orchestration.refresh()
-  }
-
   return (
     <>
       <button
@@ -525,7 +557,7 @@ export function HeaderMissionPill({
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <AxButton label="Graph" size="sm" onClick={() => { setOpen(false); openGraphTab?.(sessionId) }} />
             {onOpenIde ? <AxButton label="IDE" size="sm" onClick={() => { setOpen(false); onOpenIde() }} /> : null}
-            {runningTasks.length > 0 ? <AxButton label="Stop" size="sm" onClick={() => { void handleStopRunning() }} /> : null}
+            {runningTasks.length > 0 ? <AxButton label="Stop" size="sm" onClick={() => { void stopRunningTasks(tasks) }} /> : null}
           </div>
         </div>
         <div className="ax-pop-body">
@@ -536,20 +568,7 @@ export function HeaderMissionPill({
               {blockedTasks.length > 0 ? <span data-kind="bad" style={{ width: `${(blockedTasks.length / tasks.length) * 100}%` }} /> : null}
             </div>
           ) : null}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {tasks.slice(0, 8).map((t) => (
-              <div key={t.taskId} className="ax-dock-worker-row">
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                  <span className="ax-dot" data-kind={DOT_KIND[t.status] ?? 'idle'} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name ?? t.taskId}</span>
-                </div>
-                <div className="ax-worker-meta">
-                  <span className="ax-caption ax-mono">{resolveTaskModelOrExecutor(t)}</span>
-                  <span data-tone={STATUS_TONE[t.status] ?? 'muted'}>{STATUS_LABEL[t.status] ?? t.status}</span>
-                </div>
-              </div>
-            ))}
-          </div>
+          <MissionTaskRows tasks={tasks} />
         </div>
       </PortalPopover>
     </>
@@ -635,8 +654,9 @@ export function HeaderModeSwitcher({
 }
 
 /**
- * Ambient Plan Preview & Error strip (`conversation.input.dock`).
- * Historical/completed mission cards live in HeaderMissionPill so the Direct Chat composer stays clean.
+ * Plan preview, dispatch error and mission progress above the composer (`conversation.input.dock`).
+ * Only Swarm mode shows it: a swarm goal adds no chat message, so without the progress card the main
+ * pane looked empty while workers ran. Direct chat keeps the header pill alone.
  */
 export function ActiveMissionStrip({
   sessionId,
@@ -668,10 +688,13 @@ export function ActiveMissionStrip({
   const planned = sessionId ? (state.planBySession[sessionId] ?? null) : null
   const inlineError = sessionId ? (state.inlineErrorBySession[sessionId] ?? null) : null
   const submitting = Boolean(sessionId && state.submittingBySession[sessionId])
+  const goals = useStoreValue(orchestration, (s) => s.data?.views?.board?.goals) ?? []
+  const mission = sessionId ? (goals.findLast((g) => g.sessionId === sessionId) ?? null) : null
+  const missionTasks = mission?.tasks ?? []
   const effectiveLeader = state.leaderModel ?? catalog.defaultModel ?? catalog.models[0]?.id ?? null
 
   if (!sessionId || !state.orchestrateBySession[sessionId]) return null
-  if (!submitting && !planned && !inlineError) return null
+  if (!submitting && !planned && !inlineError && missionTasks.length === 0) return null
 
   return (
     <div className="ax-dock-wrap" data-axio-active-strip="true">
@@ -690,6 +713,24 @@ export function ActiveMissionStrip({
           </div>
           <div className="ax-progress-bar" aria-hidden="true"><span /></div>
         </div>
+      ) : null}
+
+      {missionTasks.length > 0 && !submitting && !planned ? (
+        <section className="ax-dock-card" data-axio-mission-card="true" aria-label="Mission progress">
+          <div className="ax-dock-head">
+            <div className="ax-dock-title">
+              <span className="ax-dock-title-text" title={mission?.text}>{mission?.text ?? mission?.goalId}</span>
+            </div>
+            <div className="ax-dock-actions">
+              <span className="ax-caption">{`${missionTasks.filter((t) => t.status === 'done').length}/${missionTasks.length} done`}</span>
+              {missionTasks.some((t) => t.status === 'running') ? (
+                <AxButton label="Stop" size="sm" onClick={() => { void stopRunningTasks(missionTasks) }} />
+              ) : null}
+              <AxButton label="Inspector" size="sm" onClick={() => openGraphTab?.(sessionId)} />
+            </div>
+          </div>
+          <MissionTaskRows tasks={missionTasks} />
+        </section>
       ) : null}
 
       {planned?.parts?.length ? (
@@ -717,8 +758,8 @@ export function ActiveMissionStrip({
           </div>
           <div className="ax-dock-workers">
             {planned.parts.map((p, idx) => {
-              const targetHint = p.writes?.length ? p.writes.slice(0, 2).join(', ') : null
-              const depHint = p.dependencies?.length ? `after ${p.dependencies.join(', ')}` : null
+              const targetHint = p.spec?.writes?.length ? p.spec.writes.slice(0, 2).map((w) => w.path).join(', ') : null
+              const depHint = p.dependsOn?.length ? `after ${p.dependsOn.join(', ')}` : null
               return (
                 <div key={p.name ?? idx} className="ax-dock-worker-row">
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
@@ -729,9 +770,14 @@ export function ActiveMissionStrip({
                       </span>
                     ) : null}
                   </div>
-                  <span className="ax-pill" style={{ flex: '0 0 auto' }}>
-                    {p.model ? shortModelName(p.model) : (p.executor === 'axio-dispatcher' ? shortModelName(effectiveLeader) : (EX_SHORT_NAME[p.executor ?? ''] ?? (p.executor || 'Auto')))}
-                  </span>
+                  <PlanPartAssignment
+                    part={p}
+                    listId={`axio-dock-models-${idx}`}
+                    targetApp={state.targetApp}
+                    catalog={catalog}
+                    disabled={submitting}
+                    onAssign={(next) => assignSessionPlanPart(sessionId, idx, next)}
+                  />
                 </div>
               )
             })}

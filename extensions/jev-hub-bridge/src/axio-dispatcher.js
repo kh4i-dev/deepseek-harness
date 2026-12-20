@@ -13,11 +13,13 @@
 // Usage: NIM trả usage từng call ⇒ usedTokens đếm THẬT; chạm tokenBudget ⇒
 // dừng TRƯỚC call tiếp theo; không bảo đảm giới hạn request đang chạy.
 
+import fs from 'node:fs'
 import path from 'node:path'
 import { ToolDispatcher } from './dispatcher/dispatcher.js'
 import { createDispatcherPolicy } from './dispatcher/policy-engine.js'
 import { createFilesystemAdapter } from './dispatcher/adapters.js'
 import { createDispatcherExecutionAdapter, declareCapabilities } from './dispatcher/agent-execution-adapter.js'
+import { abortable } from './abortable.js'
 import { NimClient, nimCallModel } from './nim-client.js'
 import { resolveModelKey } from './model-key.js'
 import { buildDispatcherSections, checkPromptTokenBudget, joinSections } from './prompt-sections.js'
@@ -38,14 +40,14 @@ function scopePolicyToDir(basePolicy, workDir) {
 // session persistence mà runtime không có. declareCapabilities fail loud khi
 // thiếu/lạ nên declaration này là bắt buộc, không trang trí.
 export const DISPATCHER_EXECUTION_CAPABILITIES = {
-  nativeToolCalling: { supported: true, reason: 'model phát OpenAI tool_calls; pipeline validate → policy → adapter thực thi trong tiến trình bridge' },
-  streaming: { supported: false, reason: 'NimClient là request/response, không streaming' },
-  usageSignals: { supported: true, reason: 'NIM trả usage mỗi call; budget dừng TRƯỚC call tiếp theo khi chạm ngưỡng' },
-  permissionInterception: { supported: true, reason: 'Policy Engine gate TRƯỚC adapter execute; model không tự cấp quyền' },
-  cancellation: { supported: true, reason: 'hợp tác (G1.4): sau yêu cầu cancel KHÔNG bắt đầu unit mới (model call/tool); call đang giữa chừng hoàn tất; vòng kết thúc stoppedBy cancelled ⇒ task blocked cancelled-by-operator' },
-  sessionPersistence: { supported: false, reason: 'transcript chỉ tồn tại trong bộ nhớ của vòng; receipts vào journal qua engine (một writer)' },
-  modelProviderSelection: { supported: true, reason: 'NimClient cấu hình model qua env AXIO_DISPATCHER_MODEL' },
-  structuredExecutionEvents: { supported: true, reason: 'receipts m1–m6 + axio.dispatcher.run qua engine.ev() — không writer thứ hai' },
+  nativeToolCalling: { supported: true, reason: 'model emits OpenAI tool_calls; pipeline validate → policy → adapter executes in bridge process' },
+  streaming: { supported: false, reason: 'NimClient is request/response, no streaming' },
+  usageSignals: { supported: true, reason: 'NIM returns usage per call; budget stops BEFORE next call when threshold reached' },
+  permissionInterception: { supported: true, reason: 'Policy Engine gates BEFORE adapter execute; model cannot grant itself permissions' },
+  cancellation: { supported: true, reason: 'cooperative (G1.4): after cancel request NO new unit starts (model call/tool); in-flight call completes; loop ends stoppedBy cancelled ⇒ task blocked cancelled-by-operator' },
+  sessionPersistence: { supported: false, reason: 'transcript exists only in loop memory; receipts go to journal via engine (single writer)' },
+  modelProviderSelection: { supported: true, reason: 'NimClient configures model via env AXIO_DISPATCHER_MODEL' },
+  structuredExecutionEvents: { supported: true, reason: 'receipts m1–m6 + axio.dispatcher.run via engine.ev() — no second writer' },
 }
 
 /**
@@ -73,10 +75,14 @@ export const FS_TOOLS = [
   },
   {
     name: 'fs_read',
-    description: 'Đọc một file văn bản trong workspace.',
+    description: 'Đọc một file văn bản trong workspace. File dài trả theo trang: có next_offset thì gọi lại với offset đó để đọc tiếp.',
     parameters: {
       type: 'object',
-      properties: { file_path: { type: 'string', description: 'đường dẫn tương đối trong workspace' } },
+      properties: {
+        file_path: { type: 'string', description: 'đường dẫn tương đối trong workspace' },
+        offset: { type: 'integer', description: 'dòng bắt đầu đọc, tính từ 1 (mặc định: 1)' },
+        column: { type: 'integer', description: '1-based character position within the offset line (default 1)' },
+      },
       required: ['file_path'],
     },
     adapter: 'filesystem',
@@ -159,6 +165,11 @@ function createSwarmToolAdapter({ swarm, task }) {
   }
 }
 
+/** How often one run asks a model that stopped early to finish its declared files. */
+const MAX_UNFINISHED_NUDGES = 2
+/** A run that still reads files with this many turns left is told to write. */
+const TURNS_LEFT_REMINDER = 2
+
 export class DispatcherExecutor {
   /**
    * @param {object} o
@@ -174,7 +185,7 @@ export class DispatcherExecutor {
    * @param {(line: string) => void} [o.log]
    */
   constructor({ policy, workDir, nim = null, callModel = null, maxTokens = 8192, promptTokenBudget = 32768, log = () => {} }) {
-    if (!Number.isSafeInteger(promptTokenBudget) || promptTokenBudget < 1) throw new Error('promptTokenBudget phải là số nguyên dương')
+    if (!Number.isSafeInteger(promptTokenBudget) || promptTokenBudget < 1) throw new Error('promptTokenBudget must be a positive integer')
     this.policy = policy
     this.workDir = workDir
     this.nim = nim
@@ -182,7 +193,7 @@ export class DispatcherExecutor {
     this.maxTokens = maxTokens
     this.promptTokenBudget = promptTokenBudget
     this.log = log
-    this.activeRuns = new Map() // taskId → execution adapter của vòng đang chạy (G1.4 cancel seam)
+    this.activeRuns = new Map() // taskId → vòng đang chạy: controller + execution adapter (G1.4 cancel seam)
     this._nimByModel = new Map()
     this._nimCacheStats = { hits: 0, misses: 0 }
   }
@@ -207,6 +218,7 @@ export class DispatcherExecutor {
         maxRetries: this.nim.maxRetries,
         maxConcurrent: this.nim.maxConcurrent,
         circuitThreshold: this.nim.circuitThreshold,
+        circuitCooldownMs: this.nim.circuitCooldownMs,
         log: this.log,
       })
       this._nimByModel.set(id, client)
@@ -277,11 +289,16 @@ export class DispatcherExecutor {
    * adapter.requestCancel(). Vòng dừng tại ranh giới kế tiếp (KHÔNG unit mới);
    * run trả stoppedBy 'cancelled' và engine kết thúc task blocked
    * 'cancelled by operator'. Không vòng đang chạy ⇒ requested:false có lý do.
+   * `abort: true` (worker.stop, emergency stop) bỏ luôn model call đang chờ thay vì
+   * đợi nó trả lời; usage của call bị bỏ là không rõ.
    */
-  requestCancel(taskId) {
-    const execution = this.activeRuns.get(taskId)
-    if (!execution) return { requested: false, reason: `no active dispatcher run for task ${String(taskId)}` }
-    return execution.requestCancel()
+  requestCancel(taskId, { abort = false } = {}) {
+    const run = this.activeRuns.get(taskId)
+    if (!run) return { requested: false, reason: `no active dispatcher run for task ${String(taskId)}` }
+    run.cancelRequested = true
+    if (abort) run.controller.abort(new Error('cancelled by operator'))
+    run.execution?.requestCancel()
+    return { requested: true, loopId: run.runId ?? run.execution?.loopId ?? null }
   }
 
   /**
@@ -295,8 +312,20 @@ export class DispatcherExecutor {
    * @param {{runId?: string|null, cwd?: string|null, policy?: object|null}} [ids] — correlation + per-task workspace cwd do engine cấp.
    * @returns {Promise<{ok: boolean, runId: string|null, stoppedBy: string, usedTokens: number|null, turns: number, toolCalls: number, receipts: Array, turnTelemetry?: Array, finalText: string|null, error: string|null}>}
    */
-  async execute(task, { runId = null, cwd = null, policy = null, swarm = null } = {}) {
-    if (this.nim === null && this.callModel === null) return { ok: false, runId: null, stoppedBy: 'unavailable', usedTokens: 0, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: 'axio-dispatcher không có model: thiếu NIM key (không fallback faux)' }
+  async execute(task, options = {}) {
+    // Registered before the architect call, so a stop reaches every model call of the run.
+    const active = { runId: options.runId ?? null, controller: new AbortController(), cancelRequested: false, execution: null }
+    this.activeRuns.set(task.taskId, active)
+    try {
+      return await this.#run(task, options, active)
+    } finally {
+      this.activeRuns.delete(task.taskId)
+    }
+  }
+
+  async #run(task, { runId = null, cwd = null, policy = null, swarm = null }, active) {
+    const { signal } = active.controller
+    if (this.nim === null && this.callModel === null) return { ok: false, runId: null, stoppedBy: 'unavailable', usedTokens: 0, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: 'axio-dispatcher has no model: missing NIM key (no faux fallback)' }
     const workDir = cwd ? path.resolve(cwd) : this.workDir
     const effectivePolicy = policy ?? (cwd ? scopePolicyToDir(this.policy, workDir) : this.policy)
     const execution = createDispatcherExecutionAdapter({
@@ -341,7 +370,15 @@ export class DispatcherExecutor {
     let returnedModel = primaryModel
     let budgetStopped = false
 
-    const invokeModel = (client, modelId, input) => {
+    const invokeModel = async (client, modelId, input) => {
+      try {
+        return await abortable(requestModel(client, modelId, { ...input, signal }), signal)
+      } catch (error) {
+        if (!signal.aborted) throw error
+        return { httpStatus: null, id: null, message: {}, usage: null, elapsedMs: null, error: String(signal.reason?.message ?? signal.reason) }
+      }
+    }
+    const requestModel = async (client, modelId, input) => {
       if (this.callModel) {
         return this.callModel({ ...input, model: modelId })
       }
@@ -371,7 +408,7 @@ export class DispatcherExecutor {
       recordUsage(call, { allowUnknownOnError: activeIdx + 1 < modelOrder.length })
 
       // Model timeout / 429 / 5xx failover: switch automatically to remaining fallbackModels.
-      while (call?.error && !budgetStopped && activeIdx + 1 < modelOrder.length) {
+      while (call?.error && !signal.aborted && !budgetStopped && activeIdx + 1 < modelOrder.length) {
         const prevModel = activeModelId
         activeIdx += 1
         activeModelId = modelOrder[activeIdx]
@@ -413,6 +450,9 @@ export class DispatcherExecutor {
         ],
       })
       recordUsage(architectCall)
+      if (active.cancelRequested) {
+        return { ok: false, runId, stoppedBy: 'cancelled', usedTokens: usageKnown ? usedTokens : null, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: null }
+      }
       const rawContent = architectCall?.message?.content
       const planText = typeof rawContent === 'string' && rawContent.trim() !== ''
         ? rawContent
@@ -445,7 +485,7 @@ export class DispatcherExecutor {
         turns: 0,
         toolCalls: 0,
         receipts: [],
-        error: `system prompt ~${budget.tokens} tokens vượt budget ${this.promptTokenBudget} (sections over: ${budget.over.map((s) => s.name).join(',')})`,
+        error: `system prompt ~${budget.tokens} tokens exceeds budget ${this.promptTokenBudget} (sections over: ${budget.over.map((s) => s.name).join(',')})`,
       }
     }
     const messages = [
@@ -455,9 +495,23 @@ export class DispatcherExecutor {
       },
       { role: 'user', content: `${task.spec?.description ?? task.title ?? 'hoàn thành task'}${repairLines.join('\n')}` },
     ]
+    // A reasoning model can spend its whole output limit thinking and stop before it writes anything.
+    // That answer is cut off, not final; taking it as final failed the task although work remained.
+    let nudges = 0
+    const unfinished = (call, turnsLeft) => {
+      const stopped = !(call.message?.tool_calls?.length > 0)
+      if (stopped ? nudges >= MAX_UNFINISHED_NUDGES || turnsLeft === 0 : turnsLeft !== TURNS_LEFT_REMINDER) return null
+      const missing = (task.spec?.writes ?? []).map((w) => w?.path)
+        .filter((p) => typeof p === 'string' && !fs.existsSync(path.resolve(workDir, p)))
+      if (missing.length === 0) return null
+      if (!stopped) return `Only ${turnsLeft} turns are left in this run. These files do not exist yet: ${missing.join(', ')}. Write them now with fs_write.`
+      nudges += 1
+      const cause = call.finishReason === 'length' ? 'Your last answer reached the output limit and was cut off. Keep your reasoning short.' : 'You stopped, but the task is not finished.'
+      return `${cause} These files do not exist yet: ${missing.join(', ')}. Write them now with fs_write.`
+    }
     try {
-      this.activeRuns.set(task.taskId, execution)
-      const run = await execution.start({ callModel, messages, maxTurns: task.spec?.dispatcher?.maxTurns ?? 6, runId, attemptId: task.attempts })
+      active.execution = execution
+      const run = await execution.start({ callModel, messages, maxTurns: task.spec?.dispatcher?.maxTurns ?? 6, runId, attemptId: task.attempts, unfinished })
       // R9: plan của architect đi kèm run result — engine emit event durable.
       // (execute() trả object literal riêng nên plan phải bọc riêng để spread.)
       const architectOut = architectPlan !== null
@@ -491,8 +545,6 @@ export class DispatcherExecutor {
       return { ok: true, runId: run.loopId, model: returnedModel, stoppedBy: run.stoppedBy, ...architectOut, usedTokens: usageKnown ? usedTokens : null, turns: run.turns.length, toolCalls, receipts, turnTelemetry, finalText, error: null }
     } catch (error) {
       return { ok: false, runId: execution.loopId, stoppedBy: 'executor-error', usedTokens: usageKnown ? usedTokens : null, turns: 0, toolCalls: 0, receipts: [], finalText: null, error: String(error?.message ?? error).slice(0, 300) }
-    } finally {
-      this.activeRuns.delete(task.taskId)
     }
   }
 }

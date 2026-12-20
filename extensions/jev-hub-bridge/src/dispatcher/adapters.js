@@ -85,7 +85,7 @@ export function createFilesystemAdapter({ policy, workspaceDir }) {
       if (tool.name === 'fs_read') {
         try {
           const text = fs.readFileSync(full, 'utf8')
-          return { ok: true, result: { path: full, bytes: Buffer.byteLength(text, 'utf8'), content: text.slice(0, 20000) } }
+          return { ok: true, result: { path: full, bytes: Buffer.byteLength(text, 'utf8'), ...readPage(text, args.offset, args.column) } }
         } catch (error) {
           // Lỗi THẬT từ đĩa (vd ENOENT) — trả kèm danh sách file hiện có để model
           // tự sửa path (T14: error → recovery). KHÔNG bịa nội dung.
@@ -98,6 +98,89 @@ export function createFilesystemAdapter({ policy, workspaceDir }) {
       }
       return adapterError('unknown-fs-tool', `filesystem adapter không hỗ trợ ${tool.name}`)
     },
+  }
+}
+
+/** Largest page of fs_read, measured as the JSON the model receives; it must stay below MAX_TOOL_RESULT_CHARS. */
+const MAX_PAGE_CHARS = 16_000
+/** Room for the tool result wrapper, path/bytes and page metadata around the content. */
+const PAGE_META_RESERVE = 700
+
+function positiveInt(value, fallback) {
+  return Number.isInteger(value) && value >= 1 ? value : fallback
+}
+
+function jsonInnerLength(value) {
+  return JSON.stringify(value).length - 2
+}
+
+const isHighSurrogate = (code) => code >= 0xD800 && code <= 0xDBFF
+const isLowSurrogate = (code) => code >= 0xDC00 && code <= 0xDFFF
+
+/**
+ * One page of a text file, cut between lines or inside a very long line; `column` is the 1-based
+ * character position on the offset line. A line cut returns next_offset (the same line) and
+ * next_column (the next character), so a long line can be read to the end in bounded pages.
+ */
+function readPage(text, offset, column) {
+  const lines = text.split('\n')
+  const first = positiveInt(offset, 1) - 1
+  if (first >= lines.length) return { content: '', total_lines: lines.length }
+  const budget = MAX_PAGE_CHARS - PAGE_META_RESERVE
+  const firstLine = lines[first]
+  let start = positiveInt(column, 1) - 1
+  if (start > firstLine.length) start = firstLine.length
+  if (start > 0 && start < firstLine.length && isLowSurrogate(firstLine.charCodeAt(start)) && isHighSurrogate(firstLine.charCodeAt(start - 1))) start += 1
+
+  let content = ''
+  let used = 0
+  let nextOffset
+  let nextColumn
+  let lineCut = false
+
+  for (let lineIdx = first; lineIdx < lines.length; lineIdx += 1) {
+    const line = lines[lineIdx]
+    const rest = lineIdx === first ? line.slice(start) : line
+    const sep = lineIdx > first ? '\n' : ''
+    const sepLen = sep ? 2 : 0
+    const restLen = jsonInnerLength(rest)
+
+    if (used + sepLen + restLen <= budget) {
+      content += sep + rest
+      used += sepLen + restLen
+      continue
+    }
+
+    if (lineIdx > first) {
+      nextOffset = lineIdx + 1
+      break
+    }
+
+    const available = budget - used - sepLen
+    let take = 0
+    let cost = 0
+    while (take < rest.length) {
+      const code = rest.charCodeAt(take)
+      const pair = isHighSurrogate(code) && take + 1 < rest.length && isLowSurrogate(rest.charCodeAt(take + 1))
+      const step = pair ? 2 : 1
+      const pieceLen = jsonInnerLength(rest.slice(take, take + step))
+      if (take > 0 && cost + pieceLen > available) break
+      cost += pieceLen
+      take += step
+    }
+    content += sep + rest.slice(0, take)
+    lineCut = true
+    nextOffset = lineIdx + 1
+    nextColumn = (lineIdx === first ? start : 0) + take + 1
+    break
+  }
+
+  return {
+    content,
+    total_lines: lines.length,
+    ...(nextOffset !== undefined ? { next_offset: nextOffset } : {}),
+    ...(nextColumn !== undefined ? { next_column: nextColumn } : {}),
+    ...(lineCut ? { line_cut: true } : {}),
   }
 }
 

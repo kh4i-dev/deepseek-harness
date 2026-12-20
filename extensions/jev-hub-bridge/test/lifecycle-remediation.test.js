@@ -90,3 +90,14 @@ test('executor disposal awaits termination of its real owned child handle',async
   const exited=once(child,'exit')
   try {await executor.dispose();await exited;assert.ok(child.exitCode!==null||child.signalCode!==null)} finally {if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL')}
 })
+
+test('an in-process worker renews its lease once a third of the TTL is spent, not on every tick',async()=>{
+  const f=engineFixture(), renewals=()=>f.store.eventsSince(0,500).filter(e=>e.type==='axio.task.lease.heartbeat').length
+  f.task.executor='axio-dispatcher';f.task.loopOwner={open:true};f.task.status='running'
+  f.task.lease={owner:f.store.state.instanceId,pid:process.pid,expiresAt:Date.now()+f.engine.taskLeaseTtlMs}
+  await f.engine.tick();await f.engine.tick()
+  assert.equal(renewals(),0)
+  f.task.lease.expiresAt=Date.now()+f.engine.taskLeaseTtlMs/2
+  await f.engine.tick();await f.engine.tick()
+  assert.equal(renewals(),1);assert.ok(f.task.lease.expiresAt-Date.now()>f.engine.taskLeaseTtlMs*.9)
+})

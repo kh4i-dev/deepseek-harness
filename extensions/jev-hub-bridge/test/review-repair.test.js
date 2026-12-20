@@ -212,12 +212,18 @@ test('P0 × P1 — isolation fail-closed trong engine: task B blocked có cấu 
     isolation: isolationEvidence({ ok: false, code: 'missing-env', message: 'thiếu env', detail: {} }),
     scratchRoot: home,
   })
-  const goal = engine.acceptGoal({
-    text: 'isolation fail-closed',
-    parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: { writes: [{ path: 'x.md', content: 'c' }] } }],
-  })
-  const task = store.getTask(goal.tasks[0].taskId)
-  await waitUntil(() => task.status === 'blocked', { timeoutMs: 3000 })
+  // Routing already refuses the unavailable dsh adapter; this directly dispatches
+  // a task to the engine as defence in depth so the isolation gate itself is tested.
+  const task = {
+    taskId: 'axio-iso:note', goalId: 'g-iso', name: 'note', kind: 'single-file-write',
+    executor: 'dsh-agent-loop', idempotencyKey: 'axio:g-iso:note', title: 'note',
+    spec: { writes: [{ path: 'x.md', content: 'c' }] }, dependencies: [],
+    status: 'accepted', attempts: 0, maxAttempts: 2, sideEffects: [],
+    budget: { tokenBudget: null, usedTokens: null, tokensUnknown: true },
+    verify: { checks: [], passed: null }, dsh: null, workspace: null, lease: null, verdict: null,
+  }
+  store.upsertTask(task)
+  await engine.dispatchTask(task)
 
   assert.equal(task.status, 'blocked')
   assert.equal(task.isolation?.code, 'missing-env')
@@ -226,4 +232,34 @@ test('P0 × P1 — isolation fail-closed trong engine: task B blocked có cấu 
   const isoEvents = readEventsFile(store.eventsPath).filter((e) => e.type === 'axio.task.isolation.blocked')
   assert.equal(isoEvents.length, 1, 'event isolation.blocked đúng 1 lần (bằng chứng có cấu trúc)')
   assert.equal(isoEvents[0].payload.doNotDeleteRealHome, true, 'cam kết không tự xoá home thật')
+
+  // Through admission, the same broken isolation now makes the adapter unavailable.
+  const rejected = engine.acceptGoal({
+    text: 'isolation fail-closed',
+    parts: [{ name: 'note2', kind: 'single-file-write', complexity: 'focused', preferredAgent: 'dsh-agent-loop', spec: { writes: [{ path: 'y.md', content: 'c' }] } }],
+  })
+  assert.equal(rejected.tasks[0].executor, null)
+  assert.equal(rejected.tasks[0].status, 'blocked')
+  assert.match(rejected.tasks[0].statusReason, /unavailable/)
+})
+
+test('engine status reasons are plain English (no Vietnamese diacritics)', () => {
+  const src = fs.readFileSync(new URL('../src/engine.js', import.meta.url), 'utf8')
+  const lines = src.split(/\r?\n/)
+  const diacritic = /[\u00C0-\u00C3\u00C8-\u00CA\u00CC-\u00CD\u00D2-\u00D5\u00D9-\u00DA\u00DD\u00E0-\u00E3\u00E8-\u00EA\u00EC-\u00ED\u00F2-\u00F5\u00F9-\u00FA\u00FD\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01A0\u01A1\u01AF\u01B0\u1EA0-\u1EF9]/
+  const offenders = []
+  let depth = 0
+  let inSetTask = false
+  lines.forEach((line, i) => {
+    if (!inSetTask && /\bsetTask\s*\(/.test(line)) inSetTask = true
+    if (inSetTask) {
+      if (diacritic.test(line)) offenders.push(`setTask ${i + 1}: ${line.trim()}`)
+      for (const ch of line) { if (ch === '(') depth += 1; else if (ch === ')') depth -= 1 }
+      if (depth <= 0) { inSetTask = false; depth = 0 }
+    }
+    if (/\bstatusReason\b/.test(line) && diacritic.test(line)) offenders.push(`statusReason ${i + 1}: ${line.trim()}`)
+    if (/#otherProjectReason/.test(line) && diacritic.test(line)) offenders.push(`otherProjectReason ${i + 1}: ${line.trim()}`)
+  })
+  assert.ok(lines.some((line) => /\bsetTask\s*\(/.test(line)), 'engine source must contain setTask calls')
+  assert.deepEqual(offenders, [], `Vietnamese diacritics in status reasons: ${offenders.join(' | ')}`)
 })

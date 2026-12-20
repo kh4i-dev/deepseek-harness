@@ -50,6 +50,13 @@ const TRACEABLE_EVENTS = new Set([
 
 const SAME_ORIGIN_POST_MAX_BODY = 256 * 1024
 
+function bodyError(status, code, message) {
+  const error = new Error(message)
+  error.status = status
+  error.code = code
+  return error
+}
+
 /**
  * Build the full bridge runtime without any Cordis host.
  * @param {object} o
@@ -68,7 +75,7 @@ export function createBridgeCore(o) {
   const axioHome = env.AXIO_HOME || (env.DSH_HOME ? path.join(env.DSH_HOME, 'orchestrator') : null)
   const port = Object.hasOwn(env, 'AXIO_BRIDGE_PORT') ? Number(env.AXIO_BRIDGE_PORT) : 0
   if (!axioHome || !Number.isInteger(port) || port < 0 || port > 65535) {
-    throw new BridgeConfigError('thiếu AXIO_HOME/DSH_HOME hoặc AXIO_BRIDGE_PORT không hợp lệ')
+    throw new BridgeConfigError('missing AXIO_HOME/DSH_HOME or invalid AXIO_BRIDGE_PORT')
   }
   const log = (...a) => {
     const line = `[${new Date().toISOString()}] ${a.join(' ')}`
@@ -163,6 +170,7 @@ export function createBridgeCore(o) {
     dshHome: env.AXIO_DSH_HOME,
     agentsHome: env.AXIO_AGENTS_HOME,
     patchFile: env.AXIO_PATCH_FILE,
+    patchDir: axioHome,
     isolation: isolationEvidence(isolation),
     native,
     log,
@@ -203,8 +211,8 @@ export function createBridgeCore(o) {
     ...storePorts,
     ...createBridgeEnginePorts({ engine, store }),
     admission: createAdmissionPort(engine, store),
-    runtime: createBridgeRuntimePort({ store, dshExecutor }),
-    ...createHandoffPorts(store, (taskId) => Boolean(dshExecutor?.isAlive?.(store.getTask(taskId)?.dsh?.pid))),
+    runtime: createBridgeRuntimePort({ store, dshExecutor, engine }),
+    ...createHandoffPorts(store, (taskId) => engine.activeByoaHandles.has(taskId) || engine.activeLoopRuns.has(taskId) || Boolean(dshExecutor?.isAlive?.(store.getTask(taskId)?.dsh?.pid))),
     policy: createRolePolicy({ roles: ['supervisor'] }),
     ownerId: `bridge-host-${instanceId}`,
     logger: (m) => log(`command-plane: ${m}`),
@@ -233,7 +241,13 @@ export function createBridgeCore(o) {
     auth: { token: auth.token, getWebOrigin: o.getWebOrigin ?? (() => null) },
     handler: async ({ method, pathname, query, body: rawBody }) => {
       let body = {}
-      try { body = rawBody.length ? JSON.parse(rawBody.toString('utf8')) : {} } catch { /* body rác */ }
+      if (rawBody.length) {
+        try {
+          body = JSON.parse(rawBody.toString('utf8'))
+        } catch {
+          return { status: 400, body: { ok: false, code: 'INVALID_COMMAND', error: 'body is not valid JSON' } }
+        }
+      }
       return handle({ method, pathname, query, body })
     },
   })
@@ -245,14 +259,29 @@ export function createBridgeCore(o) {
   async function readSameOriginBody(req) {
     const chunks = []
     let bytes = 0
+    let tooLarge = false
     for await (const chunk of req) {
       bytes += chunk.length
-      if (bytes > SAME_ORIGIN_POST_MAX_BODY) throw new Error(`body vượt ${SAME_ORIGIN_POST_MAX_BODY} bytes`)
-      chunks.push(chunk)
+      if (bytes > SAME_ORIGIN_POST_MAX_BODY) {
+        if (!tooLarge) {
+          tooLarge = true
+          chunks.length = 0
+          // Drain the rest so the client can read the 413; destroy if it stalls.
+          const destroyTimer = setTimeout(() => { req.destroy() }, 2000)
+          destroyTimer.unref()
+          const clearDestroyTimer = () => clearTimeout(destroyTimer)
+          req.once('end', clearDestroyTimer)
+          req.once('close', clearDestroyTimer)
+          req.once('error', clearDestroyTimer)
+        }
+        continue
+      }
+      if (!tooLarge) chunks.push(chunk)
     }
+    if (tooLarge) throw bodyError(413, 'BODY_TOO_LARGE', `body exceeds ${SAME_ORIGIN_POST_MAX_BODY} bytes`)
     const text = Buffer.concat(chunks).toString('utf8').trim()
     if (!text) return {}
-    try { return JSON.parse(text) } catch { throw new Error('body không phải JSON hợp lệ') }
+    try { return JSON.parse(text) } catch { throw bodyError(400, 'INVALID_COMMAND', 'body is not valid JSON') }
   }
   async function sameOriginHandler(req, res) {
     const method = req.method ?? 'GET'
@@ -262,7 +291,7 @@ export function createBridgeCore(o) {
       handleSseStream({ req, res, query: url.searchParams, store })
       return
     }
-    const writePath = method === 'POST' && (sub === '/goal' || sub === '/command' || sub === '/plan' || sub === '/swarm/message' || sub === '/projects/select')
+    const writePath = method === 'POST' && (sub === '/goal' || sub === '/command' || sub === '/plan' || sub === '/swarm/message' || sub === '/projects/select' || /^\/tasks\/[^/]+\/discard$/.test(sub))
     if (method !== 'GET' && method !== 'HEAD' && !writePath) {
       res.writeHead(405, { allow: 'GET, HEAD, POST', 'cache-control': 'no-store' })
       res.end()
@@ -271,8 +300,10 @@ export function createBridgeCore(o) {
     let body = {}
     if (writePath) {
       try { body = await readSameOriginBody(req) } catch (error) {
-        const payload = Buffer.from(JSON.stringify({ ok: false, code: 'INVALID_COMMAND', reason: String(error.message ?? error) }), 'utf8')
-        res.writeHead(413, { 'content-type': 'application/json', 'content-length': payload.length, 'cache-control': 'no-store' })
+        const status = error?.status ?? 413
+        const code = error?.code ?? 'INVALID_COMMAND'
+        const payload = Buffer.from(JSON.stringify({ ok: false, code, reason: String(error?.message ?? error) }), 'utf8')
+        res.writeHead(status, { 'content-type': 'application/json', 'content-length': payload.length, 'cache-control': 'no-store' })
         res.end(payload)
         return
       }

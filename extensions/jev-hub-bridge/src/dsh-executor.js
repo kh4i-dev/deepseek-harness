@@ -17,9 +17,12 @@ import { spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
+import readline from 'node:readline'
 import { pathToFileURL } from 'node:url'
 import { IsolationError, ISOLATION_CODES } from './isolation.js'
 import { declareCapabilities } from './dispatcher/agent-execution-adapter.js'
+import { isValidCliModel } from './executors/cli-model.js'
+import { forceKillChild } from './executors/cli-agent-adapter.js'
 
 /**
  * G1.4 PHASE A1: child-handle facade over a Native WorkerHost record, so the
@@ -48,18 +51,114 @@ class NativeChildHandle extends EventEmitter {
 // supported; những gì không thấy (stream, usage, model selection) khai
 // unsupported — declaration không được vượt runtime.
 const DSH_EXECUTION_CAPABILITIES = {
-  nativeToolCalling: { supported: true, reason: 'vòng agent native của DSH tự xử lý tool calls trong process con; bridge không can thiệp từng call' },
-  streaming: { supported: false, reason: 'bridge quan sát qua exit + workspace inventory; không thấy stream từ process con' },
-  usageSignals: { supported: false, reason: 'dsh headless không phơi usage runtime cho bridge; usage stays UNKNOWN trên đường này' },
-  permissionInterception: { supported: true, reason: 'engine gate spec.writes TRƯỚC spawn (checkTaskWrites) — side effect ngoài ranh giới không bao giờ được spawn' },
-  cancellation: { supported: true, reason: 'supervised stop qua command plane là TERMINAL (không recovery); cancel tới đúng owner: process con DSH' },
-  sessionPersistence: { supported: true, reason: 'DSH sở hữu native session log của nó; bridge không sao chép vào orchestration journal (một nguồn mỗi bên)' },
-  modelProviderSelection: { supported: false, reason: 'provider/model do profile DSH sở hữu; bridge không chọn model cho vòng native' },
-  structuredExecutionEvents: { supported: true, reason: 'spawn intent/dispatched/worker exit/reconciled/loop-owner qua engine.ev() (một writer); không có receipt từng tool call — ranh giới native' },
+  nativeToolCalling: { supported: true, reason: 'native DSH agent loop handles tool calls inside the child process; bridge does not intercept each call' },
+  streaming: { supported: false, reason: 'bridge observes via exit + workspace inventory; cannot see stream from child process' },
+  usageSignals: { supported: true, reason: 'headless JSON stream reports per-step usage (status step_end); the bridge sums it after exit' },
+  permissionInterception: { supported: true, reason: 'engine gates spec.writes BEFORE spawn (checkTaskWrites) — side effects outside boundary are never spawned' },
+  cancellation: { supported: true, reason: 'supervised stop via command plane is TERMINAL (no recovery); cancel targets actual owner: DSH child process tree' },
+  sessionPersistence: { supported: true, reason: 'DSH owns its native session log; bridge does not copy it into orchestration journal (one source each side)' },
+  modelProviderSelection: { supported: true, reason: 'bridge selects the worker model through a per-run --patch overlay when a task names one' },
+  structuredExecutionEvents: { supported: true, reason: 'spawn intent/dispatched/worker exit/reconciled/loop-owner via engine.ev() (single writer); no per-tool-call receipt — native boundary' },
+}
+
+/**
+ * Whether a model id may be written into the worker's model patch as YAML.
+ * The shared CLI model pattern already rejects whitespace, newlines and a
+ * leading flag dash; a BYOA pool reference is not a NIM model id.
+ * @param {unknown} model
+ * @returns {boolean}
+ */
+export function isValidDshWorkerModel(model) {
+  return typeof model === 'string' && model.trim() === model && isValidCliModel(model) && !model.startsWith('byoa:')
+}
+
+function dshModelPatchReadiness(patchFile) {
+  if (patchFile === undefined) return { ok: true, reason: null }
+  if (typeof patchFile !== 'string' || patchFile.trim() === '') {
+    return {
+      ok: false,
+      reason: 'no real model configured for dsh-agent-loop: missing NIM API key (NENE_KEY_NVIDIA); the launcher did not write a worker model patch',
+    }
+  }
+  try {
+    if (!fs.statSync(patchFile).isFile()) return { ok: false, reason: `worker model patch is not a file: ${patchFile}` }
+  } catch (error) {
+    if (error?.code === 'ENOENT') return { ok: false, reason: `worker model patch is missing: ${patchFile}` }
+    return { ok: false, reason: `worker model patch is unreadable: ${String(error?.message ?? error)}` }
+  }
+  return { ok: true, reason: null }
+}
+
+function patchModelRow(patchText, model) {
+  const lines = String(patchText ?? '').split(/\r?\n/)
+  let rowIndent = -1
+  let modelIndent = ''
+  let replaced = false
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (rowIndent < 0) {
+      const header = /^(\s*)-\s+id:\s*agent-default-model\s*$/.exec(line)
+      if (header) rowIndent = header[1].length
+      continue
+    }
+    const indentMatch = /^(\s*)/.exec(line)
+    const indent = indentMatch ? indentMatch[1].length : 0
+    if (line.trim() !== '' && indent <= rowIndent) {
+      rowIndent = -1
+      const next = /^(\s*)-\s+id:\s*agent-default-model\s*$/.exec(line)
+      if (next) rowIndent = next[1].length
+      continue
+    }
+    const modelRow = /^(\s*)model\s*:\s*.*$/.exec(line)
+    if (modelRow) {
+      modelIndent = modelRow[1]
+      lines[index] = `${modelIndent}model: ${model}`
+      replaced = true
+      break
+    }
+  }
+  if (!replaced) {
+    const error = new Error('worker model patch has no agent-default-model model row to override')
+    error.code = 'DSH_WORKER_PATCH_NO_DEFAULT_MODEL'
+    throw error
+  }
+  return lines.join('\n')
+}
+
+function defaultModelInPatch(patchText) {
+  const lines = String(patchText ?? '').split(/\r?\n/)
+  let rowIndent = -1
+  for (const line of lines) {
+    if (rowIndent < 0) {
+      const header = /^(\s*)-\s+id:\s*agent-default-model\s*$/.exec(line)
+      if (header) rowIndent = header[1].length
+      continue
+    }
+    const indentMatch = /^(\s*)/.exec(line)
+    const indent = indentMatch ? indentMatch[1].length : 0
+    if (line.trim() !== '' && indent <= rowIndent) {
+      rowIndent = -1
+      const next = /^(\s*)-\s+id:\s*agent-default-model\s*$/.exec(line)
+      if (next) rowIndent = next[1].length
+      continue
+    }
+    const modelRow = /^\s*model\s*:\s*(.+?)\s*$/.exec(line)
+    if (modelRow) return modelRow[1].replace(/^['"]|['"]$/g, '')
+  }
+  return null
+}
+
+function readDefaultModelFromPatch(patchFile) {
+  if (typeof patchFile !== 'string' || patchFile.trim() === '') return null
+  try {
+    return defaultModelInPatch(fs.readFileSync(patchFile, 'utf8'))
+  } catch {
+    return null
+  }
 }
 
 export class DshExecutor {
-  constructor({ cliEntry, dshHome, agentsHome, patchFile, tsxEsm, isolation = null, native = null, log = () => {} }) {
+  constructor({ cliEntry, dshHome, agentsHome, patchFile, tsxEsm, isolation = null, native = null, patchDir = null, log = () => {} }) {
     this.children = new Map()
     this.spawnSeq = 0
     /** G1.4 A1: { host, brand } from createNativeWorkerHost, or null for legacy spawn. */
@@ -67,18 +166,24 @@ export class DshExecutor {
     /** pid -> { command } for native-host workers. */
     this.nativeByPid = new Map()
     // Ngân sách token: hợp đồng executor khai báo khả năng enforce THẬT. DSH
-    // headless không phơi usage trong lúc chạy và không có cơ chế dừng theo
-    // token, nên adapter này chỉ chặn được ở admission. Khai báo tường minh để
-    // engine không tuyên bố enforce khi mới chỉ truyền ngân sách xuống.
+    // headless reports per-step usage after exit, but has no mid-run token stop
+    // or budget gate, so only hardCap=false is honest.
     this.budgetCapability = {
       hardCap: false,
-      usageSignal: false,
-      reason: 'headless CLI exposes no run-time token usage and no token-based stop',
+      usageSignal: true,
+      reason: 'headless JSON stream reports per-step usage after exit; no mid-run token-based stop',
     }
     this.cliEntry = cliEntry
     this.dshHome = dshHome
     this.agentsHome = agentsHome
-    this.patchFile = patchFile
+    this.patchFile = patchFile ?? null
+    this.patchDir = patchDir ?? null
+    /** Per-run patches created for tasks that select a model; removed when the worker exits. */
+    this.runPatches = new Set()
+    const readiness = dshModelPatchReadiness(patchFile)
+    this.modelConfigured = readiness.ok
+    this.modelUnavailableReason = readiness.reason
+    this.defaultWorkerModel = readDefaultModelFromPatch(patchFile)
     // Isolation config (GATE 2.1 P0): bắt buộc cho spawn thật. Null ⇒ fail-closed.
     this.isolation = isolation
     // tsx/esm phải resolve theo ĐƯỜNG TUYỆT ĐỐI: cwd của process con là workspace
@@ -108,7 +213,7 @@ export class DshExecutor {
     if (!iso || iso.ok !== true) {
       throw new IsolationError({
         code: iso?.code ?? ISOLATION_CODES.NOT_CONFIGURED,
-        message: iso?.message ?? 'isolation chưa resolve — KHÔNG spawn worker (fail-closed, không fallback)',
+        message: iso?.message ?? 'isolation not resolved — NOT spawning worker (fail-closed, no fallback)',
         detail: iso?.detail ?? {},
       })
     }
@@ -119,15 +224,60 @@ export class DshExecutor {
   }
 
   /**
+   * Write a per-run patch overlay for one explicit task model and track it for cleanup.
+   * @param {string} stamp Unique spawn stamp.
+   * @param {string} model Validated NIM model id.
+   * @returns {string} Absolute patch path inside the bridge home.
+   */
+  #createRunPatch(stamp, model) {
+    const base = this.patchFile
+    if (typeof base !== 'string' || base.trim() === '' || !fs.existsSync(base)) {
+      const error = new Error('worker model patch is missing; cannot select a task model for dsh-agent-loop')
+      error.code = 'DSH_WORKER_PATCH_MISSING'
+      throw error
+    }
+    const text = patchModelRow(fs.readFileSync(base, 'utf8'), model)
+    const dir = this.patchDir ?? (this.isolation?.dshHome ? path.dirname(this.isolation.dshHome) : null)
+    if (!dir) {
+      const error = new Error('worker model patch directory is not configured')
+      error.code = 'DSH_WORKER_PATCH_NO_DIR'
+      throw error
+    }
+    fs.mkdirSync(dir, { recursive: true })
+    const file = path.join(dir, `dsh-worker-run-${stamp}.patch.yml`)
+    fs.writeFileSync(file, text, 'utf8')
+    this.runPatches.add(file)
+    return file
+  }
+
+  /**
    * Spawn 1 headless run. Trả handle { pid, exitPromise } — exitPromise resolve
-   * { code, stdoutTail, stderrTail, killed }.
+   * { code, stdoutTail, stderrTail, killed, timedOut }.
    * stdout/stderr ghi file (outPath/errPath) để evidence giữ nguyên sau crash.
    * Native mode (G1.4 A1): process đi qua Win32ProcessWorkerHost (Job ownership),
    * lifecycle vào cùng events.jsonl qua store (một writer); stdout frames vẫn
    * được ghi ra outPath để evidence không đổi hình dạng.
+   * @param {object} options Spawn inputs.
+   * @param {string} options.prompt Task prompt.
+   * @param {string} options.cwd Task workspace.
+   * @param {string} options.workRoot Directory for stdout/stderr evidence logs.
+   * @param {object|null} [options.fauxWrite] Faux adapter write spec for tests.
+   * @param {string|null} [options.taskId] Task id for native spawn records.
+   * @param {string|null} [options.model] Optional NIM model override.
+   * @param {number|null} [options.timeoutMs] Run limit; the process tree is killed when it passes.
+   * @returns {{pid: number, exitPromise: Promise<object>, outPath: string, errPath: string, child?: object, model: string|null, patchFile: string|null}}
    */
-  spawn({ prompt, cwd, workRoot, fauxWrite = null, taskId = null }) {
+  spawn({ prompt, cwd, workRoot, fauxWrite = null, taskId = null, model = null, timeoutMs = null }) {
     this.assertSpawnIsolation()
+    let requestedModel = null
+    if (model !== null && model !== undefined && model !== '') {
+      if (typeof model !== 'string' || !isValidDshWorkerModel(model.trim())) {
+        const error = new Error(`invalid model for dsh-agent-loop: ${JSON.stringify(String(model).slice(0, 120))} (expected a NIM model id)`)
+        error.code = 'DSH_MODEL_INVALID'
+        throw error
+      }
+      requestedModel = model.trim()
+    }
     fs.mkdirSync(cwd, { recursive: true })
     this.spawnSeq += 1
     const stamp = `${Date.now()}-${this.spawnSeq}`
@@ -135,6 +285,18 @@ export class DshExecutor {
     const errPath = path.join(workRoot, `dsh-b-${stamp}.stderr.log`)
     fs.closeSync(fs.openSync(outPath, 'a'))
     fs.closeSync(fs.openSync(errPath, 'a'))
+
+    let patchFile = this.patchFile
+    let runPatchFile = null
+    if (requestedModel !== null) {
+      runPatchFile = this.#createRunPatch(stamp, requestedModel)
+      patchFile = runPatchFile
+    }
+    const cleanupPatch = () => {
+      if (!runPatchFile) return
+      this.runPatches.delete(runPatchFile)
+      try { fs.rmSync(runPatchFile, { force: true }) } catch { /* best-effort cleanup of the per-run overlay */ }
+    }
 
     const args = []
     if (this.cliEntry.endsWith('.ts')) {
@@ -145,7 +307,7 @@ export class DshExecutor {
     // "Launcher flags must come before app arguments" — --patch sau app flags bị
     // headless chối "unknown option" (observed 15/11).
     args.push(this.cliEntry, '--profile', 'headless')
-    if (this.patchFile) args.push('--patch', this.patchFile)
+    if (patchFile) args.push('--patch', patchFile)
     args.push(
       '--json',
       '--permission-mode', 'workspace-write',
@@ -174,39 +336,69 @@ export class DshExecutor {
       env.AXIO_FAUX_ATTEMPT = String(fauxWrite.attempt ?? 1)
     }
 
-    this.log(`spawn dsh headless cwd=${cwd} dshHome=${this.isolation.dshHome} patch=${this.patchFile ?? 'none'} native=${this.native ? 'yes' : 'no'}`)
+    const effectiveModel = requestedModel ?? this.defaultWorkerModel
+    this.log(`spawn dsh headless cwd=${cwd} dshHome=${this.isolation.dshHome} patch=${patchFile ?? 'none'} model=${effectiveModel ?? 'default'} timeoutMs=${timeoutMs ?? 'none'} native=${this.native ? 'yes' : 'no'}`)
     // Native mode returns a Promise (host.spawnWorker is async); legacy mode
     // returns the handle synchronously so engine journal order is unchanged.
-    if (this.native) return this.spawnNative({ args, env, cwd, outPath, errPath, stamp, taskId })
+    if (this.native) {
+      return this.spawnNative({ args, env, cwd, outPath, errPath, stamp, taskId, cleanupPatch, timeoutMs, model: effectiveModel, patchFile: patchFile ?? null })
+        .catch((error) => { cleanupPatch(); throw error })
+    }
     const out = fs.openSync(outPath, 'a')
     const err = fs.openSync(errPath, 'a')
-    const child = spawn(process.execPath, args, { cwd, env, stdio: ['ignore', out, err] })
+    let child
+    try {
+      child = spawn(process.execPath, args, { cwd, env, stdio: ['ignore', out, err], windowsHide: true })
+    } catch (error) {
+      cleanupPatch()
+      throw error
+    } finally {
+      fs.closeSync(out)
+      fs.closeSync(err)
+    }
     this.children.set(child.pid, child)
-    child.once('exit', () => this.children.delete(child.pid))
-    child.once('error', () => this.children.delete(child.pid))
-    fs.closeSync(out)
-    fs.closeSync(err)
 
     const exitPromise = new Promise((resolve) => {
+      let settled = false
       let killed = false
-      child.on('exit', (code, signal) => {
-        if (signal) killed = true
+      let timedOut = false
+      let limitTimer = null
+      const finish = (result) => {
+        if (settled) return
+        settled = true
+        if (limitTimer !== null) { clearTimeout(limitTimer); limitTimer = null }
+        cleanupPatch()
+        this.children.delete(child.pid)
         resolve({
-          code,
-          signal,
-          killed,
+          ...result,
+          killed: result.killed === true || killed || timedOut,
+          timedOut,
+          timeoutMs: Number.isFinite(Number(timeoutMs)) && Number(timeoutMs) > 0 ? Number(timeoutMs) : null,
           stdoutTail: tailOf(outPath),
           stderrTail: tailOf(errPath),
           outPath,
           errPath,
         })
+      }
+      child.on('exit', (code, signal) => {
+        if (signal) killed = true
+        finish({ code, signal })
       })
       child.on('error', (error) => {
-        resolve({ code: -1, error: String(error), killed, stdoutTail: tailOf(outPath), stderrTail: tailOf(errPath), outPath, errPath })
+        finish({ code: -1, error: String(error), signal: null })
       })
+      const limit = Number(timeoutMs)
+      if (Number.isFinite(limit) && limit > 0) {
+        limitTimer = setTimeout(() => {
+          if (settled) return
+          timedOut = true
+          forceKillChild(child)
+        }, limit)
+        limitTimer.unref?.()
+      }
     })
 
-    return { pid: child.pid, exitPromise, outPath, errPath, child }
+    return { pid: child.pid, exitPromise, outPath, errPath, child, model: effectiveModel, patchFile: patchFile ?? null }
   }
 
   /**
@@ -222,7 +414,7 @@ export class DshExecutor {
    * (`native.supportsCommandCwd === true` or `host.supportsCommandCwd === true`);
    * otherwise log a diagnostic guard when per-task `cwd` differs from `process.cwd()`.
    */
-  async spawnNative({ args, env, cwd, outPath, errPath, stamp, taskId }) {
+  async spawnNative({ args, env, cwd, outPath, errPath, stamp, taskId, cleanupPatch = () => {}, timeoutMs = null, model = null, patchFile = null }) {
     const { host, brand } = this.native
     const workerId = brand.brandString(`dsh-w-${stamp}`)
     const attemptId = brand.brandString(`attempt-${stamp}`)
@@ -255,29 +447,50 @@ export class DshExecutor {
     const terminal = host.conptyAdapter(followCmd)
     terminal?.on('output', (text) => { try { fs.appendFileSync(outPath, text) } catch { /* best-effort */ } })
     const exitPromise = new Promise((resolve) => {
+      let settled = false
+      let timedOut = false
+      let limitTimer = null
+      const limit = Number(timeoutMs)
+      if (Number.isFinite(limit) && limit > 0) {
+        limitTimer = setTimeout(() => {
+          if (settled) return
+          timedOut = true
+          void this.stopNative(pid)
+        }, limit)
+        limitTimer.unref?.()
+      }
+      const finish = (code) => {
+        if (settled) return
+        settled = true
+        if (limitTimer !== null) { clearTimeout(limitTimer); limitTimer = null }
+        cleanupPatch()
+        this.children.delete(record.identity.pid)
+        this.nativeByPid.delete(record.identity.pid)
+        handle.emit('exit', code, null)
+        resolve({
+          code,
+          signal: null,
+          killed: handle.killed || timedOut,
+          timedOut,
+          timeoutMs: Number.isFinite(limit) && limit > 0 ? limit : null,
+          stdoutTail: tailOf(outPath),
+          stderrTail: tailOf(errPath),
+          outPath,
+          errPath,
+        })
+      }
       const timer = setInterval(() => {
         let status
         try { status = host.getStatus(followCmd) } catch { status = null }
         if (status === null || status.state === 'exited' || status.state === 'lost') {
           clearInterval(timer)
-          this.children.delete(record.identity.pid)
-          this.nativeByPid.delete(record.identity.pid)
-          handle.emit('exit', status?.exitCode ?? null, null)
-          resolve({
-            code: status?.exitCode ?? -1,
-            signal: null,
-            killed: handle.killed,
-            stdoutTail: tailOf(outPath),
-            stderrTail: tailOf(errPath),
-            outPath,
-            errPath,
-          })
+          finish(status?.exitCode ?? -1)
         }
       }, 250)
       // Safety: never leak a poller if the host dies unexpectedly.
       setTimeout(() => { if (this.children.get(record.identity.pid) === handle) { clearInterval(timer); handle.emit('error', new Error('native worker poll timeout')) } }, 15 * 60_000).unref?.()
     })
-    return { pid: record.identity.pid, exitPromise, outPath, errPath, child: handle }
+    return { pid: record.identity.pid, exitPromise, outPath, errPath, child: handle, model, patchFile }
   }
 
   /** Native stop: lease-checked stopWorker — OS-observed exit before terminal state. */
@@ -298,15 +511,32 @@ export class DshExecutor {
     const child = this.children.get(pid)
     if (!child) return false
     if (this.nativeByPid.has(pid)) { void this.stopNative(pid); return true }
-    return child.kill('SIGKILL')
+    forceKillChild(child)
+    return true
   }
 
   /** Kill only current child handles owned by this executor. */
   async dispose() {
-    if (this.native) { await this.native.host.dispose().catch(() => {}); this.nativeByPid.clear(); this.children.clear(); return }
+    if (this.native) {
+      await this.native.host.dispose().catch(() => {})
+      this.nativeByPid.clear()
+      this.children.clear()
+      for (const file of this.runPatches) { try { fs.rmSync(file, { force: true }) } catch { /* best-effort */ } }
+      this.runPatches.clear()
+      return
+    }
     await Promise.all([...this.children.values()].map(child => new Promise(resolve => {
-      child.once('exit', resolve); child.once('error', resolve); child.kill('SIGKILL')
+      let done = false
+      const finish = () => { if (!done) { done = true; resolve() } }
+      child.once('exit', finish)
+      child.once('error', finish)
+      forceKillChild(child)
+      const wait = setTimeout(finish, 5000)
+      wait.unref?.()
     })))
+    this.children.clear()
+    for (const file of this.runPatches) { try { fs.rmSync(file, { force: true }) } catch { /* best-effort */ } }
+    this.runPatches.clear()
   }
 
   /** Worker còn sống không (liveness — recovery dùng). */
@@ -330,25 +560,130 @@ function tailOf(file, maxBytes = 8000) {
   }
 }
 
+function createHeadlessAccumulator() {
+  return {
+    sessionId: null,
+    finalText: null,
+    reason: null,
+    toolCalls: [],
+    toolCallCount: 0,
+    lines: 0,
+    usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, cacheReadTokens: 0, steps: 0, stepsWithUsage: 0 },
+  }
+}
+
+function finiteNonnegative(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}
+
+function consumeHeadlessLine(acc, line) {
+  const t = String(line ?? '').trim()
+  if (!t.startsWith('{')) return
+  let e
+  try { e = JSON.parse(t) } catch { return }
+  if (!e || typeof e !== 'object') return
+  acc.lines += 1
+  if (e.type === 'session' && typeof e.sessionId === 'string' && e.sessionId) acc.sessionId = e.sessionId
+  if (e.type === 'final') {
+    acc.finalText = typeof e.text === 'string' ? e.text : null
+    acc.reason = e.reason ?? null
+  }
+  if (e.type === 'tool_call') {
+    acc.toolCallCount += 1
+    const name = e.tool ?? e.name
+    if (name) acc.toolCalls.push({ name, id: e.callId ?? e.id ?? null })
+  }
+  if (e.type === 'status' && e.phase === 'step_end') {
+    acc.usage.steps += 1
+    const u = e.usage && typeof e.usage === 'object' ? e.usage : null
+    if (u) {
+      const input = finiteNonnegative(u.inputTokens ?? u.input_tokens)
+      const output = finiteNonnegative(u.outputTokens ?? u.output_tokens)
+      const total = finiteNonnegative(u.totalTokens ?? u.total_tokens)
+        ?? (input !== null || output !== null ? (input ?? 0) + (output ?? 0) : null)
+      if (total !== null) {
+        acc.usage.stepsWithUsage += 1
+        acc.usage.inputTokens += input ?? 0
+        acc.usage.outputTokens += output ?? 0
+        acc.usage.totalTokens += total
+        const cache = finiteNonnegative(u.cacheReadTokens ?? u.cache_read_input_tokens)
+        if (cache !== null) acc.usage.cacheReadTokens += cache
+      }
+    }
+  }
+}
+
+function usageSummaryOf(acc) {
+  const s = acc.usage
+  return {
+    inputTokens: s.inputTokens,
+    outputTokens: s.outputTokens,
+    totalTokens: s.totalTokens,
+    cacheReadTokens: s.cacheReadTokens,
+    steps: s.steps,
+    known: s.steps > 0 && s.stepsWithUsage === s.steps,
+  }
+}
+
 /**
  * Đọc phiên DSH từ stdout --json: trả { sessionId, finalText, reason, toolCalls }.
  * Đầu vào = nội dung stdout (tail) — mọi dòng JSON một event.
  */
 export function parseHeadlessStream(stdoutText) {
-  const out = { sessionId: null, finalText: null, reason: null, toolCalls: [], lines: 0 }
-  for (const line of String(stdoutText ?? '').split('\n')) {
-    const t = line.trim()
-    if (!t.startsWith('{')) continue
-    try {
-      const e = JSON.parse(t)
-      out.lines += 1
-      if (e.type === 'session' && e.sessionId) out.sessionId = e.sessionId
-      if (e.type === 'final') { out.finalText = e.text ?? null; out.reason = e.reason ?? null }
-      if (e.type === 'tool_call') {
-        const name = e.tool ?? e.name
-        if (name) out.toolCalls.push({ name, id: e.callId ?? e.id ?? null })
-      }
-    } catch { /* dong rac */ }
+  const acc = createHeadlessAccumulator()
+  for (const line of String(stdoutText ?? '').split('\n')) consumeHeadlessLine(acc, line)
+  return {
+    sessionId: acc.sessionId,
+    finalText: acc.finalText,
+    reason: acc.reason,
+    toolCalls: acc.toolCalls,
+    lines: acc.lines,
+    usage: usageSummaryOf(acc),
   }
-  return out
+}
+
+/**
+ * Same fields as {@link parseHeadlessStream} with a numeric tool-call count,
+ * for engine evidence summarizing a completed run.
+ * @param {string} stdoutText JSONL stdout text.
+ * @returns {{sessionId: string|null, finalText: string|null, reason: unknown, toolCalls: number, lines: number, usage: object}}
+ */
+export function summarizeHeadlessText(stdoutText) {
+  const acc = createHeadlessAccumulator()
+  for (const line of String(stdoutText ?? '').split('\n')) consumeHeadlessLine(acc, line)
+  return {
+    sessionId: acc.sessionId,
+    finalText: acc.finalText,
+    reason: acc.reason,
+    toolCalls: acc.toolCallCount,
+    lines: acc.lines,
+    usage: usageSummaryOf(acc),
+  }
+}
+
+/**
+ * Read a headless JSONL evidence file one line at a time so a large run never
+ * loads whole into memory. Sums per-step usage and keeps the first session row
+ * and last final row.
+ * @param {string} filePath Path of the stdout evidence file.
+ * @returns {Promise<{sessionId: string|null, finalText: string|null, reason: unknown, toolCalls: number, lines: number, usage: object}>}
+ */
+export async function readHeadlessOutput(filePath) {
+  const acc = createHeadlessAccumulator()
+  const input = fs.createReadStream(filePath, { encoding: 'utf8' })
+  const rl = readline.createInterface({ input, crlfDelay: Infinity })
+  try {
+    for await (const line of rl) consumeHeadlessLine(acc, line)
+  } finally {
+    rl.close()
+    input.destroy()
+  }
+  return {
+    sessionId: acc.sessionId,
+    finalText: acc.finalText,
+    reason: acc.reason,
+    toolCalls: acc.toolCallCount,
+    lines: acc.lines,
+    usage: usageSummaryOf(acc),
+  }
 }

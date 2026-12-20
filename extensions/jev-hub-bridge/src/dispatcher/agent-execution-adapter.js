@@ -84,7 +84,7 @@ export function createDispatcherExecutionAdapter({ createDispatcher, capabilitie
      * vòng trước chưa kết thúc. runId do caller (engine) cấp để correlation
      * goalId/taskId/attemptId khớp canonical journal; thiếu thì adapter tự cấp.
      */
-    async start({ callModel, messages, maxTurns = 6, runId = null, attemptId = null } = {}) {
+    async start({ callModel, messages, maxTurns = 6, runId = null, attemptId = null, unfinished = null } = {}) {
       if (typeof callModel !== 'function') throw new TypeError('callModel phải là function')
       if (active !== null) {
         throw new LoopOwnerError(`loop ${active.loopId} (attempt ${active.attemptId ?? 'null'}) đang chạy — một attempt chỉ MỘT loop owner (G1.2/G1-A01)`)
@@ -95,7 +95,7 @@ export function createDispatcherExecutionAdapter({ createDispatcher, capabilitie
       active = { loopId, attemptId, startedAt: new Date().toISOString(), cancelRequested: false }
       log(`loop owner: ${loopId} attempt=${attemptId ?? 'null'}`)
       try {
-        const run = await dispatcher.runLoop({ callModel, messages, maxTurns, shouldStop: () => active?.cancelRequested === true })
+        const run = await dispatcher.runLoop({ callModel, messages, maxTurns, unfinished, shouldStop: () => active?.cancelRequested === true })
         // Correlation G1.3: stamp bộ ID correlation vào từng receipt — runId/
         // attemptId (engine cấp), executorId (adapter sở hữu vòng), modelRequestId
         // (id model call phát ra tool_call, từ m1 của turn chứa receipt). Journal

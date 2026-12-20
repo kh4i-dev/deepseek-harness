@@ -16,7 +16,7 @@ import {
 } from '@xyflow/react'
 import dagre from '@dagrejs/dagre'
 import type { BridgeGoal, ExecutorInfo, GraphInspectorTarget, ModelsCatalog, ProjectEntry, SwarmExchange } from '../types.ts'
-import { AXIO_CONSTANTS, DOT_KIND, STATUS_LABEL, STATUS_TONE, VERDICT_LABEL, VERDICT_TONE } from '../styles.ts'
+import { AXIO_CONSTANTS, DOT_KIND, STATUS_LABEL, STATUS_TONE, VERDICT_LABEL, VERDICT_TONE, displayStatus } from '../styles.ts'
 import { resolveTaskModelOrExecutor, shortModelName } from '../state/swarm-store.ts'
 import { AxButton, EmptyState } from './Primitives.tsx'
 import { LeaderIcon, OrchestrateIcon, RepoIcon, VerifyGateIcon } from './Icons.tsx'
@@ -29,7 +29,8 @@ export interface ComputedFlowGraph {
 
 const NODE_WIDTH = 232
 const NODE_HEIGHT = 96
-const FIT_VIEW_OPTIONS = { padding: 0.28, maxZoom: 1 } as const
+// React Flow 13 reads a bare number as pixels, so a ratio has to be written as a percentage.
+const FIT_VIEW_OPTIONS = { padding: '6%', maxZoom: 1 } as const
 const DEFAULT_EDGE_OPTIONS = {
   markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
 } as const
@@ -202,6 +203,7 @@ export function buildMissionFlowGraph({
   const allDone = tasks.length > 0 && tasks.every((t) => t.status === 'done')
   const anyRunning = tasks.some((t) => t.status === 'running' || t.status === 'verifying')
   const anyBad = tasks.some((t) => t.status === 'failed' || t.status === 'blocked' || t.status === 'merge_conflict')
+  const gatePending = tasks.some((t) => ['accepted', 'running', 'verifying', 'recovering', 'interrupted'].includes(t.status))
 
   const nodes: Node<GraphInspectorTarget & { direction: 'TB' | 'LR'; showDiff?: boolean }>[] = [
     {
@@ -233,8 +235,8 @@ export function buildMissionFlowGraph({
         kind: 'task',
         title: t.name ?? t.title ?? t.taskId,
         subtitle: resolveTaskModelOrExecutor(t),
-        status: t.status ?? AXIO_CONSTANTS.UNKNOWN,
-        tone: STATUS_TONE[t.status] ?? 'muted',
+        status: displayStatus(t) ?? AXIO_CONSTANTS.UNKNOWN,
+        tone: STATUS_TONE[displayStatus(t)] ?? 'muted',
         meta: t.workspace?.branch ?? (t.statusReason ?? (t.dispatcher?.turns != null ? `${t.dispatcher.turns} turns` : null)),
         task: t,
         goal,
@@ -254,9 +256,9 @@ export function buildMissionFlowGraph({
         id: gateId,
         kind: 'gate',
         title: 'Verify & Merge Gate',
-        subtitle: goal.verdict ? (VERDICT_LABEL[goal.verdict] ?? goal.verdict) : `${verifiedCount}/${tasks.length} verified`,
-        status: goal.verdict === 'verified' ? 'done' : (goal.verdict ? 'failed' : (anyRunning ? 'verifying' : 'accepted')),
-        tone: goal.verdict ? (VERDICT_TONE[goal.verdict] ?? 'muted') : (allDone ? 'ok' : 'muted'),
+        subtitle: gatePending ? `${verifiedCount}/${tasks.length} verified` : (goal.verdict ? (VERDICT_LABEL[goal.verdict] ?? goal.verdict) : `${verifiedCount}/${tasks.length} verified`),
+        status: gatePending ? 'verifying' : (goal.verdict === 'verified' ? 'done' : (goal.verdict ? 'failed' : (anyRunning ? 'verifying' : 'accepted'))),
+        tone: gatePending ? 'accent' : (goal.verdict ? (VERDICT_TONE[goal.verdict] ?? 'muted') : (allDone ? 'ok' : 'muted')),
         meta: goal.projectDir ? goal.projectDir.split(/[/\\]/).filter(Boolean).pop() : 'workspace',
         goal,
         direction,
@@ -406,7 +408,7 @@ function FlowViewportSync({ trigger, wrapRef }: { trigger: string; wrapRef: Reac
         const el = wrapRef.current
         if (!el || el.clientWidth < 40 || el.clientHeight < 40) return
         try {
-          void fitView({ padding: 0.24, maxZoom: 1, duration: 120 })
+          void fitView({ ...FIT_VIEW_OPTIONS, duration: 120 })
         } catch { /* ignore unmount */ }
       }, delay)
       timers.push(id)

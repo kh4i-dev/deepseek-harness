@@ -174,6 +174,41 @@ test('P2: retainWorktree + autoCheckpoint + diffTask + manual checkpoint + rollb
   assert.equal(events.filter((e) => e.type === 'axio.task.merged' && e.taskId === task.taskId).length, 1)
 })
 
+test('a worktree task keeps its diff, merge and cleanup when the engine restarts in shared mode', async () => {
+  const repo = initGitRepo()
+  const { home, engine } = makeFixture({ repoDir: repo, retainWorktree: true, autoCheckpoint: true })
+  const part = (name) => ({
+    name, kind: 'single-file-write', complexity: 'focused',
+    spec: { writes: [{ path: `${name}.txt`, content: `${name}\n` }], verifyChecks: [{ type: 'contains', path: `${name}.txt`, text: name }] },
+  })
+  const { tasks } = engine.acceptGoal({ goalId: 'p2-restart', text: 'two files', parts: [part('keep'), part('drop')] })
+  assert.equal(await waitUntil(() => tasks.every((t) => t.status === 'done')), true)
+  await engine.stop()
+
+  // The launcher starts on its own work directory in shared mode until a project is selected again.
+  const store = new BridgeStore(home)
+  store.load()
+  const restarted = new BridgeEngine({
+    store, hubExecutor: {}, dshExecutor: engine.dsh, isolation: engine.isolation, scratchRoot: home,
+    dirs: { ...engine.dirs, dshWork: path.join(home, 'work') }, workspaceMode: 'shared', env: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' },
+  })
+  const [keep, drop] = ['keep', 'drop'].map((name) => store.state.tasks.find((t) => t.name === name))
+  assert.match(restarted.diffTask(keep.taskId).patch, /\+keep/)
+  // A journal from before baseSha was recorded.
+  const { baseSha, ...older } = keep.workspace
+  assert.match(baseSha, /^[0-9a-f]{40}$/)
+  keep.workspace = older
+  assert.match(restarted.diffTask(keep.taskId).patch, /\+keep/)
+  assert.ok(restarted.taskPolicy(keep).roots.some((r) => r.root.endsWith(path.basename(keep.workspace.dir).toLowerCase())))
+
+  assert.equal(restarted.mergeTask(keep.taskId, { targetBranch: 'main' }).ok, true)
+  assert.equal(fs.existsSync(keep.workspace.dir), false, 'the merged worktree is removed')
+  assert.equal(restarted.discardTask(drop.taskId).discarded, true)
+  assert.equal(fs.existsSync(drop.workspace.dir), false, 'the discarded worktree is removed')
+  assert.equal(fs.existsSync(path.join(repo, 'drop.txt')), false)
+  await restarted.stop()
+})
+
 test('P2: mergeTask fails closed on conflict, preserves clean target repo, emits axio.task.merge.conflict', async () => {
   const repo = initGitRepo()
   const { store, engine } = makeFixture({ repoDir: repo, retainWorktree: true, autoCheckpoint: true })

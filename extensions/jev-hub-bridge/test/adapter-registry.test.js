@@ -85,7 +85,7 @@ test('A2 — probe: dispatcher không model ⇒ UNSUPPORTED (trung thực, khôn
   const bare = fixture({ withDispatcher: false })
   const unsupported = await bare.engine.adapterProbe('axio-dispatcher')
   assert.equal(unsupported.state, 'UNSUPPORTED')
-  assert.match(unsupported.detail, /không có model key/)
+  assert.match(unsupported.detail, /no model key/)
 
   const withModel = fixture()
   const healthy = await withModel.engine.adapterProbe('axio-dispatcher')

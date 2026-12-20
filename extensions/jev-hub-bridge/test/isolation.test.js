@@ -26,7 +26,7 @@ test('P0.1 — THIẾU ENV: không AXIO_DSH_HOME lẫn DSH_HOME ⇒ KHÔNG spawn
   const r = resolveDshIsolation({ env: {}, scratchRoot: root })
   assert.equal(r.ok, false)
   assert.equal(r.code, ISOLATION_CODES.MISSING_ENV)
-  assert.match(r.message, /KHÔNG spawn/)
+  assert.match(r.message, /NOT spawning/)
   // Evidence có cấu trúc + cờ trung thực "không tự xoá home thật".
   const ev = isolationEvidence(r)
   assert.equal(ev.ok, false)
@@ -106,7 +106,7 @@ test('P0.7 — DSH HOME THẬT: trỏ vào ~/.dsh ⇒ chặn (real-home) + KHÔN
   const r = resolveDshIsolation({ env: { AXIO_DSH_HOME: realHome }, scratchRoot: scratchDir, realHome })
   assert.equal(r.ok, false)
   assert.equal(r.code, ISOLATION_CODES.REAL_HOME)
-  assert.match(r.message, /KHÔNG tự xoá/)
+  assert.match(r.message, /NOT delete/)
   assert.equal(isolationEvidence(r).doNotDeleteRealHome, true)
   // defaultRealDshHome: đúng khuôn ~/.dsh (chỉ DÙNG ĐỂ PHÁT HIỆN).
   assert.equal(defaultRealDshHome({ homedir: 'C:\\u' }), 'C:\\u\\.dsh')

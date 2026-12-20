@@ -165,3 +165,37 @@ test('POST body + query parse đúng; body vượt giới hạn ⇒ 413; OPTIONS
     assert.equal(optionsHit, 0, 'GET không chạy nhánh OPTIONS')
   } finally { server.close() }
 })
+
+test('POST body 5MB thật tới server port 0 ⇒ 413 (không ECONNRESET), handler không được gọi', async () => {
+  let calls = 0
+  const server = createBridgeHttpServer({
+    auth: null,
+    port: 0,
+    log: () => {},
+    maxBodyBytes: 64 * 1024,
+    handler: async () => { calls += 1; return { status: 200, body: { ok: true } } },
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address()
+  try {
+    const status = await new Promise((resolve, reject) => {
+      const payload = Buffer.alloc(5 * 1024 * 1024, 0x61)
+      const req = http.request({
+        host: '127.0.0.1',
+        port,
+        path: '/goal',
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': payload.length },
+      }, (res) => {
+        res.resume()
+        res.on('end', () => resolve(res.statusCode))
+      })
+      req.on('error', reject)
+      req.end(payload)
+    })
+    assert.equal(status, 413)
+    assert.equal(calls, 0, 'handler không được gọi khi body quá lớn')
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
+})

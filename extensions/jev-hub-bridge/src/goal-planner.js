@@ -4,10 +4,75 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { validateGoal } from './admission.js'
+import { parseByoaRef } from './executors/cli-model.js'
 import { nimCallModel } from './nim-client.js'
 import { extractJsonBlock } from './reviewer-llm.js'
 
+// The budget counts every call of a run, and each call resends the conversation, so it grows with turns
+// rather than with output: a worker that only read a 15-file source tree had used 43k tokens after 7 of
+// its 12 turns. `maxTurns` bounds a runaway worker; this bounds an unusually expensive one.
+const BASE_PART_TOKEN_BUDGET = 150_000
+const TOKENS_PER_EXTRA_WRITE = 50_000
+const MAX_PART_TOKEN_BUDGET = 400_000
+
 const IGNORED_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'target'])
+
+/**
+ * Separate parts that a planner model ran together in one object by omitting `},{`. `JSON.parse`
+ * keeps only the last of two equal keys, so the earlier part would vanish without an error.
+ * A key that repeats inside an element of the top-level `parts` array starts the next part.
+ * @param {string} json One JSON object.
+ * @returns {{ json: string, split: boolean }}
+ */
+function splitMergedParts(json) {
+  const stack = []
+  let out = ''
+  let copied = 0
+  let comma = -1
+  for (let i = 0; i < json.length; i += 1) {
+    const ch = json[i]
+    const top = stack.at(-1)
+    if (ch === '"') {
+      const start = i
+      for (i += 1; i < json.length && json[i] !== '"'; i += 1) if (json[i] === '\\') i += 1
+      if (top?.expectsKey !== true) continue
+      const key = JSON.parse(json.slice(start, i + 1))
+      top.expectsKey = false
+      top.key = key
+      if (top.isPart && top.keys.has(key)) {
+        out += `${json.slice(copied, comma)}},{`
+        copied = comma + 1
+        top.keys.clear()
+      }
+      top.keys.add(key)
+    } else if (ch === '{') {
+      stack.push({ isPart: stack.length === 2 && top.isPartsArray === true, expectsKey: true, keys: new Set(), key: null })
+    } else if (ch === '[') {
+      stack.push({ isPartsArray: stack.length === 1 && top.key === 'parts' })
+    } else if (ch === '}' || ch === ']') {
+      stack.pop()
+    } else if (ch === ',' && top?.keys) {
+      comma = i
+      top.expectsKey = true
+    }
+  }
+  return { json: out + json.slice(copied), split: copied > 0 }
+}
+
+/**
+ * Parse planner JSON without losing run-together parts.
+ * @param {string} text One JSON object.
+ * @returns {unknown}
+ * @throws {Error} When the text is not JSON, or a separated part has no `name` or `spec` of its own.
+ */
+function parsePlannerJson(text) {
+  const { json, split } = splitMergedParts(text)
+  const parsed = JSON.parse(json)
+  if (split && !parsed.parts.every((part) => typeof part?.name === 'string' && part.spec !== null && typeof part.spec === 'object')) {
+    throw new Error('planner repeated a key inside one part')
+  }
+  return parsed
+}
 
 /**
  * Strip `<think>...</think>` reasoning blocks and scan string-aware JSON objects
@@ -60,7 +125,7 @@ export function extractPlannerJson(rawText) {
 
   for (const candidate of candidates) {
     try {
-      const parsed = JSON.parse(candidate.trim())
+      const parsed = parsePlannerJson(candidate.trim())
       if (parsed && typeof parsed === 'object' && Array.isArray(parsed.parts)) {
         return parsed
       }
@@ -69,7 +134,7 @@ export function extractPlannerJson(rawText) {
     }
   }
 
-  const fallback = extractJsonBlock(cleaned)
+  const fallback = extractJsonBlock(cleaned, parsePlannerJson)
   return fallback && typeof fallback === 'object' && Array.isArray(fallback.parts) ? fallback : null
 }
 
@@ -111,15 +176,25 @@ export function listWorkspaceFiles(workDir, limit = 40) {
 function sanitizeRelPath(raw) {
   if (typeof raw !== 'string') return null
   const normalized = raw.replace(/\\/g, '/').trim().replace(/^\.\//, '')
-  if (!normalized || path.posix.isAbsolute(normalized) || normalized.includes('..') || normalized.startsWith('/')) {
+  if (!normalized || path.posix.isAbsolute(normalized) || /^[A-Za-z]:/.test(normalized) || normalized.split('/').includes('..')) {
     return null
   }
   return normalized
 }
 
+class PlanDependencyError extends Error {}
+
+function dependencyKey(name) {
+  return name.trim().toLowerCase().replace(/[\s_-]+/g, '-')
+}
+
 function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } = {}) {
   if (!Array.isArray(rawParts) || rawParts.length === 0) return []
-  const capped = rawParts.slice(0, Math.max(1, maxParts))
+  // Some models close the list with an empty object; a worker for it would have nothing to do.
+  const filled = rawParts.filter((raw) => raw && typeof raw === 'object' && Object.keys(raw).length > 0)
+  const limit = Math.max(1, maxParts)
+  const capped = filled.slice(0, limit)
+  const dropped = filled.slice(limit)
   const modelPool = Array.isArray(availableModels)
     ? availableModels.map((m) => (typeof m === 'string' ? m.trim() : '')).filter(Boolean)
     : []
@@ -130,10 +205,12 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
     const kind = typeof item.kind === 'string' && item.kind.trim() ? item.kind.trim() : 'model-task'
     const complexity = ['trivial', 'focused', 'multi-step'].includes(item.complexity) ? item.complexity : 'focused'
     const rawDeps = Array.isArray(item.dependsOn) ? item.dependsOn : (Array.isArray(item.depends_on) ? item.depends_on : [])
-    const dependsOn = rawDeps.map((d) => (typeof d === 'string' ? d.trim() : '')).filter(Boolean)
+    const dependsOn = rawDeps.map((d) => (typeof d === 'string' ? d.trim() : d))
 
-    const rawSpec = item.spec && typeof item.spec === 'object' && !Array.isArray(item.spec) ? item.spec : {}
-    const rawWrites = Array.isArray(rawSpec.writes) ? rawSpec.writes : []
+    // A CLI model comes only from the operator's pool reference, never from planner output.
+    // Writes and checks reach the part only through the path filter below.
+    const { model: _plannerModel, writes: plannerWrites, verifyChecks: plannerChecks, ...rawSpec } = item.spec && typeof item.spec === 'object' && !Array.isArray(item.spec) ? item.spec : {}
+    const rawWrites = Array.isArray(plannerWrites) ? plannerWrites : []
     const writes = []
     for (const w of rawWrites) {
       if (!w || typeof w !== 'object') continue
@@ -142,8 +219,8 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
       writes.push({ path: safePath, content: typeof w.content === 'string' ? w.content : '', unpinned: true })
     }
 
-    const rawChecks = Array.isArray(rawSpec.verifyChecks)
-      ? rawSpec.verifyChecks
+    const rawChecks = Array.isArray(plannerChecks)
+      ? plannerChecks
       : (Array.isArray(item.verifyChecks) ? item.verifyChecks : [])
     const verifyChecks = []
     for (const c of rawChecks) {
@@ -179,7 +256,7 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
       assignedModel = modelPool.includes(requestedModel)
         ? requestedModel
         : modelPool[index % modelPool.length]
-    } else if (requestedModel) {
+    } else if (!requestedModel.startsWith('byoa:')) {
       assignedModel = requestedModel
     }
 
@@ -187,9 +264,13 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
       ? item.preferredAgent.trim()
       : (typeof rawSpec.preferredAgent === 'string' && rawSpec.preferredAgent.trim() ? rawSpec.preferredAgent.trim() : '')
 
+    const byoaRef = parseByoaRef(assignedModel)
+    let cliModel = null
     if (assignedModel.startsWith('byoa:')) {
-      const agentId = assignedModel.slice(5).trim()
-      if (agentId) preferredAgent = agentId
+      if (byoaRef) {
+        preferredAgent = byoaRef.agent
+        cliModel = byoaRef.model
+      }
       delete rawDispatcher.model
     } else if (assignedModel) {
       rawDispatcher.model = assignedModel
@@ -221,7 +302,7 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
       ? rawSpec.description.trim()
       : `Implement ${name} for task ${writes.map((w) => w.path).join(', ') || name}`
 
-    const defaultBudget = writes.length >= 2 ? Math.min(120000, 32000 + writes.length * 24000) : 32000
+    const defaultBudget = Math.min(MAX_PART_TOKEN_BUDGET, BASE_PART_TOKEN_BUDGET + Math.max(0, writes.length - 1) * TOKENS_PER_EXTRA_WRITE)
     const tokenBudget = Number.isInteger(item.tokenBudget) && item.tokenBudget >= 1000
       ? Math.max(item.tokenBudget, defaultBudget)
       : defaultBudget
@@ -236,6 +317,7 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
       spec: {
         ...rawSpec,
         ...(preferredAgent ? { preferredAgent } : {}),
+        ...(cliModel ? { model: cliModel } : {}),
         description,
         dispatcher: rawDispatcher,
         ...(writes.length > 0 ? { writes } : {}),
@@ -243,15 +325,58 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
       },
     }
   })
-  const validNames = new Set(normalized.map((p) => p.name))
+  const names = normalized.map((p) => p.name)
+  const validNames = new Set(names)
+  const namesByKey = new Map()
+  for (const name of names) {
+    const key = dependencyKey(name)
+    if (!namesByKey.has(key)) namesByKey.set(key, [])
+    namesByKey.get(key).push(name)
+  }
+  const droppedNames = dropped.map((raw, index) => {
+    const item = raw && typeof raw === 'object' ? raw : {}
+    return typeof item.name === 'string' && item.name.trim() ? item.name.trim() : `part-${limit + index + 1}`
+  })
+  const validList = names.length > 0 ? names.join(', ') : '(none)'
+  const reject = (message) => {
+    throw new PlanDependencyError(`plan dependency error: ${message}. Valid task names: ${validList}`)
+  }
   return normalized.map((p) => {
     if (!Array.isArray(p.dependsOn)) return p
-    const deps = p.dependsOn.filter((d) => d !== p.name && validNames.has(d))
-    if (deps.length === 0) {
+    const resolved = []
+    for (const rawDep of p.dependsOn) {
+      if (typeof rawDep !== 'string') {
+        reject(`task "${p.name}" has a non-string dependsOn entry ${JSON.stringify(rawDep) ?? String(rawDep)}; dependsOn entries must be strings naming another task`)
+      }
+      const dep = rawDep.trim()
+      let matched = null
+      if (validNames.has(dep)) {
+        matched = dep
+      } else {
+        const candidates = namesByKey.get(dependencyKey(dep)) ?? []
+        if (candidates.length > 1) {
+          reject(`task "${p.name}" depends on "${rawDep}", which is ambiguous: it matches tasks ${candidates.map((n) => `"${n}"`).join(', ')}`)
+        }
+        if (candidates.length === 1) {
+          matched = candidates[0]
+        } else {
+          const cut = droppedNames.find((n) => n === dep || dependencyKey(n) === dependencyKey(dep))
+          if (cut !== undefined) {
+            reject(`task "${p.name}" depends on "${rawDep}": task "${cut}" was cut because the plan returned ${filled.length} parts and only the first ${limit} are kept (maxParts=${maxParts})`)
+          }
+          reject(`task "${p.name}" depends on unknown task "${rawDep}"`)
+        }
+      }
+      if (matched === p.name) {
+        reject(`task "${p.name}" depends on itself (dependency cycle)`)
+      }
+      if (!resolved.includes(matched)) resolved.push(matched)
+    }
+    if (resolved.length === 0) {
       const { dependsOn: _drop, ...rest } = p
       return rest
     }
-    return { ...p, dependsOn: deps }
+    return { ...p, dependsOn: resolved }
   })
 }
 
@@ -265,9 +390,10 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
  * @param {Function | null} [options.callModel] Optional test seam replacing NIM HTTP calls.
  * @param {string[]} [options.availableModels] Optional allowlist / pool for round-robin assignment.
  * @param {number} [options.plannerTimeoutMs] Per-attempt NIM timeout for the planner call; default keeps the NimClient constructor value.
+ * @param {string} [options.repairReason] Rejection reason of the previous plan attempt sent back to the model for one repair.
  * @param {number} [options.maxParts=6] Maximum subtasks produced by the planner.
  * @param {number} [options.maxTokens=4096] Token budget for planner JSON output.
- * @returns {Promise<{ok: true, parts: Array, plannerModel: string | null, usedTokens: number | null} | {ok: false, code: string, error: string}>}
+ * @returns {Promise<{ok: true, parts: Array, plannerModel: string | null, usedTokens: number | null} | {ok: false, code: string, error: string, dependencyError?: boolean}>}
  */
 export async function planGoalWithModel({
   text,
@@ -278,6 +404,7 @@ export async function planGoalWithModel({
   maxParts = 6,
   maxTokens = 4096,
   plannerTimeoutMs,
+  repairReason,
 } = {}) {
   if (typeof text !== 'string' || !text.trim()) {
     return { ok: false, code: 'PLAN_INVALID', error: 'goal text must be a nonempty string' }
@@ -298,13 +425,21 @@ export async function planGoalWithModel({
     'Keep internal reasoning minimal and output the compact JSON immediately.',
     '{"parts":[{"name":"kebab-case","kind":"model-task","complexity":"focused","dependsOn":[],"tokenBudget":24000,"spec":{"description":"clear implementation instructions + exact shared DOM IDs/CSS classes/exports + use swarm_post/swarm_read","dispatcher":{"model":"<model-id>"},"writes":[{"path":"relative/file.ext","content":"short single-line anchor (<= 60 chars, e.g. <!DOCTYPE html> or export function createCounter)"}],"verifyChecks":[{"type":"file-exists","path":"relative/file.ext"}]}}]}',
     `Available worker models: ${modelsText}.`,
-    'Rules: keep each description concise (<= 180 chars) and writes[].content <= 40 chars single-line; for small tightly-coupled multi-file web apps (<4 files sharing DOM IDs/styles/handlers), prefer 1 cohesive part owning all sibling files OR include the exact HTML element IDs, CSS class names, and script/stylesheet links in every part description; for vanilla HTML apps loaded with `<script src="app.js">`, NEVER use ES module `export`/`import` unless `<script type="module">` is declared (and include `{"type":"html-runtime-smoke","path":"index.html"}` in verifyChecks for web pages); never write placeholder/stub code; every writes[].path must belong to only one part; dependsOn must be acyclic; each part must declare writes and verifyChecks; FOLDER RULE: when the goal text names a target folder for the code (any wording in any language, e.g. "trong thu muc X/" or "in the X/ directory"), every writes[].path and verifyChecks[].path of every affected part MUST start with that exact folder prefix followed by / - workers follow the description literally, and a declared path outside that folder makes the write audit reject the whole run',
+    'dependsOn entries must copy the exact name of another part in the same plan.',
+    'Rules: when the goal lists independent items, return one part per item so they run in parallel; keep each description concise (<= 180 chars) and writes[].content <= 40 chars single-line; for small tightly-coupled multi-file web apps (<4 files sharing DOM IDs/styles/handlers), prefer 1 cohesive part owning all sibling files OR include the exact HTML element IDs, CSS class names, and script/stylesheet links in every part description; for vanilla HTML apps loaded with `<script src="app.js">`, NEVER use ES module `export`/`import` unless `<script type="module">` is declared (and include `{"type":"html-runtime-smoke","path":"index.html"}` in verifyChecks for web pages); never write placeholder/stub code; every writes[].path must belong to only one part; dependsOn must be acyclic; each part must declare writes and verifyChecks; FOLDER RULE: when the goal text names a target folder for the code (any wording in any language, e.g. "trong thu muc X/" or "in the X/ directory"), every writes[].path and verifyChecks[].path of every affected part MUST start with that exact folder prefix followed by / - workers follow the description literally, and a declared path outside that folder makes the write audit reject the whole run',
   ].join('\n')
 
+  const repairLines = typeof repairReason === 'string' && repairReason.trim()
+    ? [
+        `The previous plan was rejected: ${repairReason.trim()}`,
+        'Return a corrected plan. dependsOn entries must copy the exact name of another part in the same plan.',
+      ]
+    : []
   const user = [
     `GOAL: ${text.trim()}`,
     `EXISTING WORKSPACE FILES (${files.length}): ${files.length > 0 ? files.join(', ') : '(empty repository)'}`,
     'Return ONLY the JSON object.',
+    ...repairLines,
   ].join('\n')
 
   const caller = typeof callModel === 'function'
@@ -339,7 +474,15 @@ export async function planGoalWithModel({
     }
   }
 
-  const parts = normalizePlannedParts(parsed.parts, { availableModels, maxParts })
+  let parts
+  try {
+    parts = normalizePlannedParts(parsed.parts, { availableModels, maxParts })
+  } catch (error) {
+    if (error instanceof PlanDependencyError) {
+      return { ok: false, code: 'PLAN_INVALID', error: String(error.message), dependencyError: true }
+    }
+    throw error
+  }
   if (parts.length === 0) {
     return { ok: false, code: 'PLAN_INVALID', error: 'planner produced zero valid parts after normalization' }
   }
@@ -347,7 +490,14 @@ export async function planGoalWithModel({
   try {
     validateGoal({ text: text.trim(), parts })
   } catch (error) {
-    return { ok: false, code: 'PLAN_INVALID', error: `planned DAG failed validation: ${String(error?.message ?? error)}` }
+    const message = String(error?.message ?? error)
+    const dependencyFailure = /depend|cycle/i.test(message)
+    return {
+      ok: false,
+      code: 'PLAN_INVALID',
+      error: `planned DAG failed validation: ${message}`,
+      ...(dependencyFailure ? { dependencyError: true } : {}),
+    }
   }
 
   const totalTokens = res?.usage?.total_tokens ?? res?.usage?.totalTokens ?? null

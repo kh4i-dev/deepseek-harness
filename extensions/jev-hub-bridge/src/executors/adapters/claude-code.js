@@ -40,6 +40,8 @@ export class ClaudeCodeAdapter extends CliAgentAdapter {
       id: 'claude-code',
       label: 'Claude Code CLI',
       binary: options.binary ?? 'claude',
+      supportsModel: true,
+      knownModels: ['opus', 'sonnet', 'haiku'],
       command: options.command ?? null,
       baseArgs: options.baseArgs ?? [],
       env: options.env ?? {},
@@ -55,11 +57,11 @@ export class ClaudeCodeAdapter extends CliAgentAdapter {
 
   /**
    * Build non-interactive stream-json arguments for Claude Code.
-   * @param {{ prompt: string }} params
+   * @param {{ prompt: string, model?: string | null }} params
    * @returns {string[]}
    */
-  buildArgs({ prompt }) {
-    return ['-p', prompt, '--output-format', 'stream-json', '--verbose']
+  buildArgs({ prompt, model = null }) {
+    return ['-p', prompt, '--output-format', 'stream-json', '--verbose', ...(model ? ['--model', model] : [])]
   }
 
   /**

@@ -20,10 +20,13 @@ test('G1.2 — DshExecutor.describeCapabilities: đủ 8 mục theo danh mục �
   assert.equal(byId.cancellation.supported, true)
   assert.equal(byId.sessionPersistence.supported, true)
   assert.equal(byId.structuredExecutionEvents.supported, true)
-  // Bridge KHÔNG thấy: stream, usage, model selection — unsupported kèm lý do.
-  for (const id of ['streaming', 'usageSignals', 'modelProviderSelection']) {
-    assert.equal(byId[id].supported, false, `${id} phải khai unsupported từ góc nhìn bridge`)
-    assert.equal(typeof byId[id].reason, 'string')
-    assert.ok(byId[id].reason.length > 0)
-  }
+  // Bridge observes live outcome + usage from the JSON stream and selects per-task models.
+  assert.equal(byId.usageSignals.supported, true)
+  assert.equal(byId.modelProviderSelection.supported, true)
+  // Streaming is still not forwarded live from the child process.
+  assert.equal(byId.streaming.supported, false)
+  assert.equal(typeof byId.streaming.reason, 'string')
+  assert.ok(byId.streaming.reason.length > 0)
+  assert.equal(dsh.budgetCapability.hardCap, false, 'no mid-run token stop is claimed')
+  assert.equal(dsh.budgetCapability.usageSignal, true)
 })

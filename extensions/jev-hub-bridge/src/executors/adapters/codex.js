@@ -32,6 +32,7 @@ export class CodexAdapter extends CliAgentAdapter {
       id: 'codex',
       label: 'Codex CLI',
       binary: options.binary ?? 'codex',
+      supportsModel: true,
       command: options.command ?? null,
       baseArgs: options.baseArgs ?? [],
       env: options.env ?? {},
@@ -47,11 +48,11 @@ export class CodexAdapter extends CliAgentAdapter {
 
   /**
    * Build non-interactive `codex exec --json` arguments.
-   * @param {{ prompt: string }} params
+   * @param {{ prompt: string, model?: string | null }} params
    * @returns {string[]}
    */
-  buildArgs({ prompt }) {
-    return ['exec', '--json', prompt]
+  buildArgs({ prompt, model = null }) {
+    return ['exec', '--json', ...(model ? ['--model', model] : []), prompt]
   }
 
   /**

@@ -90,14 +90,14 @@ export function resolveDshIsolation({ env = process.env, scratchRoot, realHome =
   } else {
     return {
       ok: false, code: ISOLATION_CODES.INVALID_SCRATCH_ROOT,
-      message: 'scratch root không được cấp cho run — không spawn worker (fail-closed, không fallback)',
+      message: 'no scratch root assigned to run — not spawning worker (fail-closed, no fallback)',
       detail: detailOf({ scratchRoot: null, realHome: realCanonical }),
     }
   }
   if (!fs.existsSync(scratchCanonical)) {
     return {
       ok: false, code: ISOLATION_CODES.INVALID_SCRATCH_ROOT,
-      message: `scratch root không tồn tại trên đĩa: ${scratchCanonical}`,
+      message: `scratch root does not exist on disk: ${scratchCanonical}`,
       detail: detailOf({ scratchRoot: scratchCanonical, realHome: realCanonical }),
     }
   }
@@ -105,7 +105,7 @@ export function resolveDshIsolation({ env = process.env, scratchRoot, realHome =
   if (withinDir(realCanonical, scratchCanonical)) {
     return {
       ok: false, code: ISOLATION_CODES.SCRATCH_CONTAINS_REAL_HOME,
-      message: 'scratch root được cấp CHỨA DSH home thật (~/.dsh) — không spawn worker; báo owner + giữ evidence, KHÔNG tự xoá',
+      message: 'assigned scratch root CONTAINS the real DSH home (~/.dsh) — not spawning worker; notify owner + keep evidence, do NOT delete',
       detail: detailOf({ scratchRoot: scratchCanonical, realHome: realCanonical }),
     }
   }
@@ -115,14 +115,14 @@ export function resolveDshIsolation({ env = process.env, scratchRoot, realHome =
   if (raw === undefined || raw === null) {
     return {
       ok: false, code: ISOLATION_CODES.MISSING_ENV,
-      message: 'thiếu AXIO_DSH_HOME/DSH_HOME — KHÔNG spawn worker (fail-closed; không fallback về home thật)',
+      message: 'missing AXIO_DSH_HOME/DSH_HOME — NOT spawning worker (fail-closed; no fallback to real home)',
       detail: detailOf({ scratchRoot: scratchCanonical, realHome: realCanonical }),
     }
   }
   if (String(raw).trim() === '') {
     return {
       ok: false, code: ISOLATION_CODES.EMPTY_ENV,
-      message: `${which} RỖNG — KHÔNG spawn worker (fail-closed; không fallback về home thật)`,
+      message: `${which} is EMPTY — NOT spawning worker (fail-closed; no fallback to real home)`,
       detail: detailOf({ raw, scratchRoot: scratchCanonical, realHome: realCanonical }),
     }
   }
@@ -130,7 +130,7 @@ export function resolveDshIsolation({ env = process.env, scratchRoot, realHome =
   if (!path.isAbsolute(rawPath)) {
     return {
       ok: false, code: ISOLATION_CODES.RELATIVE_PATH,
-      message: `${which} là đường TƯƠNG ĐỐI (${rawPath}) — từ chối (fail-closed)`,
+      message: `${which} is a RELATIVE path (${rawPath}) — rejected (fail-closed)`,
       detail: detailOf({ raw: rawPath, scratchRoot: scratchCanonical, realHome: realCanonical }),
     }
   }
@@ -139,14 +139,14 @@ export function resolveDshIsolation({ env = process.env, scratchRoot, realHome =
   if (canonical.toLowerCase() === realCanonical) {
     return {
       ok: false, code: ISOLATION_CODES.REAL_HOME,
-      message: `${which} trỏ vào DSH HOME THẬT (${canonical}) — KHÔNG spawn, KHÔNG tự xoá dữ liệu tại đây; báo owner + giữ evidence`,
+      message: `${which} points to the REAL DSH HOME (${canonical}) — NOT spawning, do NOT delete data here; notify owner + keep evidence`,
       detail: detailOf({ raw: rawPath, canonical, scratchRoot: scratchCanonical, realHome: realCanonical }),
     }
   }
   if (!withinDir(canonical.toLowerCase(), scratchCanonical.toLowerCase())) {
     return {
       ok: false, code: ISOLATION_CODES.OUTSIDE_SCRATCH,
-      message: `${which} canonical (${canonical}) NẰM NGOÀI scratch root được cấp (${scratchCanonical}) — KHÔNG spawn worker (junction/symlink trỏ ra ngoài cũng rơi vào đây)`,
+      message: `${which} canonical (${canonical}) is OUTSIDE the assigned scratch root (${scratchCanonical}) — NOT spawning worker (junction/symlink pointing outside also lands here)`,
       detail: detailOf({ raw: rawPath, canonical, scratchRoot: scratchCanonical, realHome: realCanonical }),
     }
   }
@@ -160,7 +160,7 @@ export function resolveDshIsolation({ env = process.env, scratchRoot, realHome =
     if (!path.isAbsolute(rawA)) {
       return {
         ok: false, code: ISOLATION_CODES.RELATIVE_PATH,
-        message: `AXIO_AGENTS_HOME là đường TƯƠNG ĐỐI (${rawA}) — từ chối (fail-closed)`,
+        message: `AXIO_AGENTS_HOME is a RELATIVE path (${rawA}) — rejected (fail-closed)`,
         detail: detailOf({ raw: rawA, which: 'AXIO_AGENTS_HOME', scratchRoot: scratchCanonical, realHome: realCanonical }),
       }
     }
@@ -168,14 +168,14 @@ export function resolveDshIsolation({ env = process.env, scratchRoot, realHome =
     if (agentsCanonical.toLowerCase() === realCanonical) {
       return {
         ok: false, code: ISOLATION_CODES.REAL_HOME,
-        message: `AXIO_AGENTS_HOME trỏ vào DSH HOME THẬT (${agentsCanonical}) — KHÔNG spawn; báo owner + giữ evidence, KHÔNG tự xoá`,
+        message: `AXIO_AGENTS_HOME points to the REAL DSH HOME (${agentsCanonical}) — NOT spawning; notify owner + keep evidence, do NOT delete`,
         detail: detailOf({ raw: rawA, which: 'AXIO_AGENTS_HOME', canonical: agentsCanonical, scratchRoot: scratchCanonical, realHome: realCanonical }),
       }
     }
     if (!withinDir(agentsCanonical.toLowerCase(), scratchCanonical.toLowerCase())) {
       return {
         ok: false, code: ISOLATION_CODES.AGENTS_OUTSIDE,
-        message: `AXIO_AGENTS_HOME canonical (${agentsCanonical}) nằm ngoài scratch root được cấp (${scratchCanonical}) — KHÔNG spawn worker`,
+        message: `AXIO_AGENTS_HOME canonical (${agentsCanonical}) is outside the assigned scratch root (${scratchCanonical}) — NOT spawning worker`,
         detail: detailOf({ raw: rawA, which: 'AXIO_AGENTS_HOME', canonical: agentsCanonical, scratchRoot: scratchCanonical, realHome: realCanonical }),
       }
     }
@@ -204,7 +204,7 @@ export function isolationEvidence(result) {
   return {
     ok: false,
     code: result?.code ?? ISOLATION_CODES.NOT_CONFIGURED,
-    message: result?.message ?? 'isolation chưa được cấu hình — fail-closed (không spawn)',
+    message: result?.message ?? 'isolation not configured — fail-closed (no spawn)',
     detail: result?.detail ?? {},
     doNotDeleteRealHome: true,
   }

@@ -10,6 +10,11 @@ export const AXIO_CONSTANTS = {
   MUTED: 'var(--dsw-alias-label-secondary, #a1a1aa)',
 } as const
 
+/** An operator stop leaves the task `blocked`, which keeps its worktree; on screen it is not an error. */
+export function displayStatus(task: { status: string; statusReason?: string | null }): string {
+  return task.status === 'blocked' && /^(cancelled by operator|stopped by supervisor)/.test(task.statusReason ?? '') ? 'stopped' : task.status
+}
+
 export const STATUS_LABEL: Record<string, string> = {
   accepted: 'Queued',
   running: 'Running',
@@ -19,6 +24,7 @@ export const STATUS_LABEL: Record<string, string> = {
   done: 'Done',
   merge_conflict: 'Merge conflict',
   blocked: 'Blocked',
+  stopped: 'Stopped',
   failed: 'Rejected',
   cancelled: 'Cancelled',
   ready: 'Ready',
@@ -33,6 +39,7 @@ export const DOT_KIND: Record<string, string> = {
   done: 'done',
   merge_conflict: 'error',
   blocked: 'error',
+  stopped: 'idle',
   failed: 'error',
   cancelled: 'idle',
   ready: 'done',
@@ -47,6 +54,7 @@ export const STATUS_TONE: Record<string, 'ok' | 'bad' | 'warn' | 'accent' | 'mut
   recovering: 'warn',
   merge_conflict: 'bad',
   blocked: 'bad',
+  stopped: 'muted',
   failed: 'bad',
   accepted: 'muted',
   cancelled: 'muted',
@@ -423,7 +431,7 @@ button[class*="panelRow"] {
   font-size: 13px;
   font-weight: 400;
 }
-.ax-root *, .ax-dock-wrap *, .ax-sidebar-tab *, .ax-popover *, .ax-toolbar-inline *, .ax-toast * { box-sizing: border-box; }
+.ax-root *, .ax-dock-wrap, .ax-dock-wrap *, .ax-sidebar-tab *, .ax-popover *, .ax-toolbar-inline *, .ax-toast * { box-sizing: border-box; }
 .ax-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; }
 .ax-caption { font-size: 12px; color: var(--dsw-alias-label-secondary, #a1a1aa); font-weight: 400; }
 
@@ -500,7 +508,11 @@ button[class*="panelRow"] {
   background: color-mix(in srgb, var(--dsw-alias-label-primary, #f0f0f0) 11%, var(--dsw-alias-bg-layer-1, #161617));
   color: var(--dsw-alias-label-primary, #f0f0f0);
 }
-.ax-toolbar-inline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; max-width: 100%; min-width: 0; }
+.ax-toolbar-inline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 100%; min-width: 0; }
+/* The composer row is the size container; the swarm settings button already names the leader there. */
+@container (max-width: 560px) {
+  .ax-toolbar-inline [data-axio-model-picker] { display: none; }
+}
 
 /* Segmented [Direct | Swarm] pill in composer bottom bar */
 .ax-mode-seg {
@@ -537,11 +549,6 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 
 /* Keep DSH Mode 1 ModelSelect readable & prevent line wrapping on desktop/split views */
 @media (min-width: 520px) {
-  [data-model-compact] {
-    --dsh-composer-model-text-display: block !important;
-    --dsh-composer-model-icon-display: none !important;
-    max-width: 185px;
-  }
   button[aria-label*="Select model" i] {
     max-width: 185px;
     overflow: hidden;
@@ -587,7 +594,7 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 .ax-status-mini-dot[data-kind="error"] { background: #ef4444; }
 
 /* ActiveMissionStrip (Orca flat hairline card + nested worker update rows) */
-.ax-dock-wrap { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 760px; margin: 0 auto 6px; }
+.ax-dock-wrap { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 792px; padding: 0 16px; margin: 0 auto 6px; }
 .ax-dock-card {
   border-radius: 10px;
   border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.08));
@@ -609,14 +616,19 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 .ax-dock-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ax-dock-actions { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 .ax-dock-workers { display: flex; flex-direction: column; gap: 4px; }
+.ax-dock-workers[data-scroll="true"] { max-height: 220px; overflow-y: auto; }
+/* The name keeps room for about 12 characters; a longer model label then moves to its own line. */
+.ax-mission-name { display: inline-flex; align-items: center; gap: 7px; min-width: 0; flex: 1 1 110px; }
+.ax-mission-name > span:last-child, .ax-worker-meta > .ax-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-mission-reason { flex: 1 0 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .ax-dock-worker-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px;
   padding: 5px 8px; border-radius: 6px;
   border: 1px solid var(--dsw-alias-border-l1, rgba(255,255,255,0.05));
   background: var(--dsw-alias-bg-layer-1, #161617);
   font-size: 12px;
 }
-.ax-worker-meta { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.ax-worker-meta { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; font-variant-numeric: tabular-nums; }
 .ax-diff-pill { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: var(--dsw-alias-state-success-primary, #22c55e); }
 .ax-progress-bar {
   height: 2px; border-radius: 999px; overflow: hidden;
@@ -651,16 +663,19 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 .ax-orchestrate-headtext { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
 .ax-orchestrate-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.25; }
 .ax-orchestrate-body { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 120px; width: 100%; max-width: 760px; margin: 0 auto; }
-.ax-orchestrate-hint {
-  padding: 8px 12px; border-radius: 10px; font-size: 12px;
-  border: 1px solid var(--dsw-alias-border-l1, rgba(255,255,255,0.05));
-  background: var(--dsw-alias-bg-layer-1, #161617);
-  color: var(--dsw-alias-label-secondary, #a1a1aa);
-}
+.ax-orchestrate-recent { display: flex; flex-direction: column; gap: 6px; }
+.ax-orchestrate-recent h3 { margin: 4px 0 2px; font-weight: 500; }
+button.ax-dock-worker-row { width: 100%; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+button.ax-dock-worker-row:disabled { cursor: default; }
+button.ax-dock-worker-row:not(:disabled):hover { border-color: var(--dsw-alias-border-l2, rgba(255,255,255,0.16)); }
+button.ax-dock-worker-row:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #5b9dd9); outline-offset: 1px; }
+.ax-orchestrate-recent-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 0; }
+.ax-orchestrate-recent-title > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Portal Popovers (Orca floating dark surface) */
 .ax-popover {
   position: fixed; z-index: 9999; min-width: 300px; max-width: min(440px, calc(100vw - 24px));
+  box-sizing: border-box;
   max-height: min(440px, calc(100vh - 24px));
   display: flex; flex-direction: column;
   border-radius: 10px;
@@ -671,6 +686,12 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
   overflow: hidden;
   font-size: 13px;
 }
+.ax-pop-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 0 auto;
+  padding: 10px 12px; border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.08));
+}
+.ax-pop-title { font-weight: 600; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-pop-body { padding: 12px; overflow-y: auto; min-height: 0; }
 .ax-popover-search { padding: 8px; border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.08)); }
 .ax-popover-search input {
   width: 100%; height: 30px; padding: 0 10px; border-radius: 6px;
@@ -1259,12 +1280,17 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 }
 .ax-target-select {
   height: 24px; padding: 0 8px; border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.06);
-  color: #ececef; font-size: 11.5px; font-family: inherit; cursor: pointer; outline: none;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.28));
+  background: var(--dsw-alias-bg-layer-2, rgba(127, 127, 127, 0.10));
+  color: var(--dsw-alias-label-primary, #ececef); font-size: 11.5px; font-family: inherit; cursor: pointer; outline: none;
 }
-.ax-target-select:hover { border-color: rgba(255, 255, 255, 0.24); background: rgba(255, 255, 255, 0.1); }
-.ax-target-select option { background: #161618; color: #ececef; }
+.ax-target-select:hover { border-color: var(--dsw-alias-border-l3, rgba(127, 127, 127, 0.42)); background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.16)); }
+.ax-target-select option { background: var(--dsw-alias-bg-layer-1, #161618); color: var(--dsw-alias-label-primary, #ececef); }
+.ax-part-assign { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+.ax-part-model { width: 180px; min-width: 0; cursor: text; }
+.ax-part-model:focus-visible, .ax-part-assign select:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #6ea8fe); outline-offset: 1px; }
+.ax-part-model[aria-invalid="true"] { border-color: var(--dsw-alias-state-error-primary, #f87171); }
+.ax-part-model:disabled { opacity: 0.5; cursor: not-allowed; }
 .ax-orca-send-btn {
   width: 28px; height: 28px; border-radius: 999px; border: none; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;

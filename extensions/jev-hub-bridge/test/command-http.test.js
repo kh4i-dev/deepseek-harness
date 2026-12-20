@@ -326,9 +326,14 @@ test('worker.stop from the UI resolves the worker itself and exposes no process 
     // Stop WITHOUT a handle: the backend resolves the single live worker itself.
     const stopped = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'worker.stop', payload: { requestId: 'ui-stop-0001', taskId: 't-hub', expectedFence: entry.expectedFence, expectedStateVersion: entry.expectedStateVersion, reason: 'stop from UI' } } })
     assert.equal(stopped.status, 200, JSON.stringify(stopped.body))
-    // A SIGKILL stop reports the signal, never a fabricated exit code.
-    assert.equal(stopped.body.data.evidence.exitCode, null)
-    assert.ok(stopped.body.data.evidence.signal, 'the stop must carry the observed termination signal')
+    // On Windows taskkill /T /F reports the terminated tree's exit code; POSIX
+    // SIGKILL reports a signal. Never a fabricated value.
+    const evidence = stopped.body.data.evidence
+    assert.ok(evidence.exitCode !== null || Boolean(evidence.signal), 'the stop must carry the observed termination')
+    if (process.platform !== 'win32') {
+      assert.equal(evidence.exitCode, null)
+      assert.ok(evidence.signal, 'the stop must carry the observed termination signal')
+    }
     assert.equal(child.killed || child.exitCode !== null || child.signalCode !== null, true, 'the child process really exited')
     // A stale state version is refused before any effect.
     const staleVersion = await request(host.base, 'POST', '/command', { headers: authed, body: { command: 'worker.stop', payload: { requestId: 'ui-stop-stale-01', taskId: 't-hub', expectedFence: 1, expectedStateVersion: 999999 } } })

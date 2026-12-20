@@ -5,6 +5,8 @@ import { resolveTaskModelOrExecutor, shortModelName } from '../state/swarm-store
 import { AxButton } from './Primitives.tsx'
 import { DynamicLeaderPopover, DynamicPoolPopover } from './ModelPopovers.tsx'
 import { PlanIcon, SandboxIcon, WorktreeIcon } from './Icons.tsx'
+import { PlanPartAssignment } from './PlanPartAssignment.tsx'
+import type { PartAssignment } from '../state/plan-assignment.ts'
 
 function fmtClock(iso?: string | null): string {
   if (!iso) return ''
@@ -47,6 +49,7 @@ export interface CoordinatorPaneProps {
   onPlan: () => void
   onDispatch: () => void
   onClearPlan: () => void
+  onAssignPart: (index: number, next: PartAssignment) => void
   onOpenSandbox: () => void
   onCycleWorkspaceMode: () => void
   onChangeLeader: (modelId: string | null) => void
@@ -76,6 +79,7 @@ export const CoordinatorPane = memo(function CoordinatorPane({
   onPlan,
   onDispatch,
   onClearPlan,
+  onAssignPart,
   onOpenSandbox,
   onCycleWorkspaceMode,
   onChangeLeader,
@@ -116,7 +120,7 @@ export const CoordinatorPane = memo(function CoordinatorPane({
         </div>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: '0 0 auto' }}>
           {targetApp !== 'native' ? (
-            <span className="ax-badge" data-tone="accent">{EX_SHORT_NAME[targetApp] ?? targetApp}</span>
+            <span className="ax-pill" data-tone="accent">{EX_SHORT_NAME[targetApp] ?? targetApp}</span>
           ) : null}
           <span className="ax-caption ax-mono">{shortModelName(currentGoal?.plannerModel ?? effectiveLeader)}</span>
         </div>
@@ -226,7 +230,14 @@ export const CoordinatorPane = memo(function CoordinatorPane({
                 {planned.parts.map((p, idx) => (
                   <div key={p.name ?? idx} className="ax-orca-file-line">
                     <span>{`${idx + 1}. ${p.title ?? p.name}`}</span>
-                    <span className="ax-mono">{p.model ? shortModelName(p.model) : (p.executor ?? 'Auto')}</span>
+                    <PlanPartAssignment
+                      part={p}
+                      listId={`axio-studio-models-${idx}`}
+                      targetApp={targetApp}
+                      catalog={catalog}
+                      disabled={submitting}
+                      onAssign={(next) => onAssignPart(idx, next)}
+                    />
                   </div>
                 ))}
               </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { BridgeGoal, BridgeTask, ModelsCatalog, OrchestrationSnapshotData, ProjectEntry } from '../types.ts'
 import { EX_SHORT_NAME } from '../styles.ts'
@@ -26,10 +26,49 @@ export function filterGoalsForWorkspace(goals: readonly BridgeGoal[] | undefined
 }
 
 export function resolveTaskModelOrExecutor(task: BridgeTask): string {
-  const m = task.dispatcher?.model ?? task.spec?.dispatcher?.model
+  const requested = task.requestedModel ?? null
+  const m = task.status === 'running' && requested
+    ? requested
+    : task.dispatcher?.model ?? requested ?? task.spec?.dispatcher?.model
   if (m) return shortModelName(m)
   const ex = task.executor?.id ?? ''
-  return EX_SHORT_NAME[ex] ?? (ex || 'worker')
+  const name = EX_SHORT_NAME[ex] ?? (ex || 'worker')
+  return task.cli?.model ? `${name} · ${shortModelName(task.cli.model)}` : name
+}
+
+interface CliModels {
+  readonly models: readonly string[]
+  readonly error: string | null
+}
+
+const NO_CLI_MODELS: CliModels = { models: [], error: null }
+const cliModelRequests = new Map<string, Promise<CliModels>>()
+
+async function fetchCliModels(agent: string): Promise<CliModels> {
+  try {
+    const res = await fetch(`/axio-bridge/cli-models?agent=${encodeURIComponent(agent)}`, { cache: 'no-store', credentials: 'same-origin' })
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; models?: string[]; error?: string } | null
+    if (res.ok && body?.ok) return { models: body.models ?? [], error: null }
+    cliModelRequests.delete(agent)
+    return { models: [], error: `Model suggestions unavailable: ${body?.error ?? `HTTP ${res.status}`}` }
+  } catch (error: unknown) {
+    cliModelRequests.delete(agent)
+    return { models: [], error: `Model suggestions unavailable: ${error instanceof Error ? error.message : String(error)}` }
+  }
+}
+
+/** Model suggestions reported by one CLI agent; rows using the same agent share a single request. */
+export function useCliModels(agent: string | null): CliModels {
+  const [loaded, setLoaded] = useState<{ agent: string; value: CliModels } | null>(null)
+  useEffect(() => {
+    if (agent === null) return undefined
+    let cancelled = false
+    const request = cliModelRequests.get(agent) ?? fetchCliModels(agent)
+    cliModelRequests.set(agent, request)
+    void request.then((value) => { if (!cancelled) setLoaded({ agent, value }) })
+    return () => { cancelled = true }
+  }, [agent])
+  return loaded !== null && loaded.agent === agent ? loaded.value : NO_CLI_MODELS
 }
 
 export function fmtBytes(value: number | null | undefined): string {
@@ -56,25 +95,24 @@ export interface OrchestrationStoreState {
 export function useStoreValue<T, R>(storeObj: { getSnapshot(): T; subscribe(fn: () => void): () => void }, selector: (snap: T) => R): R {
   const selRef = useRef(selector)
   selRef.current = selector
-  const [val, setVal] = useState<R>(() => selector(storeObj.getSnapshot()))
-  const valRef = useRef(val)
-  valRef.current = val
-
+  const [, forceRender] = useReducer((n: number) => n + 1, 0)
   const currentSlice = selector(storeObj.getSnapshot())
+  const renderedRef = useRef(currentSlice)
+  renderedRef.current = currentSlice
 
   useEffect(() => {
     const sync = () => {
       const next = selRef.current(storeObj.getSnapshot())
-      if (!Object.is(valRef.current, next)) {
-        valRef.current = next
-        setVal(() => next)
+      if (!Object.is(renderedRef.current, next)) {
+        renderedRef.current = next
+        forceRender()
       }
     }
     sync()
     return storeObj.subscribe(sync)
   }, [storeObj])
 
-  return Object.is(val, currentSlice) ? val : currentSlice
+  return currentSlice
 }
 
 function createOrchestrationStore() {
@@ -95,6 +133,7 @@ function createOrchestrationStore() {
   let stopped = true
   let eventSource: EventSource | null = null
   let fallbackTimer: ReturnType<typeof setTimeout> | null = null
+  let pollingEpoch = 0
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
   let pendingFetch: Promise<OrchestrationSnapshotData | null> | null = null
   let headSeq = 0
@@ -145,7 +184,23 @@ function createOrchestrationStore() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const body = (await res.json()) as OrchestrationSnapshotData & { error?: string }
         if (body.ok !== true) throw new Error(body.error ?? 'Orchestration data is not ready yet')
-        applySnapshot(body, { isReplay, requestedSeq: isReplay ? Number(seq) : null })
+        if (isReplay) {
+          const requestedSeq = Number(seq)
+          if (mode !== 'replay' || replaySeq !== requestedSeq) {
+            store.update((draft) => {
+              draft.replayCache = { ...draft.replayCache, [requestedSeq]: body }
+            })
+            failures = 0
+            return body
+          }
+          applySnapshot(body, { isReplay: true, requestedSeq })
+        } else if (mode !== 'live') {
+          liveSnapshot = body
+          headSeq = Math.max(headSeq, Number(body.headSeq ?? 0))
+          store.update((draft) => { draft.headSeq = headSeq })
+        } else {
+          applySnapshot(body, { isReplay: false, requestedSeq: null })
+        }
         failures = 0
         return body
       })
@@ -192,28 +247,41 @@ function createOrchestrationStore() {
 
   const startPollingFallback = () => {
     if (fallbackTimer) return
+    const epoch = ++pollingEpoch
     const tick = async () => {
-      if (stopped || mode !== 'live') return
+      if (stopped || epoch !== pollingEpoch) return
       try {
-        const res = await fetch(`/axio-bridge/events?since=${headSeq}`, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000) })
-        if (res.status === 401 || res.status === 403) { authError(res.status); return }
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const body = (await res.json()) as { events?: unknown[]; headSeq?: number }
-        const fresh = Array.isArray(body.events) ? body.events : []
-        const remoteHead = Number(body.headSeq ?? headSeq)
-        if (fresh.length > 0 || remoteHead !== headSeq || !liveSnapshot) {
-          await fetchProjection()
-        } else {
-          store.update((draft) => { draft.connection = 'connected'; draft.error = null })
+        if (mode === 'live') {
+          const res = await fetch(`/axio-bridge/events?since=${headSeq}`, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000) })
+          if (epoch !== pollingEpoch) return
+          if (res.status === 401 || res.status === 403) {
+            authError(res.status)
+          } else {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`)
+            const body = (await res.json()) as { events?: unknown[]; headSeq?: number }
+            if (epoch !== pollingEpoch) return
+            const fresh = Array.isArray(body.events) ? body.events : []
+            const remoteHead = Number(body.headSeq ?? headSeq)
+            if (fresh.length > 0 || remoteHead !== headSeq || !liveSnapshot) {
+              await fetchProjection()
+              if (epoch !== pollingEpoch) return
+            } else {
+              failures = 0
+              store.update((draft) => { draft.connection = 'connected'; draft.error = null })
+            }
+          }
         }
       } catch (error: unknown) {
+        if (epoch !== pollingEpoch) return
         failures += 1
         store.update((draft) => {
           draft.connection = failures >= 3 ? 'disconnected' : 'reconnecting'
           draft.error = error instanceof Error ? error.message : String(error)
         })
       }
-      if (!stopped) fallbackTimer = setTimeout(() => { void tick() }, Math.min(2000 * Math.max(1, failures), 10000))
+      if (stopped || epoch !== pollingEpoch) return
+      fallbackTimer = null
+      fallbackTimer = setTimeout(() => { void tick() }, Math.min(2000 * Math.max(1, failures), 10000))
     }
     void tick()
   }
@@ -292,6 +360,7 @@ function createOrchestrationStore() {
     stop() {
       if (--consumers !== 0) return
       stopped = true
+      pollingEpoch += 1
       if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null }
       if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null }
       if (eventSource) {

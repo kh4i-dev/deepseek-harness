@@ -1,3 +1,5 @@
+import { isValidCliModel } from './executors/cli-model.js'
+
 /** Validate the complete caller-supplied task graph before durable admission. */
 export class AdmissionError extends Error {
   constructor(message) { super(message); this.name = 'AdmissionError'; this.code = 'invalid-goal'; this.status = 422 }
@@ -25,6 +27,7 @@ export function validateGoal(input) {
     if (p.spec !== undefined && !object(p.spec)) fail(`invalid spec: ${p.name}`)
     const spec = p.spec ?? {}
     for (const field of ['description', 'plannerModel']) if (spec[field] !== undefined && typeof spec[field] !== 'string') fail(`invalid spec.${field}`)
+    if (spec.model !== undefined && spec.model !== null && !isValidCliModel(spec.model)) fail(`invalid spec.model: ${p.name}`)
     if (spec.pool !== undefined && (!Array.isArray(spec.pool) || spec.pool.some(n => typeof n !== 'string' || !n))) fail('pool must contain model identifiers')
     if (spec.verifyPlan !== undefined && !object(spec.verifyPlan)) fail('verifyPlan must be an object')
     if (spec.writes !== undefined && (!Array.isArray(spec.writes) || spec.writes.some(w => !object(w) || typeof w.path !== 'string' || !w.path || typeof w.content !== 'string'))) fail(`invalid writes: ${p.name}`)

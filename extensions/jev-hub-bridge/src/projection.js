@@ -14,6 +14,7 @@
 
 import { foldEvents, readEventsFile } from './store.js'
 import { goalVerdict, projectTaskWorkspace } from './contract.js'
+import { BYOA_EXECUTORS } from './routing/router.js'
 
 export const PROJECTION_VERSION = 1
 
@@ -121,6 +122,10 @@ export function buildOrchestrationProjection(rawEvents, { generatedAt = new Date
         usedTokens: t.budget?.usedTokens ?? null,
         tokensUnknown: t.budget?.tokensUnknown !== false,
       },
+      // Model chosen for an external CLI run; null ⇒ the CLI's own default.
+      cli: BYOA_EXECUTORS.includes(t.executor) ? { model: t.spec?.model ?? dispatched.at(-1)?.payload?.model ?? null } : null,
+      // Model asked for by an in-process run; `dispatcher.model` is the one that answered.
+      requestedModel: BYOA_EXECUTORS.includes(t.executor) ? null : dispatched.at(-1)?.payload?.model ?? null,
       dispatcher: dispatcherRun === undefined ? null : {
         model: dispatcherRun.model ?? null,
         provider: dispatcherRun.provider ?? null,

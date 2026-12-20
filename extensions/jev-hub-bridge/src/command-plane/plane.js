@@ -10,6 +10,7 @@ import { commandSurface, validateCommand } from './contract.js'
 import { createAuthorizer } from './authorize.js'
 import { createLeaseManager } from './ownership.js'
 import { proveHandoff } from './reconcile.js'
+import { BYOA_EXECUTORS } from '../contract.js'
 
 const PLANE_ID = 'axio-bridge-command-plane'
 const DEFAULT_TTL_MS = 60000
@@ -287,7 +288,8 @@ async function handleResume(ctx, payload) {
   const loaded = await loadTask(ctx, payload.taskId)
   if (!loaded.ok) return loaded.result
   const task = loaded.task
-  const verified = await ctx.leaseManager.verify({ taskId: payload.taskId, fence: payload.expectedFence })
+  // Most tasks are dispatched by the engine and hold no command-plane lease; their attempt is the fence.
+  const verified = await verifyTaskFence(ctx, task, payload.expectedFence)
   if (!verified.ok) return verified
   const blocked = requireEngine(ctx, 'resume', 'task.resume')
   if (blocked) return blocked
@@ -303,11 +305,12 @@ async function handleResume(ctx, payload) {
     await ctx.leaseManager.release({ taskId: payload.taskId, fence: claim.lease.fence }).catch(() => {})
     return fail(CommandCode.BLOCKED, 'resume was not acknowledged with runtime evidence; the new lease was released', { engine: out ?? null })
   }
-  return ok({ taskId: task.taskId, lease: claim.lease, previousFence: verified.lease.fence, handoff: handoff.proven, dispatch: out.evidence })
+  return ok({ taskId: task.taskId, lease: claim.lease, previousFence: verified.lease?.fence ?? verified.engineAuthority?.attempt ?? null, handoff: handoff.proven, dispatch: out.evidence })
 }
 
-/** Cancel a task that has not started writing yet. A running task must have its
- * worker stopped first: cancelling under a live writer would orphan its effects.
+/** Cancel a task that has not started writing yet, or one whose loop or CLI process
+ * the engine owns and can end itself. Any other running task must have its worker
+ * stopped first: cancelling under a live writer would orphan its effects.
  */
 async function handleCancel(ctx, payload) {
   const loaded = await loadTask(ctx, payload.taskId)
@@ -318,8 +321,8 @@ async function handleCancel(ctx, payload) {
   // in-process (không có worker process để "stop first"); engine.cancel sẽ đưa
   // yêu cầu tới đúng adapter qua cancel seam. Running task executor khác vẫn
   // phải stop worker trước (quy tắc cũ giữ nguyên).
-  const runningDispatcher = task.status === 'running' && task.executor === 'axio-dispatcher'
-  if (task.status !== 'accepted' && !runningDispatcher) {
+  const engineOwned = task.status === 'running' && (task.executor === 'axio-dispatcher' || BYOA_EXECUTORS.includes(task.executor))
+  if (task.status !== 'accepted' && !engineOwned) {
     return fail(CommandCode.BLOCKED, `task ${task.taskId} is ${task.status}; only an accepted task can be cancelled — stop its worker first for a running task`, { status: task.status })
   }
   const blocked = requireEngine(ctx, 'cancel', 'task.cancel')
@@ -343,7 +346,7 @@ async function handleHeartbeat(ctx, payload) {
   if (!loaded.ok) return loaded.result
   const task = loaded.task
   if (task.status !== 'running') {
-    return fail(CommandCode.BLOCKED, `task ${task.taskId} is ${task.status}; heartbeat chỉ gia hạn lease của task đang chạy`, { status: task.status })
+    return fail(CommandCode.BLOCKED, `task ${task.taskId} is ${task.status}; heartbeat only extends lease of a running task`, { status: task.status })
   }
   const renewed = await ctx.leaseManager.renew({ taskId: payload.taskId, fence: payload.expectedFence, ttlMs: payload.ttlMs })
   if (!renewed.ok) return renewed
@@ -425,6 +428,9 @@ async function handleMerge(ctx, payload) {
   const loaded = await loadTask(ctx, payload.taskId)
   if (!loaded.ok) return loaded.result
   const task = loaded.task
+  if (['running', 'verifying', 'recovering', 'interrupted'].includes(task.status)) {
+    return fail(CommandCode.BLOCKED, `task ${task.taskId} is ${task.status}; its worktree can still change, so it cannot be merged yet`, { status: task.status })
+  }
   let verified = null
   if (payload.expectedFence !== undefined) {
     verified = await verifyTaskFence(ctx, task, payload.expectedFence)
@@ -631,6 +637,8 @@ async function handleEmergencyStop(ctx, payload) {
   const stopped = await ctx.engine.stop({ reason: payload.reason, requestId: payload.requestId })
   const released = await ctx.runtime.releaseOwned()
   const failed = Array.isArray(released?.failed) ? released.failed : null
+  // The first drain counts workers that were still alive; only what survives the release is outstanding.
+  if (drained.drained !== true) Object.assign(drained, await ctx.runtime.drain({ timeoutMs: 0 }))
   if (drained.drained !== true || failed === null || failed.length > 0) {
     return fail(CommandCode.BLOCKED, 'cleanup is incomplete; in-flight work or owned handles remain', {
       admission: paused.evidence, drain: drained, release: released ?? null, engineStop: stopped?.evidence ?? null,

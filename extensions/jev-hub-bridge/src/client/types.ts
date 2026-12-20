@@ -28,6 +28,7 @@ export interface ByoaAgent {
   readonly available: boolean
   readonly state: string
   readonly detail: string | null
+  readonly supportsModel?: boolean
 }
 
 export interface ModelsCatalog {
@@ -72,9 +73,12 @@ export interface BridgeTask {
   readonly dependencies?: readonly string[]
   readonly executor?: { readonly id?: string | null }
   readonly dispatcher?: { readonly model?: string | null; readonly turns?: number | null; readonly usedTokens?: number | null }
+  readonly usage?: { readonly usedTokens?: number | null; readonly tokensUnknown?: boolean; readonly tokenBudget?: number | null }
+  readonly requestedModel?: string | null
   readonly spec?: { readonly dispatcher?: { readonly model?: string | null } }
+  readonly cli?: { readonly model: string | null } | null
   readonly workspace?: { readonly mode?: string | null; readonly status?: string | null; readonly branch?: string | null; readonly baseRef?: string | null }
-  readonly merge?: { readonly status?: string | null; readonly sha?: string | null; readonly conflicts?: readonly string[] }
+  readonly merge?: { readonly status?: string | null; readonly sha?: string | null; readonly conflicts?: readonly string[]; readonly targetBranch?: string | null }
   readonly verify?: { readonly passed?: boolean | null; readonly source?: string | null }
   readonly review?: { readonly verdict?: string | null }
   readonly attempts?: { readonly count?: number; readonly max?: number | null }
@@ -140,10 +144,15 @@ export interface OrchestrationSnapshotData {
 export interface PlannedPart {
   readonly name?: string
   readonly title?: string
-  readonly executor?: string
-  readonly model?: string | null
-  readonly dependencies?: readonly string[]
-  readonly writes?: readonly string[]
+  /** CLI agent id; null is an explicit native choice, undefined follows the session-wide target CLI. */
+  readonly preferredAgent?: string | null
+  readonly dependsOn?: readonly string[]
+  readonly spec?: {
+    readonly preferredAgent?: string
+    readonly model?: string | null
+    readonly dispatcher?: { readonly model?: string | null; readonly fallbackModels?: readonly string[] }
+    readonly writes?: readonly { readonly path: string }[]
+  }
 }
 
 export interface PlanPreview {

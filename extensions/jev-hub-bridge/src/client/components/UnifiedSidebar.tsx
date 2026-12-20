@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { BridgeGoal, BridgeTask, ExecutorInfo, ModelsCatalog, OrchestrationSnapshotData, ProjectEntry } from '../types.ts'
-import { DOT_KIND, EX_SHORT_NAME } from '../styles.ts'
+import { DOT_KIND, EX_SHORT_NAME, displayStatus } from '../styles.ts'
 import { filterGoalsForWorkspace, normalizePathKey, resolveTaskModelOrExecutor } from '../state/swarm-store.ts'
 import { PortalPopover } from './Primitives.tsx'
 import { PermissionsPopoverBody, ProvidersPopoverBody } from './SwarmAndWorktrees.tsx'
@@ -297,7 +297,7 @@ export const UnifiedSidebar = memo(function UnifiedSidebar({
                           }}
                         >
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                            <span className="ax-dot" data-kind={DOT_KIND[t.status] ?? 'idle'} />
+                            <span className="ax-dot" data-kind={DOT_KIND[displayStatus(t)] ?? 'idle'} />
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name ?? t.taskId}</span>
                           </span>
                           <span className="ax-caption ax-mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap', flex: '0 0 auto', maxWidth: 96, overflow: 'hidden', textOverflow: 'ellipsis' }}>

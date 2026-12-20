@@ -83,7 +83,7 @@ export const DEFAULT_EXECUTOR_ID = 'axio-core'
 export function resolveDefaultExecutor(env = {}) {
   const id = env?.defaultExecutor ?? DEFAULT_EXECUTOR_ID
   if (id !== 'axio-core' && id !== 'dsh-agent-loop') {
-    throw new Error(`default executor không hợp lệ: ${JSON.stringify(id)} (chỉ 'axio-core' | 'dsh-agent-loop' qua AXIO_DEFAULT_EXECUTOR)`)
+    throw new Error(`default executor invalid: ${JSON.stringify(id)} (only 'axio-core' | 'dsh-agent-loop' via AXIO_DEFAULT_EXECUTOR)`)
   }
   return id
 }
@@ -181,26 +181,26 @@ export const ROUTE_RULES = [
     when: (part) => preferredAgentOf(part) !== null,
     executor: null,
     resolveExecutor: (part) => preferredAgentOf(part),
-    reason: 'part khai preferredAgent ⇒ route theo agent được chỉ định',
+    reason: 'part specifies preferredAgent ⇒ route to designated agent',
   },
   {
     id: 'R0-dispatcher-tool-loop',
     when: (part) => Boolean(part.spec?.dispatcher),
     executor: 'axio-dispatcher',
-    reason: 'part khai spec.dispatcher ⇒ universal dispatcher chạy vòng model/tool có policy trong workspace',
+    reason: 'part specifies spec.dispatcher ⇒ universal dispatcher runs model/tool loop with policy in workspace',
   },
   {
     id: 'R1-multi-step-dispatcher',
     when: (part) => part.complexity === 'multi-step',
     executor: 'axio-dispatcher',
-    reason: 'nhiều bước / DAG / cần verify độc lập ⇒ Universal dispatcher (native AXIOREN)',
+    reason: 'multi-step / DAG / needs independent verify ⇒ Universal dispatcher (native AXIOREN)',
   },
   {
     id: 'R2-single-file-write',
     when: (part) => part.complexity === 'trivial' || part.complexity === 'focused',
     executor: null,
     resolveExecutor: (part, env) => resolveDefaultExecutor(env),
-    reason: 'một artifact đơn, latency thấp ⇒ axio-core mặc định (rollback: AXIO_DEFAULT_EXECUTOR=dsh-agent-loop hoặc preferredAgent tường minh)',
+    reason: 'single artifact, low latency ⇒ axio-core default (rollback: AXIO_DEFAULT_EXECUTOR=dsh-agent-loop or explicit preferredAgent)',
   },
 ]
 
@@ -221,21 +221,21 @@ export function verificationBlock(part, chosen) {
 
 function unavailableReason(executorId, isDisabled, isPreferred = false) {
   if (isDisabled) {
-    return `${executorId} được rule chọn nhưng adapter đang bị operator disable (Apps Center) ⇒ KHÔNG fallback mù, task blocked`
+    return `${executorId} selected by rule but adapter is operator disabled (Apps Center) ⇒ NO blind fallback, task blocked`
   }
   if (executorId === 'dsh-agent-loop') {
-    return 'dsh-agent-loop được chọn theo rule nhưng DSH CLI không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked'
+    return 'dsh-agent-loop selected by rule but DSH CLI is unavailable (criterion 8) ⇒ NO blind fallback, task blocked'
   }
   if (executorId === 'axio-dispatcher') {
-    return 'axio-dispatcher được chọn theo rule nhưng không có model thật (thiếu NIM key) ⇒ KHÔNG fallback mù, task blocked'
+    return 'axio-dispatcher selected by rule but no real model available (missing NIM key) ⇒ NO blind fallback, task blocked'
   }
   if (executorId === 'axio-core') {
-    return 'axio-core được chọn theo rule nhưng adapter không khả dụng (thiếu NIM key) ⇒ KHÔNG fallback mù, task blocked'
+    return 'axio-core selected by rule but adapter is unavailable (missing NIM key) ⇒ NO blind fallback, task blocked'
   }
   if (isPreferred) {
-    return `${executorId} được yêu cầu qua preferredAgent nhưng agent không khả dụng (tiêu chí 8) ⇒ KHÔNG fallback mù, task blocked`
+    return `${executorId} requested via preferredAgent but agent is unavailable (criterion 8) ⇒ NO blind fallback, task blocked`
   }
-  return `${executorId} không khả dụng`
+  return `${executorId} unavailable`
 }
 
 function availabilityLabel(executorId, env, disabledAdapters) {
@@ -278,7 +278,7 @@ export function evaluateExecutorEligibility(executorId, part, env = {}, disabled
       missingTools,
       disabled,
       infraOk,
-      reason: `${executorId} thiếu toolSupport bắt buộc (${missingTools.join(', ')})`,
+      reason: `${executorId} missing required toolSupport (${missingTools.join(', ')})`,
     }
   }
   if (disabled || !infraOk) {
@@ -339,7 +339,7 @@ export function decideRoute(part, env = {}) {
   let chosen = primary
   let reason = rule?.reason ?? 'khong rule khop'
   if (isPreferred) {
-    reason = `part khai preferredAgent=${primary} ⇒ route theo agent được chỉ định`
+    reason = `part specifies preferredAgent=${primary} ⇒ route to designated agent`
   }
   const fallbackCandidate = primary && !isPreferred
     ? selectFallbackCandidate(primary, part, env, disabledAdapters)
@@ -350,7 +350,7 @@ export function decideRoute(part, env = {}) {
     if (!eligibility.eligible) {
       if (!isPreferred && part.allowFallback === true && fallbackCandidate) {
         chosen = fallbackCandidate
-        reason = `${eligibility.reason}; fallback có kiểm soát sang ${fallbackCandidate}`
+        reason = `${eligibility.reason}; controlled fallback to ${fallbackCandidate}`
       } else {
         chosen = null
         reason = eligibility.reason

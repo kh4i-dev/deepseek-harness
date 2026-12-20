@@ -38,7 +38,7 @@ test('controlled fallback activates only when allowFallback is true', () => {
     dispatcherAvailable: true,
   })
   assert.equal(decision.chosen, 'axio-dispatcher')
-  assert.match(decision.reason, /fallback có kiểm soát/)
+  assert.match(decision.reason, /controlled fallback/)
 
   const blocked = decideRoute(
     { ...part, allowFallback: false },
@@ -78,8 +78,8 @@ test('R2 mặc định axio-core; rollback env.defaultExecutor dsh-agent-loop; g
   assert.equal(decideRoute(part, { ...envAxio, defaultExecutor: 'dsh-agent-loop' }).chosen, 'dsh-agent-loop')
   assert.equal(resolveDefaultExecutor(), 'axio-core')
   assert.equal(resolveDefaultExecutor({ defaultExecutor: 'dsh-agent-loop' }), 'dsh-agent-loop')
-  assert.throws(() => resolveDefaultExecutor({ defaultExecutor: 'unknown-x' }), /không hợp lệ/)
-  assert.throws(() => decideRoute(part, { ...envAxio, defaultExecutor: 'unknown-x' }), /không hợp lệ/)
+  assert.throws(() => resolveDefaultExecutor({ defaultExecutor: 'unknown-x' }), /invalid/)
+  assert.throws(() => decideRoute(part, { ...envAxio, defaultExecutor: 'unknown-x' }), /invalid/)
 })
 
 test('routeGoal splits 2 independent subtasks to axio-core (default) and axio-dispatcher deterministically', () => {

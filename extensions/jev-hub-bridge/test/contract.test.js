@@ -45,7 +45,7 @@ test('route: executor chọn nhưng hạ tầng không sống ⇒ KHÔNG fallbac
   }, { dshAvailable: true, dispatcherAvailable: false })
   assert.equal(tasks[0].executor, null)
   assert.equal(tasks[0].status, 'blocked')
-  assert.match(routeDecisions[0].reason, /không có model thật|không khả dụng/)
+  assert.match(routeDecisions[0].reason, /no real model available|unavailable/)
 })
 
 test('route decision ghi đủ 8 tiêu chí + historical ghi rõ "chưa đủ mẫu"', () => {

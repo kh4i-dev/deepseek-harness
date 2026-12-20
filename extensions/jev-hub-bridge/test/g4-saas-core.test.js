@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -88,6 +88,33 @@ test('G4-2: git worktree isolation runs parallel tasks cleanly and cleans up bra
   assert.equal(cleanB.removed, true)
   assert.equal(fs.existsSync(wtA.worktreePath), false)
   assert.equal(fs.existsSync(wtB.worktreePath), false)
+})
+
+test('a worktree folder held open by another process does not fail the cleanup', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-g4-held-'))
+  const repoDir = path.join(root, 'repo')
+  fs.mkdirSync(repoDir)
+  const git = (...args) => execFileSync('git', args, { cwd: repoDir, stdio: 'pipe', encoding: 'utf8', windowsHide: true })
+  git('init')
+  git('-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '--allow-empty', '-m', 'init')
+  const wt = createTaskWorktree({ repoDir, worktreesRoot: path.join(root, 'worktrees'), taskId: 'held' })
+  fs.writeFileSync(path.join(wt.worktreePath, 'out.txt'), 'x')
+
+  // A process whose working directory is the worktree keeps Windows from deleting the folder.
+  const holder = spawn(process.execPath, ['-e', 'console.log("ready"); setInterval(() => {}, 1000)'], { cwd: wt.worktreePath, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+  const exited = new Promise((resolve) => holder.once('exit', resolve))
+  t.after(async () => {
+    holder.kill()
+    await exited
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  })
+  await new Promise((resolve) => holder.stdout.once('data', resolve))
+
+  const res = cleanupTaskWorktree(wt)
+  assert.equal(res.branchDeleted, true)
+  assert.equal(res.removed, !fs.existsSync(wt.worktreePath))
+  if (!res.removed) assert.deepEqual(fs.readdirSync(wt.worktreePath), [])
+  assert.equal(git('worktree', 'list', '--porcelain').match(/^worktree /gm).length, 1)
 })
 
 test('G4-3: per-tenant model routing isolates catalogs and never exposes raw keys', () => {

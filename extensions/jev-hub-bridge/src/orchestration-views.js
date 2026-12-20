@@ -232,6 +232,8 @@ function boardTaskView(t, events, uptoSeq) {
     // REVIEW-11 P2: vòng model/tool của axio-dispatcher — số liệu executor
     // tự báo trong journal (stoppedBy/turns/toolCalls); task khác ⇒ null.
     dispatcher: t.dispatcher ?? null,
+    requestedModel: t.requestedModel ?? null,
+    cli: t.cli ?? null,
     // G1.4 A2: native worker lifecycle folded from canonical worker.* events
     // (store.js) — carried on the projection task as `worker` for the Inspector.
     worker: t.worker ?? null,

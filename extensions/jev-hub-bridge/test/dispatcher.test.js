@@ -31,7 +31,7 @@ const FS_WRITE_SCHEMA = {
 }
 const FS_READ_SCHEMA = {
   type: 'object',
-  properties: { file_path: { type: 'string', minLength: 1 } },
+  properties: { file_path: { type: 'string', minLength: 1 }, offset: { type: 'integer' }, column: { type: 'integer' } },
   required: ['file_path'],
   additionalProperties: false,
 }
@@ -179,12 +179,87 @@ test('D6: read NGOÀI ranh giới ⇒ deny (không kênh ask cho đọc); read T
   assert.equal(rOutside.m5_permission.rule, 'read-outside-boundary')
   assert.equal(rOutside.m4_executed, false)
 
+  // A file longer than one page is read in full by following next_offset, and every page reaches the model as valid JSON.
+  const long = Array.from({ length: 900 }, (_, i) => `const line${i} = "\\"quoted\\" and \\\\ escaped"`).join('\n')
+  fs.writeFileSync(path.join(root, 'long.js'), long)
+  const pages = []
+  for (let offset = 1; offset;) {
+    const page = await d.executeToolCall({ id: 'page', function: { name: 'fs_read', arguments: JSON.stringify({ file_path: 'long.js', offset }) } })
+    const seen = JSON.parse(d.toolResultMessage('page', 'fs_read', page.m6_tool_result).content).result
+    assert.equal(seen.total_lines, 900)
+    pages.push(seen.content)
+    offset = seen.next_offset
+  }
+  assert.ok(pages.length > 1)
+  assert.equal(pages.join('\n'), long)
+
   const rMissing = await d.executeToolCall({ id: 'c8', function: { name: 'fs_read', arguments: JSON.stringify({ file_path: 'khong-ton-tai.md' }) } })
   assert.equal(rMissing.m5_permission.decision, 'allow')
   assert.equal(rMissing.m4_executed, true) // adapter chạy thật...
   assert.equal(rMissing.m6_tool_result.ok, false)
   assert.equal(rMissing.m6_tool_result.code, 'file-not-found') // ...và trả LỖI THẬT (T14 khuôn unit)
   assert.ok(Array.isArray(rMissing.m6_tool_result.available))
+})
+
+test('D6b: fs_read long line — column/next_column đọc hết, JSON mỗi trang ≤ 16_000, ghép lại khớp file; column lỗi không treo', async () => {
+  const { root, policyEngine, adapters } = buildWorkspace('deny', 'allow')
+  const d = buildDispatcher({ root, policyEngine, adapters })
+  const longLine = '"\\😀x'.repeat(12_000)
+  assert.equal(longLine.length, 60_000)
+  const text = `${longLine}\nsecond line\nthird line`
+  fs.writeFileSync(path.join(root, 'long-line.txt'), text)
+
+  let offset = 1
+  let column
+  let previous = null
+  let rebuilt = ''
+  let pages = 0
+  let sawCut = false
+  for (;;) {
+    assert.ok(pages < 12, 'fs_read must reach the end within 12 pages')
+    const args = { file_path: 'long-line.txt', offset }
+    if (column !== undefined) args.column = column
+    const r = await d.executeToolCall({ id: `long-${pages}`, function: { name: 'fs_read', arguments: JSON.stringify(args) } })
+    assert.equal(r.m6_tool_result.ok, true)
+    const content = d.toolResultMessage('long', 'fs_read', r.m6_tool_result).content
+    assert.ok(content.length <= 16_000, 'tool result JSON must stay <= 16_000 chars')
+    const seen = JSON.parse(content).result
+    assert.ok(JSON.stringify(seen).length <= 16_000, 'page JSON must stay <= 16_000 chars')
+    if (previous !== null && !previous.line_cut) rebuilt += '\n'
+    rebuilt += seen.content
+    if (seen.line_cut) {
+      sawCut = true
+      assert.equal(seen.next_offset, offset)
+      assert.ok(Number.isInteger(seen.next_column) && seen.next_column > (column ?? 1))
+    }
+    pages += 1
+    if (seen.next_offset === undefined) {
+      assert.equal(seen.next_column, undefined)
+      break
+    }
+    if (!seen.line_cut) assert.equal(seen.next_column, undefined)
+    offset = seen.next_offset
+    column = seen.next_column
+    previous = seen
+  }
+  assert.ok(pages > 1)
+  assert.equal(sawCut, true)
+  assert.equal(rebuilt, text)
+
+  // Invalid column values must neither throw nor loop: schema rejects non-integers, adapter normalizes the rest.
+  fs.writeFileSync(path.join(root, 'short.txt'), 'abc\ndef')
+  for (const badColumn of [0, -2, 1.5, 999_999]) {
+    const r = await d.executeToolCall({ id: `bad-col-${badColumn}`, function: { name: 'fs_read', arguments: JSON.stringify({ file_path: 'short.txt', column: badColumn }) } })
+    assert.ok(r.m6_tool_result, `column ${badColumn} must produce a tool result`)
+    if (Number.isInteger(badColumn)) {
+      assert.equal(r.m6_tool_result.ok, true, `column ${badColumn} must not throw`)
+      const seen = JSON.parse(d.toolResultMessage('bad', 'fs_read', r.m6_tool_result).content).result
+      assert.equal(typeof seen.content, 'string')
+      assert.equal(seen.total_lines, 2)
+    } else {
+      assert.equal(r.m6_tool_result.code, 'invalid-arguments')
+    }
+  }
 })
 
 // ---------------------------------------------------------------- CLI adapter

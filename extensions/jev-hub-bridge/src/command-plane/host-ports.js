@@ -178,7 +178,17 @@ export function createHostPorts({ engine = null, store = null, handles = null, d
   }
 }
 
-/** Runtime port over the bridge host's real DSH worker processes.
+/** How long a stop waits for a CLI agent or in-process loop to end before it reports failure. */
+export const BYOA_STOP_TIMEOUT_MS = 15_000
+
+/** Resolve with the promise's value, or with null once `ms` has passed. */
+export function withinTime(promise, ms) {
+  let timer
+  const limit = new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms) })
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer))
+}
+
+/** Runtime port over the bridge host's real workers: DSH workers, external CLI agents and in-process loops.
  *
  * Handles are derived from the executor's live child processes plus the journal,
  * never from a constant: a pid that has exited disappears from the handle list,
@@ -186,9 +196,11 @@ export function createHostPorts({ engine = null, store = null, handles = null, d
  * @param {object options Runtime sources.
  * @param {object} store Bridge store (taskId → worker pid mapping).
  * @param {object|null} dshExecutor Executor owning real child processes.
+ * @param {object|null} [engine] Engine holding the live CLI agent runs (`activeByoaHandles`) and in-process loops (`activeLoopRuns`).
+ * @param {number} [byoaStopTimeoutMs] Longest wait for a stopped CLI agent or loop to end.
  * @returns {object|null} Runtime port, or null when no executor owns processes.
  */
-export function createBridgeRuntimePort({ store, dshExecutor }) {
+export function createBridgeRuntimePort({ store, dshExecutor, engine = null, byoaStopTimeoutMs = BYOA_STOP_TIMEOUT_MS }) {
   if (!store || typeof store.getTask !== 'function') return null
   if (!dshExecutor || typeof dshExecutor.kill !== 'function' || typeof dshExecutor.isAlive !== 'function') return null
 
@@ -204,10 +216,28 @@ export function createBridgeRuntimePort({ store, dshExecutor }) {
     return out
   }
 
+  const byoaHandleId = (taskId, run) => `byoa:${taskId}:${run.attemptId}`
+  const byoaHandles = (taskId) => [...(engine?.activeByoaHandles ?? [])]
+    .filter(([id]) => taskId === undefined || id === taskId)
+    .map(([id, run]) => ({ handleId: byoaHandleId(id, run), taskId: id, kind: 'worker', owned: true, alive: true, pid: run.handle?.pid ?? null, exitCode: null }))
+  /** Cancel one CLI run and wait, within a bound, for its process to exit. */
+  const stopByoa = async (taskId, reason) => {
+    const exit = await withinTime(engine.cancelTask(taskId, { reason: reason ?? undefined }), byoaStopTimeoutMs)
+    return exit?.ok === true && !engine.activeByoaHandles.has(taskId) ? exit : null
+  }
+
+  const loopHandles = (taskId) => [...(engine?.activeLoopRuns ?? [])]
+    .filter(([id]) => taskId === undefined || id === taskId)
+    .map(([id, run]) => ({ handleId: `loop:${id}:${run.attemptId}`, taskId: id, kind: 'worker', owned: true, alive: true, pid: null, exitCode: null }))
+  /** End one in-process loop within the same bound; null when it is still running. */
+  const stopLoop = (taskId) => withinTime(engine.stopLoopRun(taskId), byoaStopTimeoutMs)
+
   return {
-    handles: async (taskId) => taskHandles(taskId),
+    handles: async (taskId) => [...taskHandles(taskId), ...byoaHandles(taskId), ...loopHandles(taskId)],
     /** A worker is stopped only when its pid is gone or the executor observed exit. */
     inspectWorker: async ({ taskId }) => {
+      const run = byoaHandles(taskId)[0] ?? loopHandles(taskId)[0]
+      if (run) return { state: 'running', handleId: run.handleId, evidence: null }
       const task = store.getTask(taskId)
       const pid = task?.dsh?.pid
       if (!Number.isInteger(pid)) {
@@ -219,6 +249,18 @@ export function createBridgeRuntimePort({ store, dshExecutor }) {
     },
     /** Kill only a child this executor spawned, and only report exit after it exits. */
     stop: async ({ handleId, taskId, fence, reason }) => {
+      const run = byoaHandles(taskId).find((entry) => entry.handleId === handleId)
+      if (run) {
+        const exit = await stopByoa(taskId, reason)
+        if (!exit) return { stopped: false, reason: `CLI agent ${run.pid} did not exit within ${byoaStopTimeoutMs} ms` }
+        return { stopped: true, evidence: { source: 'bridge-runtime.stop', handleId, taskId, fence: fence ?? null, reason: reason ?? null, pid: run.pid, exitCode: exit.exitCode, signal: exit.signal } }
+      }
+      if (loopHandles(taskId).some((entry) => entry.handleId === handleId)) {
+        const end = await stopLoop(taskId)
+        if (!end) return { stopped: false, reason: `the loop did not end within ${byoaStopTimeoutMs} ms` }
+        if (end.stoppedBy !== 'cancelled') return { stopped: false, reason: `the loop had already ended (${end.stoppedBy ?? 'unknown'})` }
+        return { stopped: true, evidence: { source: 'bridge-runtime.stop', handleId, taskId, fence: fence ?? null, reason: reason ?? null, runId: end.runId, stoppedBy: end.stoppedBy } }
+      }
       const match = /^dsh:(\d+)$/.exec(String(handleId ?? ''))
       if (!match) return { stopped: false, reason: `handle ${handleId} is not a bridge-owned worker handle` }
       const pid = Number(match[1])
@@ -242,7 +284,7 @@ export function createBridgeRuntimePort({ store, dshExecutor }) {
     },
     /** Nothing to wait on beyond live children: report what is still running. */
     drain: async () => {
-      const live = taskHandles().filter((entry) => entry.alive === true)
+      const live = [...taskHandles(), ...byoaHandles(), ...loopHandles()].filter((entry) => entry.alive === true)
       return { drained: live.length === 0, pending: live.length, timedOut: false }
     },
     /** Terminate every live child this executor owns, naming the ones that refused. */
@@ -257,6 +299,14 @@ export function createBridgeRuntimePort({ store, dshExecutor }) {
         if (exit && (exit.code !== undefined || exit.signal !== undefined || exit.error !== undefined)) released.push(entry.handleId)
         else failed.push({ handleId: entry.handleId, reason: 'no exit reported' })
       }
+      await Promise.all(byoaHandles().map(async (entry) => {
+        if (await stopByoa(entry.taskId, 'emergency stop')) released.push(entry.handleId)
+        else failed.push({ handleId: entry.handleId, reason: `CLI agent ${entry.pid} did not exit within ${byoaStopTimeoutMs} ms` })
+      }))
+      await Promise.all(loopHandles().map(async (entry) => {
+        if (await stopLoop(entry.taskId)) released.push(entry.handleId)
+        else failed.push({ handleId: entry.handleId, reason: `the loop did not end within ${byoaStopTimeoutMs} ms` })
+      }))
       return { released, failed }
     },
   }

@@ -117,7 +117,7 @@ describe('BYOA CLI routing and Swarm auto-planning', () => {
     while (engine.operations.size) await Promise.allSettled([...engine.operations])
   })
 
-  it('resolvePlannerNim never passes byoa:opencode to NimClient and uses fast nemotron on nvidia.com for byoa or slow reasoning models', () => {
+  it('resolvePlannerNim never passes byoa:opencode to NimClient and uses the qwen4 fast planner on nvidia.com for byoa, empty or slow reasoning models', () => {
     const baseNim = new NimClient({
       apiKey: 'test-key',
       baseUrl: 'https://integrate.api.nvidia.com/v1',
@@ -127,16 +127,16 @@ describe('BYOA CLI routing and Swarm auto-planning', () => {
 
     const fromByoa = resolvePlannerNim(engine, 'byoa:opencode')
     expect(fromByoa).not.toBeNull()
-    expect(fromByoa.model).toBe('nvidia/nemotron-3.5-lightning-30b-a3b')
+    expect(fromByoa.model).toBe('qwen/qwen4-35b-a3b')
     expect(fromByoa.model.startsWith('byoa:')).toBe(false)
 
-    const fromSlow = resolvePlannerNim(engine, 'z-ai/glm-5.3-flash')
+    const fromSlow = resolvePlannerNim(engine, 'minimaxai/minimax-m3.1-flash')
     expect(fromSlow).not.toBeNull()
-    expect(fromSlow.model).toBe('nvidia/nemotron-3.5-lightning-30b-a3b')
+    expect(fromSlow.model).toBe('qwen/qwen4-35b-a3b')
 
     const fromEmpty = resolvePlannerNim(engine, '')
     expect(fromEmpty).not.toBeNull()
-    expect(fromEmpty.model).toBe('nvidia/nemotron-3.5-lightning-30b-a3b')
+    expect(fromEmpty.model).toBe('qwen/qwen4-35b-a3b')
 
     const fromCustom = resolvePlannerNim(engine, 'qwen/qwen2.5-coder-32b-instruct')
     expect(fromCustom).not.toBeNull()
@@ -149,6 +149,9 @@ describe('BYOA CLI routing and Swarm auto-planning', () => {
     })
     const nonNvidiaEngine = { dispatcher: { nim: nonNvidiaNim } }
     expect(resolvePlannerNim(nonNvidiaEngine, 'byoa:opencode')).toBe(nonNvidiaNim)
-    expect(resolvePlannerNim(nonNvidiaEngine, 'z-ai/glm-5.3-flash')).toBe(nonNvidiaNim)
+    const requested = resolvePlannerNim(nonNvidiaEngine, 'z-ai/glm-5.3-flash')
+    expect(requested).not.toBeNull()
+    expect(requested.model).toBe('z-ai/glm-5.3-flash')
+    expect(requested.baseUrl).toBe(nonNvidiaNim.baseUrl)
   })
 })

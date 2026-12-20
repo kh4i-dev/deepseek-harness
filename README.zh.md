@@ -1,96 +1,90 @@
-# DeepSeek Harness
+# AXIOREN
 
 [English](README.md) | 中文
 
-DeepSeek Harness（`dsh`）是由 [DeepSeek AI](https://deepseek.com) 开发的开源 agent harness（智能体框架）。
+AXIOREN 是构建在 DeepSeek Harness（`dsh`）Cordis 插件运行时之上的智能体编排工作台，提供统一的 Web 工作区，支持两种工作方式：
 
-它构建于**一切皆插件**的架构之上，由 [Cordis](https://github.com/cordiverse/cordis) 驱动，其设计参见论文 [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512)。
+- **Direct**：单会话聊天助手，适合快速提问和简单对话。
+- **Swarm**：目标规划、跨隔离 git worktree 的多模型执行、独立验证与审查、Stop 和合并控制，以及实时 Graph / Swarm / Worktrees 检查器。
 
-文档：[https://deepseek-harness.github.io/deepseek-harness/](https://deepseek-harness.github.io/deepseek-harness/)
+启动器会为 Direct 聊天、AI 目标规划器、dispatcher worker 以及可选的 `dsh-agent-loop` worker 配置 NVIDIA NIM 模型提供方（`nvidia-nim`）。实时模型调用需要 API key；没有 key 时 UI 仍可启动，但适配器会显示为离线。
 
-## 开发者预览
+> **预览软件。** API、配置和会话数据可能变化。请使用可丢弃的 git 仓库并保留备份。此分支的本地启动器在 Windows 桌面环境测试过；Linux 和 macOS 尚未验证。
 
-DeepSeek Harness 处于 _开发者预览_ 阶段，正在快速迭代。**未来将出现破坏兼容性的变更。**
+## 环境要求
 
-运行本项目前，请阅读[安全说明](SAFETY.zh.md)。
+- Node.js `^24.22.3 || >=26.13.1`（见 `package.json`）
+- pnpm `11.28.5`
+- Git（选择的工作区必须是已有的 git 仓库）
+- 用于实时模型调用的 NVIDIA NIM API key
 
-<a id="run"></a>
-
-## 运行
-
-### 通过 `npm` 运行
-
-安装 `Node.js`，然后运行：
+## 快速开始
 
 ```sh
-npx @deepseek-ai/dsh web
-```
-
-该命令默认会在 `http://127.0.0.1:3080` 启动 Web UI，本机启动时还会用默认浏览器打开页面。通过 SSH 启动时只打印宿主机 URL，因为本地转发地址由 SSH 客户端或编辑器持有。传入 `--no-open` 可仅运行服务器而不打开浏览器。详见 [Web UI 指南](docs/user/guide/index.zh.md)。
-
-<a id="run-from-source"></a>
-
-### 从源码运行
-
-如需从仓库源码运行：
-
-```sh
-git clone https://github.com/deepseek-ai/deepseek-harness.git
-cd deepseek-harness
+git clone -b feat/axioren-web-ui https://github.com/kh4i-dev/deepseek-harness.git axioren
+cd axioren
 pnpm install
+npm ci --prefix extensions/jev-hub-bridge --ignore-scripts
+cp .env.example .env
+# edit .env and set NENE_KEY_NVIDIA to your NVIDIA NIM API key
 pnpm run build
-pnpm dsh web
+node scripts/start-axioren.mjs
 ```
 
-`pnpm run build` 会准备仓库产物。`pnpm dsh web` 会直接使用这些已构建产物，不会重新构建。
+启动器会打印带本次启动 token 的本地 URL（例如 `http://127.0.0.1:3081/?token=...`），在浏览器中打开即可。请勿分享 token。默认端口为 `3081`，可用 `--port 3091` 修改。
 
-## 社区与支持
+首次启动会在 DSH home 中生成 `jev` profile，并将状态保存在 `%USERPROFILE%\.dsh`（`AXIO_DSH_HOME`）、`%USERPROFILE%\.axioren-bridge`（`AXIO_HOME`）以及 `%USERPROFILE%\Documents\deepseek-harness`（`AXIO_WORK_ROOT`，默认工作区根目录）。
 
-- 通过 [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions) 提交反馈或 bug 报告。
-- 为你的插件仓库添加 [`dsh-plugin`](https://github.com/topics/dsh-plugin) 话题，便于被发现。
-- 欢迎加入 DeepSeek Harness 企微群！扫描下方二维码填写入群问卷，小助手会定期发送入群邀请。
+`pnpm run build` 会构建 Web 前端（`apps/web/dist`）和宿主库（`apps/cli/lib` 及各 package）。如果修改了 `extensions/jev-hub-bridge/src/client/` 下的客户端源码，请使用 `npm run build:client --prefix extensions/jev-hub-bridge` 重新构建受版本控制的客户端 bundle。完整开发环境说明见 [docs/development.zh.md](docs/development.zh.md)，在真实项目上运行任务前请阅读 [SAFETY.zh.md](SAFETY.zh.md)。
 
-<table>
-  <thead>
-    <tr>
-      <th align="center">入群问卷</th>
-      <th align="center">微信公众号</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center"><a href="https://trtgsjkv6r.feishu.cn/share/base/form/shrcnIt5twSVdLGD52KJBckGCgg"><img src="https://cdn.deepseek.com/harness/readme/community-wecom-survey.png" alt="DeepSeek Harness 入群问卷二维码" width="180" height="180"></a></td>
-      <td align="center"><img src="https://cdn.deepseek.com/harness/readme/community-wechat-official-account.png" alt="DeepSeek Harness 团队微信公众号二维码" width="180" height="180"></td>
-    </tr>
-  </tbody>
-</table>
+## 使用方法
+
+1. 打开启动器输出的 URL，点击 **New Session**。
+2. **Direct**（默认）：输入提示词并按回车，与已配置的 NIM 模型对话。
+3. **Swarm**：在输入框切换到 Swarm，描述目标，打开配置按钮，点击 **Preview Plan** 查看 DAG，然后点击 **Dispatch Now**。任务在隔离的 git worktree 中运行；在右侧栏查看 **Graph**、**Swarm** 和 **Worktrees**，任务验证通过后点击 **Merge**。需要中止时使用任务栏中的 **Stop**。
+4. 在 **Swarm Config** 中配置 leader 模型、worker pool、worktree 模式和目标 CLI；在 **Settings** 中设置外观、语言和模型；点击底部状态栏查看 provider 状态。
+
+说明：
+- worktree 按任务隔离。依赖任务会在其依赖项验证通过后启动，但依赖任务的 worktree 修改不会自动合并到当前任务的 worktree；请按顺序合并，或让依赖任务只写独立文件。
+- UI 以桌面端为主。手机宽度下页面不会横向溢出，但模型选择器会隐藏，设置入口位于折叠侧栏中。
+
+## 配置
+
+| 变量 | 作用 |
+| --- | --- |
+| `NENE_KEY_NVIDIA`（或 `NVIDIA_API_KEY`） | NVIDIA NIM API key，由 `scripts/start-axioren.mjs` 从进程环境变量或根目录 `.env` 读取。切勿提交 `.env`。 |
+| `AXIO_DSH_HOME` / `AXIO_HOME` / `AXIO_WORK_ROOT` | 覆盖启动器 home、bridge 状态目录和工作区根目录。 |
+| `AXIO_DSH_TIMEOUT_MS` / `AXIO_BYOA_TIMEOUT_MS` | `dsh-agent-loop` worker 与 BYOA CLI 运行的实际耗时上限。 |
+| `AXIO_MAX_WORKERS` | Swarm 模式最大并发 worker 数（默认 2；选择 Worktree 模式时为 4）。 |
+| `AXIO_DEFAULT_EXECUTOR` | 强制设置未指定 dispatcher 的任务的默认执行器（`axio-core` 或 `dsh-agent-loop`）。 |
+| `AXIO_PLANNER_TIMEOUT_MS` | 目标规划调用的时间预算。 |
+
+## 测试
+
+运行 bridge 测试套件（覆盖规划器、DSH worker patch 隔离、dispatcher、验证与审查、worktree 合并、command plane、恢复与投影）：
+
+```sh
+cd extensions/jev-hub-bridge
+npm test
+npx vitest run --config vitest.config.mts --root .
+```
+
+运行 `axio-core` 独立运行时测试：
+
+```sh
+cd axio-core
+node --test --test-concurrency=1 test/benchmark.test.js test/boundary.test.js test/exec.test.js test/hardening.test.js test/memo-guard.test.js test/provider-timeout.test.js test/runplan.test.js test/runtime.test.js test/subloop.test.js
+```
+
+根工作区还提供 `pnpm run typecheck`、`pnpm run lint` 和 `pnpm run test` 用于整个 DeepSeek Harness monorepo。开发期间使用的 Playwright UI 与布局验收脚本位于 `audit/shop-e2e/`，运行 AXIOREN 本身不需要这些脚本。
 
 ## 参与贡献
 
-参见 [CONTRIBUTING.md](CONTRIBUTING.zh.md)。
+修改 package 之前请阅读 [CONTRIBUTING.zh.md](CONTRIBUTING.zh.md)、[AGENTS.md](AGENTS.md) 和 [docs/architecture.zh.md](docs/architecture.zh.md)。文档与 README 翻译需保持配对（`pnpm run verify-translation-pairing`）。
 
-## 开发
+## 安全、限制与致谢
 
-请先阅读[开发指南](docs/development.zh.md)与[架构文档](docs/architecture.zh.md)。
-
-`pnpm run dev:web` 会在一个终端里完成构建、启动，并在源码修改时重建 client bundle；`make help` 列出 Web 与 Desktop 对应的 Make target。完整表格见开发指南的「应用命令」一节。
-
-面向 agent：请遵循 [AGENTS.md](AGENTS.md)。
-
-## 引用
-
-```bibtex
-@misc{deepseek-harness2026,
-  title={DeepSeek Harness: Everything is a Plugin},
-  author={DeepSeek-AI},
-  year={2026},
-  publisher={GitHub},
-  howpublished={\url{https://github.com/deepseek-ai/deepseek-harness}},
-}
-```
-
-## 许可证
-
-[MIT](LICENSE)
-
-第三方依赖及其许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- AXIOREN 基于 DeepSeek Harness 和 Cordis 构建；上游归属与许可证见 [LICENSE](LICENSE) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 切勿提交凭据；`.env` 已被忽略。本地启动器只监听 `127.0.0.1` 并使用每次启动生成的 token，不是多用户托管服务。
+- 已在 Windows + Node 24.22.x 上测试。此分支尚未验证 Linux、macOS 以及公网多用户托管。
+- 开发说明与已知 bridge 限制见 [PLAYBOOK.md](PLAYBOOK.md)。

@@ -9,6 +9,44 @@ import path from 'node:path'
 /** Environment names the NIM provider and the bridge accept for the key. */
 const NIM_KEY_NAMES = ['NENE_KEY_NVIDIA', 'NVIDIA_API_KEY']
 
+/** Static catalog used when the live NIM catalog is unavailable. */
+const FALLBACK_NIM_MODELS = [
+  { id: 'nvidia/nemotron-3.5-lightning-30b-a3b', name: 'Nemotron 3.5 Lightning (30B)' },
+  { id: 'z-ai/glm-5.3-flash', name: 'GLM 5.3 Flash' },
+  { id: 'minimaxai/minimax-m3.1-flash', name: 'MiniMax M3.1 Flash' },
+  { id: 'mistralai/mistral-large-4-1t-a52b', name: 'Mistral Large 4 (1T)' },
+  { id: 'moonshotai/kimi-k3.1-pro', name: 'Kimi K3.1 Pro' },
+  { id: 'stepfun-ai/step-5-preview', name: 'Step 5 Preview' },
+  { id: 'nvidia/nemotron-3-ultra-550b-a55b', name: 'Nemotron 3 Ultra (550B)' },
+]
+
+function renderNimProviderYamlLines(models) {
+  const modelLines = models.map((m) => [
+    '          - id: ' + m.id,
+    '            name: ' + m.name,
+    '            contextWindow: ' + (m.contextWindow ?? 131072),
+    '            maxTokens: ' + (m.maxTokens ?? 16384),
+  ].join('\n')).join('\n')
+
+  return [
+    '- id: llm-pi-ai',
+    '  config:',
+    '    providers:',
+    '      nvidia-nim:',
+    '        displayName: NVIDIA NIM',
+    '        api: openai-completions',
+    '        apiKeyEnv: NENE_KEY_NVIDIA',
+    '        baseURL: https://integrate.api.nvidia.com/v1',
+    '        models:',
+    modelLines,
+    '- id: agent-default-model',
+    "  name: '@deepseek-ai/dsh-agent-default-model'",
+    '  config:',
+    '    provider: nvidia-nim',
+    '    model: z-ai/glm-5.3-flash',
+  ]
+}
+
 /** In-process cache for the live NIM catalog (5 minutes). */
 let nimCatalogCache = null
 
@@ -57,41 +95,9 @@ export async function buildNimProviderYamlLinesAsync(apiKey, baseUrl) {
     models = await fetchNimModels(apiKey, baseUrl)
   } catch (error) {
     // Fallback: static snapshot (kept fresh via fetch on first successful boot)
-    models = [
-      { id: 'nvidia/nemotron-3.5-lightning-30b-a3b', name: 'Nemotron 3.5 Lightning (30B)' },
-      { id: 'z-ai/glm-5.3-flash', name: 'GLM 5.3 Flash' },
-      { id: 'minimaxai/minimax-m3.1-flash', name: 'MiniMax M3.1 Flash' },
-      { id: 'mistralai/mistral-large-4-1t-a52b', name: 'Mistral Large 4 (1T)' },
-      { id: 'moonshotai/kimi-k3.1-pro', name: 'Kimi K3.1 Pro' },
-      { id: 'stepfun-ai/step-5-preview', name: 'Step 5 Preview' },
-      { id: 'nvidia/nemotron-3-ultra-550b-a55b', name: 'Nemotron 3 Ultra (550B)' },
-    ]
+    models = FALLBACK_NIM_MODELS
   }
-
-  const modelLines = models.map((m) => [
-    '          - id: ' + m.id,
-    '            name: ' + m.name,
-    '            contextWindow: ' + (m.contextWindow ?? 131072),
-    '            maxTokens: ' + (m.maxTokens ?? 16384),
-  ].join('\n')).join('\n')
-
-  return [
-    '- id: llm-pi-ai',
-    '  config:',
-    '    providers:',
-    '      nvidia-nim:',
-    '        displayName: NVIDIA NIM',
-    '        api: openai-completions',
-    '        apiKeyEnv: NENE_KEY_NVIDIA',
-    '        baseURL: https://integrate.api.nvidia.com/v1',
-    '        models:',
-    modelLines,
-    '- id: agent-default-model',
-    "  name: '@deepseek-ai/dsh-agent-default-model'",
-    '  config:',
-    '    provider: nvidia-nim',
-    '    model: z-ai/glm-5.3-flash',
-  ]
+  return renderNimProviderYamlLines(models)
 }
 
 /**
@@ -100,40 +106,24 @@ export async function buildNimProviderYamlLinesAsync(apiKey, baseUrl) {
  * @returns {string[]} patch lines with static models.
  */
 export function buildNimProviderYamlLines() {
-  const models = [
-    { id: 'nvidia/nemotron-3.5-lightning-30b-a3b', name: 'Nemotron 3.5 Lightning (30B)' },
-    { id: 'z-ai/glm-5.3-flash', name: 'GLM 5.3 Flash' },
-    { id: 'minimaxai/minimax-m3.1-flash', name: 'MiniMax M3.1 Flash' },
-    { id: 'mistralai/mistral-large-4-1t-a52b', name: 'Mistral Large 4 (1T)' },
-    { id: 'moonshotai/kimi-k3.1-pro', name: 'Kimi K3.1 Pro' },
-    { id: 'stepfun-ai/step-5-preview', name: 'Step 5 Preview' },
-    { id: 'nvidia/nemotron-3-ultra-550b-a55b', name: 'Nemotron 3 Ultra (550B)' },
-  ]
+  return renderNimProviderYamlLines(FALLBACK_NIM_MODELS)
+}
 
-  const modelLines = models.map((m) => [
-    '          - id: ' + m.id,
-    '            name: ' + m.name,
-    '            contextWindow: 131072',
-    '            maxTokens: 16384',
-  ].join('\n')).join('\n')
-
+/**
+ * Build the worker patch consumed by `dsh --profile headless --patch <file>`:
+ * the bridge row is disabled so only the web host runs it, and the NIM model
+ * rows come unchanged from {@link buildNimProviderYamlLines}.
+ * @param {string[]} nimProviderLines Provider and default-model patch lines.
+ * @returns {string} patch YAML.
+ */
+export function buildWorkerModelPatchYaml(nimProviderLines) {
   return [
-    '- id: llm-pi-ai',
-    '  config:',
-    '    providers:',
-    '      nvidia-nim:',
-    '        displayName: NVIDIA NIM',
-    '        api: openai-completions',
-    '        apiKeyEnv: NENE_KEY_NVIDIA',
-    '        baseURL: https://integrate.api.nvidia.com/v1',
-    '        models:',
-    modelLines,
-    '- id: agent-default-model',
-    "  name: '@deepseek-ai/dsh-agent-default-model'",
-    '  config:',
-    '    provider: nvidia-nim',
-    '    model: z-ai/glm-5.3-flash',
-  ]
+    '# Installed by scripts/start-axioren.mjs (worker model patch for dsh-agent-loop).',
+    '- id: jev-hub-bridge',
+    '  disabled: true',
+    ...nimProviderLines,
+    '',
+  ].join('\n')
 }
 
 /**

@@ -6,7 +6,7 @@
 
 ## 编排工作区
 
-在挂载桥接器的 Web profile 中，从侧栏打开 **AXIOREN Orchestrate**。Work 显示目标表单。顶部汇总显示实时目标和任务数量，Board 支持从可聚焦的任务标题打开证据详情。Board、Graph、Review、Agents、Replay 和 Apps 显示桥接器数据，详情栏提供任务详情和调度控制。**Open Direct chat** 返回当前会话。Graph 支持缩放、适应画布、鼠标平移，并可按 Enter 或空格打开工作节点详情。依赖关系在同一目标的任务之间解析。受监督的停止会等待所拥有的工作进程退出，再结束任务。缺失数据以 UNKNOWN 呈现而不做猜测，所有界面读取主题 token，浅色与深色均保持正确。
+在挂载桥接器的 Web profile 中，输入框提供 **Direct | Swarm** 开关，并按会话记忆。在 Swarm 模式下按 Enter 启动一个 mission；输入框上方的卡片显示每个 worker 及其模型、状态和被阻塞的原因，并提供停止整个 mission 的 **Stop**。**Inspector** 打开 Graph、Swarm 和 Worktrees 标签页，可在其中审查、合并或丢弃已完成的 worktree。侧栏的 **AXIOREN Orchestrate** 列出最近的 mission；选择其中一个即可返回其会话，因为 shell 不会列出只有 mission 而没有聊天轮次的会话。受监督的停止会等待所拥有的工作进程退出，再结束任务。缺失数据以 UNKNOWN 呈现而不做猜测。
 
 ## 任务接收与调度
 
@@ -14,7 +14,11 @@
 
 所有前置任务必须为 `done` 且 verdict 为 `verified`，任务才能调度。失败、阻止或取消的前置任务会阻止下游。`AXIO_MAX_WORKERS` 是正整数，默认 2（设 `AXIO_WORKSPACE_MODE=worktree` 后默认 4）。在 `AXIO_WORKSPACE_MODE=worktree` 下，独立的 `dsh-agent-loop`、`axio-dispatcher` 与 BYOA 任务可在每任务隔离的 Git worktree 中并发执行，并支持 checkpoint、rollback、diff、merge 与 PR；共用工作区的 DSH 任务串行执行，确保清单能够归属变更。
 
-调用方提供 parts；引擎通过确定性规则路由至 `dsh-agent-loop`（聚焦单文件）、`axio-dispatcher`（进程内多步骤 NIM 工具循环，支持按任务覆盖 `spec.dispatcher.model`）与首选 BYOA 适配器（`R-preferred-agent`：`claude-code`、`codex`、`opencode`、`gemini-cli`）。所有验证与确定性/二层 LLM 审查（`AXIO_REVIEWER_MODE=deterministic|deterministic+llm`）均在桥接器内 fail-closed 执行。
+调用方提供 parts；引擎通过确定性规则路由至 `dsh-agent-loop`（聚焦单文件）、`axio-dispatcher`（进程内多步骤 NIM 工具循环，支持按任务覆盖 `spec.dispatcher.model`）与首选 BYOA 适配器（`R-preferred-agent`：`claude-code`、`codex`、`opencode`、`gemini-cli`）。每个 part 可用 `preferredAgent` 选择自己的 CLI，并用 `spec.model` 选择该 CLI 的模型（以 `--model` 传入）；未设置 `spec.model` 时使用 CLI 的默认模型。对 `dsh-agent-loop`，`spec.dispatcher.model` 或 `spec.model` 会通过在 bridge home 中的临时单次 patch overlay 为该次运行选择 NIM 模型（worker 退出时删除）；未指定时使用启动器生成的 `dsh-worker.patch.yml` 中的默认模型。无头 worker 的提示包含任务描述、允许写入的路径与修复反馈；只有当写入未标记 `unpinned` 且任务没有描述时才要求精确文件内容。worker JSONL 输出中每一步的 usage 会汇总进任务预算。计划预览可按任务编辑这些选项，`GET /cli-models?agent=<id>` 提供候选模型。`antigravity` 没有模型选项，为其设置模型的 part 会失败，而不会改用其他模型运行。所有验证与确定性/二层 LLM 审查（`AXIO_REVIEWER_MODE=deterministic|deterministic+llm`）均在桥接器内 fail-closed 执行。 规划出的 part 获得 150,000 token，每多一个文件再加 50,000，上限 400,000。dispatcher 运行的回答被截断，或在声明的文件仍缺失时停止或即将用完轮次，会被提示写出这些文件；`fs_read` 对长文件分页返回。重启会保留已停止、超时或失败任务的 worktree，直到被丢弃。
+
+同一时间只打开一个项目。有任务处于活动状态时，切换项目或工作区模式会返回 HTTP 409 `PROJECT_BUSY`，面向其他项目的 goal 同样如此。排队中的任务会等到自己的项目重新打开。合并、pull request 与 discard 始终使用任务运行所在的仓库。
+
+`worker.stop`、`task.cancel` 和 `runtime.emergencyStop` 会结束正在运行的 BYOA CLI 或 `dsh-agent-loop` worker，在 Windows 上还会结束它启动的所有进程。只有进程退出后才报告成功，任务变为 `blocked` 且不重试。运行时间超过 `AXIO_BYOA_TIMEOUT_MS` 时以同样方式结束；`dsh-agent-loop` 运行超过 `AXIO_DSH_TIMEOUT_MS`（默认沿用 BYOA 限制）时会连同进程树一起停止，任务变为 `blocked` 并给出超时原因。`worker.stop` 和 `runtime.emergencyStop` 也会结束 `axio-dispatcher` 或 `axio-core` 循环，并放弃正在等待的模型调用；`task.cancel` 会先等该调用完成。CLI 任务未得到已验证结果而结束时，其状态原因会包含 CLI 自身的错误，可识别的凭据会被遮盖。
 
 ## 事件日志与恢复
 
@@ -24,7 +28,7 @@
 
 接收任务时，在调度前用一个事件记录完整 goal/tasks。每次 DSH attempt 先记录 spawn intent，再记录启动后的 PID 和 attempt 标识。attempt 不匹配或新 executor 不拥有的工作进程仍存活时，工作区被隔离且任务 BLOCKED，不自动重试。隔离状态持久保存；owner 必须检查进程及副作用后再使用干净工作区，不能删除证据来解锁。
 
-在 `verifying` 重启时，使用已记录基线重新验证，不重复写入。仅在原始清单完整、没有未声明变更且旧进程死亡时重试。哈希匹配则先协调 acknowledgment 再验证；不匹配或结果未知则 BLOCKED。重试和 reviewer repair 都有上限。
+在 `verifying` 重启时，使用已记录基线重新验证，不重复写入。仅在原始清单完整、没有未声明变更且旧进程死亡时重试。哈希匹配则先协调 acknowledgment 再验证；不匹配或结果未知则 BLOCKED。重试和 reviewer repair 都有上限。bridge 进程死亡后，被中断的 BYOA CLI 或 `axio-dispatcher` 任务在相同上限内重新运行；若记录的 CLI PID 仍然存在，则改为隔离，被中断的 `axio-core` 任务变为 BLOCKED。没有 command-plane lease 时，`task.resume` 接受任务当前的 attempt 作为 `expectedFence`；它不能恢复 BLOCKED 任务。 拥有独立 worktree 的任务并行恢复；共享项目目录的任务逐个恢复。
 
 ## 工作区审查
 
@@ -32,7 +36,7 @@
 
 缺少基线的旧任务不能以执行后的文件系统替换原始基线。运行期间，共享工作区不得有外部写入者。清单只观察文件，不是 OS 沙箱。工作区之外及后代进程的未观察副作用保持 UNKNOWN。
 
-默认 reviewer 是 `deterministic-diff-v1`。设置 `AXIO_REVIEWER_MODE=deterministic+llm` 时会在确定性检查之上叠加 fail-closed LLM 二层审查，但不会覆盖范围外变更或缺少清单阻塞。已声明文件内容错误可触发有上限的修复；缺失清单或范围外变更不能。模型声明不是验证证据。手动验证不能批准仍存活的工作进程，也不能对同一任务并发执行两次。
+默认 reviewer 是 `deterministic-diff-v1`。设置 `AXIO_REVIEWER_MODE=deterministic+llm` 时会在确定性检查之上叠加 fail-closed LLM 二层审查，但不会覆盖范围外变更或缺少清单阻塞。已声明文件内容错误可触发有上限的修复；缺失清单或范围外变更不能。模型声明不是验证证据。手动验证不能批准仍存活的工作进程，也不能对同一任务并发执行两次。 已声明且使用 `node:test` 的 `*.test.js`、`.mjs` 或 `.cjs` 文件也会在 Node 权限模型和最小环境下运行：只能读取 worktree，只能写入临时目录，不能启动进程，但网络访问不受限制。测试失败会携带测试输出进入修复；缺少依赖包或权限被拒绝记录为未知（`conclusive: false`），不会使任务失败。其他测试框架不会运行。
 
 ## CLI 执行权限
 
@@ -40,7 +44,7 @@
 
 完整访问是原生权限，`sandboxed: false`。可信调用方必须配置可执行文件绝对路径/SHA-256、`authorizeFullAccess`、绝对 `grantHome` 和审计回调，或通过带审计事件的 `sandbox.toggleFullAccess` 命令与统一权限面板（`src/permission-dock.js`）显式切换。授权包含 id、owner、expiry 和匹配已解析 command/executable/cwd/environment 的 `commandSha256`；启动前持久化消耗授权，不能重用。模型参数不能授予权限。仅传递允许的已配置环境变量，不继承完整父进程环境。Receipt 显示 `accessMode`、`sandboxed` 和未观察的副作用。
 
-BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通过 Apps Center（`adapter-registry.js`）探测本地二进制，而 MCP/ACP/browser/GUI/remote dispatcher adapters 仍返回 `NOT_IMPLEMENTED`。
+BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通过 Apps Center（`adapter-registry.js`）探测本地二进制，且从不通过 `cmd.exe` 启动：无法解析到实际程序的批处理 shim 会以 `BYOA_UNSAFE_SHIM` 拒绝。MCP/ACP/browser/GUI/remote dispatcher adapters 仍返回 `NOT_IMPLEMENTED`。
 
 ## 配置与传输
 
@@ -56,20 +60,22 @@ BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通�
 | `AXIO_CORE_API_KEY` | `axio-dispatcher`、`axio-core` executor 与 LLM reviewer 的 NIM 模型 key；未设置时回退到 `NENE_KEY_NVIDIA` |
 | `AXIO_WORK_ROOT`, `AXIO_DSH_WORK` | 运行目录和工作区 |
 | `AXIO_SCRATCH_ROOT` | 授予的 scratch 根目录，不是通用平台 TEMP |
-| `AXIO_DSH_HOME`, `AXIO_AGENTS_HOME` | 隔离的 worker homes；无效或缺失时在启动前阻止 |
-| `AXIO_CLI_ENTRY`, `AXIO_PATCH_FILE` | 已构建 CLI 和 worker profile overlay |
+| `AXIO_DSH_HOME`, `AXIO_AGENTS_HOME` | 隔离的 worker homes；启动器把 DSH worker 放在 `<bridge home>/dsh-worker`，而 web shell 保留自己的 `DSH_HOME`；无效或缺失时在启动前阻止 |
+| `AXIO_CLI_ENTRY`, `AXIO_PATCH_FILE` | 已构建 CLI 和 worker profile overlay；解析到 NIM 密钥时启动器写入 `<bridge home>/dsh-worker.patch.yml` 并把 `AXIO_PATCH_FILE` 指向它（无密钥时为空，因此 `dsh-agent-loop` 探测为 OFFLINE） |
 | `AXIO_MAX_WORKERS` | 正整数 worker 上限，默认 2 |
+| `AXIO_BYOA_TIMEOUT_MS` | 单次 BYOA CLI 运行的时长上限（ms），默认 1800000（30 分钟） |
+| `AXIO_DSH_TIMEOUT_MS` | 单次 `dsh-agent-loop` worker 运行的时长上限（ms），默认等于 `AXIO_BYOA_TIMEOUT_MS`；超时会终止进程树并记录超时原因 |
 | `AXIO_POLICY_MODE`, `AXIO_POLICY_EXTRA_ROOTS` | 已声明写入检查，不是任意 CLI 隔离 |
 | `AXIO_BRIDGE_TOKEN` | 命令 token 覆盖值；不得打印到日志 |
 | `AXIO_PROMPT_TOKEN_BUDGET` | 组装后的 dispatcher system prompt 预估 token 预算；超预算的 run 在首次模型调用前停止（`prompt-budget`），默认 32768 |
 | `AXIO_TOOL_TIMEOUT_MAX_MS` | bridge 对 model 在 `cli_run` 上请求的单次 `timeoutMs` 的硬上限（ms）；超上限的请求在 spawn 任何进程前 fail-closed 拒绝，默认 300000 |
 | `AXIO_GOAL_HANDLER_TIMEOUT_MS` | `POST /goal` 与 `POST /plan` 的 handler 预算（它们通过 NIM 运行 AI Auto-Planner，耗时 16-30s+）；其他路由沿用 `AXIO_HTTP_HANDLER_TIMEOUT_MS`，默认 120000 |
-| `AXIO_PLANNER_TIMEOUT_MS` | planner 调用的单次尝试 NIM 超时；planner 客户端只跑单次尝试（不重试），因此失败会在 goal handler 预算内返回 422/503，默认 90000 |
+| `AXIO_PLANNER_TIMEOUT_MS` | planner 的总时间：所选模型使用其中三分之二，剩余时间交给一个快速模型重试一次，因此失败会在 goal handler 预算内返回 422/503，默认 90000 |
 | `AXIO_VERIFY_BROWSER_TIMEOUT_MS` | `html-runtime-smoke` 校验的 Chromium 预算；12s 在全量套件负载下证明过紧，默认 30000 |
 
 本地从仓库根目录通过 `node scripts/start-axioren.mjs` 直接拉起产品 web shell（DSH web composition + bridge，home bền）。
 
-命令 endpoint 使用每个 home 独立的 Bearer token、Host/Origin/CSRF 检查，且不提供 wildcard CORS。UI 通过 host authentication 读取 same-origin `/axio-bridge/*`，不从 localStorage 猜测端口。读取路由包括 health、projection、events 和 orchestration/replay。Same-origin POST 被拒绝；已认证的命令 POST 使用独立监听器。
+命令 endpoint 使用每个 home 独立的 Bearer token、Host/Origin/CSRF 检查，且不提供 wildcard CORS。UI 通过 host authentication 读取 same-origin `/axio-bridge/*`，不从 localStorage 猜测端口。读取路由包括 health、projection、events 和 orchestration/replay。Same-origin POST 仅限 `/goal`、`/plan`、`/command`、`/swarm/message`、`/projects/select` 和 `/tasks/:id/discard`，其他写入返回 405。Discard 会删除任务的 worktree 与分支；任务仍在运行时返回 409。已认证的监听器是独立的。
 
 在创建 engine/timer/writer 前解析认证。禁用插件会停止接收任务，排空操作和自有进程，然后关闭 server/writer。executor 仅终止自己创建的 child handles，不终止任意 PID。所有编排均通过本地 `dsh-agent-loop`、`axio-dispatcher` 与可选 Rust sidecar 运行，不依赖外部编排守护进程。
 
@@ -83,7 +89,7 @@ faux adapter 调用真实 DSH tools，但不是 model-live。已有 NIM matrix/T
 
 ## Dispatcher 运行标识
 
-`axio.dispatcher.run` 日志事件记录配置的供应商与模型、实测用量、轮次、工具调用、停止原因和错误。Board 任务详情与 Members 读取重建后的投影；Replay 只在该运行事件之后显示这些字段。缺少标识的历史运行保持未知。当前 NIM 适配器使用非流式响应，支持超时、有界重试和熔断；尚未启用流式输出与模型发现。
+`axio.dispatcher.run` 日志事件记录配置的供应商与模型、实测用量、轮次、工具调用、停止原因和错误。Board 任务详情与 Members 读取重建后的投影；Replay 只在该运行事件之后显示这些字段。缺少标识的历史运行保持未知。当前 NIM 适配器使用非流式响应，支持超时、有界重试和熔断；尚未启用流式输出与模型发现。 连续三次超时、网络错误、429 或 5xx 响应后，会停止调用该模型 60 秒，之后的下一次调用重新试探。
 
 ## 执行循环所有权 — 范围限制
 

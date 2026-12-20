@@ -38,6 +38,7 @@ export const WorkerSplitPane = memo(function WorkerSplitPane({
   const stopInfo = stoppable.find((s) => s.taskId === task.taskId)
   const canStop = Boolean(commands.has('worker.stop') && task.status === 'running' && stopInfo)
   const taskFiles = task.artifact?.files ?? []
+  const taskTokens = task.usage?.usedTokens ?? task.dispatcher?.usedTokens ?? null
   const taskSwarm = useMemo(
     () => exchanges.filter((ex) => ex.taskId === task.taskId || ex.to === task.name || ex.from === task.name).slice(-8),
     [exchanges, task.taskId, task.name],
@@ -86,7 +87,7 @@ export const WorkerSplitPane = memo(function WorkerSplitPane({
               label="Stop"
               size="sm"
               disabled={busy}
-              onClick={() => onCommand('worker.stop', { taskId: task.taskId, expectedFence: stopInfo.expectedFence, expectedStateVersion: stopInfo.expectedStateVersion })}
+              onClick={() => onCommand('worker.stop', { taskId: task.taskId, expectedFence: stopInfo.expectedFence })}
             />
           ) : null}
           {headerActions ?? null}
@@ -107,7 +108,7 @@ export const WorkerSplitPane = memo(function WorkerSplitPane({
 
         <div className="ax-orca-worked-row">
           <span>{`${STATUS_LABEL[task.status] ?? task.status} · verify ${task.verify?.passed === true ? 'PASS' : (task.verify?.passed === false ? 'FAIL' : 'pending')}`}</span>
-          {task.dispatcher?.usedTokens ? <span className="ax-mono">{`· ${task.dispatcher.usedTokens.toLocaleString()} tok`}</span> : null}
+          {taskTokens ? <span className="ax-mono">{`· ${taskTokens.toLocaleString()} tok`}</span> : null}
         </div>
 
         {task.statusReason ? (

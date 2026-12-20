@@ -1,5 +1,7 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { PlanPreview, ToastMessage } from '../types.ts'
+import { assignPart, partsForDispatch } from './plan-assignment.ts'
+import type { PartAssignment } from './plan-assignment.ts'
 import { orchestration, readModelsCatalogSnapshot } from './swarm-store.ts'
 
 export interface SessionModeState {
@@ -39,11 +41,35 @@ try {
   }
 } catch { /* storage blocked */ }
 
+const SWARM_SESSIONS_KEY = 'axio.swarm-sessions.v1'
+const MAX_SWARM_SESSIONS = 200
+
+/** Sessions left in Swarm mode; without this a reload silently turned the next Enter into a Direct turn. */
+function readSwarmSessions(): Record<string, boolean> {
+  try {
+    if (typeof localStorage === 'undefined') return {}
+    const saved: unknown = JSON.parse(localStorage.getItem(SWARM_SESSIONS_KEY) ?? '[]')
+    if (!Array.isArray(saved)) return {}
+    return Object.fromEntries(saved.filter((id): id is string => typeof id === 'string').map((id) => [id, true]))
+  } catch {
+    return {}
+  }
+}
+
+function persistSwarmSessions(): void {
+  try {
+    if (typeof localStorage === 'undefined') return
+    const modes = sessionModeStore.getSnapshot().orchestrateBySession
+    const on = Object.keys(modes).filter((id) => modes[id]).slice(-MAX_SWARM_SESSIONS)
+    localStorage.setItem(SWARM_SESSIONS_KEY, JSON.stringify(on))
+  } catch { /* storage blocked: the mode still holds until the page closes */ }
+}
+
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 let toastSeq = 0
 
 export const sessionModeStore = createSnapshotStore<SessionModeState>({
-  orchestrateBySession: {},
+  orchestrateBySession: readSwarmSessions(),
   cwdBySession: {},
   planBySession: {},
   selectedMissionByProject: {},
@@ -89,16 +115,25 @@ export function toggleSessionOrchestrate(sessionId: string): void {
     d.orchestrateBySession = { ...d.orchestrateBySession, [sessionId]: !d.orchestrateBySession[sessionId] }
     d.inlineErrorBySession = { ...d.inlineErrorBySession, [sessionId]: null }
   })
+  persistSwarmSessions()
 }
 
 export function setSessionOrchestrate(sessionId: string, enabled: boolean): void {
   if (!sessionId) return
   sessionModeStore.update((d) => {
-    d.orchestrateBySession = { ...d.orchestrateBySession, [sessionId]: enabled }
+    const next = { ...d.orchestrateBySession }
+    if (enabled) {
+      delete next[sessionId]
+      next[sessionId] = true
+    } else {
+      next[sessionId] = false
+    }
+    d.orchestrateBySession = next
     if (!enabled) {
       d.inlineErrorBySession = { ...d.inlineErrorBySession, [sessionId]: null }
     }
   })
+  persistSwarmSessions()
 }
 
 export function recordSessionCwd(sessionId: string, cwd: string | null): void {
@@ -120,6 +155,41 @@ export function setSessionPlan(sessionId: string, plan: PlanPreview | null): voi
   sessionModeStore.update((d) => {
     d.planBySession = { ...d.planBySession, [sessionId]: plan }
   })
+}
+
+export function assignSessionPlanPart(sessionId: string, index: number, next: PartAssignment): void {
+  const plan = sessionModeStore.getSnapshot().planBySession[sessionId]
+  if (!plan) return
+  setSessionPlan(sessionId, { ...plan, parts: plan.parts.map((part, i) => (i === index ? assignPart(part, next) : part)) })
+}
+
+function isTimeoutError(error: unknown): boolean {
+  const name = typeof error === 'object' && error !== null && 'name' in error ? (error as { name?: unknown }).name : undefined
+  return name === 'TimeoutError' || name === 'AbortError'
+}
+
+/** Permanently drop a task's worktree and branch after the operator confirms. */
+export async function discardTaskWorktree(taskId: string, branch: string | null | undefined): Promise<void> {
+  if (!window.confirm(`Discard ${branch ?? taskId}? Its worktree and branch are deleted and cannot be restored.`)) return
+  try {
+    const res = await fetch(`/axio-bridge/tasks/${encodeURIComponent(taskId)}/discard`, {
+      method: 'POST',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reason: 'discarded by operator' }),
+      signal: AbortSignal.timeout(30_000),
+    })
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; discarded?: boolean; error?: string } | null
+    if (res.ok && body?.discarded) showToast('ok', 'Worktree discarded')
+    else if (res.ok && body?.ok) showToast('warn', 'This task has no worktree left to discard')
+    else showToast('bad', body?.error ?? `Discard failed (HTTP ${res.status})`)
+  } catch (error: unknown) {
+    showToast('bad', isTimeoutError(error)
+      ? 'Discard timed out; the server may still be changing this worktree.'
+      : error instanceof Error ? error.message : String(error))
+  }
+  void orchestration.refresh()
 }
 
 export function setSessionInlineError(sessionId: string, error: string | null): void {
@@ -176,6 +246,7 @@ export async function dispatchGoalFromSession({
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ path: cwd, workspaceMode: 'auto' }),
+          signal: AbortSignal.timeout(30_000),
         })
         const probeBody = (await probe.json().catch(() => null)) as { ok?: boolean; active?: { isGit?: boolean }; current?: { isGit?: boolean }; project?: { isGit?: boolean } } | null
         const probedIsGit = probeBody?.active?.isGit ?? probeBody?.current?.isGit ?? probeBody?.project?.isGit
@@ -196,12 +267,10 @@ export async function dispatchGoalFromSession({
     const payload = existingPlan?.parts?.length
       ? {
           text: cleanText,
-          parts: targetApp
-            ? existingPlan.parts.map((p) => ({ ...p, preferredAgent: p.preferredAgent ?? targetApp }))
-            : existingPlan.parts,
+          parts: partsForDispatch(existingPlan.parts, targetApp),
           cwd,
           sessionId,
-          plannerModel: effectiveLeader,
+          plannerModel: existingPlan.plannerModel ?? effectiveLeader,
           workspaceMode: effectiveWorkspaceMode,
         }
       : targetApp
@@ -230,6 +299,7 @@ export async function dispatchGoalFromSession({
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(130_000),
     })
     const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; tasks?: unknown[] } | null
     if (!res.ok || body?.ok !== true) {
@@ -244,8 +314,12 @@ export async function dispatchGoalFromSession({
     openGraphTab?.(sessionId)
     return { ok: true, count }
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : String(error)
+    const timedOut = isTimeoutError(error)
+    const msg = timedOut
+      ? 'Mission dispatch timed out; the mission may still be created on the server.'
+      : error instanceof Error ? error.message : String(error)
     setSessionInlineError(sessionId, msg)
+    if (timedOut) void orchestration.refresh()
     return { ok: false, error: msg }
   } finally {
     sessionModeStore.update((d) => {

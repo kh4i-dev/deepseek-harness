@@ -19,6 +19,35 @@ export const DISPATCHER_SECTION_ORDERS = {
 export const PROMPT_CHARS_PER_TOKEN = 4
 
 /**
+ * What the previous attempt got wrong, for the prompt of a repair attempt. Every executor needs it:
+ * without it a repair repeats the same prompt and has no reason to produce anything different.
+ * @param {object} task
+ * @returns {string[]} empty when there is nothing to repair
+ */
+export function buildRepairLines(task) {
+  const failedChecks = (task.verify?.results ?? []).filter((r) => r && r.ok === false)
+  const reviewBlockers = task.review?.blockers ?? []
+  const isRepair = (task.review?.repairs ?? 0) > 0 || failedChecks.length > 0 || reviewBlockers.length > 0
+  const repairLines = []
+  if (isRepair && (failedChecks.length > 0 || reviewBlockers.length > 0)) {
+    repairLines.push(
+      '',
+      'REPAIR FEEDBACK (bắt buộc sửa dứt điểm các lỗi kiểm thử/duyệt dưới đây rồi ghi lại file hoàn chỉnh):',
+    )
+    for (const fc of failedChecks) {
+      repairLines.push(`- [verify:${fc.type}] ${fc.path}: ${fc.detail ?? 'failed'}`)
+    }
+    for (const b of reviewBlockers) {
+      repairLines.push(`- [reviewer:${b.code}] ${b.detail ?? ''}`)
+    }
+    repairLines.push(
+      'Hướng dẫn sửa: Đọc lại các file hiện có trong workspace (ví dụ bằng fs_read). Nếu HTML nạp <script src="app.js"> thường (không có type="module"), KHÔNG dùng `export`/`import`; nếu dùng `type="module"`, phải đảm bảo không gọi hàm module-scope từ inline HTML handler mà không gắn `window.*`. Đảm bảo DOM ID/selector khớp giữa HTML và JS.',
+    )
+  }
+  return repairLines
+}
+
+/**
  * Dựng các section prompt cho 1 lần execute của dispatcher.
  * @param {object} input
  * @param {object} input.task - task đang chạy (spec.writes / verifyChecks).
@@ -39,25 +68,7 @@ export function buildDispatcherSections({ task, swarm, architectPlan = null }) {
     : (fallbackChecks.length > 0
       ? fallbackChecks.map((c) => `- ${c.path}: file PHẢI tồn tại theo tiêu chí verify trong workspace`).join('\n')
       : '- (không có khai báo write cụ thể — hãy ghi artifact mô tả kết quả vào output.md)')
-  const failedChecks = (task.verify?.results ?? []).filter((r) => r && r.ok === false)
-  const reviewBlockers = task.review?.blockers ?? []
-  const isRepair = (task.review?.repairs ?? 0) > 0 || failedChecks.length > 0 || reviewBlockers.length > 0
-  const repairLines = []
-  if (isRepair && (failedChecks.length > 0 || reviewBlockers.length > 0)) {
-    repairLines.push(
-      '',
-      'REPAIR FEEDBACK (bắt buộc sửa dứt điểm các lỗi kiểm thử/duyệt dưới đây rồi ghi lại file hoàn chỉnh):',
-    )
-    for (const fc of failedChecks) {
-      repairLines.push(`- [verify:${fc.type}] ${fc.path}: ${fc.detail ?? 'failed'}`)
-    }
-    for (const b of reviewBlockers) {
-      repairLines.push(`- [reviewer:${b.code}] ${b.detail ?? ''}`)
-    }
-    repairLines.push(
-      'Hướng dẫn sửa: Đọc lại các file hiện có trong workspace (ví dụ bằng fs_read). Nếu HTML nạp <script src="app.js"> thường (không có type="module"), KHÔNG dùng `export`/`import`; nếu dùng `type="module"`, phải đảm bảo không gọi hàm module-scope từ inline HTML handler mà không gắn `window.*`. Đảm bảo DOM ID/selector khớp giữa HTML và JS.',
-    )
-  }
+  const repairLines = buildRepairLines(task)
   const sections = [
     {
       name: 'ROLE',

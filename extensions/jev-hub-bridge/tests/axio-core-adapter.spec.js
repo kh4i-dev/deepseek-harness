@@ -423,6 +423,8 @@ describe('Pha 2 axio-core adapter — 6 kịch bản', () => {
 
   it('10. Pha 3a rollback: AXIO_DEFAULT_EXECUTOR=dsh-agent-loop ⇒ route về luồng cũ', { timeout: 30_000 }, async () => {
     const { engine } = seed('axio-p3a-rollback-env-', { engineEnv: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' } })
+    // The route rollback check needs a spawnable DSH stub: availability now gates routing.
+    engine.isolation = { ok: true }
     try {
       engine.pauseDispatch({ reason: 'test: rollback routing only' })
       const accepted = engine.acceptGoal({
@@ -444,7 +446,7 @@ describe('Pha 2 axio-core adapter — 6 kịch bản', () => {
         goalId: 'axio-goal-p3a-bad',
         text: 'bad env',
         parts: [{ name: 'note', kind: 'single-file-write', complexity: 'focused', spec: {} }],
-      })).toThrow(/không hợp lệ/)
+      })).toThrow(/default executor invalid/)
     } finally {
       await engine.stop?.()
       engine.store?.close?.()

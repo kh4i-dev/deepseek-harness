@@ -74,7 +74,7 @@ test('A1b — production declaration của axio-dispatcher khai đủ 8 và trun
   assert.equal(byId.usageSignals.supported, true)
   assert.equal(byId.permissionInterception.supported, true)
   assert.equal(byId.cancellation.supported, true, 'cancel seam đã wired end-to-end (round 5) ⇒ khai supported')
-  assert.match(String(byId.cancellation.reason), /hợp tác/)
+  assert.match(String(byId.cancellation.reason), /cooperative/)
   // Trung thực: những gì runtime chưa có phải khai unsupported kèm lý do.
   for (const id of ['streaming', 'sessionPersistence']) {
     assert.equal(byId[id].supported, false, `${id} phải khai unsupported`)

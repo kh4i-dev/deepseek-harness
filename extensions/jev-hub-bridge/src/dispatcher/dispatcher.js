@@ -25,6 +25,9 @@ import { parseAndValidateToolArgs } from './schema-validator.js'
 
 export const DISPATCHER_ID = 'universal-tool-dispatcher-v1'
 
+/** Cap of one tool result in the conversation. */
+const MAX_TOOL_RESULT_CHARS = 20_000
+
 export class ToolDispatcher {
   /**
    * @param {object} opts
@@ -114,7 +117,7 @@ export class ToolDispatcher {
 
   /** Tool result chuận shape OpenAI role:'tool' — model đọc được, không ném exception. */
   toolResultMessage(callId, name, result) {
-    return { role: 'tool', tool_call_id: callId, name, content: JSON.stringify(result).slice(0, 12000) }
+    return { role: 'tool', tool_call_id: callId, name, content: JSON.stringify(result).slice(0, MAX_TOOL_RESULT_CHARS) }
   }
 
   /**
@@ -124,9 +127,11 @@ export class ToolDispatcher {
    * chạy giữa chừng hoàn tất tự nhiên, tool_call đã phát mà chưa chạy bị BỎ
    * (không side effect sau cancel). true ⇒ stoppedBy 'cancelled' — khớp riêng,
    * KHÔNG nhầm model-call-error hay max-turns.
+   * `unfinished` (tuỳ chọn): khi model trả lời không kèm tool_call, trả về câu nhắc để chạy tiếp
+   * (câu trả lời bị cắt, việc chưa xong) hoặc null để kết thúc; cũng được hỏi sau mỗi lượt có tool, kèm số lượt còn lại; bên gọi tự giới hạn số lần nhắc.
    * Trả { turns:[{model call evidence + receipts}], finalMessage, usage, stoppedBy }.
    */
-  async runLoop({ callModel, messages, maxTurns = 6, shouldStop = null }) {
+  async runLoop({ callModel, messages, maxTurns = 6, shouldStop = null, unfinished = null }) {
     const turns = []
     let stoppedBy = 'max-turns'
     let finalMessage = null
@@ -145,8 +150,15 @@ export class ToolDispatcher {
         receipts: [],
       }
       turns.push(turnRecord)
+      if (stopRequested()) { stoppedBy = 'cancelled'; break }
       if (call.error) { stoppedBy = 'model-call-error'; break }
       if (toolCalls.length === 0) {
+        const nudge = unfinished?.(call, maxTurns - turn - 1) ?? null
+        if (nudge !== null) {
+          if (typeof msg.content === 'string' && msg.content !== '') messages.push({ role: 'assistant', content: msg.content })
+          messages.push({ role: 'user', content: nudge })
+          continue
+        }
         finalMessage = msg
         stoppedBy = 'final'
         break
@@ -160,6 +172,8 @@ export class ToolDispatcher {
         messages.push(this.toolResultMessage(receipt.callId, receipt.name, receipt.m6_tool_result))
       }
       if (stoppedBy === 'cancelled') break
+      const reminder = unfinished?.(call, maxTurns - turn - 1) ?? null
+      if (reminder !== null) messages.push({ role: 'user', content: reminder })
     }
     return { turns, finalMessage, stoppedBy, messages }
   }

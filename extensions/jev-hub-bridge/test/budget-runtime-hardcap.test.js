@@ -93,7 +93,7 @@ test('DshExecutor keeps honest hardCap=false declaration and admission blocks to
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const dsh = new DshExecutor({ cliEntry: 'controlled', dshHome: root, agentsHome: root })
   assert.equal(dsh.budgetCapability.hardCap, false)
-  assert.equal(dsh.budgetCapability.usageSignal, false)
+  assert.equal(dsh.budgetCapability.usageSignal, true)
 
   let spawned = 0
   dsh.spawn = () => {

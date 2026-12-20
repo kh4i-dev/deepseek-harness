@@ -79,6 +79,7 @@ export function adapterDisabledState(events) {
 export function describeAdapter({ id, executor = null, disabled, disabledMeta, engine = null }) {
   const byoaMeta = BYOA_META[id] ?? null
   const resolvedExecutor = executor ?? (byoaMeta ? engine?.executors?.get?.(id) ?? null : (id === 'axio-core' ? engine?.axioCore ?? null : null))
+  const dshStatus = id === 'dsh-agent-loop' && engine ? dshAgentLoopAvailability(engine) : null
   const budget = resolvedExecutor?.budgetCapability ?? null
   const describe = typeof resolvedExecutor?.describeCapabilities === 'function' ? resolvedExecutor.describeCapabilities() : null
   const model = id === 'axio-dispatcher' || id === 'axio-core' ? resolvedExecutor?.modelIdentity ?? null : null
@@ -96,7 +97,7 @@ export function describeAdapter({ id, executor = null, disabled, disabledMeta, e
         : id === 'axio-core' ? 'Standalone direct/orchestrated loop, đúng 3 primitive exec/run_plan/subloop (opt-in)'
           : byoaMeta?.description ?? null,
     ...(byoaMeta ? { binary: resolvedExecutor?.binary ?? null } : {}),
-    available: resolvedExecutor ? resolvedExecutor.available !== false : false,
+    available: dshStatus ? dshStatus.available : (resolvedExecutor ? resolvedExecutor.available !== false : false),
     configured: id === 'axio-dispatcher' || id === 'axio-core'
       ? (resolvedExecutor?.modelIdentity != null || resolvedExecutor?.available === true)
       : Boolean(resolvedExecutor),
@@ -107,6 +108,31 @@ export function describeAdapter({ id, executor = null, disabled, disabledMeta, e
     disabledReason: disabled === true ? disabledMeta?.reason ?? null : null,
     disabledAt: disabled === true ? disabledMeta?.at ?? null : null,
   }
+}
+
+/**
+ * Single source for whether the dsh-agent-loop adapter is ready: a configured
+ * CLI entry, a real worker model patch, and passing spawn isolation. Plain
+ * executor doubles in tests without an explicit model signal stay usable.
+ * @param {object} engine BridgeEngine with `dsh` executor and `isolation`.
+ * @returns {{available: boolean, state: 'HEALTHY'|'OFFLINE'|'UNSUPPORTED', reason: string|null}}
+ */
+export function dshAgentLoopAvailability(engine) {
+  const executor = engine?.dsh ?? null
+  if (!executor || !executor.cliEntry) {
+    return { available: false, state: 'UNSUPPORTED', reason: 'dsh executor is not configured' }
+  }
+  if (executor.modelConfigured === false) {
+    return {
+      available: false,
+      state: 'OFFLINE',
+      reason: executor.modelUnavailableReason ?? 'no real model configured for dsh-agent-loop: missing NIM API key (NENE_KEY_NVIDIA)',
+    }
+  }
+  if (engine.isolation?.ok !== true) {
+    return { available: false, state: 'OFFLINE', reason: 'isolation is not ok — spawn blocked' }
+  }
+  return { available: true, state: 'HEALTHY', reason: null }
 }
 
 /**
@@ -121,18 +147,31 @@ export async function probeAdapter(engine, id) {
     : id === 'axio-dispatcher' ? engine.dispatcher
       : id === 'axio-core' ? engine.axioCore : null
   if (id === 'dsh-agent-loop') {
-    const ok = Boolean(executor && executor.cliEntry) && engine.isolation?.ok === true
-    return ok
-      ? { ok: true, state: 'HEALTHY', source: 'spawn gate config (cliEntry + isolation)', detail: `cliEntry=${String(executor.cliEntry)}; isolation ok; spawn probe deferred to dispatch`, measuredAt }
-      : { ok: false, state: executor ? 'OFFLINE' : 'UNSUPPORTED', source: 'spawn gate config (cliEntry + isolation)', detail: executor ? 'isolation chưa ok — spawn bị chặn' : 'dsh executor không được cấu hình', measuredAt }
+    const status = dshAgentLoopAvailability(engine)
+    if (status.available) {
+      return {
+        ok: true,
+        state: 'HEALTHY',
+        source: 'spawn gate config (cliEntry + isolation + worker model)',
+        detail: `cliEntry=${String(executor.cliEntry)}; isolation ok; model patch configured; spawn probe deferred to dispatch`,
+        measuredAt,
+      }
+    }
+    return {
+      ok: false,
+      state: status.state === 'UNSUPPORTED' ? 'UNSUPPORTED' : 'OFFLINE',
+      source: 'spawn gate config (cliEntry + isolation + worker model)',
+      detail: status.reason,
+      measuredAt,
+    }
   }
   if (id === 'axio-dispatcher' || id === 'axio-core') {
     const source = id === 'axio-core' ? 'axio-core model config' : 'dispatcher model config'
     if (!executor || executor.available !== true) {
-      return { ok: false, state: 'UNSUPPORTED', source, detail: 'không có model key (AXIO_CORE_API_KEY/NENE_KEY_NVIDIA) — executor unavailable, không faux', measuredAt }
+      return { ok: false, state: 'UNSUPPORTED', source, detail: 'no model key (AXIO_CORE_API_KEY/NENE_KEY_NVIDIA) — executor unavailable, no faux fallback', measuredAt }
     }
     const model = executor.modelIdentity
-    return { ok: true, state: 'HEALTHY', source, detail: `model ${model?.model ?? 'unknown'} cấu hình qua NIM; live ping không chạy trong probe (tránh tốn quota)`, measuredAt }
+    return { ok: true, state: 'HEALTHY', source, detail: `model ${model?.model ?? 'unknown'} configured through NIM; the probe does not call it, to save quota`, measuredAt }
   }
   if (BYOA_META[id]) {
     const adapter = engine?.executors?.get?.(id) ?? null
@@ -161,7 +200,7 @@ export async function probeAdapter(engine, id) {
         ok: false,
         state: 'OFFLINE',
         source: `${id}.detect()`,
-        detail: `${id} CLI (${adapter.binary ?? id}) is not installed or failed --version`,
+        detail: probe?.reason ?? `${id} CLI (${adapter.binary ?? id}) is not installed or failed --version`,
         version: probe?.version ?? null,
         binaryPath: probe?.binaryPath ?? null,
         measuredAt,
@@ -178,5 +217,5 @@ export async function probeAdapter(engine, id) {
       }
     }
   }
-  throw new UnknownAdapterError(`adapter lạ: ${String(id)} — danh mục: ${ADAPTER_IDS.join(', ')}`)
+  throw new UnknownAdapterError(`unknown adapter: ${String(id)} — catalog: ${ADAPTER_IDS.join(', ')}`)
 }

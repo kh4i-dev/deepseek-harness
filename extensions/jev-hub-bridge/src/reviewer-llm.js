@@ -79,7 +79,7 @@ export function buildReviewMessages(evidence) {
 }
 
 /** Trích JSON object đầu tiên tìm được trong text (chịu code fence + text thừa). */
-export function extractJsonBlock(text) {
+export function extractJsonBlock(text, parse = JSON.parse) {
   const s = String(text ?? '')
   const fenced = s.match(/```(?:json)?\s*([\s\S]*?)```/)
   const candidates = []
@@ -99,7 +99,7 @@ export function extractJsonBlock(text) {
   candidates.push(s)
   for (const c of candidates) {
     try {
-      const obj = JSON.parse(c.trim())
+      const obj = parse(c.trim())
       if (obj && typeof obj === 'object') return obj
     } catch { /* thử tiếp */ }
   }

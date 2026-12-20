@@ -131,13 +131,13 @@ export function checkWritePath(writePath, { mode, roots, workspaceDir }) {
   // Đường KHÔNG tồn tại không realpath được — so khớp từng gốc bằng tiền tố theo
   // segment (withinDir — một nguồn, dùng chung với isolation P0).
   const hit = roots.find((r) => withinDir(absNorm, r.root))
-  if (hit) return { decision: 'allow', rule: `allow:${hit.kind}`, reason: `nằm trong gốc được phép (${hit.kind})`, abs }
+  if (hit) return { decision: 'allow', rule: `allow:${hit.kind}`, reason: `within an allowed root (${hit.kind})`, abs }
   return {
     decision: mode === 'ask' ? 'ask' : 'deny',
     rule: mode === 'ask' ? 'boundary-ask' : 'boundary-deny',
     reason: mode === 'ask'
-      ? 'ngoài ranh giới ghi (workspace + run-scratch) — cần phê duyệt, slice không có kênh duyệt ⇒ fail-closed'
-      : 'ngoài ranh giới ghi (workspace + run-scratch; platform-TEMP generic không còn được phép — GATE 2.1 P0.2) — chặn trước khi dispatch',
+      ? 'outside the write boundary (workspace + run-scratch) — needs approval and no approval channel exists ⇒ fail-closed'
+      : 'outside the write boundary (workspace + run-scratch; generic platform-TEMP is not allowed) — blocked before dispatch',
     abs,
   }
 }

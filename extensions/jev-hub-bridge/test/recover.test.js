@@ -189,7 +189,7 @@ test('hết biên retry (attempts = maxAttempts) → blocked escalate', async ()
   await engine.reconcileDsh(task, 'worker chet lan 2')
 
   assert.equal(task.status, 'blocked')
-  assert.match(task.statusReason, /het biên retry/)
+  assert.match(task.statusReason, /retry limit reached/)
   assert.equal(dsh.calls.length, 0)
 })
 

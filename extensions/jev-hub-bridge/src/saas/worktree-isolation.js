@@ -117,6 +117,23 @@ export function createTaskWorktree({ repoDir, worktreesRoot, taskId, baseRef = '
 }
 
 /**
+ * Delete a worktree directory. On Windows another process (an agent CLI's background service, an
+ * editor) can hold the directory itself after its files are gone; that empty leftover is accepted,
+ * because `WorkspaceAllocator.reconcileOrphans` removes it later.
+ * @param {string} dir Absolute worktree directory.
+ * @returns {boolean} Whether the directory is gone.
+ * @throws {Error} When files remain in the directory.
+ */
+export function removeWorktreeDir(dir) {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true })
+  } catch (error) {
+    if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) throw error
+  }
+  return !fs.existsSync(dir)
+}
+
+/**
  * Remove a task worktree and delete its temporary branch idempotently.
  * @param {object} options
  * @param {string} options.repoDir Path to the backing git repository.
@@ -136,12 +153,11 @@ export function cleanupTaskWorktree({ repoDir, worktreePath, branch = null }) {
       })
       removed = true
     } catch {
-      fs.rmSync(resolvedWorktree, { recursive: true, force: true })
+      removed = removeWorktreeDir(resolvedWorktree)
       execFileSync('git', ['-C', resolvedRepo, 'worktree', 'prune'], {
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
       })
-      removed = !fs.existsSync(resolvedWorktree)
     }
   } else {
     try {

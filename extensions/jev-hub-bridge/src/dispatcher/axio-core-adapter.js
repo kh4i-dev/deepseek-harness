@@ -3,6 +3,7 @@
 // (gate: axio-core/test/boundary.test.js cấm mọi import ra ngoài axio-core).
 // 4 file lõi axio-core/src KHÔNG bị sửa ở pha này — toàn bộ wiring/ánh xạ event nằm ở đây.
 import { ContextFs, createHttpProvider, runLoop } from '../../../../axio-core/index.js'
+import { abortable } from '../abortable.js'
 import { readEventsFile } from '../store.js'
 import { resolveModelKey } from '../model-key.js'
 import { DEFAULT_TOOL_TIMEOUT_MAX_MS } from './cli-capability.js'
@@ -43,6 +44,7 @@ export function buildAxioCoreProvider(env = process.env) {
  */
 export function createAxioCoreAdapter({ engine, provider = null, env = process.env, maxTimeoutMs, log = () => {} } = {}) {
   const cap = readTimeoutCap(maxTimeoutMs, env)
+  const active = new Map() // taskId → AbortController of the running loop
   const adapter = {
     id: AXIO_CORE_EXECUTOR_ID,
     available: provider != null,
@@ -59,6 +61,13 @@ export function createAxioCoreAdapter({ engine, provider = null, env = process.e
         if (e.type === `${AXIO_CORE_EVENT_PREFIX}plan.step.fail` && e.payload?.planId === planId) planWakes += 1
       }
       return { completedStepIds, planWakes }
+    },
+    /** Stop a run at its model call: a waiting call is dropped, a running tool finishes first. */
+    requestCancel(taskId) {
+      const controller = active.get(taskId)
+      if (!controller) return { requested: false, reason: `no active axio-core run for task ${String(taskId)}` }
+      controller.abort(Object.assign(new Error('cancelled by operator'), { code: 'cancelled' }))
+      return { requested: true }
     },
     /**
      * Chạy 1 task qua axio-core. Trả { ok, stoppedBy, stats, output, elapsedMs, runId, mode, planId, error }.
@@ -91,9 +100,16 @@ export function createAxioCoreAdapter({ engine, provider = null, env = process.e
       // grantCheck fail-closed: axio-core validate timeoutMs TRƯỚC grant; adapter chỉ journal.
       const grantCheck = (kind, ms) => { emit('grant', { kind, timeoutMs: ms }) }
       const t0 = Date.now()
+      const controller = new AbortController()
+      active.set(task.taskId, controller)
+      // runLoop checks the signal between turns only; this also drops a model call that is waiting.
+      const stoppable = Object.assign(Object.create(prov), {
+        complete: (input) => abortable(prov.complete({ ...input, signal: controller.signal }), controller.signal),
+      })
       try {
         const res = await runLoop({
-          provider: prov,
+          provider: stoppable,
+          signal: controller.signal,
           prompt: prompt ?? task.spec?.prompt ?? task.spec?.description ?? task.name,
           cwd, ctxFs, runId: runId ?? `run-${Date.now()}`, runRoot: cwd,
           emit, grantCheck, maxTimeoutMs: cap, spawnImpl,
@@ -102,11 +118,16 @@ export function createAxioCoreAdapter({ engine, provider = null, env = process.e
           ...(Number.isInteger(task.spec?.maxTurns) ? { maxTurns: task.spec.maxTurns } : {}),
           ...(Number.isInteger(task.spec?.maxPlanWakes) ? { maxPlanWakes: task.spec.maxPlanWakes } : {}),
         })
+        // The loop can still end as done when the stop arrives during its last call or a saved plan.
+        if (controller.signal.aborted) {
+          return { ok: false, stoppedBy: 'cancelled', stats: res.stats, output: res.output ?? null, messages: res.messages ?? null, elapsedMs: Date.now() - t0, runId, mode, planId }
+        }
         const isProviderFailure = res.status !== 'done' && (res.reason === 'provider-timeout' || Boolean(res.error))
         return {
           ok: res.status === 'done',
           stoppedBy: res.status === 'done' ? 'done' : (res.reason ?? 'blocked'),
           ...(res.error ? { error: res.error } : {}),
+          ...(res.reason === 'provider-timeout' ? { requestTimeoutMs: res.requestTimeoutMs, providerElapsedMs: res.elapsedMs } : {}),
           stats: isProviderFailure ? null : res.stats, output: res.output ?? null, messages: res.messages ?? null, elapsedMs: Date.now() - t0, runId, mode, planId,
         }
       } catch (error) {
@@ -114,6 +135,7 @@ export function createAxioCoreAdapter({ engine, provider = null, env = process.e
         const isTimeout = error?.code === 'provider-timeout'
         return { ok: false, stoppedBy: isTimeout ? 'provider-timeout' : 'executor-error', error: String(error?.message ?? error).slice(0, 300), ...(isTimeout ? { requestTimeoutMs: error.requestTimeoutMs, providerElapsedMs: error.elapsedMs } : {}), stats: null, elapsedMs: Date.now() - t0, runId, mode, planId }
       } finally {
+        active.delete(task.taskId)
         if (hbTimer) {
           clearInterval(hbTimer)
           if (Array.isArray(engine.timers)) {

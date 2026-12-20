@@ -116,6 +116,8 @@ export function projectTaskWorkspace(events) {
         dir: p.dir ?? state.dir,
         branch: p.branch ?? null,
         baseRef: p.baseRef ?? null,
+        ...(p.baseSha ? { baseSha: p.baseSha } : {}),
+        ...(p.repoDir ? { repoDir: p.repoDir } : {}),
         status: 'allocated',
         quarantined: false,
         allocatedAt: ev.at ?? state.allocatedAt,

@@ -6,6 +6,7 @@ import {
   createTaskWorktree,
   isGitRepository,
   listRegisteredWorktrees,
+  removeWorktreeDir,
   resolveGitHead,
 } from './saas/worktree-isolation.js'
 
@@ -236,10 +237,7 @@ export class WorkspaceAllocator {
         const full = path.join(this.worktreesRoot, entry.name)
         if (activeDirSet.has(normPath(full))) continue
         const res = cleanupTaskWorktree({ repoDir: this.repoDir, worktreePath: full, branch: null })
-        if (fs.existsSync(full)) {
-          fs.rmSync(full, { recursive: true, force: true })
-        }
-        cleaned.push({ dir: full, branch: null, removed: res.removed || !fs.existsSync(full), branchDeleted: res.branchDeleted })
+        cleaned.push({ dir: full, branch: null, removed: removeWorktreeDir(full), branchDeleted: res.branchDeleted })
       }
     }
 

@@ -31,7 +31,7 @@ export function createHttpProvider({ baseUrl, apiKey, model, fetchImpl = globalT
   const reqTimeoutMs = resolveRequestTimeoutMs(requestTimeoutMs, env)
   return {
     model, requestTimeoutMs: reqTimeoutMs,
-    async complete({ messages, tools }) {
+    async complete({ messages, tools, signal = null }) {
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), reqTimeoutMs)
       const t0 = Date.now()
@@ -40,7 +40,7 @@ export function createHttpProvider({ baseUrl, apiKey, model, fetchImpl = globalT
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey ?? ''}` },
           body: JSON.stringify({ model, messages, tools, tool_choice: 'auto' }),
-          signal: controller.signal,
+          signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
         })
         const body = await res.text()
         if (!res.ok) throw new ProviderError(`provider HTTP ${res.status}: ${body.slice(0, 500)}`, { status: res.status, body })

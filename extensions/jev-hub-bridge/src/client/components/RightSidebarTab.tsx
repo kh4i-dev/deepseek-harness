@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import type { GraphInspectorTarget, ProjectEntry } from '../types.ts'
 import { AXIO_CONSTANTS, ensureAxioStyles } from '../styles.ts'
 import { commandApi, filterGoalsForWorkspace, orchestration, useModelsCatalog, useProjects, useStoreValue } from '../state/swarm-store.ts'
-import { requestRightSubTab, sessionModeStore } from '../state/session-mode-store.ts'
+import { requestRightSubTab, sessionModeStore, showToast } from '../state/session-mode-store.ts'
 import { TimeTravelScrubber } from './Primitives.tsx'
 import { TopologyFlow } from './TopologyFlow.tsx'
 import { NodeInspectorPane, SwarmBoardPane, WorktreesPane } from './SwarmAndWorktrees.tsx'
@@ -64,7 +64,10 @@ export function RightSidebarGraphTab({
   const runCommand = useCallback(async (cmd: string, payload: Record<string, unknown>) => {
     setBusy(true)
     try {
-      await commandApi.send(cmd, payload)
+      const res = await commandApi.send(cmd, payload)
+      if (res.body?.ok !== true || res.status >= 400) {
+        showToast('bad', res.body?.reason ?? res.body?.error ?? `Command failed (HTTP ${res.status})`)
+      }
       await orchestration.refresh()
     } finally {
       setBusy(false)

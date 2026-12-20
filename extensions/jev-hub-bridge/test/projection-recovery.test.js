@@ -17,6 +17,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { BridgeStore, foldEvents, readEventsFile, sha256 } from '../src/store.js'
 import { BridgeEngine } from '../src/engine.js'
+import { reviewTaskBDiff } from '../src/reviewer.js'
 import { resolveDshIsolation, isolationEvidence } from '../src/isolation.js'
 
 function tmpHome() {
@@ -194,4 +195,34 @@ test('REBUILD không đủ khi chưa có event planned (task tạo trước bả
   const state = foldEvents(events)
   assert.equal(state.goals.length, 1, 'goal vẫn rebuild được')
   assert.equal(state.tasks.length, 0, 'task KHÔNG rebuild được nếu thiếu event planned (giới hạn đã ghi)')
+})
+
+test('a replanned write rebuilt from events alone still needs its resolved gate and its own dispatch', () => {
+  const merged = 'merged'
+  const oldSha = sha256('old')
+  const newSha = sha256(merged)
+  const gate = { gateId: 'gate-t', type: 'answer_conflict' }
+  const replanned = { gateId: 'gate-t', dispatchId: 'd1', path: 'a.txt', supersedesPlannedSha: oldSha, newPlannedSha: newSha, mergedContent: merged }
+  const review = (payloads) => {
+    const events = [
+      ['axio.goal.admitted', { goal: { goalId: 'g', tasks: ['t'] }, tasks: [{ taskId: 't', goalId: 'g', status: 'accepted', spec: { writes: [{ path: 'a.txt', content: 'old' }] }, sideEffects: [{ writeId: 'w', path: 'a.txt', expectedSha256: oldSha }] }] }],
+      ...payloads,
+    ].map(([type, payload], i) => ({ seq: i + 1, at: '2026-12-19T00:00:00.000Z', type, goalId: 'g', taskId: 't', payload }))
+    const [task] = foldEvents(events).tasks
+    // A later attempt first wrote something else, then repaired the file to the merged content.
+    task.sideEffects[0].reconcileState = 'ambiguous'
+    return reviewTaskBDiff({
+      task,
+      spec: task.spec,
+      verify: { passed: true, source: 'bridge-node', results: [{ ok: true }] },
+      artifact: { workspace: { complete: true, outOfScope: [] }, files: [{ path: 'a.txt', diskSha256: newSha, diff: { source: 'git diff --no-index', text: '+merged' } }] },
+    })
+  }
+  const open = ['team/gate', { ...gate, paths: ['a.txt'], status: 'open' }]
+  const resolved = ['team/gate', { ...gate, status: 'resolved', resolution: 'merge' }]
+  const replan = ['axio.task.side_effect.replanned', replanned]
+
+  assert.deepEqual(review([open, resolved, replan]).blockers, [])
+  assert.equal(review([open, replan]).verdict, 'rejected', 'the gate is still open')
+  assert.equal(review([open, resolved, ['axio.task.side_effect.replanned', { ...replanned, gateId: 'gate-other' }]]).verdict, 'rejected', 'another gate authorized it')
 })
