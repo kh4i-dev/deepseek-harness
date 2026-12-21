@@ -707,9 +707,11 @@ describe('the shipped Web composition', () => {
         const standardPersona = await persona(standard.agent)
         const standardPrefix = standardPersona.find(section => section.name === 'deployment:persona-prefix')
         expect(standardPrefix?.text).toMatch(/^You are a coding agent powered by the .+ model\.$/u)
-        expect(cordisPersona).toEqual(standardPersona.map(section => section.name === 'deployment:persona-prefix'
-          ? { ...section, text: `${section.text} You help the user customize Axioren itself.` }
-          : section))
+        expect(cordisPersona).toEqual(standardPersona.map((section) => {
+          if (section.name === 'deployment:persona-prefix') return { ...section, text: `${section.text} You help the user customize Axioren itself.` }
+          if (section.name === 'deployment:persona-suffix') return { ...section, text: '' }
+          return section
+        }))
         expect(await toolNames(ctx, handle.agent)).toContain('apply_patch')
         const definition = composeEntries([webPatches('Creator persona')])
           .find(row => row.id === 'preset-cordis')!.config as import('@deepseek-ai/dsh-agent-preset-registry').PresetDefinition
