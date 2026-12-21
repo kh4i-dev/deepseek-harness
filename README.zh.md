@@ -59,6 +59,26 @@ node scripts/start-axioren.mjs
 | `AXIO_DEFAULT_EXECUTOR` | 强制设置未指定 dispatcher 的任务的默认执行器（`axio-core` 或 `dsh-agent-loop`）。 |
 | `AXIO_PLANNER_TIMEOUT_MS` | 目标规划调用的时间预算。 |
 
+### 提示词与工具默认值
+
+Direct 会话默认使用 `standard` preset，禁用较重的自动化工具（`schedule_*`、`workflow`、`plugin_manager`、`cordis_inspect`）以减小每轮提示词。要在 Direct 会话中使用这些工具，请切换到 `cordis` preset（`ptc` preset 也保留它们）。主机的 `schedule` 服务保持启用，因此先前创建的计划任务仍会投递，只是隐藏了面向模型的 schedule 工具。
+
+`scripts/nim-provider.mjs` 生成的 `dsh-agent-loop` worker patch 默认禁用 `workflow-ptc`、`tool-workflow`、`tool-plugin-manager`，并把 skill 目录描述上限设为 200 个字符。要让 headless worker 重新启用这些工具，可在生成的 patch 之后提供额外 overlay（`dsh --profile headless --patch <overlay.yml>`）：
+
+```yaml
+- id: workflow-ptc
+  disabled: false
+- id: tool-workflow
+  disabled: false
+- id: tool-plugin-manager
+  disabled: false
+- id: tool-skill
+  config:
+    catalogDescriptionMaxLength: 500
+```
+
+压缩策略按 `nvidia-nim` 模型路由配置（`base` 与 Web preset 中为 `headroomTokens: 16384`、`thresholdRatio: 0.8`、`retainRatio: 0.16`）；按 launcher 保守的 131,072 token 模型元数据，主动压缩阈值为 98,304 token。
+
 ## 测试
 
 运行 bridge 测试套件（覆盖规划器、DSH worker patch 隔离、dispatcher、验证与审查、worktree 合并、command plane、恢复与投影）：

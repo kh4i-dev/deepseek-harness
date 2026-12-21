@@ -17,6 +17,9 @@
 /axioren/configuration:
   en: ac5f820ad1940bcc
   zh: 10a69e6c247a8ae4
+/axioren/configuration/prompt-and-tool-defaults:
+  en: aed46276f932a114
+  zh: d96ccbdcc35f08bb
 /axioren/tests:
   en: 11c56bb568ad581f
   zh: 2539566d103980c2
