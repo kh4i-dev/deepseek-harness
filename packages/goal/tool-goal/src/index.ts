@@ -113,13 +113,8 @@ const GOAL_VALUE_SCHEMA = {
 
 /** Render policy guidance with its deployment-selected blocked threshold. */
 function guidance(blockedAfter: number): string {
-  return 'create_goal may infer goal intent from a direct human request in any language. '
-    + 'After session resume or fork, an active goal is disarmed: when '
-    + 'a human asks to continue or resume in any wording or language, use update_goal action '
-    + 'resume to rearm it. Mark complete only when the objective is actually achieved. Mark '
-    + `blocked only after the same blocking condition persists for at least ${blockedAfter} `
-    + 'consecutive goal rounds, and report that concrete condition in blocked_reason; difficulty, uncertainty, '
-    + 'or useful remaining work is not blocked.'
+  return 'create_goal may infer goal intent from a direct human request. After resume or fork an active goal is disarmed: when a human asks to continue, use update_goal action resume. Mark complete only when achieved; mark blocked only after the same blocking condition persists for at least '
+    + `${blockedAfter} consecutive goal rounds and report it in blocked_reason; difficulty or remaining work is not blocked.`
 }
 
 /** Validate config even when apply is called directly outside Loader normalization. */

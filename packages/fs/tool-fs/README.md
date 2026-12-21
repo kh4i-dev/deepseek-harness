@@ -268,7 +268,7 @@ The `apply_patch` schema requires one `input` string containing `*** Begin Patch
 ##### System guidance
 
 ```markdown
-Prefer apply_patch over separate edit calls for changes across files or separated regions. Give every hunk enough surrounding context lines to match one place in the current file. The whole patch is checked first (syntax, hunk matching, missing files) and a rejected patch changes nothing; once applying starts, operations run in order, stop at the first failure, and are not rolled back, so re-read affected files before retrying when needed.
+A rejected patch changes nothing; once applying starts, operations run in order and stop at the first failure without rollback. Give each hunk enough surrounding context to match one place, and re-read affected files before retrying.
 ```
 
 ##### Result examples
