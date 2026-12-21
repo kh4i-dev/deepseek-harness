@@ -10,7 +10,7 @@ Read an existing file before overwriting it with write and prefer edit for targe
 
 Read a file before editing it unless you just created or edited it in this session.
 
-Prefer apply_patch over separate edit calls for changes across files or separated regions. Give every hunk enough surrounding context lines to match one place in the current file. The whole patch is checked first (syntax, hunk matching, missing files) and a rejected patch changes nothing; once applying starts, operations run in order, stop at the first failure, and are not rolled back, so re-read affected files before retrying when needed.
+A rejected patch changes nothing; once applying starts, operations run in order and stop at the first failure without rollback. Give each hunk enough surrounding context to match one place, and re-read affected files before retrying.
 
 Use the glob tool — not shell find — to discover files by path pattern.
 
