@@ -239,8 +239,9 @@ describe('web e2e: fresh round trip through the real assembly', () => {
     const system = systemPromptText(agent.session)
     if (system === undefined) throw new Error('the settled Web request has no system prompt')
     const paragraphs = system.split('\n\n')
-    expect(paragraphs.slice(0, 2)).toEqual([
+    expect(paragraphs.slice(0, 3)).toEqual([
       'You are an AI agent powered by Axioren.',
+      'Reply in the language the user writes in. When a message is ambiguous, ask one short clarifying question instead of guessing what the user wants.',
       'You are a coding agent powered by the deepseek-v4-flash model.',
     ])
     const cwd = agent.session.header.cwd

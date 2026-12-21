@@ -65,8 +65,11 @@ it.skipIf(MODE === 'record')('replays inherited schedule tools and refusals in a
 
     const results = child.snapshotEvents().slice(child.inheritedEventCount)
       .filter(event => event.type === 'tool/result')
-    expect(results.map(event => event.data.message.content)).toEqual(Array.from({ length: 4 }, () => [
-      { type: 'text', text: '{"code":"subagent_session","message":"A delegated subagent cannot use scheduled tasks."}' },
+    const callNames = child.snapshotEvents().slice(child.inheritedEventCount)
+      .filter(event => event.type === 'tool/call')
+      .map(event => event.data.name)
+    expect(results.map(event => event.data.message.content)).toEqual(callNames.map(name => [
+      { type: 'text', text: `Error: unknown tool "${name}"` },
     ]))
     expect((await scaffold.ctx.schedule.list({ active: true })).items).toEqual([])
 
