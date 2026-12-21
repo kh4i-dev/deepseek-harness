@@ -1,9 +1,6 @@
 name: AXIOREN Linux verify (fork)
 
 on:
-  push:
-    branches:
-      - feat/axioren-prompt-slim
   pull_request:
     branches:
       - feat/axioren-web-ui
