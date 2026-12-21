@@ -128,6 +128,9 @@ export function buildWorkerModelPatchYaml(nimProviderLines) {
     '  disabled: true',
     '- id: tool-plugin-manager',
     '  disabled: true',
+    '- id: tool-skill',
+    '  config:',
+    '    catalogDescriptionMaxLength: 200',
     ...nimProviderLines,
     '',
   ].join('\n')

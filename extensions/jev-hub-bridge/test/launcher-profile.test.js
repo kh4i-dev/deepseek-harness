@@ -37,6 +37,7 @@ test('worker home and real model patch belong to the bridge home and never inclu
   assert.match(patch, /- id: tool-workflow\n  disabled: true/)
   assert.match(patch, /- id: workflow-ptc\n  disabled: true/)
   assert.match(patch, /- id: tool-plugin-manager\n  disabled: true/)
+  assert.match(patch, /- id: tool-skill\n  config:\n    catalogDescriptionMaxLength: 200/)
   assert.doesNotMatch(patch, /faux-nim|faux-llm|sim\b/)
 })
 

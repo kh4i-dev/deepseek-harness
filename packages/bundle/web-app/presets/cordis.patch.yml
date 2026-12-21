@@ -165,7 +165,8 @@
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
             config:
-              excludedSkills: [official-plugins, personalized-pages]
+              catalogDescriptionMaxLength: 400
+              excludedSkills: [official-plugins, personalized-pages, office]
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
           - id: tool-plugin-manager
