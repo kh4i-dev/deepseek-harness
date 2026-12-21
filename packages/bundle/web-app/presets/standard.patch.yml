@@ -34,6 +34,8 @@
             name: '@deepseek-ai/dsh-tool-jobs'
           - id: tool-schedule
             name: '@deepseek-ai/dsh-tool-schedule'
+            # Opt-in: use the cordis preset when the task explicitly needs scheduling.
+            disabled: true
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:
@@ -146,8 +148,10 @@
                 name: '@deepseek-ai/dsh-workflow-ptc'
                 config:
                   provider: spawn
+                disabled: true
               - id: tool-workflow
                 name: '@deepseek-ai/dsh-tool-workflow'
+                disabled: true
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
@@ -161,13 +165,16 @@
               searchTimeoutMs: 60000
           - id: tool-cordis
             name: '@deepseek-ai/dsh-tool-cordis'
+            # Opt-in: use the cordis preset to inspect or extend the running harness.
+            disabled: true
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
           - id: tool-document
             name: '@deepseek-ai/dsh-tool-document'
           - id: tool-plugin-manager
             name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: !!js "!ctx.get('profileContext')"
+            # Opt-in: plugins are managed from the cordis preset.
+            disabled: true
           - id: tool-plugin-market
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true

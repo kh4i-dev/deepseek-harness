@@ -360,26 +360,17 @@ describe('the shipped Web composition', () => {
       // Plan, Office, and Team tools are absent until their providers add them for this Agent;
       // the Web tools are added when its creation finds the route ready.
       expect((await toolNames(ctx, handle.agent)).filter(name => name !== 'glob' && name !== 'grep')).toEqual([
-        'apply_patch', 'ask_user_question', 'bash', 'cordis_inspect', 'create_goal', 'edit',
-        'get_goal', 'job_kill', 'job_list', 'job_output', 'list_agents', 'list_subagent_models', 'plugin_manager', 'present', 'read', 'read_image',
-        'schedule_create', 'schedule_edit', 'schedule_list', 'schedule_view',
+        'apply_patch', 'ask_user_question', 'bash', 'create_goal', 'edit',
+        'get_goal', 'job_kill', 'job_list', 'job_output', 'list_agents', 'list_subagent_models', 'present', 'read', 'read_image',
         'send_message', 'skill',
         'subagent', 'subagent_fork', 'todo_write', 'update_goal', 'wait_agent', 'web_fetch', 'web_search',
-        'workflow', 'write',
+        'write',
       ])
+      expect(await toolNames(ctx, handle.agent)).not.toContain('cordis_inspect')
+      expect(await toolNames(ctx, handle.agent)).not.toContain('plugin_manager')
+      expect(await toolNames(ctx, handle.agent)).not.toContain('schedule_create')
+      expect(await toolNames(ctx, handle.agent)).not.toContain('workflow')
       expect(ctx.commands.find(handle.agent, 'goal')).toBeDefined()
-      for (const query of [undefined, { platform: 'host', provider: 'Config', method: 'listConfigs', input: { name: '@deepseek-ai/dsh-agent-loop' } }] as const) {
-        const inspected = await executeToolFixture(ctx, {
-          agent: handle.agent, callId: brandString<ToolCallId>(`standard-inspect-${query === undefined ? 'list' : 'query'}`), name: 'cordis_inspect',
-          arguments: query === undefined ? {} : { query }, signal: new AbortController().signal,
-        })
-        expect(inspected.isError).toBe(false)
-        const text = inspected.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('')
-        const value: unknown = JSON.parse(text)
-        const path = query === undefined ? 'providers' : 'data.entries'
-        const entry = query === undefined ? { platform: 'host', id: 'Config' } : { name: '@deepseek-ai/dsh-agent-loop' }
-        expect(value).toHaveProperty(path, expect.arrayContaining([expect.objectContaining(entry)]))
-      }
     } finally {
       await handle.dispose()
     }
@@ -1048,7 +1039,8 @@ describe('the standard preset documentation skill', () => {
       expect((await testCtx.skills.get('dsh-doc', { cwd: root, scope: ptc.agent }))?.path).toBe(definition.path)
       const schemas = toolSchemas(testCtx, standardAgent.agent)
       expect(schemas).toEqual(toolSchemas(testCtx, baseline.agent))
-      expect(schemas.map(tool => tool.name)).toContain('cordis_inspect')
+      expect(schemas.map(tool => tool.name)).toContain('apply_patch')
+      expect(schemas.map(tool => tool.name)).not.toContain('cordis_inspect')
       for (const handle of [baseline, standardAgent]) {
         handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Reply ready.' }], source: { kind: 'user' } }))
         await handle.agent.whenIdle()
@@ -1347,8 +1339,8 @@ describe('a delegated child', () => {
   it.each([false, true])('inherits preset tools with seeded=%s and refuses child scheduled tasks', async (seeded) => {
     const parent = await ctx.agents.create({
       sessionId: brandString<SessionId>(`preset-child-parent-${seeded}`),
-      meta: { agentPreset: 'standard' },
-      setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'standard').then(() => undefined),
+      meta: { agentPreset: 'cordis' },
+      setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'cordis').then(() => undefined),
     })
     // Exactly what an in-process subagent driver's creation window does.
     const child = await parent.agent.ctx.agents.create({
@@ -1381,7 +1373,7 @@ describe('a delegated child', () => {
         })
         expect(result.value).toEqual({ code: 'subagent_session', message: 'A delegated subagent cannot use scheduled tasks.' })
       }
-      expect(child.agent.session.header.agentPreset).toBe('standard')
+      expect(child.agent.session.header.agentPreset).toBe('cordis')
     } finally {
       await child.dispose()
       await parent.dispose()

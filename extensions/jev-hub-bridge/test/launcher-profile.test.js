@@ -34,6 +34,9 @@ test('worker home and real model patch belong to the bridge home and never inclu
   assert.match(patch, /nvidia-nim:/)
   assert.match(patch, /apiKeyEnv: NENE_KEY_NVIDIA/)
   assert.match(patch, /- id: agent-default-model/)
+  assert.match(patch, /- id: tool-workflow\n  disabled: true/)
+  assert.match(patch, /- id: workflow-ptc\n  disabled: true/)
+  assert.match(patch, /- id: tool-plugin-manager\n  disabled: true/)
   assert.doesNotMatch(patch, /faux-nim|faux-llm|sim\b/)
 })
 
