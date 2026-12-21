@@ -1,0 +1,66 @@
+name: AXIOREN Linux verify (fork)
+
+on:
+  push:
+    branches:
+      - feat/axioren-prompt-slim
+  pull_request:
+    branches:
+      - feat/axioren-web-ui
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PRIMARY_NODE_VERSION: '^24.22.3'
+  DSH_TELEMETRY_DISABLED: '1'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-verify:
+    name: Ubuntu Linux verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: ${{ env.PRIMARY_NODE_VERSION }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build native system addon
+        run: pnpm run build:native-system
+
+      - name: Generate Host Typert
+        run: node --import tsx scripts/generate-typert.ts
+
+      - name: Host compiler gate
+        run: node --import tsx scripts/compile-referenced-projects.ts host
+
+      - name: Optional bundles test
+        run: pnpm exec vitest run --maxWorkers=1 --fileParallelism=false scripts/optional-bundles.spec.ts
+
+      - name: Snapshot replay (text-turn)
+        env:
+          DSH_SNAPSHOT: replay
+        run: pnpm exec vitest run --config vitest.snapshot.config.ts snapshots/session/headless.snapshot.ts -t text-turn
+
+      # Out of scope for this fork-only lane: no web build and no test:web.
+      - name: Full snapshot replay
+        env:
+          DSH_SNAPSHOT: replay
+        run: pnpm run test:snapshot
