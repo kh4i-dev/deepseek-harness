@@ -52,7 +52,8 @@ export class CodexAdapter extends CliAgentAdapter {
    * @returns {string[]}
    */
   buildArgs({ prompt, model = null }) {
-    return ['exec', '--json', ...(model ? ['--model', model] : []), prompt]
+    // `codex exec` is read-only by default; this allows writes inside the worktree only.
+    return ['exec', '--json', '--sandbox', 'workspace-write', ...(model ? ['--model', model] : []), prompt]
   }
 
   /**

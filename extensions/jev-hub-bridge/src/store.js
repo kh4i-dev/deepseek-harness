@@ -55,14 +55,22 @@ export function foldEvents(rawEvents) {
  * được coi là "event chưa commit" và bị bỏ, kèm callback onTornTail để caller
  * ghi diagnostic; append() sẽ truncate phần dở trước khi ghi event mới.
  */
-export function readEventsFile(eventsPath, { onTornTail } = {}) {
-  if (!fs.existsSync(eventsPath)) return []
-  const lines = fs.readFileSync(eventsPath, 'utf8').split('\n').filter(line => line.trim() !== '')
+export function readEventsFile(eventsPath, options = {}) {
+  return readJournal(eventsPath, options).events
+}
+
+/** `readEventsFile` plus the committed lines and whether the file must be rewritten before the next append. */
+function readJournal(eventsPath, { onTornTail } = {}) {
+  if (!fs.existsSync(eventsPath)) return { events: [], lines: [], unterminated: false }
+  const raw = fs.readFileSync(eventsPath, 'utf8')
+  let unterminated = raw.length > 0 && !raw.endsWith('\n')
+  const lines = raw.split('\n').filter(line => line.trim() !== '')
   if (lines.length > 0) {
     let tailValid = true
     try { JSON.parse(lines[lines.length - 1]) } catch { tailValid = false }
     if (!tailValid) {
       const dropped = lines.pop()
+      unterminated = true
       onTornTail?.({ droppedChars: dropped.length, at: new Date().toISOString() })
     }
   }
@@ -78,7 +86,7 @@ export function readEventsFile(eventsPath, { onTornTail } = {}) {
     if (event.seq !== out.length + 1) throw journalError(`noncontiguous event sequence ${event.seq}`)
     seen.set(event.seq, line); out.push(event)
   }
-  return out
+  return { events: out, lines: [...seen.values()], unterminated }
 }
 
 function journalError(message, cause) {
@@ -462,6 +470,17 @@ function applyEventToState(state, e) {
       if (goal) { goal.verdict = p.verdict ?? goal.verdict; goal.verdictAt = e.at }
       break
     }
+    // A dependent task looks for this work after a restart too: at the last checkpoint, or where it was merged.
+    case 'axio.task.checkpoint': {
+      if (task && !task.checkpoints?.some((c) => c.ref === p.ref && c.sha === p.sha)) {
+        task.checkpoints = [...(task.checkpoints ?? []), { turn: p.turn, ref: p.ref, sha: p.sha, changed: p.changed, message: p.message, at: p.at }]
+      }
+      break
+    }
+    case 'axio.task.merged': {
+      if (task) task.merge = { status: 'merged', sha: p.sha, branch: p.branch, targetBranch: p.targetBranch, mergedAt: task.merge?.mergedAt ?? e.at }
+      break
+    }
     case 'axio.task.architect.plan': {
       // R9 Architect/Editor: plan của architect phase fold vào task — replay giữ
       // được kế hoạch đã dẫn dắt editor run.
@@ -533,6 +552,8 @@ export class BridgeStore {
     this.statePath = path.join(homeDir, 'state.json')
     this.state = { version: 1, instanceId: null, startedAt: null, goals: [], tasks: [], eventSeq: 0 }
     this.listeners = new Set()
+    // Committed journal lines and the file they were read from; `#journal()` re-reads when the file differs.
+    this.journalCache = null
     // When present, the independent Rust process is the only writer. This store
     // keeps the historical synchronous API and a local read/snapshot cache.
     this.sidecar = sidecar
@@ -541,7 +562,8 @@ export class BridgeStore {
   /** The log determines durable state; snapshots are replaceable checkpoints. */
   load() {
     fs.mkdirSync(this.homeDir, { recursive: true })
-    const events = readEventsFile(this.eventsPath, { onTornTail: info => { this.tornTailRecovered = info } })
+    this.journalCache = null
+    const { events } = this.#journal({ onTornTail: info => { this.tornTailRecovered = info } })
     if (events.length) {
       this.state = foldEvents(events)
       this.flush()
@@ -551,6 +573,25 @@ export class BridgeStore {
       if (snapshot.eventSeq || snapshot.tasks?.length || snapshot.goals?.length) throw journalError('snapshot has state without canonical events')
     }
     return this.state
+  }
+
+  /** Size and time of the journal file, or null when there is none. */
+  #journalStamp() {
+    const stat = fs.statSync(this.eventsPath, { throwIfNoEntry: false })
+    return stat ? { size: stat.size, mtimeMs: stat.mtimeMs } : null
+  }
+
+  /**
+   * Validated journal content. The file is read again only when someone else changed it, so the cost
+   * of an append or a tail read does not grow with the history.
+   */
+  #journal(options) {
+    const stamp = this.#journalStamp()
+    const known = this.journalCache
+    if (known && known.stamp?.size === stamp?.size && known.stamp?.mtimeMs === stamp?.mtimeMs) return known
+    const { events, lines, unterminated } = readJournal(this.eventsPath, options)
+    this.journalCache = { stamp, lines, unterminated }
+    return { ...this.journalCache, events }
   }
 
   /** Verify the Rust writer or hold the legacy SQLite lock until close/process death. */
@@ -603,19 +644,24 @@ export class BridgeStore {
         event = response.event
         if (!event || event.seq !== this.eventSeq + 1 || event.type !== type) throw journalError('sidecar returned an unexpected event; restart and reconcile')
       } else {
-        const canonical = readEventsFile(this.eventsPath)
-        const head = canonical.at(-1)?.seq ?? 0
+        const { lines, unterminated, stamp } = this.#journal()
+        const head = lines.length
         if (head !== this.eventSeq) throw journalError('writer state is stale; reload canonical events')
         event = { seq: head + 1, at: new Date().toISOString(), type, goalId, taskId, payload }
         // Torn tail (crash giữa append): canonical đã bỏ dòng dở — truncate file về
         // đúng phần hợp lệ TRƯỚC khi ghi event mới, nếu không dòng dở sẽ nằm giữa
         // log và lần load sau fail-closed vì corrupt middle line.
-        const raw = fs.existsSync(this.eventsPath) ? fs.readFileSync(this.eventsPath, 'utf8') : ''
-        if (raw.length > 0 && !raw.endsWith('\n')) {
-          fs.writeFileSync(this.eventsPath, canonical.map(item => JSON.stringify(item)).join('\n') + '\n', 'utf8')
-        }
+        if (unterminated) fs.writeFileSync(this.eventsPath, lines.map(line => `${line}\n`).join(''), 'utf8')
+        const line = JSON.stringify(event)
+        const before = unterminated ? this.#journalStamp().size : stamp?.size ?? 0
         const fd = fs.openSync(this.eventsPath, 'a')
-        try { fs.writeFileSync(fd, `${JSON.stringify(event)}\n`, 'utf8'); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+        try { fs.writeFileSync(fd, `${line}\n`, 'utf8'); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+        lines.push(line)
+        const written = this.#journalStamp()
+        // Anything but our own line in the file means another writer: read it again next time.
+        this.journalCache = written?.size === before + Buffer.byteLength(line) + 1
+          ? { stamp: written, lines, unterminated: false }
+          : null
       }
       // Fold the appended event into memory so a live host reads the same state a
       // restart would rebuild from the journal; without this, a task stays absent
@@ -667,9 +713,11 @@ export class BridgeStore {
 
   /** Events từ seq+1 (reconnect). */
   eventsSince(sinceSeq, limit = 500) {
-    if (!fs.existsSync(this.eventsPath)) return []
-    const out = readEventsFile(this.eventsPath).filter(e => e.seq > sinceSeq).slice(0, limit)
-    return out
+    const since = Number(sinceSeq)
+    if (Number.isNaN(since)) return []
+    // Sequences start at 1 without gaps, so an event's index is its sequence minus one. Each call
+    // parses its own objects: callers fold them into state that is changed later.
+    return this.#journal().lines.slice(Math.max(0, Math.floor(since))).slice(0, limit).map(line => JSON.parse(line))
   }
 }
 

@@ -12,7 +12,7 @@
 
 `POST /goal` 接收 `text`、可选 `goalId` 和 `parts[]`。每个 part 有唯一 `name`、`complexity`、`spec` 和可选 `dependsOn`。在事件或进程之前验证定义、重复名称、缺失依赖和循环；无效请求返回 HTTP 422。已有 goalId 返回 HTTP 409，不重新执行任务。
 
-所有前置任务必须为 `done` 且 verdict 为 `verified`，任务才能调度。失败、阻止或取消的前置任务会阻止下游。`AXIO_MAX_WORKERS` 是正整数，默认 2（设 `AXIO_WORKSPACE_MODE=worktree` 后默认 4）。在 `AXIO_WORKSPACE_MODE=worktree` 下，独立的 `dsh-agent-loop`、`axio-dispatcher` 与 BYOA 任务可在每任务隔离的 Git worktree 中并发执行，并支持 checkpoint、rollback、diff、merge 与 PR；共用工作区的 DSH 任务串行执行，确保清单能够归属变更。
+所有前置任务必须为 `done` 且 verdict 为 `verified`，任务才能调度。失败、阻止或取消的前置任务会阻止下游。`AXIO_MAX_WORKERS` 是正整数，默认 2（设 `AXIO_WORKSPACE_MODE=worktree` 后默认 4）。在 `AXIO_WORKSPACE_MODE=worktree` 下，独立的 `dsh-agent-loop`、`axio-dispatcher` 与 BYOA 任务可在每任务隔离的 Git worktree 中并发执行，并支持 checkpoint、rollback、diff、merge 与 PR；共用工作区的 DSH 任务串行执行，确保清单能够归属变更。依赖任务的 worktree 在启动时已合并其前置任务经过验证的提交，其 diff 只显示自身的修改。发生冲突时任务以 `WORKSPACE_DEPENDENCY_CONFLICT` 变为 `blocked`；前置任务的 worktree 已被丢弃时则为 `WORKSPACE_DEPENDENCY_UNAVAILABLE`。
 
 调用方提供 parts；引擎通过确定性规则路由至 `dsh-agent-loop`（聚焦单文件）、`axio-dispatcher`（进程内多步骤 NIM 工具循环，支持按任务覆盖 `spec.dispatcher.model`）与首选 BYOA 适配器（`R-preferred-agent`：`claude-code`、`codex`、`opencode`、`gemini-cli`）。每个 part 可用 `preferredAgent` 选择自己的 CLI，并用 `spec.model` 选择该 CLI 的模型（以 `--model` 传入）；未设置 `spec.model` 时使用 CLI 的默认模型。对 `dsh-agent-loop`，`spec.dispatcher.model` 或 `spec.model` 会通过在 bridge home 中的临时单次 patch overlay 为该次运行选择 NIM 模型（worker 退出时删除）；未指定时使用启动器生成的 `dsh-worker.patch.yml` 中的默认模型。无头 worker 的提示包含任务描述、允许写入的路径与修复反馈；只有当写入未标记 `unpinned` 且任务没有描述时才要求精确文件内容。worker JSONL 输出中每一步的 usage 会汇总进任务预算。计划预览可按任务编辑这些选项，`GET /cli-models?agent=<id>` 提供候选模型。`antigravity` 没有模型选项，为其设置模型的 part 会失败，而不会改用其他模型运行。所有验证与确定性/二层 LLM 审查（`AXIO_REVIEWER_MODE=deterministic|deterministic+llm`）均在桥接器内 fail-closed 执行。 规划出的 part 获得 150,000 token，每多一个文件再加 50,000，上限 400,000。dispatcher 运行的回答被截断，或在声明的文件仍缺失时停止或即将用完轮次，会被提示写出这些文件；`fs_read` 对长文件分页返回。重启会保留已停止、超时或失败任务的 worktree，直到被丢弃。
 
@@ -44,7 +44,7 @@
 
 完整访问是原生权限，`sandboxed: false`。可信调用方必须配置可执行文件绝对路径/SHA-256、`authorizeFullAccess`、绝对 `grantHome` 和审计回调，或通过带审计事件的 `sandbox.toggleFullAccess` 命令与统一权限面板（`src/permission-dock.js`）显式切换。授权包含 id、owner、expiry 和匹配已解析 command/executable/cwd/environment 的 `commandSha256`；启动前持久化消耗授权，不能重用。模型参数不能授予权限。仅传递允许的已配置环境变量，不继承完整父进程环境。Receipt 显示 `accessMode`、`sandboxed` 和未观察的副作用。
 
-BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通过 Apps Center（`adapter-registry.js`）探测本地二进制，且从不通过 `cmd.exe` 启动：无法解析到实际程序的批处理 shim 会以 `BYOA_UNSAFE_SHIM` 拒绝。MCP/ACP/browser/GUI/remote dispatcher adapters 仍返回 `NOT_IMPLEMENTED`。
+BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通过 Apps Center（`adapter-registry.js`）探测本地二进制，且从不通过 `cmd.exe` 启动：无法解析到实际程序的批处理 shim 会以 `BYOA_UNSAFE_SHIM` 拒绝。每次运行都可在其 worktree 中直接编辑文件而无需确认：Claude Code 使用 `--permission-mode acceptEdits`，Codex 使用 `--sandbox workspace-write`，Gemini CLI 使用 `--approval-mode auto_edit`；OpenCode 与 Antigravity 遵循各自的设置。其他权限保持用户在该 CLI 中的配置。MCP/ACP/browser/GUI/remote dispatcher adapters 仍返回 `NOT_IMPLEMENTED`。
 
 ## 配置与传输
 

@@ -69,7 +69,7 @@ export function toLongPath(absPath) {
 export function withinDir(child, root) {
   const c = String(child).toLowerCase()
   const r = String(root).toLowerCase()
-  return c === r || c.startsWith(r.endsWith('\\') ? r : r + '\\')
+  return c === r || c.startsWith(r.endsWith(path.sep) ? r : r + path.sep)
 }
 
 function normDir(dir) {

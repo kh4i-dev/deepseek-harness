@@ -61,3 +61,31 @@ jobs:
         env:
           DSH_SNAPSHOT: replay
         run: pnpm run test:snapshot
+
+  # Windows is where the bridge runs today; part of its suite uses Windows paths.
+  bridge-verify:
+    name: Bridge and axio-core tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: ${{ env.PRIMARY_NODE_VERSION }}
+
+      - name: Build the Rust journal writer
+        run: cargo build --release --locked --manifest-path native/sidecar/Cargo.toml
+
+      - name: Install bridge dependencies
+        run: npm ci --prefix extensions/jev-hub-bridge --ignore-scripts --no-audit --no-fund
+
+      - name: Bridge tests
+        working-directory: extensions/jev-hub-bridge
+        run: node --test --test-force-exit --test-concurrency=2 "test/*.test.js" "src/**/test/*.test.js"
+
+      - name: axio-core tests
+        working-directory: axio-core
+        run: node --test --test-force-exit "test/*.test.js"

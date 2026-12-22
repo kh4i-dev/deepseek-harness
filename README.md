@@ -45,7 +45,7 @@ The first boot materializes the `jev` profile inside the DSH home and stores sta
 4. Configure the leader model, worker pool, worktree mode, and target CLI in **Swarm Config**; open **Settings** for appearance, language, and models; click the footer status chip for provider status.
 
 Notes:
-- Worktrees are per task. A dependent task starts after its dependencies are verified, but dependency worktree changes are not merged into the dependent worktree automatically; merge tasks in order or make dependent tasks write independent files.
+- Worktrees are per task. A dependent task starts after its dependencies are verified, and its worktree already contains their work. Nothing reaches your project until you click **Merge**. If two dependencies conflict with each other or with the project, the dependent task is blocked and names the files.
 - The UI is desktop-first. At phone widths the layout does not overflow, but the model picker is hidden and settings live in the collapsed sidebar.
 
 ## Configuration

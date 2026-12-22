@@ -34,10 +34,10 @@ test('each CLI receives its model flag only when a model is chosen', () => {
   const prompt = 'do it'
   const model = 'vendor/model-1'
   const cases = [
-    [ClaudeCodeAdapter, ['-p', prompt, '--output-format', 'stream-json', '--verbose'], ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--model', model]],
-    [CodexAdapter, ['exec', '--json', prompt], ['exec', '--json', '--model', model, prompt]],
+    [ClaudeCodeAdapter, ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits'], ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--model', model]],
+    [CodexAdapter, ['exec', '--json', '--sandbox', 'workspace-write', prompt], ['exec', '--json', '--sandbox', 'workspace-write', '--model', model, prompt]],
     [OpenCodeAdapter, ['run', '--format', 'json', prompt], ['run', '--format', 'json', '--model', model, prompt]],
-    [GeminiCliAdapter, ['-p', prompt, '--output-format', 'stream-json'], ['-p', prompt, '--output-format', 'stream-json', '--model', model]],
+    [GeminiCliAdapter, ['-p', prompt, '--output-format', 'stream-json', '--approval-mode', 'auto_edit'], ['-p', prompt, '--output-format', 'stream-json', '--approval-mode', 'auto_edit', '--model', model]],
   ]
   for (const [Adapter, plain, withModel] of cases) {
     const adapter = new Adapter()

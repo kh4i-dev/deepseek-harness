@@ -634,6 +634,30 @@ export function mergeWorktree({ repoDir, branch, targetBranch } = {}) {
 }
 
 /**
+ * Bring another task's commit into a task worktree, on that worktree's own branch.
+ * A conflict is aborted, so the worktree stays at the commit it had.
+ * @param {object} options
+ * @param {string} options.worktreePath Path to the task git worktree.
+ * @param {string} options.sha Commit to merge.
+ * @returns {{ ok: true, sha: string } | { ok: false, code: 'MERGE_CONFLICT', conflicts: string[] }}
+ */
+export function mergeIntoWorktree({ worktreePath, sha } = {}) {
+  const cwd = assertGitWorktree(worktreePath, 'worktreePath')
+  const source = resolveCommitSha(cwd, sha, 'sha')
+  const res = tryRunGit([...identityConfigArgs(cwd), 'merge', '--no-edit', source], { cwd })
+  if (res.ok) return { ok: true, sha: resolveCommitSha(cwd, 'HEAD', 'HEAD') }
+  const conflicts = collectConflictPaths(cwd)
+  tryRunGit(['merge', '--abort'], { cwd })
+  if (conflicts.length > 0) return { ok: false, code: GIT_OP_CODES.MERGE_CONFLICT, conflicts }
+  throw new WorktreeGitError({
+    code: GIT_OP_CODES.MERGE_FAILED,
+    message: `Failed to merge ${source} into the task worktree: ${extractProcessError(res.error)}`,
+    detail: { worktreePath: cwd, sha: source },
+    cause: res.error,
+  })
+}
+
+/**
  * Create a GitHub pull request using the `gh` CLI without shell invocation.
  * @param {object} options
  * @param {string} options.repoDir Path to the repository directory.

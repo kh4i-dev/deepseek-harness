@@ -152,9 +152,17 @@ if (args.includes('--version')) {
   console.log('agy 2.0.0')
   process.exit(0)
 }
-console.log(JSON.stringify({ type: 'message', text: 'Antigravity patching app' }))
-console.log(JSON.stringify({ type: 'tool_use', tool: 'write_file', callId: 'ag_1', input: { file_path: 'src/ui.tsx' }, output: 'ok' }))
-console.log(JSON.stringify({ type: 'done', reason: 'completed', usage: { input_tokens: 80, output_tokens: 25, total_tokens: 105 } }))
+if (args[0] !== '-p' || args[2] !== '--output-format' || args[3] !== 'stream-json') {
+  console.error('unexpected arguments ' + JSON.stringify(args))
+  process.exit(1)
+}
+const usage = { input_tokens: 80, output_tokens: 25, thinking_tokens: 0, cache_read_tokens: 10, total_tokens: 105 }
+const ok = args[1] !== 'Fail'
+console.log(JSON.stringify({ event: 'init', init: { cwd: process.cwd(), tools: ['write_to_file'], permission_mode: 'request-review' } }))
+console.log(JSON.stringify({ event: 'step_update', step_update: { step_index: 0, state: 'DONE', step_type: 'user_input' } }))
+console.log(JSON.stringify({ event: 'step_update', step_update: { step_index: 1, state: 'DONE', step_type: 'agent_response', text_delta: 'Antigravity patching app', usage } }))
+console.log(JSON.stringify({ event: 'step_update', step_update: { step_index: 2, state: 'DONE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: { CommandLine: 'echo hi' }, output: 'hi' } } }))
+console.log(JSON.stringify({ event: 'result', result: { status: ok ? 'SUCCESS' : 'ERROR', ...(ok ? {} : { error: 'model refused' }), usage } }))
 `)
 
 test('ExecutorRegistry registers 5 adapters, declares hardCap=false, and supports detectAll()', async () => {
@@ -312,9 +320,13 @@ test('antigravity adapter detects agy CLI and normalizes message, tool, file-wri
   const result = await adapter.start({ cwd: workDir, prompt: 'Update UI', onEvent: (e) => events.push(e) }).exitPromise
   assert.equal(result.ok, true)
   assert.equal(events.some((e) => e.type === 'message' && e.text === 'Antigravity patching app'), true)
-  assert.equal(events.some((e) => e.type === 'file-write' && e.path === 'src/ui.tsx' && e.action === 'write'), true)
-  assert.equal(events.some((e) => e.type === 'usage' && e.totalTokens === 105), true)
+  assert.equal(events.some((e) => e.type === 'tool' && e.name === 'run_command' && e.output === 'hi'), true)
+  assert.deepEqual(events.filter((e) => e.type === 'usage').map((e) => e.totalTokens), [105], 'usage is counted once')
   assert.equal(events.some((e) => e.type === 'done' && e.reason === 'completed'), true)
+
+  const failed = []
+  await adapter.start({ cwd: workDir, prompt: 'Fail', onEvent: (e) => failed.push(e) }).exitPromise
+  assert.equal(failed.some((e) => e.type === 'error' && e.message === 'model refused'), true)
 })
 
 test('cancel() terminates running adapter process cleanly and marks cancelled=true', async () => {

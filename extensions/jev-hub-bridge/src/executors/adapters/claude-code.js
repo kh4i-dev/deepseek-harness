@@ -61,7 +61,8 @@ export class ClaudeCodeAdapter extends CliAgentAdapter {
    * @returns {string[]}
    */
   buildArgs({ prompt, model = null }) {
-    return ['-p', prompt, '--output-format', 'stream-json', '--verbose', ...(model ? ['--model', model] : [])]
+    // Nobody can answer a prompt in a worktree run: edits are accepted, other permissions stay the user's own.
+    return ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', ...(model ? ['--model', model] : [])]
   }
 
   /**

@@ -18,13 +18,14 @@ import { stripVTControlCharacters } from 'node:util'
 import { canTransition, goalVerdict, resolveDefaultExecutor, routeGoal, writeIdOf, projectTaskWorkspace } from './contract.js'
 import { inspectWrite, sha256 } from './store.js'
 import { resolvePolicyConfig, checkTaskWrites, ROOT_KINDS, toLongPath } from './policy.js'
-import { WorkspaceAllocator, WorkspaceError, resolveWorkspaceMode, isGitRepository } from './workspace-allocator.js'
+import { WorkspaceAllocator, WorkspaceError, WORKSPACE_ERROR_CODES, resolveGitHead, resolveWorkspaceMode, isGitRepository } from './workspace-allocator.js'
 import {
   createCheckpoint,
   listCheckpoints,
   rollbackToCheckpoint,
   diffWorktree,
   mergeWorktree,
+  mergeIntoWorktree,
   createPullRequest,
   WorktreeGitError,
   GIT_OP_CODES,
@@ -434,6 +435,70 @@ export class BridgeEngine {
     }
   }
 
+  /** Commit what a task left uncommitted in its worktree, so its branch holds the whole result. */
+  #commitPendingWork(task, detail) {
+    if (!task.workspace?.dir || task.workspace.status === 'released' || !fs.existsSync(task.workspace.dir)) return
+    const dirty = execFileSync('git', ['status', '--porcelain'], {
+      cwd: task.workspace.dir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    })
+    if (dirty.trim() !== '') {
+      this.checkpointTask(task.taskId, { message: this.#autoCheckpointMessage(task, detail) })
+    }
+  }
+
+  /** Tasks of the same goal that `task` depends on directly. */
+  #dependenciesOf(task) {
+    const names = new Set(task.dependencies ?? [])
+    return this.store.state.tasks.filter((t) => t.goalId === task.goalId && t.taskId !== task.taskId && names.has(t.name))
+  }
+
+  /** Every task `task` builds on, directly or through another task. */
+  #ancestorIds(task) {
+    const ids = new Set()
+    const queue = this.#dependenciesOf(task)
+    while (queue.length > 0) {
+      const next = queue.pop()
+      if (ids.has(next.taskId)) continue
+      ids.add(next.taskId)
+      queue.push(...this.#dependenciesOf(next))
+    }
+    return ids
+  }
+
+  /**
+   * Commits holding the verified work of the tasks this one depends on. A dependency that ran in the
+   * project directory has none. An operator who discarded a dependency's worktree rejected that work,
+   * so the dependent task stops instead of running without it.
+   * @param {object} task
+   * @returns {Array<{ name: string, sha: string }>}
+   */
+  #dependencyCommits(task) {
+    const commits = []
+    for (const dep of this.#dependenciesOf(task)) {
+      if (this.#taskMode(dep) !== 'worktree' || !dep.workspace?.branch) continue
+      this.#commitPendingWork(dep, 'checkpoint for dependent tasks')
+      const released = dep.workspace.status === 'released'
+      const ref = !released
+        ? dep.workspace.branch
+        : dep.merge?.status === 'merged'
+          ? dep.merge.sha
+          : this.shouldRetainWorktree(dep) ? null : dep.checkpoints?.at(-1)?.sha
+      const sha = ref ? resolveGitHead(this.#projectDirOf(dep), ref) : null
+      if (!sha) {
+        throw new WorkspaceError({
+          code: WORKSPACE_ERROR_CODES.DEPENDENCY_UNAVAILABLE,
+          message: `the work of prerequisite "${dep.name}" is no longer available: its worktree was removed without a merge`,
+          detail: { taskId: task.taskId, dependency: dep.taskId },
+        })
+      }
+      commits.push({ name: dep.name, sha })
+    }
+    return commits
+  }
+
   /**
    * Merge a retained task worktree branch into targetBranch (--no-ff).
    * Fail-closed on conflict: aborts merge, records `task.merge`, transitions to `merge_conflict` if allowed, emits `axio.task.merge.conflict`.
@@ -450,17 +515,7 @@ export class BridgeEngine {
         detail: { taskId, workspace: task.workspace ?? null },
       })
     }
-    if (task.workspace.dir && task.workspace.status !== 'released' && fs.existsSync(task.workspace.dir)) {
-      const dirty = execFileSync('git', ['status', '--porcelain'], {
-        cwd: task.workspace.dir,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-      })
-      if (dirty.trim() !== '') {
-        this.checkpointTask(taskId, { message: this.#autoCheckpointMessage(task, 'checkpoint before merge') })
-      }
-    }
+    this.#commitPendingWork(task, 'checkpoint before merge')
     const resolvedTarget = targetBranch ?? (task.workspace.baseRef && task.workspace.baseRef !== 'HEAD' ? task.workspace.baseRef : this.#defaultTargetBranch(task))
     const res = mergeWorktree({
       repoDir: this.#projectDirOf(task),
@@ -640,7 +695,25 @@ export class BridgeEngine {
     if (task.workspace?.dir && task.workspace.status !== 'released' && fs.existsSync(task.workspace.dir)) {
       return task.workspace.dir
     }
+    const dependencies = this.#dependencyCommits(task)
     const alloc = this.allocator.allocate({ taskId: task.taskId })
+    try {
+      for (const dep of dependencies) {
+        const merged = mergeIntoWorktree({ worktreePath: alloc.dir, sha: dep.sha })
+        if (merged.ok === false) {
+          throw new WorkspaceError({
+            code: WORKSPACE_ERROR_CODES.DEPENDENCY_CONFLICT,
+            message: `the work of prerequisite "${dep.name}" conflicts with the project or another prerequisite in ${merged.conflicts.join(', ')}`,
+            detail: { taskId: task.taskId, dependency: dep.name, conflicts: merged.conflicts },
+          })
+        }
+        // The diff of this task starts after the work it builds on.
+        alloc.baseSha = merged.sha
+      }
+    } catch (error) {
+      this.allocator.release(alloc)
+      throw error
+    }
     task.workspace = {
       mode: alloc.mode,
       dir: alloc.dir,
@@ -656,7 +729,7 @@ export class BridgeEngine {
     this.ev('axio.task.workspace.allocated', {
       goalId: task.goalId,
       taskId: task.taskId,
-      payload: { dir: alloc.dir, branch: alloc.branch, baseRef: alloc.baseRef, baseSha: alloc.baseSha ?? null, repoDir: alloc.repoDir, mode: alloc.mode },
+      payload: { dir: alloc.dir, branch: alloc.branch, baseRef: alloc.baseRef, baseSha: alloc.baseSha ?? null, repoDir: alloc.repoDir, mode: alloc.mode, ...(dependencies.length > 0 ? { dependencies } : {}) },
     })
     this.store.upsertTask(task)
     return alloc.dir
@@ -1302,8 +1375,10 @@ export class BridgeEngine {
    */
   #gateSiblingConflict(task) {
     if (task.gate?.status === 'resolved') return false
+    // Work this task builds on is already in its worktree: changing it further is no conflict.
+    const ancestors = this.#ancestorIds(task)
     const siblings = (this.store.state.tasks ?? []).filter((t) =>
-      t.goalId === task.goalId && t.taskId !== task.taskId)
+      t.goalId === task.goalId && t.taskId !== task.taskId && !ancestors.has(t.taskId))
     const siblingIds = new Set(siblings.map((t) => t.taskId))
     const ackedSiblingWrites = this.store.eventsSince(0, Number.MAX_SAFE_INTEGER)
       .filter((e) => e.type === 'axio.task.side_effect.acked' && siblingIds.has(e.taskId) && e.payload?.path)
@@ -2341,6 +2416,11 @@ export class BridgeEngine {
         }
       }
       if (!this.shouldRetainWorktree(task)) {
+        if (this.store.state.tasks.some((t) => t.goalId === task.goalId && t.dependencies?.includes(task.name))) {
+          try { this.#commitPendingWork(task, 'checkpoint for dependent tasks') } catch (error) {
+            this.log(`checkpoint for dependents of ${task.taskId} failed: ${String(error?.message ?? error)}`)
+          }
+        }
         this.releaseTaskWorkspace(task, 'verified')
       }
       this.setTask(task, 'done', 'verify plan PASS (node) + reviewer APPROVED (independent disk evidence)')

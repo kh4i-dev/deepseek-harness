@@ -45,7 +45,7 @@ node scripts/start-axioren.mjs
 4. 在 **Swarm Config** 中配置 leader 模型、worker pool、worktree 模式和目标 CLI；在 **Settings** 中设置外观、语言和模型；点击底部状态栏查看 provider 状态。
 
 说明：
-- worktree 按任务隔离。依赖任务会在其依赖项验证通过后启动，但依赖任务的 worktree 修改不会自动合并到当前任务的 worktree；请按顺序合并，或让依赖任务只写独立文件。
+- worktree 按任务隔离。依赖任务会在其依赖项验证通过后启动，其 worktree 已包含这些依赖项的成果。在你点击 **Merge** 之前，项目不会有任何改动。如果依赖项之间或与项目发生冲突，该任务会被阻止并列出冲突文件。
 - UI 以桌面端为主。手机宽度下页面不会横向溢出，但模型选择器会隐藏，设置入口位于折叠侧栏中。
 
 ## 配置

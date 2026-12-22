@@ -37,7 +37,8 @@ export class GeminiCliAdapter extends CliAgentAdapter {
    * @returns {string[]}
    */
   buildArgs({ prompt, model = null }) {
-    return ['-p', prompt, '--output-format', 'stream-json', ...(model ? ['--model', model] : [])]
+    // The default mode asks before each edit, which a headless run cannot answer.
+    return ['-p', prompt, '--output-format', 'stream-json', '--approval-mode', 'auto_edit', ...(model ? ['--model', model] : [])]
   }
 
   /**

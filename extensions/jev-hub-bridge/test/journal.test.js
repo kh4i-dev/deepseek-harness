@@ -70,3 +70,31 @@ test('real crashes before append, after fsync and during checkpoint preserve his
     recovered.append('last');assert.deepEqual(readEventsFile(s.eventsPath).map(e=>e.seq),phase==='before'?[1,2]:[1,2,3])
   }
 })
+
+test('a long history is not read again for each append', () => {
+  const s = new BridgeStore(fresh()); s.load(); s.append('first')
+  const real = fs.readFileSync
+  let reads = 0
+  fs.readFileSync = (file, ...rest) => { if (file === s.eventsPath) reads++; return real(file, ...rest) }
+  try {
+    for (let i = 0; i < 20; i++) { s.append('more', { payload: { text: 'tiếng Việt' } }); s.eventsSince(i) }
+  } finally { fs.readFileSync = real }
+  assert.equal(reads, 0)
+  assert.deepEqual(s.eventsSince(0), readEventsFile(s.eventsPath))
+  assert.deepEqual(s.eventsSince(19, 1).map((e) => e.seq), [20])
+  s.eventsSince(20)[0].payload.text = 'changed by a caller'
+  assert.equal(s.eventsSince(20)[0].payload.text, 'tiếng Việt')
+})
+
+test('a journal changed by someone else is read and validated again', () => {
+  const s = new BridgeStore(fresh()); s.load(); s.append('first'); s.append('second')
+  fs.appendFileSync(s.eventsPath, JSON.stringify({ seq: 3, at: null, type: 'foreign', payload: {} }) + '\n')
+  assert.deepEqual(s.eventsSince(0).map((e) => e.type), ['first', 'second', 'foreign'])
+  assert.throws(() => s.append('third'), /stale/)
+
+  const b = new BridgeStore(fresh()); b.load(); b.append('first'); b.append('second')
+  fs.writeFileSync(b.eventsPath, fs.readFileSync(b.eventsPath, 'utf8').replace('"seq":1', '"seq"x1'))
+  fs.utimesSync(b.eventsPath, new Date(), new Date(Date.now() + 1000)) // the clock may not have moved since the append
+  assert.throws(() => b.eventsSince(0), (e) => e.code === 'event-log-invalid')
+  assert.throws(() => b.append('third'), (e) => e.code === 'event-log-invalid')
+})

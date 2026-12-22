@@ -58,7 +58,45 @@ export class AntigravityAdapter extends CliAgentAdapter {
    * @returns {string[]}
    */
   buildArgs({ prompt }) {
-    return ['run', '--prompt', prompt]
+    // Headless runs edit workspace files by default; anything riskier follows the user's own agy settings.
+    return ['-p', prompt, '--output-format', 'stream-json']
+  }
+
+  /** One step of a `stream-json` run: response text, or a tool call with its result. */
+  #parseStep(obj) {
+    const step = obj.step_update ?? {}
+    if (step.step_type === 'agent_response' && typeof step.text_delta === 'string' && step.text_delta !== '') {
+      return { type: 'message', role: 'assistant', text: step.text_delta, raw: obj }
+    }
+    if (step.step_type !== 'tool') return null
+    const info = step.tool_info ?? {}
+    const started = step.state !== 'DONE'
+    return {
+      type: 'tool',
+      name: String(info.name ?? step.tool_name ?? 'tool'),
+      callId: step.step_index === undefined ? null : String(step.step_index),
+      status: started ? 'started' : info.error ? 'error' : 'completed',
+      input: info.parameters ?? null,
+      output: started ? undefined : info.output ?? info.error?.message ?? null,
+      raw: obj,
+    }
+  }
+
+  /** The last event of a `stream-json` run. Its usage covers the whole run, so step usage is not counted. */
+  #parseResult(obj) {
+    const result = obj.result ?? {}
+    const usage = result.usage ?? {}
+    const events = [buildUsageEvent({
+      inputTokens: usage.input_tokens,
+      outputTokens: usage.output_tokens,
+      totalTokens: usage.total_tokens,
+      cacheReadTokens: usage.cache_read_tokens,
+      raw: obj,
+    })]
+    events.push(result.status === 'SUCCESS'
+      ? { type: 'done', reason: 'completed', raw: obj }
+      : { type: 'error', message: String(result.error ?? `Antigravity run ended with status ${result.status}`), code: 'ANTIGRAVITY_ERROR', raw: obj })
+    return events
   }
 
   /**
@@ -73,6 +111,10 @@ export class AntigravityAdapter extends CliAgentAdapter {
       if (!trimmed) return null
       return { type: 'message', role: 'assistant', text: trimmed }
     }
+
+    if (obj.event === 'init') return null
+    if (obj.event === 'step_update') return this.#parseStep(obj)
+    if (obj.event === 'result') return this.#parseResult(obj)
 
     if (obj.type === 'error' || obj.type === 'failed') {
       return {

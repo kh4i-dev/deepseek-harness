@@ -20,3 +20,4 @@
 - Phiên DSH chỉ chạy Swarm không có `turn/start` nên shell coi là blank: ẩn khỏi sidebar, "New Session" trả lại đúng phiên đó. Mở lại qua Orchestrate → Recent missions (`session-list-blank.host.spec.ts` chốt hành vi này).
 - `scripts/start-axioren.mjs` generates `<bridge home>/dsh-worker.patch.yml` for `dsh-agent-loop` only when `resolveNimKey` finds a NIM key; without a key `AXIO_PATCH_FILE` is empty and the adapter probes OFFLINE. The worker uses its own `dsh-worker` home; per-task models use temporary `dsh-worker-run-*.patch.yml` files deleted on worker exit, bounded by `AXIO_DSH_TIMEOUT_MS`.
 - Task bị Stop phải giữ status `blocked` (UI hiện "Stopped" qua `displayStatus`): đổi sang `cancelled` thì engine xoá worktree và mất file dở.
+- NIM trả 429 thì `axio-dispatcher` tự chuyển sang `nemotron-3.5-lightning`, model này hay bỏ dòng `import` (6/6 lần, 22/12): task trượt verify kiểu đó thì xem `axio.dispatcher.run.payload.model` trước khi nghi engine.
