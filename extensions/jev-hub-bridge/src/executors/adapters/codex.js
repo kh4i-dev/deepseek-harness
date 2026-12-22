@@ -33,6 +33,7 @@ export class CodexAdapter extends CliAgentAdapter {
       label: 'Codex CLI',
       binary: options.binary ?? 'codex',
       supportsModel: true,
+      credentialEnv: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
       command: options.command ?? null,
       baseArgs: options.baseArgs ?? [],
       env: options.env ?? {},

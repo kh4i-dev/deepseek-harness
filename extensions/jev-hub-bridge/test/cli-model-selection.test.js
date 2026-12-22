@@ -36,7 +36,7 @@ test('each CLI receives its model flag only when a model is chosen', () => {
   const cases = [
     [ClaudeCodeAdapter, ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits'], ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--model', model]],
     [CodexAdapter, ['exec', '--json', '--sandbox', 'workspace-write', prompt], ['exec', '--json', '--sandbox', 'workspace-write', '--model', model, prompt]],
-    [OpenCodeAdapter, ['run', '--format', 'json', prompt], ['run', '--format', 'json', '--model', model, prompt]],
+    [OpenCodeAdapter, ['run', '--standalone', '--format', 'json', prompt], ['run', '--standalone', '--format', 'json', '--model', model, prompt]],
     [GeminiCliAdapter, ['-p', prompt, '--output-format', 'stream-json', '--approval-mode', 'auto_edit'], ['-p', prompt, '--output-format', 'stream-json', '--approval-mode', 'auto_edit', '--model', model]],
   ]
   for (const [Adapter, plain, withModel] of cases) {

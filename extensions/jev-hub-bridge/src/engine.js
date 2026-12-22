@@ -2930,7 +2930,7 @@ function sameDirectory(a, b) {
 }
 
 /** Without this a CLI worker that misses a tool or a sibling's file searches the whole machine for it. */
-const CLI_WORKER_SCOPE = 'Work only inside the current directory. Finished work of earlier tasks is already here. If a tool or file named above is missing, continue without it; do not look for it elsewhere on this machine.'
+const CLI_WORKER_SCOPE = 'Work only inside the current directory. Finished work of earlier tasks is already here. If a tool or file named above is missing, continue without it; do not look for it elsewhere on this machine. Without a shell, do not try to run the checks: they run after you finish, and you get any failure back. If AGENTS.md exists here, read it first and follow it.'
 
 /** Prompt of a CLI worker; a repair attempt also gets what the last one failed on. */
 function externalWorkerPrompt(task) {

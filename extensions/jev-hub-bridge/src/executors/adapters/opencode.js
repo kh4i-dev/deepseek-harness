@@ -9,6 +9,26 @@ import {
 export const DEFAULT_OPENCODE_MODEL = 'opencode/deepseek-v4.1-flash-free'
 
 /**
+ * Keep a worker inside its directory. OpenCode allows everything by default, MCP servers that drive the
+ * user's browser included. A policy holds whatever the prompt or a saved approval says.
+ * The shell stays off because any script it starts reads and writes with the user's full rights.
+ * @param {{ shell: boolean }} options
+ * @returns {object} OpenCode configuration merged over the user's own.
+ */
+export function openCodeWorkerConfig({ shell }) {
+  const tools = ['read', 'edit', 'glob', 'grep', ...(shell ? ['shell'] : [])]
+  const rule = (action, resource, effect) => ({ action, resource, effect })
+  return {
+    policies: [
+      rule('mcp.use', '*', 'deny'),
+      rule('tool.use', '*', 'deny'),
+      ...tools.map((tool) => rule('tool.use', `${tool}:*`, 'allow')),
+      rule('tool.use', 'external_directory:*', 'deny'),
+    ],
+  }
+}
+
+/**
  * BYOA CLI adapter for OpenCode (`opencode run --format json`).
  */
 export class OpenCodeAdapter extends CliAgentAdapter {
@@ -25,7 +45,13 @@ export class OpenCodeAdapter extends CliAgentAdapter {
       defaultModel: options.defaultModel ?? process.env.AXIO_OPENCODE_MODEL ?? DEFAULT_OPENCODE_MODEL,
       command: options.command ?? null,
       baseArgs: options.baseArgs ?? [],
-      env: options.env ?? {},
+      env: {
+        // A project's opencode.json outranks the policies below, and the worker could write one itself.
+        OPENCODE_DISABLE_PROJECT_CONFIG: '1',
+        OPENCODE_CONFIG_CONTENT: JSON.stringify(openCodeWorkerConfig({ shell: options.shell ?? process.env.AXIO_OPENCODE_SHELL === '1' })),
+        ...options.env,
+      },
+      credentialEnv: ['OPENCODE_API_KEY'],
       detectTimeoutMs: options.detectTimeoutMs,
       cancelGraceMs: options.cancelGraceMs,
       budgetCapability: {
@@ -42,7 +68,8 @@ export class OpenCodeAdapter extends CliAgentAdapter {
    * @returns {string[]}
    */
   buildArgs({ prompt, model = null }) {
-    return ['run', '--format', 'json', ...(model ? ['--model', model] : []), prompt]
+    // The shared background service would ignore this run's environment and policies.
+    return ['run', '--standalone', '--format', 'json', ...(model ? ['--model', model] : []), prompt]
   }
 
   /**

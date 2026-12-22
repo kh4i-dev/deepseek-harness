@@ -41,6 +41,7 @@ export class ClaudeCodeAdapter extends CliAgentAdapter {
       label: 'Claude Code CLI',
       binary: options.binary ?? 'claude',
       supportsModel: true,
+      credentialEnv: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'],
       knownModels: ['opus', 'sonnet', 'haiku'],
       command: options.command ?? null,
       baseArgs: options.baseArgs ?? [],

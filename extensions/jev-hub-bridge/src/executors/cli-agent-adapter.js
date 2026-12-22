@@ -1,3 +1,4 @@
+import { cliWorkerEnv } from './cli-env.js'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -23,11 +24,6 @@ const FILE_WRITE_TOOLS = new Set([
   'create_file',
   'replace',
 ])
-
-/** AXIO_* settings point at the bridge home, token and keys; a CLI worker has no use for them. */
-function withoutBridgeEnv(env) {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !name.toUpperCase().startsWith('AXIO_')))
-}
 
 /**
  * Append text to a bounded tail string without unbounded memory growth.
@@ -319,6 +315,7 @@ export class CliAgentAdapter {
    * @param {number} [options.cancelGraceMs] - Grace period before hard-kill escalation on cancel.
    * @param {boolean} [options.supportsModel] - Whether `buildArgs` can pass a per-run model to this CLI.
    * @param {string[]} [options.knownModels] - Fixed model suggestions for CLIs without a listing command.
+   * @param {string[]} [options.credentialEnv] - Secret variables this CLI signs in with; all others are withheld.
    * @param {string | null} [options.defaultModel] - Model for tasks that name none.
    * @param {string[]} [options.listModelsArgs] - Arguments that make the CLI print one model id per line.
    */
@@ -336,6 +333,7 @@ export class CliAgentAdapter {
     knownModels = [],
     listModelsArgs = null,
     defaultModel = null,
+    credentialEnv = [],
   } = {}) {
     if (typeof id !== 'string' || id.trim().length === 0) {
       throw new TypeError('CliAgentAdapter requires a non-empty string id')
@@ -343,6 +341,7 @@ export class CliAgentAdapter {
     this.id = id
     this.label = typeof label === 'string' && label.length > 0 ? label : id
     this.supportsModel = supportsModel === true
+    this.credentialEnv = Object.freeze([...credentialEnv])
     // Model for a task that names none; null leaves the choice to the CLI's own settings.
     this.defaultModel = this.supportsModel && typeof defaultModel === 'string' && defaultModel.trim() !== '' ? defaultModel.trim() : null
     this.knownModels = Object.freeze([...knownModels])
@@ -547,7 +546,7 @@ export class CliAgentAdapter {
 
     const cliArgs = this.buildArgs({ prompt, budget, cwd, model })
     const { executable, args } = this.resolveLaunch(cliArgs)
-    const mergedEnv = { ...withoutBridgeEnv(process.env), ...this.env, ...(env && typeof env === 'object' ? env : {}) }
+    const mergedEnv = { ...cliWorkerEnv(process.env, this.credentialEnv), ...this.env, ...(env && typeof env === 'object' ? env : {}) }
     delete mergedEnv.ELECTRON_RUN_AS_NODE
 
     const events = []

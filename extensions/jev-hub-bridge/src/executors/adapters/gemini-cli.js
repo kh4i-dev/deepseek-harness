@@ -18,6 +18,7 @@ export class GeminiCliAdapter extends CliAgentAdapter {
       label: 'Gemini CLI',
       binary: options.binary ?? 'gemini',
       supportsModel: true,
+      credentialEnv: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
       command: options.command ?? null,
       baseArgs: options.baseArgs ?? [],
       env: options.env ?? {},

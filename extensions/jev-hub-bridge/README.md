@@ -44,9 +44,11 @@ The default reviewer is `deterministic-diff-v1`. Setting `AXIO_REVIEWER_MODE=det
 
 Full access is native authority with `sandboxed: false`. A trusted caller must configure absolute executable path/SHA-256, `authorizeFullAccess`, absolute `grantHome` and an audit callback, or toggle it explicitly through the audited `sandbox.toggleFullAccess` command and unified permission dock (`src/permission-dock.js`). Grants contain an id, owner, expiry and `commandSha256` matching the resolved command/executable/cwd/environment; they are durably consumed before launch and cannot be reused. Model arguments cannot grant authority. Only permitted configured environment variables are passed, without inheriting the whole parent environment. Receipts expose `accessMode`, `sandboxed` and unobserved effects.
 
-BYOA CLI adapters (`claude-code`, `codex`, `opencode`, `gemini-cli`) probe local binaries through Apps Center (`adapter-registry.js`) and never launch through `cmd.exe`: a batch shim that cannot be resolved to its program is refused with `BYOA_UNSAFE_SHIM`. Each run may edit files in its worktree without asking: Claude Code gets `--permission-mode acceptEdits`, Codex `--sandbox workspace-write`, Gemini CLI `--approval-mode auto_edit`; OpenCode and Antigravity follow their own settings. Other permissions stay as the user configured them in that CLI. The MCP/ACP/browser/GUI/remote dispatcher adapters still return `NOT_IMPLEMENTED`.
+BYOA CLI adapters (`claude-code`, `codex`, `opencode`, `gemini-cli`) probe local binaries through Apps Center (`adapter-registry.js`) and never launch through `cmd.exe`: a batch shim that cannot be resolved to its program is refused with `BYOA_UNSAFE_SHIM`. Each run may edit files in its worktree without asking: Claude Code gets `--permission-mode acceptEdits`, Codex `--sandbox workspace-write`, Gemini CLI `--approval-mode auto_edit`; Antigravity follows its own settings. Other permissions stay as the user configured them in that CLI. The MCP/ACP/browser/GUI/remote dispatcher adapters still return `NOT_IMPLEMENTED`.
 
-In the web UI, Swarm sends tasks to OpenCode unless you pick another target CLI, and to the native worker when OpenCode is not available. NIM plans the goal first; if it is missing or fails, the target CLI plans it in an empty directory outside the project. CLI workers do not receive `AXIO_*` environment variables. API callers that name no `preferredAgent` keep the routing above.
+An OpenCode worker can only read, search and edit files in its own directory. Shell, MCP servers, web access and automations are denied, and the project's own OpenCode configuration is not loaded because it could lift those limits. The verify plan still runs after the worker finishes. `AXIO_OPENCODE_SHELL=1` turns the shell on; its commands then run with your full file access, so use it only for goals and repositories you trust. The limits of the other CLIs are their own. No CLI worker receives `AXIO_*` variables or variables that look like secrets, except the key it signs in with.
+
+In the web UI, Swarm sends tasks to OpenCode unless you pick another target CLI, and to the native worker when OpenCode is not available. NIM plans the goal first; if it is missing or fails, the target CLI plans it in an empty directory outside the project. API callers that name no `preferredAgent` keep the routing above.
 
 ## Configuration and transport
 
@@ -67,6 +69,8 @@ In the web UI, Swarm sends tasks to OpenCode unless you pick another target CLI,
 | `AXIO_MAX_WORKERS` | Positive worker cap, default 2 |
 | `AXIO_BYOA_TIMEOUT_MS` | Wall-clock limit (ms) of one BYOA CLI run, default 1800000 (30 minutes) |
 | `AXIO_OPENCODE_MODEL` | Model for OpenCode tasks that name none, default `opencode/deepseek-v4.1-flash-free`; empty leaves the choice to OpenCode's own settings |
+| `AXIO_OPENCODE_SHELL` | Set to `1` to give OpenCode workers a shell, which can reach files outside the worktree; off by default |
+| `AXIO_BYOA_ENV_ALLOW` | Comma-separated names of secret-looking variables that CLI workers may receive; `AXIO_*` names are never passed |
 | `AXIO_DSH_TIMEOUT_MS` | Wall-clock limit (ms) of one `dsh-agent-loop` worker run, default equals `AXIO_BYOA_TIMEOUT_MS`; timeout kills the process tree and records the timeout reason |
 | `AXIO_POLICY_MODE`, `AXIO_POLICY_EXTRA_ROOTS` | Declared-write checks, not arbitrary CLI containment |
 | `AXIO_BRIDGE_TOKEN` | Command-token override; never print it in logs |

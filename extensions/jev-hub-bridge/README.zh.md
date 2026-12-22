@@ -44,9 +44,11 @@
 
 完整访问是原生权限，`sandboxed: false`。可信调用方必须配置可执行文件绝对路径/SHA-256、`authorizeFullAccess`、绝对 `grantHome` 和审计回调，或通过带审计事件的 `sandbox.toggleFullAccess` 命令与统一权限面板（`src/permission-dock.js`）显式切换。授权包含 id、owner、expiry 和匹配已解析 command/executable/cwd/environment 的 `commandSha256`；启动前持久化消耗授权，不能重用。模型参数不能授予权限。仅传递允许的已配置环境变量，不继承完整父进程环境。Receipt 显示 `accessMode`、`sandboxed` 和未观察的副作用。
 
-BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通过 Apps Center（`adapter-registry.js`）探测本地二进制，且从不通过 `cmd.exe` 启动：无法解析到实际程序的批处理 shim 会以 `BYOA_UNSAFE_SHIM` 拒绝。每次运行都可在其 worktree 中直接编辑文件而无需确认：Claude Code 使用 `--permission-mode acceptEdits`，Codex 使用 `--sandbox workspace-write`，Gemini CLI 使用 `--approval-mode auto_edit`；OpenCode 与 Antigravity 遵循各自的设置。其他权限保持用户在该 CLI 中的配置。MCP/ACP/browser/GUI/remote dispatcher adapters 仍返回 `NOT_IMPLEMENTED`。
+BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通过 Apps Center（`adapter-registry.js`）探测本地二进制，且从不通过 `cmd.exe` 启动：无法解析到实际程序的批处理 shim 会以 `BYOA_UNSAFE_SHIM` 拒绝。每次运行都可在其 worktree 中直接编辑文件而无需确认：Claude Code 使用 `--permission-mode acceptEdits`，Codex 使用 `--sandbox workspace-write`，Gemini CLI 使用 `--approval-mode auto_edit`；Antigravity 遵循自身的设置。其他权限保持用户在该 CLI 中的配置。MCP/ACP/browser/GUI/remote dispatcher adapters 仍返回 `NOT_IMPLEMENTED`。
 
-在 Web UI 中，Swarm 默认把任务交给 OpenCode，除非你选择其他目标 CLI；OpenCode 不可用时使用原生 worker。目标先由 NIM 规划；NIM 缺失或失败时，由目标 CLI 在项目之外的空目录中规划。CLI worker 不会收到 `AXIO_*` 环境变量。未指定 `preferredAgent` 的 API 调用仍按上文路由。
+OpenCode worker 只能在自己的目录中读取、搜索和编辑文件。shell、MCP 服务器、网络访问和自动化均被禁止；项目自带的 OpenCode 配置也不会加载，因为它可以解除这些限制。worker 结束后仍会运行 verify plan。`AXIO_OPENCODE_SHELL=1` 会开启 shell；其中的命令拥有你的全部文件访问权限，因此只应用于你信任的目标和仓库。其他 CLI 的限制由它们自己决定。CLI worker 不会收到 `AXIO_*` 变量或疑似密钥的变量，但用于自身登录的密钥除外。
+
+在 Web UI 中，Swarm 默认把任务交给 OpenCode，除非你选择其他目标 CLI；OpenCode 不可用时使用原生 worker。目标先由 NIM 规划；NIM 缺失或失败时，由目标 CLI 在项目之外的空目录中规划。未指定 `preferredAgent` 的 API 调用仍按上文路由。
 
 ## 配置与传输
 
@@ -67,6 +69,8 @@ BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通�
 | `AXIO_MAX_WORKERS` | 正整数 worker 上限，默认 2 |
 | `AXIO_BYOA_TIMEOUT_MS` | 单次 BYOA CLI 运行的时长上限（ms），默认 1800000（30 分钟） |
 | `AXIO_OPENCODE_MODEL` | 未指定模型的 OpenCode 任务所用模型，默认 `opencode/deepseek-v4.1-flash-free`；设为空则由 OpenCode 自身设置决定 |
+| `AXIO_OPENCODE_SHELL` | 设为 `1` 时为 OpenCode worker 开启 shell，它可以访问 worktree 之外的文件；默认关闭 |
+| `AXIO_BYOA_ENV_ALLOW` | 允许传给 CLI worker 的疑似密钥变量名，以逗号分隔；`AXIO_*` 变量始终不会传递 |
 | `AXIO_DSH_TIMEOUT_MS` | 单次 `dsh-agent-loop` worker 运行的时长上限（ms），默认等于 `AXIO_BYOA_TIMEOUT_MS`；超时会终止进程树并记录超时原因 |
 | `AXIO_POLICY_MODE`, `AXIO_POLICY_EXTRA_ROOTS` | 已声明写入检查，不是任意 CLI 隔离 |
 | `AXIO_BRIDGE_TOKEN` | 命令 token 覆盖值；不得打印到日志 |
