@@ -2660,11 +2660,19 @@ function useProjects() {
 		catalogSnapshot: catalogStore.getSnapshot
 	};
 }
+function subscribeModelsCatalog(listener) {
+	return catalogStore.subscribe(listener);
+}
 function readModelsCatalogSnapshot() {
 	return catalogStore.getSnapshot();
 }
 //#endregion
 //#region src/client/state/plan-assignment.ts
+/** Worker for tasks the user has not assigned: OpenCode, or the native worker where OpenCode cannot run. */
+function defaultTargetApp(agents) {
+	const entry = agents.find((a) => a.id === "opencode");
+	return entry && (entry.available || entry.state === "UNKNOWN") ? "opencode" : "native";
+}
 /** Mirrors `isValidCliModel` in src/executors/cli-model.js, which enforces it at goal admission. */
 const CLI_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/@#+~[\]-]{0,199}$/;
 function isValidModelId(model) {
@@ -2730,18 +2738,22 @@ let initialPrefs = {
 	leaderModel: null,
 	workerPool: [],
 	workspaceMode: "auto",
-	targetApp: "native"
+	targetApp: "opencode"
 };
+/** Whether the user picked the target CLI; until then it follows `defaultTargetApp`. */
+let targetAppChosen = false;
 try {
 	if (typeof localStorage !== "undefined") {
-		const raw = localStorage.getItem("axio.pool.v4");
+		const saved = localStorage.getItem("axio.pool.v5");
+		const raw = saved ?? localStorage.getItem("axio.pool.v4");
 		if (raw) {
 			const parsed = JSON.parse(raw);
+			targetAppChosen = typeof parsed.targetApp === "string" && parsed.targetApp.trim() !== "" && (saved !== null || parsed.targetApp !== "native");
 			initialPrefs = {
 				leaderModel: typeof parsed.leaderModel === "string" ? parsed.leaderModel : null,
 				workerPool: Array.isArray(parsed.workerPool) ? parsed.workerPool : [],
 				workspaceMode: parsed.workspaceMode === "worktree" || parsed.workspaceMode === "shared" ? parsed.workspaceMode : "auto",
-				targetApp: typeof parsed.targetApp === "string" && parsed.targetApp.trim() ? parsed.targetApp : "native"
+				targetApp: targetAppChosen && parsed.targetApp ? parsed.targetApp : "opencode"
 			};
 		}
 	}
@@ -2779,15 +2791,23 @@ const sessionModeStore = (0, _deepseek_ai_dsh_client_store.createSnapshotStore)(
 	requestedRightSubTab: null,
 	...initialPrefs
 });
+subscribeModelsCatalog(() => {
+	const catalog = readModelsCatalogSnapshot();
+	if (targetAppChosen || !catalog.loaded) return;
+	const targetApp = defaultTargetApp(catalog.byoaAgents);
+	if (sessionModeStore.getSnapshot().targetApp !== targetApp) sessionModeStore.update((d) => {
+		d.targetApp = targetApp;
+	});
+});
 function persistPrefs() {
 	try {
 		if (typeof localStorage === "undefined") return;
 		const s = sessionModeStore.getSnapshot();
-		localStorage.setItem("axio.pool.v4", JSON.stringify({
+		localStorage.setItem("axio.pool.v5", JSON.stringify({
 			leaderModel: s.leaderModel,
 			workerPool: s.workerPool,
 			workspaceMode: s.workspaceMode,
-			targetApp: s.targetApp
+			targetApp: targetAppChosen ? s.targetApp : null
 		}));
 	} catch {}
 }
@@ -2857,6 +2877,7 @@ function recordSessionCwd(sessionId, cwd) {
 	});
 }
 function setOrchestratePrefs(patch) {
+	if (patch.targetApp !== void 0) targetAppChosen = true;
 	sessionModeStore.update((d) => Object.assign(d, patch));
 	persistPrefs();
 }
@@ -3440,7 +3461,7 @@ function PlanPartAssignment({ part, listId, targetApp, catalog, disabled, onAssi
 		list: listId,
 		"aria-label": `Model for ${label}`,
 		"aria-invalid": invalid,
-		placeholder: "Default model",
+		placeholder: entry?.defaultModel ?? "Default model",
 		title: hint,
 		disabled: disabled || !modelSupported,
 		value: model ?? "",
@@ -3506,6 +3527,7 @@ function OrchestrateToolbarControls({ sessionId, useSessions, useInput }) {
 					text: draft.trim(),
 					cwd: sessionCwd,
 					plannerModel: effectiveLeader,
+					plannerFallback: state.targetApp === "native" ? null : `byoa:${state.targetApp}`,
 					models: pool,
 					maxParts: Math.max(4, pool.length + 1)
 				})
@@ -3626,7 +3648,7 @@ function OrchestrateToolbarControls({ sessionId, useSessions, useInput }) {
 		"data-active": cfgOpen ? "true" : void 0,
 		title: "Configure Swarm Leader, Worker Pool, Worktree Mode, CLI Engine, and Plan Preview",
 		onClick: () => setCfgOpen((v) => !v)
-	}, /* @__PURE__ */ react.default.createElement(PoolIcon, { size: 12 }), /* @__PURE__ */ react.default.createElement("span", { className: "ax-swarm-cfg-label" }, `${leaderLabel} · ${poolLabel}`), /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption" }, "▾")), /* @__PURE__ */ react.default.createElement(PortalPopover, {
+	}, /* @__PURE__ */ react.default.createElement(PoolIcon, { size: 12 }), /* @__PURE__ */ react.default.createElement("span", { className: "ax-swarm-cfg-label" }, `${state.targetApp === "native" ? leaderLabel : EX_SHORT_NAME[state.targetApp] ?? state.targetApp} · ${poolLabel}`), /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption" }, "▾")), /* @__PURE__ */ react.default.createElement(PortalPopover, {
 		open: cfgOpen,
 		anchorRef: cfgAnchorRef,
 		onClose: () => setCfgOpen(false),
@@ -19839,6 +19861,7 @@ function OrcaWorkspaceIde({ openProjectChat, openRightTab }) {
 					text: draft.trim(),
 					cwd: activeWorkspace?.path ?? null,
 					plannerModel: effectiveLeader,
+					plannerFallback: targetApp === "native" ? null : `byoa:${targetApp}`,
 					models: pool,
 					maxParts: Math.max(4, pool.length + 1)
 				})
@@ -19856,7 +19879,8 @@ function OrcaWorkspaceIde({ openProjectChat, openRightTab }) {
 		planning,
 		workerPool,
 		effectiveLeader,
-		activeWorkspace
+		activeWorkspace,
+		targetApp
 	]);
 	const handleDispatch = (0, react.useCallback)(async () => {
 		const text = draft.trim() || planned?.text || "";

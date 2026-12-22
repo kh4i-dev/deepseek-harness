@@ -46,6 +46,8 @@
 
 BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通过 Apps Center（`adapter-registry.js`）探测本地二进制，且从不通过 `cmd.exe` 启动：无法解析到实际程序的批处理 shim 会以 `BYOA_UNSAFE_SHIM` 拒绝。每次运行都可在其 worktree 中直接编辑文件而无需确认：Claude Code 使用 `--permission-mode acceptEdits`，Codex 使用 `--sandbox workspace-write`，Gemini CLI 使用 `--approval-mode auto_edit`；OpenCode 与 Antigravity 遵循各自的设置。其他权限保持用户在该 CLI 中的配置。MCP/ACP/browser/GUI/remote dispatcher adapters 仍返回 `NOT_IMPLEMENTED`。
 
+在 Web UI 中，Swarm 默认把任务交给 OpenCode，除非你选择其他目标 CLI；OpenCode 不可用时使用原生 worker。目标先由 NIM 规划；NIM 缺失或失败时，由目标 CLI 在项目之外的空目录中规划。CLI worker 不会收到 `AXIO_*` 环境变量。未指定 `preferredAgent` 的 API 调用仍按上文路由。
+
 ## 配置与传输
 
 | 变量 | 含义 |
@@ -64,6 +66,7 @@ BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通�
 | `AXIO_CLI_ENTRY`, `AXIO_PATCH_FILE` | 已构建 CLI 和 worker profile overlay；解析到 NIM 密钥时启动器写入 `<bridge home>/dsh-worker.patch.yml` 并把 `AXIO_PATCH_FILE` 指向它（无密钥时为空，因此 `dsh-agent-loop` 探测为 OFFLINE） |
 | `AXIO_MAX_WORKERS` | 正整数 worker 上限，默认 2 |
 | `AXIO_BYOA_TIMEOUT_MS` | 单次 BYOA CLI 运行的时长上限（ms），默认 1800000（30 分钟） |
+| `AXIO_OPENCODE_MODEL` | 未指定模型的 OpenCode 任务所用模型，默认 `opencode/deepseek-v4.1-flash-free`；设为空则由 OpenCode 自身设置决定 |
 | `AXIO_DSH_TIMEOUT_MS` | 单次 `dsh-agent-loop` worker 运行的时长上限（ms），默认等于 `AXIO_BYOA_TIMEOUT_MS`；超时会终止进程树并记录超时原因 |
 | `AXIO_POLICY_MODE`, `AXIO_POLICY_EXTRA_ROOTS` | 已声明写入检查，不是任意 CLI 隔离 |
 | `AXIO_BRIDGE_TOKEN` | 命令 token 覆盖值；不得打印到日志 |

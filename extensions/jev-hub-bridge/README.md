@@ -46,6 +46,8 @@ Full access is native authority with `sandboxed: false`. A trusted caller must c
 
 BYOA CLI adapters (`claude-code`, `codex`, `opencode`, `gemini-cli`) probe local binaries through Apps Center (`adapter-registry.js`) and never launch through `cmd.exe`: a batch shim that cannot be resolved to its program is refused with `BYOA_UNSAFE_SHIM`. Each run may edit files in its worktree without asking: Claude Code gets `--permission-mode acceptEdits`, Codex `--sandbox workspace-write`, Gemini CLI `--approval-mode auto_edit`; OpenCode and Antigravity follow their own settings. Other permissions stay as the user configured them in that CLI. The MCP/ACP/browser/GUI/remote dispatcher adapters still return `NOT_IMPLEMENTED`.
 
+In the web UI, Swarm sends tasks to OpenCode unless you pick another target CLI, and to the native worker when OpenCode is not available. NIM plans the goal first; if it is missing or fails, the target CLI plans it in an empty directory outside the project. CLI workers do not receive `AXIO_*` environment variables. API callers that name no `preferredAgent` keep the routing above.
+
 ## Configuration and transport
 
 | Variable | Meaning |
@@ -64,6 +66,7 @@ BYOA CLI adapters (`claude-code`, `codex`, `opencode`, `gemini-cli`) probe local
 | `AXIO_CLI_ENTRY`, `AXIO_PATCH_FILE` | Built CLI and worker profile overlay; the launcher writes `<bridge home>/dsh-worker.patch.yml` when a NIM key resolves and sets `AXIO_PATCH_FILE` to it (empty without a key, so `dsh-agent-loop` probes OFFLINE) |
 | `AXIO_MAX_WORKERS` | Positive worker cap, default 2 |
 | `AXIO_BYOA_TIMEOUT_MS` | Wall-clock limit (ms) of one BYOA CLI run, default 1800000 (30 minutes) |
+| `AXIO_OPENCODE_MODEL` | Model for OpenCode tasks that name none, default `opencode/deepseek-v4.1-flash-free`; empty leaves the choice to OpenCode's own settings |
 | `AXIO_DSH_TIMEOUT_MS` | Wall-clock limit (ms) of one `dsh-agent-loop` worker run, default equals `AXIO_BYOA_TIMEOUT_MS`; timeout kills the process tree and records the timeout reason |
 | `AXIO_POLICY_MODE`, `AXIO_POLICY_EXTRA_ROOTS` | Declared-write checks, not arbitrary CLI containment |
 | `AXIO_BRIDGE_TOKEN` | Command-token override; never print it in logs |

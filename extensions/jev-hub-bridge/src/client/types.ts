@@ -29,6 +29,7 @@ export interface ByoaAgent {
   readonly state: string
   readonly detail: string | null
   readonly supportsModel?: boolean
+  readonly defaultModel?: string | null
 }
 
 export interface ModelsCatalog {

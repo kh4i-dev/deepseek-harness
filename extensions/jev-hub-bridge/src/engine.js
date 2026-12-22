@@ -1767,10 +1767,11 @@ export class BridgeEngine {
     const prompt = externalWorkerPrompt(task)
     const runId = newRunId()
     const attemptId = task.attempts
+    const model = task.spec?.model ?? adapter.defaultModel ?? null
     const runMeta = {
       usedTokens: null,
       eventsCount: 0,
-      model: task.spec?.model ?? null,
+      model,
       lastError: null,
     }
     let handle
@@ -1781,7 +1782,7 @@ export class BridgeEngine {
       handle = adapter.start({
         cwd: workDir,
         prompt,
-        model: task.spec?.model ?? null,
+        model,
         budget: task.budget,
         env: task.spec?.env,
         timeoutMs: this.byoaTimeoutMs,
@@ -1838,7 +1839,7 @@ export class BridgeEngine {
     this.ev('axio.task.dispatched', {
       goalId: task.goalId,
       taskId: task.taskId,
-      payload: { executor: task.executor, model: task.spec?.model ?? null, pid: handle.pid ?? null, attempt: attemptId, runId, cwd: workDir },
+      payload: { executor: task.executor, model, pid: handle.pid ?? null, attempt: attemptId, runId, cwd: workDir },
     })
     this.store.upsertTask(task)
 
@@ -2928,10 +2929,13 @@ function sameDirectory(a, b) {
   return norm(a) === norm(b)
 }
 
+/** Without this a CLI worker that misses a tool or a sibling's file searches the whole machine for it. */
+const CLI_WORKER_SCOPE = 'Work only inside the current directory. Finished work of earlier tasks is already here. If a tool or file named above is missing, continue without it; do not look for it elsewhere on this machine.'
+
 /** Prompt of a CLI worker; a repair attempt also gets what the last one failed on. */
 function externalWorkerPrompt(task) {
   if (task.spec?.prompt !== undefined || task.spec?.description !== undefined) {
-    return [task.spec.prompt ?? task.spec.description, ...buildRepairLines(task)].join('\n')
+    return [task.spec.prompt ?? task.spec.description, ...buildRepairLines(task), '', CLI_WORKER_SCOPE].join('\n')
   }
   return buildDshPrompt(task)
 }

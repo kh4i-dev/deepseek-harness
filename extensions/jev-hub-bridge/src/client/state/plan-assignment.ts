@@ -1,9 +1,15 @@
-import type { PlannedPart } from '../types.ts'
+import type { ByoaAgent, PlannedPart } from '../types.ts'
 
 /** Who runs one planned part: `agent` null means the native bridge worker; `model` null means that worker's default. */
 export interface PartAssignment {
   readonly agent: string | null
   readonly model: string | null
+}
+
+/** Worker for tasks the user has not assigned: OpenCode, or the native worker where OpenCode cannot run. */
+export function defaultTargetApp(agents: readonly ByoaAgent[]): string {
+  const entry = agents.find((a) => a.id === 'opencode')
+  return entry && (entry.available || entry.state === 'UNKNOWN') ? 'opencode' : 'native'
 }
 
 /** Mirrors `isValidCliModel` in src/executors/cli-model.js, which enforces it at goal admission. */

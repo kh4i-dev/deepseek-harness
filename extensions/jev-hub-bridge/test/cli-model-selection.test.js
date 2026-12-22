@@ -6,13 +6,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { validateGoal } from '../src/admission.js'
-import { assignPart, isValidModelId, partsForDispatch, readAssignment } from '../src/client/state/plan-assignment.ts'
+import { assignPart, defaultTargetApp, isValidModelId, partsForDispatch, readAssignment } from '../src/client/state/plan-assignment.ts'
 import { BridgeEngine } from '../src/engine.js'
 import { AntigravityAdapter } from '../src/executors/adapters/antigravity.js'
 import { ClaudeCodeAdapter } from '../src/executors/adapters/claude-code.js'
 import { CodexAdapter } from '../src/executors/adapters/codex.js'
 import { GeminiCliAdapter } from '../src/executors/adapters/gemini-cli.js'
-import { OpenCodeAdapter } from '../src/executors/adapters/opencode.js'
+import { DEFAULT_OPENCODE_MODEL, OpenCodeAdapter } from '../src/executors/adapters/opencode.js'
 import { isValidCliModel, parseByoaRef } from '../src/executors/cli-model.js'
 import { ExecutorRegistry } from '../src/executors/registry.js'
 import { planGoalWithModel } from '../src/goal-planner.js'
@@ -45,6 +45,28 @@ test('each CLI receives its model flag only when a model is chosen', () => {
     assert.deepEqual(adapter.buildArgs({ prompt }), plain)
     assert.deepEqual(adapter.buildArgs({ prompt, model }), withModel)
   }
+})
+
+test('OpenCode is the default worker, with a free model unless the machine says otherwise', () => {
+  const agent = (available, state) => [{ id: 'opencode', displayName: 'OpenCode', available, state, detail: null }]
+  assert.equal(defaultTargetApp(agent(true, 'HEALTHY')), 'opencode')
+  assert.equal(defaultTargetApp(agent(false, 'UNKNOWN')), 'opencode', 'the probe has not answered yet')
+  assert.equal(defaultTargetApp(agent(false, 'OFFLINE')), 'native')
+  assert.equal(defaultTargetApp([]), 'native')
+
+  const saved = process.env.AXIO_OPENCODE_MODEL
+  try {
+    delete process.env.AXIO_OPENCODE_MODEL
+    assert.equal(new OpenCodeAdapter().defaultModel, DEFAULT_OPENCODE_MODEL)
+    process.env.AXIO_OPENCODE_MODEL = 'vendor/other'
+    assert.equal(new OpenCodeAdapter().defaultModel, 'vendor/other')
+    process.env.AXIO_OPENCODE_MODEL = ''
+    assert.equal(new OpenCodeAdapter().defaultModel, null)
+  } finally {
+    if (saved === undefined) delete process.env.AXIO_OPENCODE_MODEL
+    else process.env.AXIO_OPENCODE_MODEL = saved
+  }
+  assert.equal(new AntigravityAdapter({ defaultModel: 'x/y' }).defaultModel, null)
 })
 
 test('a model the CLI cannot honor is refused before spawning', () => {
@@ -165,12 +187,15 @@ test('two tasks of one goal run on different CLIs and models; a running one cann
   const fake = (id) => script(`fake-${id}.mjs`, `
 import fs from 'node:fs'
 while (!fs.existsSync(${JSON.stringify(gate)})) await new Promise((r) => setTimeout(r, 20))
+const leaked = Object.keys(process.env).filter((name) => name.startsWith('AXIO_'))
+if (leaked.length > 0) throw new Error('bridge settings reached the CLI: ' + leaked)
 const args = process.argv.slice(2)
+if (!args.some((arg) => arg.includes('Work only inside the current directory'))) throw new Error('no scope in the prompt')
 fs.writeFileSync('${id}.txt', '${id}:' + args[args.indexOf('--model') + 1])
 `)
   const registry = new ExecutorRegistry()
   registry.register(new ClaudeCodeAdapter({ binary: fake('claude-code') }))
-  registry.register(new OpenCodeAdapter({ binary: fake('opencode') }))
+  registry.register(new OpenCodeAdapter({ binary: fake('opencode'), defaultModel: 'vendor/m' }))
   const home = path.join(root, 'home')
   const store = new BridgeStore(home)
   store.load()
@@ -192,8 +217,11 @@ fs.writeFileSync('${id}.txt', '${id}:' + args[args.indexOf('--model') + 1])
     kind: 'single-file-write',
     complexity: 'focused',
     preferredAgent: agent,
-    spec: { model, writes: [{ path: `${agent}.txt`, content: `${agent}:${model}` }], verifyChecks: [{ type: 'contains', path: `${agent}.txt`, text: `${agent}:${model}` }] },
+    // The OpenCode task names no model, so it runs on the adapter's default.
+    spec: { description: agent, ...(agent === 'opencode' ? {} : { model }), writes: [{ path: `${agent}.txt`, content: `${agent}:${model}` }], verifyChecks: [{ type: 'contains', path: `${agent}.txt`, text: `${agent}:${model}` }] },
   })
+  const savedHome = process.env.AXIO_HOME
+  process.env.AXIO_HOME = home
   const { tasks } = engine.acceptGoal({ goalId: 'mixed', text: 'mixed', parts: [part('claude-code', 'opus'), part('opencode', 'vendor/m')] })
   try {
     assert.equal(await until(() => tasks.every((t) => t.status === 'running')), true)
@@ -205,6 +233,8 @@ fs.writeFileSync('${id}.txt', '${id}:' + args[args.indexOf('--model') + 1])
     assert.equal(fs.existsSync(tasks[0].workspace.dir), true)
   } finally {
     fs.writeFileSync(gate, '')
+    if (savedHome === undefined) delete process.env.AXIO_HOME
+    else process.env.AXIO_HOME = savedHome
   }
   assert.equal(await until(() => tasks.every((t) => t.status === 'done')), true, tasks.map((t) => `${t.status}: ${t.statusReason}`).join('; '))
 

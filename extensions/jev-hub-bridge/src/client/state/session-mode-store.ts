@@ -1,8 +1,8 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { PlanPreview, ToastMessage } from '../types.ts'
-import { assignPart, partsForDispatch } from './plan-assignment.ts'
+import { assignPart, defaultTargetApp, partsForDispatch } from './plan-assignment.ts'
 import type { PartAssignment } from './plan-assignment.ts'
-import { orchestration, readModelsCatalogSnapshot } from './swarm-store.ts'
+import { orchestration, readModelsCatalogSnapshot, subscribeModelsCatalog } from './swarm-store.ts'
 
 export interface SessionModeState {
   orchestrateBySession: Record<string, boolean>
@@ -23,19 +23,24 @@ let initialPrefs: Pick<SessionModeState, 'leaderModel' | 'workerPool' | 'workspa
   leaderModel: null,
   workerPool: [],
   workspaceMode: 'auto',
-  targetApp: 'native',
+  targetApp: 'opencode',
 }
+/** Whether the user picked the target CLI; until then it follows `defaultTargetApp`. */
+let targetAppChosen = false
 
 try {
   if (typeof localStorage !== 'undefined') {
-    const raw = localStorage.getItem('axio.pool.v4')
+    // v4 always stored a target, 'native' unless changed, so only another value there was a choice.
+    const saved = localStorage.getItem('axio.pool.v5')
+    const raw = saved ?? localStorage.getItem('axio.pool.v4')
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<typeof initialPrefs>
+      targetAppChosen = typeof parsed.targetApp === 'string' && parsed.targetApp.trim() !== '' && (saved !== null || parsed.targetApp !== 'native')
       initialPrefs = {
         leaderModel: typeof parsed.leaderModel === 'string' ? parsed.leaderModel : null,
         workerPool: Array.isArray(parsed.workerPool) ? parsed.workerPool : [],
         workspaceMode: parsed.workspaceMode === 'worktree' || parsed.workspaceMode === 'shared' ? parsed.workspaceMode : 'auto',
-        targetApp: typeof parsed.targetApp === 'string' && parsed.targetApp.trim() ? parsed.targetApp : 'native',
+        targetApp: targetAppChosen && parsed.targetApp ? parsed.targetApp : 'opencode',
       }
     }
   }
@@ -80,15 +85,22 @@ export const sessionModeStore = createSnapshotStore<SessionModeState>({
   ...initialPrefs,
 })
 
+subscribeModelsCatalog(() => {
+  const catalog = readModelsCatalogSnapshot()
+  if (targetAppChosen || !catalog.loaded) return
+  const targetApp = defaultTargetApp(catalog.byoaAgents)
+  if (sessionModeStore.getSnapshot().targetApp !== targetApp) sessionModeStore.update((d) => { d.targetApp = targetApp })
+})
+
 function persistPrefs(): void {
   try {
     if (typeof localStorage === 'undefined') return
     const s = sessionModeStore.getSnapshot()
-    localStorage.setItem('axio.pool.v4', JSON.stringify({
+    localStorage.setItem('axio.pool.v5', JSON.stringify({
       leaderModel: s.leaderModel,
       workerPool: s.workerPool,
       workspaceMode: s.workspaceMode,
-      targetApp: s.targetApp,
+      targetApp: targetAppChosen ? s.targetApp : null,
     }))
   } catch { /* ignore */ }
 }
@@ -146,6 +158,7 @@ export function recordSessionCwd(sessionId: string, cwd: string | null): void {
 }
 
 export function setOrchestratePrefs(patch: Partial<Pick<SessionModeState, 'leaderModel' | 'workerPool' | 'workspaceMode' | 'targetApp'>>): void {
+  if (patch.targetApp !== undefined) targetAppChosen = true
   sessionModeStore.update((d) => Object.assign(d, patch))
   persistPrefs()
 }

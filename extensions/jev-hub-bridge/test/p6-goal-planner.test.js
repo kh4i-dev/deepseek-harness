@@ -593,6 +593,46 @@ test('planner: a failed plan is retried once on the fast model inside the same t
   assert.ok(calls[1].plannerTimeoutMs <= 900)
 })
 
+test('planner: the chosen CLI plans, outside the project, when NIM cannot', async () => {
+  const workRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-p6-cli-plan-'))
+  const runs = []
+  const reply = { current: { ok: true, error: null } }
+  const opencode = {
+    id: 'opencode',
+    defaultModel: 'vendor/free',
+    start(options) {
+      runs.push(options)
+      options.onEvent({ type: 'message', role: 'assistant', text: JSON.stringify({ parts: [{ name: 'a', spec: { description: 'a', writes: [{ path: 'a.js', content: '' }] } }] }) })
+      return { exitPromise: Promise.resolve(reply.current) }
+    },
+  }
+  const engine = { dispatcher: null, executors: { get: (id) => (id === 'opencode' ? opencode : undefined) }, dirs: { workRoot, dshWork: workRoot } }
+  try {
+    const goal = await planRequestedGoal(engine, { text: 'x', plannerModel: 'byoa:opencode' }, { budgetMs: 5_000 })
+    assert.equal(goal.ok, true, goal.error)
+    assert.equal(goal.plannerModel, 'vendor/free')
+    assert.equal(goal.parts[0].preferredAgent, 'opencode')
+    assert.equal(runs[0].model, 'vendor/free')
+    assert.equal(runs[0].cwd, path.join(workRoot, 'axio-cli-planner'))
+    assert.ok(runs[0].timeoutMs > 0 && runs[0].timeoutMs <= 5_000)
+
+    const preview = await planRequestedGoal(engine, { text: 'x', plannerModel: GLM, plannerFallback: 'byoa:opencode', models: [GLM] })
+    assert.equal(preview.ok, true, preview.error)
+    assert.equal(preview.parts[0].preferredAgent, undefined, 'the preview leaves the worker to the user')
+
+    reply.current = { ok: false, error: 'not logged in' }
+    const failed = await planRequestedGoal(engine, { text: 'x', plannerModel: 'byoa:opencode' })
+    assert.equal(failed.ok, false)
+    assert.match(failed.error, /not configured.*opencode: not logged in/)
+    assert.equal((await planRequestedGoal(engine, { text: 'x', plannerModel: 'byoa:missing' })).code, 'PLANNER_UNAVAILABLE')
+    engine.adapterState = new Map([['opencode', { disabled: true }]])
+    assert.equal((await planRequestedGoal(engine, { text: 'x', plannerModel: 'byoa:opencode' })).code, 'PLANNER_UNAVAILABLE')
+    assert.equal(runs.length, 3)
+  } finally {
+    fs.rmSync(workRoot, { recursive: true, force: true })
+  }
+})
+
 test('planner: when both models fail the error names each of them', async () => {
   const planned = await planRequestedGoal(plannerEngine(), { text: 'x', plannerModel: GLM }, {
     plan: async ({ nim }) => ({ ok: false, code: 'PLAN_INVALID', error: `bad-${nim.model === GLM ? 'first' : 'second'}` }),

@@ -60,7 +60,7 @@ export function PlanPartAssignment({
         list={listId}
         aria-label={`Model for ${label}`}
         aria-invalid={invalid}
-        placeholder="Default model"
+        placeholder={entry?.defaultModel ?? 'Default model'}
         title={hint}
         disabled={disabled || !modelSupported}
         value={model ?? ''}

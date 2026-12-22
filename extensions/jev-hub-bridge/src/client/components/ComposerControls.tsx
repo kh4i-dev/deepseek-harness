@@ -99,6 +99,7 @@ export function OrchestrateToolbarControls({
           text: draft.trim(),
           cwd: sessionCwd,
           plannerModel: effectiveLeader,
+          plannerFallback: state.targetApp === 'native' ? null : `byoa:${state.targetApp}`,
           models: pool,
           maxParts: Math.max(4, pool.length + 1),
         }),
@@ -248,7 +249,7 @@ export function OrchestrateToolbarControls({
             onClick={() => setCfgOpen((v) => !v)}
           >
             <PoolIcon size={12} />
-            <span className="ax-swarm-cfg-label">{`${leaderLabel} · ${poolLabel}`}</span>
+            <span className="ax-swarm-cfg-label">{`${state.targetApp === 'native' ? leaderLabel : (EX_SHORT_NAME[state.targetApp] ?? state.targetApp)} · ${poolLabel}`}</span>
             <span className="ax-caption">▾</span>
           </button>
 

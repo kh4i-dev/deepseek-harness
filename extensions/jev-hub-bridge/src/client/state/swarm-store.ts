@@ -472,6 +472,10 @@ export function useProjects() {
   return { ...state, refresh, catalogSnapshot: catalogStore.getSnapshot }
 }
 
+export function subscribeModelsCatalog(listener: () => void): () => void {
+  return catalogStore.subscribe(listener)
+}
+
 export function readModelsCatalogSnapshot(): ModelsCatalog {
   return catalogStore.getSnapshot()
 }

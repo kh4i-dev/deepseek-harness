@@ -168,6 +168,7 @@ export function OrcaWorkspaceIde({
           text: draft.trim(),
           cwd: activeWorkspace?.path ?? null,
           plannerModel: effectiveLeader,
+          plannerFallback: targetApp === 'native' ? null : `byoa:${targetApp}`,
           models: pool,
           maxParts: Math.max(4, pool.length + 1),
         }),
@@ -185,7 +186,7 @@ export function OrcaWorkspaceIde({
     } finally {
       setPlanning(false)
     }
-  }, [draft, planning, workerPool, effectiveLeader, activeWorkspace])
+  }, [draft, planning, workerPool, effectiveLeader, activeWorkspace, targetApp])
 
   const handleDispatch = useCallback(async () => {
     const text = draft.trim() || planned?.text || ''

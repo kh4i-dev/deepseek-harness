@@ -11,6 +11,7 @@ import { HTTP_STATUS_BY_CODE, supervisorPrincipal } from './command-plane/host-m
 import { ADAPTER_IDS, UnknownAdapterError, adapterDisabledState, describeAdapter, probeAdapter } from './adapter-registry.js'
 import { buildUnifiedPermissionDock, deriveFullAccessState } from './permission-dock.js'
 import { planGoalWithModel } from './goal-planner.js'
+import { cliPlannerCall } from './executors/cli-planner.js'
 import { NimClient } from './nim-client.js'
 import { isGitRepository } from './workspace-allocator.js'
 
@@ -53,6 +54,46 @@ export function resolvePlannerNim(engine, requestedModel) {
 }
 
 /**
+ * Plan with NIM; when it is missing, rate limited or returns no usable plan, let the CLI agent named by
+ * `plannerFallback` (or by a `byoa:` `plannerModel`) plan in the time left of the same budget.
+ * @param {object|null} engine Bridge engine with the NIM client and the executor registry.
+ * @param {object} body `/plan` or `/goal` request body.
+ * @param {object} [seams] See `planWithNim`.
+ * @returns {ReturnType<typeof planGoalWithModel>}
+ */
+export async function planRequestedGoal(engine, body, seams = {}) {
+  const { plan = planGoalWithModel, budgetMs = PLANNER_TIMEOUT_MS, now = Date.now } = seams
+  const deadline = now() + budgetMs
+  const ref = [body.plannerFallback, body.plannerModel].find((r) => typeof r === 'string' && r.trim().startsWith('byoa:'))?.trim()
+  const callModel = ref
+    ? cliPlannerCall({
+        executors: engine?.executors,
+        ref,
+        isDisabled: (id) => engine?.adapterState?.get(id)?.disabled === true,
+        planDir: path.join(engine?.dirs?.workRoot ?? os.tmpdir(), 'axio-cli-planner'),
+        timeoutMs: () => deadline - now(),
+      })
+    : null
+  // A CLI starts slower than a NIM call, so it keeps two thirds of the budget.
+  const first = await planWithNim(engine, body, { plan, now, budgetMs: callModel ? Math.round(budgetMs / 3) : budgetMs })
+  if (first.ok || !callModel || deadline - now() <= 0) return first
+  const second = await plan({ ...plannerRequest(engine, body), callModel })
+  return second.ok ? second : { ...first, error: `${first.error}; ${second.error}` }
+}
+
+function plannerRequest(engine, body) {
+  const workDir = typeof body.cwd === 'string' && body.cwd.trim()
+    ? body.cwd.trim()
+    : (typeof body.projectDir === 'string' && body.projectDir.trim() ? body.projectDir.trim() : (engine?.dirs?.dshWork ?? null))
+  return {
+    text: body.text,
+    workDir,
+    availableModels: resolvePlannerAvailableModels(body),
+    maxParts: Number.isInteger(body.maxParts) && body.maxParts > 0 ? body.maxParts : 6,
+  }
+}
+
+/**
  * Plan with the operator's model; when it times out or returns no usable plan, try the fast model
  * once inside the same time budget, so the caller still gets an answer before the handler deadline.
  * @param {object|null} engine Bridge engine whose NIM client supplies the key and base URL.
@@ -63,16 +104,8 @@ export function resolvePlannerNim(engine, requestedModel) {
  * @param {() => number} [seams.now] Clock used to enforce the shared budget; tests replace it.
  * @returns {ReturnType<typeof planGoalWithModel>}
  */
-export async function planRequestedGoal(engine, body, { plan = planGoalWithModel, budgetMs = PLANNER_TIMEOUT_MS, now = Date.now } = {}) {
-  const workDir = typeof body.cwd === 'string' && body.cwd.trim()
-    ? body.cwd.trim()
-    : (typeof body.projectDir === 'string' && body.projectDir.trim() ? body.projectDir.trim() : (engine?.dirs?.dshWork ?? null))
-  const request = {
-    text: body.text,
-    workDir,
-    availableModels: resolvePlannerAvailableModels(body),
-    maxParts: Number.isInteger(body.maxParts) && body.maxParts > 0 ? body.maxParts : 6,
-  }
+async function planWithNim(engine, body, { plan, budgetMs, now }) {
+  const request = plannerRequest(engine, body)
   const nim = resolvePlannerNim(engine, body.plannerModel)
   const fallback = resolvePlannerNim(engine, null)
   const startedAt = now()
@@ -714,6 +747,7 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
           state: a.disabled ? 'DISABLED' : (a.probe?.state ?? 'UNKNOWN'),
           detail: a.probe?.detail ?? null,
           supportsModel: engine?.executors?.get?.(a.id)?.supportsModel === true,
+          defaultModel: engine?.executors?.get?.(a.id)?.defaultModel ?? null,
         }))
       return json(200, {
         ok: true,
