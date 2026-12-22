@@ -111,6 +111,8 @@ test('DshExecutor keeps honest hardCap=false declaration and admission blocks to
     dirs,
     isolation: { ok: true, scratchRoot: root, dshHome: root, agentsHome: root },
     scratchRoot: root,
+    // The usual default worker is unavailable without a model key, which would block the task first.
+    env: { AXIO_DEFAULT_EXECUTOR: 'dsh-agent-loop' },
   })
   const accepted = engine.acceptGoal({
     goalId: 'g-zero',

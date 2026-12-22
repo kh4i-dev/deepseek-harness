@@ -72,12 +72,43 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
 
       - name: Build the Rust journal writer
-        run: cargo build --release --locked --manifest-path native/sidecar/Cargo.toml
+        shell: bash
+        run: |
+          cargo build --release --locked --manifest-path native/sidecar/Cargo.toml
+          node native/sidecar/scripts/build-native.mjs
+
+      # The restricted CLI runs through this sandbox. Its tests load the built package.
+      - name: Install the Windows sandbox and its bundler
+        run: pnpm install --frozen-lockfile --filter . --filter "@deepseek-ai/dsh-typert-generator..." --filter "@deepseek-ai/dsh-sandbox-windows-acl..."
+
+      - name: Build the Windows sandbox
+        shell: bash
+        run: |
+          pnpm exec tsc -b packages/typert/generator packages/sandbox/sandbox-windows-acl
+          # The sandbox and every workspace package it loads at runtime.
+          pnpm exec tsdown --config-loader native \
+            -F @deepseek-ai/cordis \
+            -F @deepseek-ai/cosmokit \
+            -F @deepseek-ai/schemastery \
+            -F @deepseek-ai/dsh-error \
+            -F @deepseek-ai/dsh-http-proxy \
+            -F @deepseek-ai/dsh-lazy-require \
+            -F @deepseek-ai/dsh-sandbox-windows-acl \
+            -F @deepseek-ai/dsh-scope \
+            -F @deepseek-ai/dsh-skill \
+            -F @deepseek-ai/dsh-subprocess \
+            -F @deepseek-ai/dsh-util-values \
+            -F @deepseek-ai/dsh-win32-process
+          node -e "import('./packages/sandbox/sandbox-windows-acl/lib/index.js')"
 
       - name: Install bridge dependencies
         run: npm ci --prefix extensions/jev-hub-bridge --ignore-scripts --no-audit --no-fund
