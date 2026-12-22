@@ -1,0 +1,191 @@
+name: Manual web compare (fork)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit SHA or ref to test
+        required: true
+        type: string
+      label:
+        description: Short label for the artifact (base or head)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  PRIMARY_NODE_VERSION: '^24.22.3'
+  DSH_TELEMETRY_DISABLED: '1'
+
+jobs:
+  web-compare:
+    name: Manual web compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: ${{ env.PRIMARY_NODE_VERSION }}
+
+      - name: Record runner and start time
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p web-compare
+          {
+            echo "label=${{ inputs.label }}"
+            echo "requested_ref=${{ inputs.ref }}"
+            echo "checked_out_sha=$(git rev-parse HEAD)"
+            date -u
+            uname -a
+            echo "nproc=$(nproc)"
+            free -m
+            swapon --show || true
+            df -h .
+            node --version
+            pnpm --version
+          } > web-compare/runner.txt
+          cat web-compare/runner.txt
+          echo "run_start_epoch=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # build:web consumes built package outputs (webworker runtime worker entry).
+      # Build artifacts first, then explicitly run build:web and test:web:built.
+      - name: Build prerequisites (build:artifacts)
+        shell: bash
+        run: |
+          set -euo pipefail
+          t0=$(date +%s)
+          pnpm run build:artifacts 2>&1 | tee web-compare/build-artifacts.log
+          t1=$(date +%s)
+          echo "build_artifacts_seconds=$((t1-t0))" >> "$GITHUB_ENV"
+          free -m | tee web-compare/free-after-build-artifacts.txt
+
+      - name: Run build:web
+        shell: bash
+        run: |
+          set -euo pipefail
+          t0=$(date +%s)
+          pnpm run build:web 2>&1 | tee web-compare/build-web.log
+          t1=$(date +%s)
+          echo "build_web_seconds=$((t1-t0))" >> "$GITHUB_ENV"
+          free -m | tee web-compare/free-after-build-web.txt
+
+      - name: Run test:web:built
+        id: web-tests
+        shell: bash
+        run: |
+          set -uo pipefail
+          t0=$(date +%s)
+          DSH_SNAPSHOT=replay pnpm run test:web:built -- --reporter=default --reporter=json --outputFile=web-test-results.json 2>&1 | tee web-compare/test-web-built.log
+          code=${PIPESTATUS[0]}
+          t1=$(date +%s)
+          echo "$code" > web-compare/test-exit-code.txt
+          echo "test_web_seconds=$((t1-t0))" >> "$GITHUB_ENV"
+          echo "test_exit_code=$code" >> "$GITHUB_ENV"
+          free -m | tee web-compare/free-after-test-web.txt
+          # Data-collection run: keep the job green even when tests fail;
+          # the exit code and fail list are recorded in the artifact/summary.
+          exit 0
+
+      - name: Summarize failures and timings
+        if: always()
+        shell: bash
+        env:
+          LABEL: ${{ inputs.label }}
+          REF: ${{ inputs.ref }}
+        run: |
+          set -uo pipefail
+          if [ -f web-test-results.json ]; then cp web-test-results.json web-compare/web-test-results.json || true; fi
+          node - <<'NODE'
+          const fs = require('node:fs')
+          const label = process.env.LABEL || 'unknown'
+          const ref = process.env.REF || ''
+          let fails = []
+          let source = 'log'
+          try {
+            if (fs.existsSync('web-test-results.json')) {
+              const data = JSON.parse(fs.readFileSync('web-test-results.json', 'utf8'))
+              source = 'json'
+              for (const tr of data.testResults || []) {
+                const file = String(tr.name || '').replace(`${process.cwd()}/`, '')
+                for (const a of tr.assertionResults || []) {
+                  if (a.status === 'failed') fails.push(`${file} > ${a.fullName || a.title || ''}`)
+                }
+              }
+            } else if (fs.existsSync('web-compare/test-web-built.log')) {
+              const text = fs.readFileSync('web-compare/test-web-built.log', 'utf8').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+              for (const line of text.split(/\r?\n/)) {
+                const m = /^\s*FAIL\s+(.+?)\s*$/.exec(line)
+                if (m) {
+                  fails.push(m[1])
+                  continue
+                }
+                if (/^\s*×\s+/.test(line)) {
+                  const name = line.replace(/^\s*×\s+/, '').replace(/\s+\d+(?:\.\d+)?m?s$/i, '').trim()
+                  if (name) fails.push(name)
+                }
+              }
+            }
+          } catch (error) {
+            console.error('fail-list parse error:', error && error.message ? error.message : String(error))
+          }
+          fails = [...new Set(fails)].sort()
+          fs.mkdirSync('web-compare', { recursive: true })
+          fs.writeFileSync(`web-compare/fail-names-${label}.txt`, fails.length ? `${fails.join('\n')}\n` : '')
+          fs.writeFileSync('web-compare/summary.txt', [
+            `label=${label}`,
+            `requested_ref=${ref}`,
+            `fail_count=${fails.length}`,
+            `source=${source}`,
+            `test_exit_code=${process.env.TEST_EXIT_CODE || fs.existsSync('web-compare/test-exit-code.txt') ? fs.readFileSync('web-compare/test-exit-code.txt', 'utf8').trim() : 'missing'}`,
+            `build_artifacts_seconds=${process.env.BUILD_ARTIFACTS_SECONDS || 'missing'}`,
+            `build_web_seconds=${process.env.BUILD_WEB_SECONDS || 'missing'}`,
+            `test_web_seconds=${process.env.TEST_WEB_SECONDS || 'missing'}`,
+          ].join('\n') + '\n')
+          console.log(`fail_count=${fails.length} source=${source}`)
+          if (fails.length) console.log(fails.slice(0, 20).join('\n'))
+          NODE
+          {
+            echo "### Manual web compare — ${{ inputs.label }} @ ${{ inputs.ref }}"
+            echo ''
+            echo "- checked_out_sha: $(git rev-parse HEAD)"
+            echo "- test_exit_code: $(cat web-compare/test-exit-code.txt 2>/dev/null || echo missing)"
+            echo "- build_artifacts_seconds: ${BUILD_ARTIFACTS_SECONDS:-missing}"
+            echo "- build_web_seconds: ${BUILD_WEB_SECONDS:-missing}"
+            echo "- test_web_seconds: ${TEST_WEB_SECONDS:-missing}"
+            echo "- fail_count: $(wc -l < web-compare/fail-names-${{ inputs.label }}.txt 2>/dev/null || echo 0)"
+            echo ''
+            echo "#### Runner"
+            echo '```'
+            sed -n '1,20p' web-compare/runner.txt || true
+            echo '```'
+            echo ''
+            echo "#### Fail names (first 50)"
+            echo '```'
+            sed -n '1,50p' "web-compare/fail-names-${{ inputs.label }}.txt" 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload web compare artifact
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: web-compare-${{ inputs.label }}
+          if-no-files-found: warn
+          path: |
+            web-compare/
