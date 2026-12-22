@@ -58,7 +58,7 @@ jobs:
             pnpm --version
           } > web-compare/runner.txt
           cat web-compare/runner.txt
-          echo "run_start_epoch=$(date +%s)" >> "$GITHUB_ENV"
+          echo "RUN_START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -72,7 +72,7 @@ jobs:
           t0=$(date +%s)
           pnpm run build:artifacts 2>&1 | tee web-compare/build-artifacts.log
           t1=$(date +%s)
-          echo "build_artifacts_seconds=$((t1-t0))" >> "$GITHUB_ENV"
+          echo "BUILD_ARTIFACTS_SECONDS=$((t1-t0))" >> "$GITHUB_ENV"
           free -m | tee web-compare/free-after-build-artifacts.txt
 
       - name: Run build:web
@@ -82,21 +82,33 @@ jobs:
           t0=$(date +%s)
           pnpm run build:web 2>&1 | tee web-compare/build-web.log
           t1=$(date +%s)
-          echo "build_web_seconds=$((t1-t0))" >> "$GITHUB_ENV"
+          echo "BUILD_WEB_SECONDS=$((t1-t0))" >> "$GITHUB_ENV"
           free -m | tee web-compare/free-after-build-web.txt
 
+      - name: Install Playwright browsers
+        shell: bash
+        run: |
+          set -euo pipefail
+          t0=$(date +%s)
+          pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium webkit 2>&1 | tee web-compare/playwright-install.log
+          t1=$(date +%s)
+          echo "PLAYWRIGHT_INSTALL_SECONDS=$((t1-t0))" >> "$GITHUB_ENV"
+          free -m | tee web-compare/free-after-playwright.txt
+
+      # test:web:built is "vitest run --config vitest.web.config.ts"; explicit
+      # reporters keep the log and write the exact failed test list as JSON.
       - name: Run test:web:built
         id: web-tests
         shell: bash
         run: |
+          set +e
           set -uo pipefail
           t0=$(date +%s)
-          DSH_SNAPSHOT=replay pnpm run test:web:built -- --reporter=default --reporter=json --outputFile=web-test-results.json 2>&1 | tee web-compare/test-web-built.log
+          DSH_SNAPSHOT=replay pnpm exec vitest run --config vitest.web.config.ts --reporter=default --reporter=json --outputFile=web-test-results.json 2>&1 | tee web-compare/test-web-built.log
           code=${PIPESTATUS[0]}
           t1=$(date +%s)
           echo "$code" > web-compare/test-exit-code.txt
-          echo "test_web_seconds=$((t1-t0))" >> "$GITHUB_ENV"
-          echo "test_exit_code=$code" >> "$GITHUB_ENV"
+          echo "TEST_WEB_SECONDS=$((t1-t0))" >> "$GITHUB_ENV"
           free -m | tee web-compare/free-after-test-web.txt
           # Data-collection run: keep the job green even when tests fail;
           # the exit code and fail list are recorded in the artifact/summary.
@@ -152,10 +164,12 @@ jobs:
             `requested_ref=${ref}`,
             `fail_count=${fails.length}`,
             `source=${source}`,
-            `test_exit_code=${process.env.TEST_EXIT_CODE || fs.existsSync('web-compare/test-exit-code.txt') ? fs.readFileSync('web-compare/test-exit-code.txt', 'utf8').trim() : 'missing'}`,
+            `test_exit_code=${fs.existsSync('web-compare/test-exit-code.txt') ? fs.readFileSync('web-compare/test-exit-code.txt', 'utf8').trim() : 'missing'}`,
             `build_artifacts_seconds=${process.env.BUILD_ARTIFACTS_SECONDS || 'missing'}`,
             `build_web_seconds=${process.env.BUILD_WEB_SECONDS || 'missing'}`,
+            `playwright_install_seconds=${process.env.PLAYWRIGHT_INSTALL_SECONDS || 'missing'}`,
             `test_web_seconds=${process.env.TEST_WEB_SECONDS || 'missing'}`,
+            `total_seconds=${process.env.RUN_START_EPOCH ? Math.max(0, Math.floor(Date.now() / 1000) - Number(process.env.RUN_START_EPOCH)) : 'missing'}`,
           ].join('\n') + '\n')
           console.log(`fail_count=${fails.length} source=${source}`)
           if (fails.length) console.log(fails.slice(0, 20).join('\n'))
@@ -167,7 +181,9 @@ jobs:
             echo "- test_exit_code: $(cat web-compare/test-exit-code.txt 2>/dev/null || echo missing)"
             echo "- build_artifacts_seconds: ${BUILD_ARTIFACTS_SECONDS:-missing}"
             echo "- build_web_seconds: ${BUILD_WEB_SECONDS:-missing}"
+            echo "- playwright_install_seconds: ${PLAYWRIGHT_INSTALL_SECONDS:-missing}"
             echo "- test_web_seconds: ${TEST_WEB_SECONDS:-missing}"
+            echo "- total_seconds: $(sed -n 's/^total_seconds=//p' web-compare/summary.txt 2>/dev/null || echo missing)"
             echo "- fail_count: $(wc -l < web-compare/fail-names-${{ inputs.label }}.txt 2>/dev/null || echo 0)"
             echo ''
             echo "#### Runner"
