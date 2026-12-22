@@ -42,11 +42,13 @@ import { verifyTypes } from './verify-types.js'
 import { isVitestFile, verifyVitest } from './verify-vitest.js'
 import { buildRepairLines } from './prompt-sections.js'
 import { createDefaultRegistry } from './executors/registry.js'
+import { fallbackModelsFor } from './executors/cli-model.js'
 import { newRunId } from './dispatcher/agent-execution-adapter.js'
 import { AXIO_CORE_EXECUTOR_ID, buildAxioCoreProvider, createAxioCoreAdapter } from './dispatcher/axio-core-adapter.js'
 import { ADAPTER_IDS, UnknownAdapterError, adapterDisabledState, describeAdapter, dshAgentLoopAvailability, probeAdapter } from './adapter-registry.js'
 import { isValidDshWorkerModel, readHeadlessOutput, summarizeHeadlessText } from './dsh-executor.js'
 import { SwarmBoard } from './swarm-board.js'
+import { DiscussManager } from './discuss.js'
 
 const TRANSITION = 'transition'
 /** Wall-clock limit of one external CLI run when AXIO_BYOA_TIMEOUT_MS is unset. */
@@ -229,6 +231,7 @@ export class BridgeEngine {
         }
       : { enabled: Boolean(fullAccessEnabled), reason: null, requestId: null, by: null, at: null }
     this.fullAccessEnabled = this.fullAccess.enabled
+    this.discuss = new DiscussManager({ engine: this, env })
   }
 
   #usesTaskWorkspace(executor) {
@@ -1897,7 +1900,7 @@ export class BridgeEngine {
     const prompt = externalWorkerPrompt(task)
     const runId = newRunId()
     const attemptId = task.attempts
-    const model = task.spec?.model ?? adapter.defaultModel ?? null
+    const model = task.modelFallback?.current ?? task.spec?.model ?? adapter.defaultModel ?? null
     const runMeta = {
       usedTokens: null,
       eventsCount: 0,
@@ -2041,6 +2044,25 @@ export class BridgeEngine {
       return
     }
     if (exit?.modelRefused === true) {
+      const adapter = this.executors?.get(task.executor) ?? null
+      const refusedModel = task.byoa?.model ?? runMeta.model ?? task.spec?.model ?? adapter?.defaultModel ?? null
+      const tried = [...new Set([...(task.modelFallback?.tried ?? []), ...(typeof refusedModel === 'string' && refusedModel ? [refusedModel] : [])])]
+      const candidates = adapter?.supportsModel !== false
+        ? fallbackModelsFor(task.executor, this.env, task.spec?.fallbackModels).filter((candidate) => !tried.includes(candidate))
+        : []
+      if (candidates.length > 0) {
+        const next = candidates[0]
+        const reason = task.byoa.reportedError ?? 'model refused'
+        task.modelFallback = { current: next, tried }
+        this.ev('axio.task.model.fallback', {
+          goalId: task.goalId,
+          taskId: task.taskId,
+          payload: { from: refusedModel, to: next, reason, tried },
+        })
+        this.store.upsertTask(task)
+        this.dispatchByoa(task)
+        return
+      }
       this.setTask(task, 'blocked', `${task.executor} was refused by its model and would wait more than 5 minutes: ${task.byoa.reportedError}; no automatic retry (choose another model or wait for the quota)`)
       this.finishTask(task)
       return
@@ -2279,6 +2301,26 @@ export class BridgeEngine {
     return Boolean((task.dsh?.pid && this.dsh?.isAlive?.(task.dsh.pid)) || (task.spawnIntent && (!task.dsh?.pid || task.spawnIntent.attempt !== task.dsh.attempt)))
   }
 
+  /** Start a bounded discussion between registered CLI participants. */
+  startDiscuss(params = {}) {
+    return this.discuss.start(params)
+  }
+
+  /** Append one participant turn; the active turn fence rejects stale writers. */
+  appendDiscussTurn(params = {}) {
+    return this.discuss.appendTurn(params)
+  }
+
+  /** Stop a running discussion and cancel its current participant process. */
+  async stopDiscuss(params = {}) {
+    return await this.discuss.stop(params)
+  }
+
+  /** Approve the minutes of a closed discussion; never creates a goal. */
+  approveDiscuss(params = {}) {
+    return this.discuss.approve(params)
+  }
+
   /** Drain every owned asynchronous operation before releasing writer ownership. */
   track(operation) {
     const tracked = Promise.resolve(operation)
@@ -2293,6 +2335,7 @@ export class BridgeEngine {
    * side. Tasks that share the project directory still go one at a time.
    */
   async recoverOnBoot() {
+    this.discuss?.recover?.()
     const tasks = [...this.store.state.tasks]
     const isolated = (task) => this.#taskMode(task) === 'worktree' && Boolean(task.workspace?.dir)
     const inOrder = async () => {
@@ -3060,12 +3103,14 @@ export class BridgeEngine {
     this.stopped = true
     for (const t of this.timers) clearInterval(t)
     this.timers = []
+    const discussDone = this.discuss?.shutdown?.()
     for (const entry of this.activeByoaHandles.values()) {
       try { await entry.handle?.cancel?.() } catch { /* best-effort cancel on stop */ }
     }
     this.activeByoaHandles.clear()
     await this.dsh?.dispose?.()
     await this.dispatcher?.dispose?.()
+    if (discussDone) await discussDone
     while (this.operations.size) await Promise.allSettled([...this.operations])
   }
 }

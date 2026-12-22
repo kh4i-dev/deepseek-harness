@@ -46,7 +46,9 @@
 
 BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通过 Apps Center（`adapter-registry.js`）探测本地二进制，且从不通过 `cmd.exe` 启动：无法解析到实际程序的批处理 shim 会以 `BYOA_UNSAFE_SHIM` 拒绝。每次运行都可在其 worktree 中直接编辑文件而无需确认：Claude Code 使用 `--permission-mode acceptEdits`，Codex 使用 `--sandbox workspace-write`，Gemini CLI 使用 `--approval-mode auto_edit`；Antigravity 遵循自身的设置。其他权限保持用户在该 CLI 中的配置。MCP/ACP/browser/GUI/remote dispatcher adapters 仍返回 `NOT_IMPLEMENTED`。
 
-OpenCode worker 只能在自己的目录中读取、搜索和编辑文件。shell、MCP 服务器、网络访问和自动化均被禁止；项目自带的 OpenCode 配置也不会加载，因为它可以解除这些限制。worker 结束后仍会运行 verify plan。`AXIO_OPENCODE_SHELL=1` 会开启 shell；其中的命令拥有你的全部文件访问权限，因此只应用于你信任的目标和仓库。其他 CLI 的限制由它们自己决定。CLI worker 不会收到 `AXIO_*` 变量或疑似密钥的变量，但用于自身登录的密钥除外。
+OpenCode worker 只能在自己的目录中读取、搜索和编辑文件。shell、MCP 服务器、网络访问和自动化均被禁止；项目自带的 OpenCode 配置也不会加载，因为它可以解除这些限制。worker 使用 bridge 自己的配置目录（`AXIO_OPENCODE_CONFIG_DIR`，默认 `<AXIO_HOME>/opencode-worker`），因此不会加载用户的全局配置、插件和 MCP 服务器；设为空则使用用户自己的 OpenCode 配置。worker 结束后仍会运行 verify plan。`AXIO_OPENCODE_SHELL=1` 会开启 shell；其中的命令拥有你的全部文件访问权限，因此只应用于你信任的目标和仓库。其他 CLI 的限制由它们自己决定。CLI worker 不会收到 `AXIO_*` 变量或疑似密钥的变量，但用于自身登录的密钥除外。
+
+当 CLI 模型拒绝一次运行（`MODEL_REFUSED`）时，任务会按 operator 配置的有序备用列表 `AXIO_<AGENT>_FALLBACK_MODELS`（逗号分隔；OpenCode 默认使用其他免费模型；设为空则禁用备用）依次换下一个模型重试。在条目前加 `paid:` 并设置 `AXIO_MODEL_FALLBACK_ALLOW_PAID=1` 才允许付费模型；否则跳过付费条目。`spec.fallbackModels` 可以缩小列表，模型生成的计划不能设置它。每次切换都写入 journal（`axio.task.model.fallback`），且不消耗新的任务 attempt。
 
 在 Web UI 中，Swarm 默认把任务交给 OpenCode，除非你选择其他目标 CLI；OpenCode 不可用时使用原生 worker。目标先由 NIM 规划；NIM 缺失或失败时，由目标 CLI 在项目之外的空目录中规划。未指定 `preferredAgent` 的 API 调用仍按上文路由。
 
@@ -72,6 +74,12 @@ OpenCode worker 只能在自己的目录中读取、搜索和编辑文件。shel
 | `AXIO_BYOA_TIMEOUT_MS` | 单次 BYOA CLI 运行的时长上限（ms），默认 1800000（30 分钟） |
 | `AXIO_OPENCODE_MODEL` | 未指定模型的 OpenCode 任务所用模型，默认 `opencode/deepseek-v4.1-flash-free`；设为空则由 OpenCode 自身设置决定 |
 | `AXIO_OPENCODE_SHELL` | 设为 `1` 时为 OpenCode worker 开启 shell，它可以访问 worktree 之外的文件；默认关闭 |
+| `AXIO_OPENCODE_CONFIG_DIR` | OpenCode worker 的配置目录，默认 `<AXIO_HOME>/opencode-worker`；设为空则使用用户自己的 OpenCode 配置 |
+| `AXIO_<AGENT>_FALLBACK_MODELS` | `MODEL_REFUSED` 时按顺序尝试的备用模型（逗号分隔）；`paid:` 前缀表示付费模型；OpenCode 默认使用其他免费模型；设为空则禁用 |
+| `AXIO_MODEL_FALLBACK_ALLOW_PAID` | 设为 `1` 才允许使用 `paid:` 标记的备用模型 |
+| `AXIO_DISCUSS_TURN_TIMEOUT_MS` | Discuss 单个回合的时长上限（ms），默认 120000 |
+| `AXIO_DISCUSS_SYNTHESIZER` | 撰写纪要的参与者：`claude-code`（默认）或 `opencode` |
+| `AXIO_DISCUSS_<PARTICIPANT>_MODEL` | 可选覆盖 Discuss 参与者的模型（`AXIO_DISCUSS_OPENCODE_MODEL`、`AXIO_DISCUSS_CLAUDE_CODE_MODEL`） |
 | `AXIO_BYOA_ENV_ALLOW` | 允许传给 CLI worker 的疑似密钥变量名，以逗号分隔；`AXIO_*` 变量始终不会传递 |
 | `AXIO_DSH_TIMEOUT_MS` | 单次 `dsh-agent-loop` worker 运行的时长上限（ms），默认等于 `AXIO_BYOA_TIMEOUT_MS`；超时会终止进程树并记录超时原因 |
 | `AXIO_POLICY_MODE`, `AXIO_POLICY_EXTRA_ROOTS` | 已声明写入检查，不是任意 CLI 隔离 |
@@ -84,7 +92,9 @@ OpenCode worker 只能在自己的目录中读取、搜索和编辑文件。shel
 
 本地从仓库根目录通过 `node scripts/start-axioren.mjs` 直接拉起产品 web shell（DSH web composition + bridge，home bền）。
 
-命令 endpoint 使用每个 home 独立的 Bearer token、Host/Origin/CSRF 检查，且不提供 wildcard CORS。UI 通过 host authentication 读取 same-origin `/axio-bridge/*`，不从 localStorage 猜测端口。读取路由包括 health、projection、events 和 orchestration/replay。Same-origin POST 仅限 `/goal`、`/plan`、`/command`、`/swarm/message`、`/projects/select` 和 `/tasks/:id/discard`，其他写入返回 405。Discard 会删除任务的 worktree 与分支；任务仍在运行时返回 409。已认证的监听器是独立的。
+Discuss 模式在规划前运行 OpenCode 与 Claude Code 之间的有限讨论：最多两名参与者，1-3 轮（默认 2 轮），每个回合使用新会话和空临时目录，并禁用文件与 shell 工具。所有状态变更都通过 command plane（`discuss.start`、`discuss.stop`、带 fence 的 `discuss.turn.append`、`discuss.approve`）和规范的 `axio.discuss.*` journal 事件；`GET /discussions` 列出讨论。汇总者写出结构化纪要，必须由用户批准；批准不会自动创建 goal，重启中断的讨论标记为 `interrupted`。
+
+命令 endpoint 使用每个 home 独立的 Bearer token、Host/Origin/CSRF 检查，且不提供 wildcard CORS。UI 通过 host authentication 读取 same-origin `/axio-bridge/*`，不从 localStorage 猜测端口。读取路由包括 health、projection、events、discussions 和 orchestration/replay。Same-origin POST 仅限 `/goal`、`/plan`、`/command`、`/swarm/message`、`/projects/select` 和 `/tasks/:id/discard`，其他写入返回 405。Discard 会删除任务的 worktree 与分支；任务仍在运行时返回 409。已认证的监听器是独立的。
 
 在创建 engine/timer/writer 前解析认证。禁用插件会停止接收任务，排空操作和自有进程，然后关闭 server/writer。executor 仅终止自己创建的 child handles，不终止任意 PID。所有编排均通过本地 `dsh-agent-loop`、`axio-dispatcher` 与可选 Rust sidecar 运行，不依赖外部编排守护进程。
 

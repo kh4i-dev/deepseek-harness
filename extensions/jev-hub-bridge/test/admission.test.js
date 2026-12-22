@@ -51,7 +51,7 @@ test('worker cap queues independent tasks and preserves stable task identities',
 })
 
 test('malformed model, dependency and verification fields cannot partially admit', () => {
-  for (const invalid of [{ complexity: {} }, { needsIndependentVerify: 'yes' }, { spec: { pool: 'model' } }, { spec: { verifyChecks: [{type:'sha256-equals',path:'a'}] } }, { spec: { env: { DATABASE_URL: 42 } } }, { spec: { env: [] } }, { spec: { env: { OPENCODE_CONFIG_CONTENT: '{}' } } }, { spec: { env: { PATH: '/tmp' } } }, { spec: { env: { AXIO_HOME: '/x' } } }]) {
+  for (const invalid of [{ complexity: {} }, { needsIndependentVerify: 'yes' }, { spec: { pool: 'model' } }, { spec: { verifyChecks: [{type:'sha256-equals',path:'a'}] } }, { spec: { env: { DATABASE_URL: 42 } } }, { spec: { env: [] } }, { spec: { env: { OPENCODE_CONFIG_CONTENT: '{}' } } }, { spec: { env: { PATH: '/tmp' } } }, { spec: { env: { AXIO_HOME: '/x' } } }, { spec: { fallbackModels: ['ok', '-bad'] } }, { spec: { fallbackModels: 'one' } }]) {
     const { engine, store, calls } = fixture()
     assert.throws(() => engine.acceptGoal({ text: 'invalid fields', parts: [{ ...part('a'), ...invalid }] }), e => e.code === 'invalid-goal')
     assert.equal(store.eventSeq, 0); assert.equal(calls.length, 0)

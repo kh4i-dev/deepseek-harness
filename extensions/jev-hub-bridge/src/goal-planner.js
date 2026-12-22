@@ -209,7 +209,7 @@ function normalizePlannedParts(rawParts, { availableModels = [], maxParts = 6 } 
 
     // A CLI model comes only from the operator's pool reference, never from planner output.
     // Writes and checks reach the part only through the path filter below.
-    const { model: _plannerModel, env: _plannerEnv, writes: plannerWrites, verifyChecks: plannerChecks, ...rawSpec } = item.spec && typeof item.spec === 'object' && !Array.isArray(item.spec) ? item.spec : {}
+    const { model: _plannerModel, fallbackModels: _plannerFallbackModels, env: _plannerEnv, writes: plannerWrites, verifyChecks: plannerChecks, ...rawSpec } = item.spec && typeof item.spec === 'object' && !Array.isArray(item.spec) ? item.spec : {}
     const rawWrites = Array.isArray(plannerWrites) ? plannerWrites : []
     const writes = []
     for (const w of rawWrites) {

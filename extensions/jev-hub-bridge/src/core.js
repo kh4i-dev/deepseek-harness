@@ -27,6 +27,8 @@ import { resolveBridgeToken } from './bridge-auth.js'
 import { resolveScratchRoot, resolveDshIsolation, isolationEvidence } from './isolation.js'
 import { resolvePolicyConfig } from './policy.js'
 import { resolveWorkspaceMode } from './workspace-allocator.js'
+import { createDefaultRegistry } from './executors/registry.js'
+import { ensureOpenCodeWorkerConfigDir } from './executors/adapters/opencode.js'
 import { createBridgeHandler, handleSseStream } from './routes.js'
 import { createCommandPlane, createBridgeStorePorts, createBridgeEnginePorts, createAdmissionPort, createBridgeRuntimePort, createHandoffPorts, createRolePolicy } from './command-plane/index.js'
 
@@ -181,10 +183,17 @@ export function createBridgeCore(o) {
     env,
     log,
   })
+  const openCodeConfigDirInput = env.AXIO_OPENCODE_CONFIG_DIR !== undefined
+    ? env.AXIO_OPENCODE_CONFIG_DIR
+    : path.join(axioHome, 'opencode-worker')
+  const openCodeConfigDir = openCodeConfigDirInput ? ensureOpenCodeWorkerConfigDir(openCodeConfigDirInput) : ''
+  log('opencode worker config:', openCodeConfigDir || '(user OpenCode config)')
+  const executorRegistry = createDefaultRegistry({ opencode: { configDir: openCodeConfigDir } })
   engine = new BridgeEngine({
     store,
     dshExecutor,
     dispatcherExecutor,
+    executorRegistry,
     dirs,
     log,
     isolation: isolationEvidence(isolation),

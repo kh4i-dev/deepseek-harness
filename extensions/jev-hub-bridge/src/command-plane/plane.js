@@ -98,6 +98,10 @@ export function createCommandPlane(options = {}) {
       case 'adapter.test': return handleAdapterTest(ctx, payload)
       case 'adapter.disable': return handleAdapterToggle(ctx, payload, true)
       case 'adapter.enable': return handleAdapterToggle(ctx, payload, false)
+      case 'discuss.start': return handleDiscussStart(ctx, payload)
+      case 'discuss.stop': return handleDiscussStop(ctx, payload)
+      case 'discuss.turn.append': return handleDiscussTurnAppend(ctx, payload)
+      case 'discuss.approve': return handleDiscussApprove(ctx, payload)
       default: return fail(CommandCode.UNSUPPORTED, `command ${command} has no handler`)
     }
   }
@@ -610,6 +614,64 @@ async function handleWorkerStop(ctx, payload) {
   const out = await ctx.runtime.stop({ handleId, taskId: payload.taskId, fence: stopFence, reason: payload.reason })
   if (out?.stopped !== true || !out.evidence) return fail(CommandCode.BLOCKED, 'runtime did not prove the worker stopped; no success is reported', { runtime: out ?? null })
   return ok({ handleId, fence: stopFence, authority: verified.engineAuthority ? 'engine' : 'command-plane', evidence: out.evidence })
+}
+
+function discussFailure(out, fallback) {
+  const known = Object.values(CommandCode)
+  const code = known.includes(out?.code) ? out.code : (out?.status === 404 ? CommandCode.NOT_FOUND : out?.status === 409 ? CommandCode.CONFLICT : out?.status === 422 ? CommandCode.INVALID_COMMAND : CommandCode.BLOCKED)
+  const details = {}
+  if (out?.currentFence !== undefined) details.currentFence = out.currentFence
+  if (out?.currentTurnId !== undefined) details.currentTurnId = out.currentTurnId
+  return fail(code, out?.reason ?? fallback, Object.keys(details).length ? details : {})
+}
+
+async function handleDiscussStart(ctx, payload) {
+  const blocked = requireEngine(ctx, 'startDiscuss', 'discuss.start')
+  if (blocked) return blocked
+  const out = await ctx.engine.startDiscuss({
+    topic: payload.topic,
+    participants: payload.participants,
+    rounds: payload.rounds,
+    tokenBudget: payload.tokenBudget,
+    requestId: payload.requestId,
+  })
+  if (out?.ok !== true) return discussFailure(out, 'discussion could not start')
+  return ok({ discussion: out.discussion })
+}
+
+async function handleDiscussStop(ctx, payload) {
+  const blocked = requireEngine(ctx, 'stopDiscuss', 'discuss.stop')
+  if (blocked) return blocked
+  const out = await ctx.engine.stopDiscuss({ discussId: payload.discussId, reason: payload.reason ?? null })
+  if (out?.ok !== true) return discussFailure(out, 'discussion could not be stopped')
+  return ok({ discussion: out.discussion, unchanged: out.unchanged === true })
+}
+
+async function handleDiscussTurnAppend(ctx, payload) {
+  const blocked = requireEngine(ctx, 'appendDiscussTurn', 'discuss.turn.append')
+  if (blocked) return blocked
+  const out = await ctx.engine.appendDiscussTurn({
+    discussId: payload.discussId,
+    turnId: payload.turnId,
+    participant: payload.participant,
+    fence: payload.fence,
+    text: payload.text,
+    tokens: payload.tokens ?? null,
+    durationMs: payload.durationMs ?? null,
+  })
+  if (out?.ok !== true) return discussFailure(out, 'turn was not appended')
+  return ok({ discussion: out.discussion })
+}
+
+async function handleDiscussApprove(ctx, payload) {
+  const blocked = requireEngine(ctx, 'approveDiscuss', 'discuss.approve')
+  if (blocked) return blocked
+  const out = await ctx.engine.approveDiscuss({
+    discussId: payload.discussId,
+    approvedBy: payload.approvedBy ?? ctx.principal?.id ?? 'supervisor',
+  })
+  if (out?.ok !== true) return discussFailure(out, 'discussion could not be approved')
+  return ok({ discussion: out.discussion })
 }
 
 async function handleDesktopRelease(ctx, payload) {

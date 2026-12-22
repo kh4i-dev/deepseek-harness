@@ -29,6 +29,7 @@ export function validateGoal(input) {
     const spec = p.spec ?? {}
     for (const field of ['description', 'plannerModel']) if (spec[field] !== undefined && typeof spec[field] !== 'string') fail(`invalid spec.${field}`)
     if (spec.model !== undefined && spec.model !== null && !isValidCliModel(spec.model)) fail(`invalid spec.model: ${p.name}`)
+    if (spec.fallbackModels !== undefined && (!Array.isArray(spec.fallbackModels) || spec.fallbackModels.length > 10 || spec.fallbackModels.some((m) => !isValidCliModel(m) || m.startsWith('byoa:')))) fail(`invalid spec.fallbackModels: ${p.name}`)
     if (spec.pool !== undefined && (!Array.isArray(spec.pool) || spec.pool.some(n => typeof n !== 'string' || !n))) fail('pool must contain model identifiers')
     if (spec.verifyPlan !== undefined && !object(spec.verifyPlan)) fail('verifyPlan must be an object')
     if (spec.env !== undefined && (!object(spec.env) || Object.entries(spec.env).some(([key, value]) => !isAllowedTaskEnvKey(key) || typeof value !== 'string'))) fail(`invalid spec.env: ${p.name}`)

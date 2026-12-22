@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import {
   CliAgentAdapter,
   buildUsageEvent,
@@ -9,14 +11,29 @@ import {
 export const DEFAULT_OPENCODE_MODEL = 'opencode/deepseek-v4.1-flash-free'
 
 /**
+ * Create the bridge-owned config directory for OpenCode workers. Without this, OpenCode loads
+ * the user's global plugins and MCP servers into every worker run. An existing opencode.json is
+ * left alone so an operator can add settings.
+ * @param {string} dirPath Directory for OPENCODE_CONFIG_DIR.
+ * @returns {string} The resolved directory.
+ */
+export function ensureOpenCodeWorkerConfigDir(dirPath) {
+  const resolved = path.resolve(dirPath)
+  fs.mkdirSync(resolved, { recursive: true })
+  const configFile = path.join(resolved, 'opencode.json')
+  if (!fs.existsSync(configFile)) fs.writeFileSync(configFile, '{}\n')
+  return resolved
+}
+
+/**
  * Keep a worker inside its directory. OpenCode allows everything by default, MCP servers that drive the
  * user's browser included. A policy holds whatever the prompt or a saved approval says.
  * The shell stays off because any script it starts reads and writes with the user's full rights.
  * @param {{ shell: boolean }} options
  * @returns {object} OpenCode configuration merged over the user's own.
  */
-export function openCodeWorkerConfig({ shell }) {
-  const tools = ['read', 'edit', 'glob', 'grep', ...(shell ? ['shell'] : [])]
+export function openCodeWorkerConfig({ shell, mode = 'worker' }) {
+  const tools = mode === 'discuss' ? [] : ['read', 'edit', 'glob', 'grep', ...(shell ? ['shell'] : [])]
   const rule = (action, resource, effect) => ({ action, resource, effect })
   return {
     policies: [
@@ -36,6 +53,10 @@ export class OpenCodeAdapter extends CliAgentAdapter {
    * @param {object} [options]
    */
   constructor(options = {}) {
+    const explicitConfigDir = options.configDir !== undefined
+      ? options.configDir
+      : (process.env.AXIO_OPENCODE_CONFIG_DIR || null)
+    const configDir = explicitConfigDir ? ensureOpenCodeWorkerConfigDir(explicitConfigDir) : null
     super({
       id: 'opencode',
       label: 'OpenCode CLI',
@@ -46,6 +67,7 @@ export class OpenCodeAdapter extends CliAgentAdapter {
       command: options.command ?? null,
       baseArgs: options.baseArgs ?? [],
       env: {
+        ...(configDir ? { OPENCODE_CONFIG_DIR: configDir } : {}),
         // A project's opencode.json outranks the policies below, and the worker could write one itself.
         OPENCODE_DISABLE_PROJECT_CONFIG: '1',
         OPENCODE_CONFIG_CONTENT: JSON.stringify(openCodeWorkerConfig({ shell: options.shell ?? process.env.AXIO_OPENCODE_SHELL === '1' })),

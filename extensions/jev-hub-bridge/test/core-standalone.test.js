@@ -55,6 +55,11 @@ test('core boots host-free: Bearer fence, reads, fail-closed admission, clean cl
     assert.equal(projection.ok, true)
     assert.equal(projection.instanceId, core.instanceId)
 
+    assert.equal(fs.readFileSync(path.join(home, 'opencode-worker', 'opencode.json'), 'utf8'), '{}\n')
+    const discussions = await fetch(`http://127.0.0.1:${port}/discussions`, { headers })
+    assert.equal(discussions.status, 200)
+    assert.deepEqual((await discussions.json()).discussions, [])
+
     const badGoal = await fetch(`http://127.0.0.1:${port}/goal`, {
       method: 'POST',
       headers: { ...headers, 'content-type': 'application/json' },

@@ -542,13 +542,13 @@ export class CliAgentAdapter {
    * @param {(event: object) => void} [options.onEvent] - Callback receiving normalized events.
    * @returns {{ pid: number | undefined, cancel: () => Promise<object>, exitPromise: Promise<object> }}
    */
-  start({ cwd, prompt, model = null, budget = undefined, env = {}, timeoutMs = null, onEvent = undefined } = {}) {
+  start({ cwd, prompt, model = null, budget = undefined, env = {}, timeoutMs = null, onEvent = undefined, mode = 'worker', trustedEnv = null } = {}) {
     validateStartParams(cwd, prompt)
     this.#assertModel(model)
 
-    const cliArgs = this.buildArgs({ prompt, budget, cwd, model })
+    const cliArgs = this.buildArgs({ prompt, budget, cwd, model, mode })
     const { executable, args } = this.resolveLaunch(cliArgs)
-    const mergedEnv = workerEnv(process.env, this.env, env, this.credentialEnv)
+    const mergedEnv = { ...workerEnv(process.env, this.env, env, this.credentialEnv), ...(trustedEnv && typeof trustedEnv === 'object' ? trustedEnv : {}) }
     delete mergedEnv.ELECTRON_RUN_AS_NODE
 
     const events = []

@@ -1,8 +1,11 @@
 // What a BYOA CLI worker can see and touch: its environment and, for OpenCode, its tools.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { ClaudeCodeAdapter } from '../src/executors/adapters/claude-code.js'
-import { OpenCodeAdapter, openCodeWorkerConfig } from '../src/executors/adapters/opencode.js'
+import { OpenCodeAdapter, ensureOpenCodeWorkerConfigDir, openCodeWorkerConfig } from '../src/executors/adapters/opencode.js'
 import { cliWorkerEnv, workerEnv } from '../src/executors/cli-env.js'
 
 test('a CLI worker inherits ordinary variables but no bridge setting or unrelated secret', () => {
@@ -34,6 +37,20 @@ test('a task environment cannot replace worker policy, bridge settings or the ex
   const withTaskVar = workerEnv(process.env, adapter.env, { DATABASE_URL: 'postgres://test:test@localhost/test', PATH: '/evil' }, adapter.credentialEnv)
   assert.equal(withTaskVar.DATABASE_URL, 'postgres://test:test@localhost/test')
   assert.notEqual(withTaskVar.PATH, '/evil')
+})
+
+test('an OpenCode worker uses its own config directory instead of the user config', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-opencode-config-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }))
+  const dir = ensureOpenCodeWorkerConfigDir(path.join(root, 'worker'))
+  assert.equal(fs.readFileSync(path.join(dir, 'opencode.json'), 'utf8'), '{}\n')
+  const adapter = new OpenCodeAdapter({ configDir: dir })
+  assert.equal(adapter.env.OPENCODE_CONFIG_DIR, dir)
+  assert.equal(adapter.env.OPENCODE_DISABLE_PROJECT_CONFIG, '1')
+  fs.writeFileSync(path.join(dir, 'opencode.json'), '{"theme":"dark"}\n')
+  ensureOpenCodeWorkerConfigDir(dir)
+  assert.equal(fs.readFileSync(path.join(dir, 'opencode.json'), 'utf8'), '{"theme":"dark"}\n', 'operator settings stay')
+  assert.equal(new OpenCodeAdapter({ configDir: '' }).env.OPENCODE_CONFIG_DIR, undefined)
 })
 
 test('each CLI keeps only its own sign-in key', () => {
@@ -70,5 +87,12 @@ test('an OpenCode worker gets file tools for its directory only, and a shell onl
     if (saved === undefined) delete process.env.AXIO_OPENCODE_SHELL
     else process.env.AXIO_OPENCODE_SHELL = saved
   }
+  const claudeDiscuss = new ClaudeCodeAdapter().buildArgs({ prompt: 'x', mode: 'discuss' })
+  assert.ok(claudeDiscuss.includes('--permission-mode') && claudeDiscuss.includes('plan'))
+  assert.ok(claudeDiscuss.includes('--disallowedTools') && claudeDiscuss.includes('*'))
+  const openDiscuss = openCodeWorkerConfig({ shell: false, mode: 'discuss' })
+  assert.equal(decide(openDiscuss, 'tool.use', 'edit:src/a.js'), 'deny')
+  assert.equal(decide(openDiscuss, 'tool.use', 'read:src/a.js'), 'deny')
+  assert.equal(decide(openDiscuss, 'mcp.use', 'browse'), 'deny')
   assert.ok(new OpenCodeAdapter().buildArgs({ prompt: 'x' }).includes('--standalone'))
 })

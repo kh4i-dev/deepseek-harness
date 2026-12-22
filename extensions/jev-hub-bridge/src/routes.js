@@ -528,6 +528,16 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       const { goal, tasks, duplicate } = admitted
       return json(202, { ok: true, goalId: goal.goalId, projectDir: goal.projectDir ?? null, sessionId: goal.sessionId ?? null, duplicate: duplicate === true, ...(plannedMeta ?? {}), tasks: tasks.map((t) => ({ taskId: t.taskId, executor: t.executor, idempotencyKey: t.idempotencyKey, status: t.status })) })
     }
+    if (method === 'GET' && pathname === '/discussions') {
+      const discussId = typeof query?.get === 'function' ? query.get('discussId') : null
+      const discussions = store.state.discussions ?? []
+      if (discussId) {
+        const discussion = discussions.find((entry) => entry.discussId === discussId) ?? null
+        if (!discussion) return json(404, { ok: false, code: 'NOT_FOUND', error: `discussion ${discussId} not found` })
+        return json(200, { ok: true, discussion })
+      }
+      return json(200, { ok: true, discussions })
+    }
     if (method === 'GET' && pathname === '/projection') {
       return json(200, {
         ok: true,
@@ -535,6 +545,7 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         eventSeq: store.eventSeq,
         goals: store.state.goals,
         tasks: store.state.tasks.map((t) => redactTask(t)),
+        discussions: store.state.discussions ?? [],
       })
     }
     if (method === 'GET' && pathname === '/events') {

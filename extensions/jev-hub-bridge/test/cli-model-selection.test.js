@@ -13,7 +13,7 @@ import { ClaudeCodeAdapter } from '../src/executors/adapters/claude-code.js'
 import { CodexAdapter } from '../src/executors/adapters/codex.js'
 import { GeminiCliAdapter } from '../src/executors/adapters/gemini-cli.js'
 import { DEFAULT_OPENCODE_MODEL, OpenCodeAdapter } from '../src/executors/adapters/opencode.js'
-import { isValidCliModel, parseByoaRef } from '../src/executors/cli-model.js'
+import { fallbackModelsFor, isValidCliModel, parseByoaRef } from '../src/executors/cli-model.js'
 import { ExecutorRegistry } from '../src/executors/registry.js'
 import { planGoalWithModel } from '../src/goal-planner.js'
 import { isolationEvidence, resolveDshIsolation } from '../src/isolation.js'
@@ -116,6 +116,15 @@ test('the planner takes a CLI model from the pool and never from model output', 
   assert.equal(chosen.spec.env, undefined, 'planner output never sets task environment')
   assert.equal(chosen.spec.dispatcher.model, undefined)
   assert.equal((await plan('byoa:opencode')).spec.model, undefined)
+})
+
+test('fallback models come from operator config, with paid entries only on opt-in', () => {
+  const env = { AXIO_OPENCODE_FALLBACK_MODELS: 'opencode/free-a, paid:vendor/paid' }
+  assert.deepEqual(fallbackModelsFor('opencode', env), ['opencode/free-a'])
+  assert.deepEqual(fallbackModelsFor('opencode', { ...env, AXIO_MODEL_FALLBACK_ALLOW_PAID: '1' }, ['vendor/paid']), ['vendor/paid'])
+  assert.deepEqual(fallbackModelsFor('opencode', { ...env, AXIO_MODEL_FALLBACK_ALLOW_PAID: '1' }, ['not/allowed']), [])
+  assert.deepEqual(fallbackModelsFor('opencode', {}), ['opencode/hy4-flash-free', 'opencode/mimo-v2.6-flash-free'])
+  assert.deepEqual(fallbackModelsFor('claude-code', {}), [])
 })
 
 test('plan parts keep their own worker and model at dispatch', () => {

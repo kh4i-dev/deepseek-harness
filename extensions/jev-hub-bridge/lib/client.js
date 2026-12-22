@@ -43,7 +43,7 @@ react = __toESM(react, 1);
 let _deepseek_ai_dsh_client_store = require("@deepseek-ai/dsh-client-store");
 let react_dom = require("react-dom");
 react_dom = __toESM(react_dom, 1);
-//#region src/client/styles.ts
+//#region extensions/jev-hub-bridge/src/client/styles.ts
 const AXIO_CONSTANTS = {
 	UNKNOWN: "UNKNOWN",
 	BORDER: "var(--dsw-alias-border-l2, rgba(255,255,255,0.12))",
@@ -748,6 +748,16 @@ button.ax-dock-worker-row:focus-visible { outline: 2px solid var(--dsw-alias-bra
   border-color: var(--dsw-alias-border-l3, rgba(255,255,255,0.14));
 }
 .ax-pop-sub { font-size: 11px; color: var(--dsw-alias-label-secondary, #a1a1aa); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ax-discuss-body { display: flex; flex-direction: column; gap: 8px; max-height: 520px; }
+.ax-discuss-input { width: 100%; box-sizing: border-box; resize: vertical; padding: 6px 8px; font: inherit; color: inherit; background: transparent; border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.14)); border-radius: 6px; }
+.ax-discuss-select { padding: 4px 6px; font: inherit; color: inherit; background: transparent; border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.14)); border-radius: 6px; }
+.ax-discuss-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ax-discuss-card { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.12)); border-radius: 8px; }
+.ax-discuss-turn { padding-left: 8px; border-left: 2px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.14)); }
+.ax-discuss-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 180px; overflow-y: auto; margin: 0; }
+.ax-discuss-minutes { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.12)); }
+.ax-discuss-decision { font-weight: 600; white-space: pre-wrap; }
+.ax-discuss-error { color: var(--dsw-alias-label-danger, #f87171); font-size: 12px; }
 
 /* Right Sidebar & Orca Pill Tabs */
 .ax-sidebar-tab { display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: 13px; color: var(--dsw-alias-label-primary, #f0f0f0); background: var(--dsw-alias-bg-base, #0a0a0a); }
@@ -2122,7 +2132,7 @@ svg.react-flow__connectionline {
 	document.head.appendChild(style);
 }
 //#endregion
-//#region src/client/state/swarm-store.ts
+//#region extensions/jev-hub-bridge/src/client/state/swarm-store.ts
 function shortModelName(id) {
 	if (!id || typeof id !== "string") return "Auto";
 	return (id.includes("/") ? id.split("/").pop() ?? id : id).replace(/-instruct$/i, "").replace(/-30b-a3b$/i, "").replace(/-1t-a52b$/i, "").replace(/-480b-a35b$/i, "");
@@ -2667,7 +2677,7 @@ function readModelsCatalogSnapshot() {
 	return catalogStore.getSnapshot();
 }
 //#endregion
-//#region src/client/state/plan-assignment.ts
+//#region extensions/jev-hub-bridge/src/client/state/plan-assignment.ts
 /** Worker for tasks the user has not assigned: OpenCode, or the native worker where OpenCode cannot run. */
 function defaultTargetApp(agents) {
 	const entry = agents.find((a) => a.id === "opencode");
@@ -2733,7 +2743,7 @@ function partsForDispatch(parts, targetApp) {
 	});
 }
 //#endregion
-//#region src/client/state/session-mode-store.ts
+//#region extensions/jev-hub-bridge/src/client/state/session-mode-store.ts
 let initialPrefs = {
 	leaderModel: null,
 	workerPool: [],
@@ -3057,7 +3067,7 @@ async function dispatchGoalFromSession({ sessionId, text, cwdOverride, openGraph
 	}
 }
 //#endregion
-//#region src/client/components/Primitives.tsx
+//#region extensions/jev-hub-bridge/src/client/components/Primitives.tsx
 function AxButton({ label, icon, onClick, variant = "outline", size, disabled, title, type = "button", active, attributes }) {
 	const cls = [
 		"ax-btn",
@@ -3249,7 +3259,7 @@ function ToastBanner() {
 	}, "✕"));
 }
 //#endregion
-//#region src/client/components/Icons.tsx
+//#region extensions/jev-hub-bridge/src/client/components/Icons.tsx
 function Svg({ size = 14, children }) {
 	return /* @__PURE__ */ react.default.createElement("svg", {
 		width: size,
@@ -3426,7 +3436,7 @@ function AxCrystalIcon({ size = 24 }) {
 	}));
 }
 //#endregion
-//#region src/client/components/PlanPartAssignment.tsx
+//#region extensions/jev-hub-bridge/src/client/components/PlanPartAssignment.tsx
 const NATIVE = "native";
 /** Worker and model pickers for one part of the plan preview. */
 function PlanPartAssignment({ part, listId, targetApp, catalog, disabled, onAssign }) {
@@ -3475,7 +3485,174 @@ function PlanPartAssignment({ part, listId, targetApp, catalog, disabled, onAssi
 	}))));
 }
 //#endregion
-//#region src/client/components/ComposerControls.tsx
+//#region extensions/jev-hub-bridge/src/client/components/DiscussPanel.tsx
+async function listDiscussions() {
+	try {
+		const res = await fetch("/axio-bridge/discussions", {
+			cache: "no-store",
+			credentials: "same-origin"
+		});
+		const body = await res.json().catch(() => null);
+		return res.ok && body?.ok ? body.discussions ?? [] : [];
+	} catch {
+		return [];
+	}
+}
+/**
+* Discuss mode control: starts a bounded OpenCode + Claude Code discussion and shows its
+* transcript and minutes. Approval never dispatches a goal by itself.
+*/
+function DiscussControls({ draft = "" }) {
+	const [open, setOpen] = (0, react.useState)(false);
+	const [topic, setTopic] = (0, react.useState)("");
+	const [rounds, setRounds] = (0, react.useState)(2);
+	const [busy, setBusy] = (0, react.useState)(false);
+	const [error, setError] = (0, react.useState)(null);
+	const [discussions, setDiscussions] = (0, react.useState)([]);
+	const anchorRef = (0, react.useRef)(null);
+	const refresh = (0, react.useCallback)(async () => {
+		setDiscussions(await listDiscussions());
+	}, []);
+	(0, react.useEffect)(() => {
+		if (!open) return void 0;
+		refresh();
+		const timer = setInterval(() => {
+			refresh();
+		}, 1500);
+		return () => clearInterval(timer);
+	}, [open, refresh]);
+	const run = (0, react.useCallback)(async (command, payload, okMessage) => {
+		setBusy(true);
+		setError(null);
+		try {
+			const res = await commandApi.send(command, payload);
+			const body = res.body;
+			if (body?.ok !== true) {
+				setError(body?.reason ?? body?.error ?? `Command failed (HTTP ${res.status})`);
+				return false;
+			}
+			showToast("ok", okMessage);
+			await refresh();
+			return true;
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+			return false;
+		} finally {
+			setBusy(false);
+		}
+	}, [refresh]);
+	const start = async () => {
+		const value = topic.trim();
+		if (!value) return;
+		if (await run("discuss.start", {
+			topic: value,
+			rounds
+		}, "Discussion started")) setTopic("");
+	};
+	const latest = discussions[0] ?? null;
+	return /* @__PURE__ */ react.default.createElement(react.default.Fragment, null, /* @__PURE__ */ react.default.createElement("button", {
+		ref: anchorRef,
+		type: "button",
+		className: "ax-mode-seg-btn",
+		"data-axio-discuss-toggle": "true",
+		"data-active": open ? "true" : void 0,
+		"aria-pressed": open,
+		title: "Discuss between OpenCode and Claude Code before planning",
+		onClick: () => setOpen((value) => !value)
+	}, /* @__PURE__ */ react.default.createElement("span", null, "Discuss")), /* @__PURE__ */ react.default.createElement(PortalPopover, {
+		open,
+		anchorRef,
+		onClose: () => setOpen(false),
+		prefer: "top-start",
+		width: 420
+	}, /* @__PURE__ */ react.default.createElement("div", { className: "ax-pop-head" }, /* @__PURE__ */ react.default.createElement("span", { className: "ax-pop-title" }, "Discuss - OpenCode + Claude Code"), /* @__PURE__ */ react.default.createElement(AxButton, {
+		label: busy ? "Working." : "Refresh",
+		size: "sm",
+		disabled: busy,
+		onClick: () => {
+			refresh();
+		}
+	})), /* @__PURE__ */ react.default.createElement("div", { className: "ax-pop-body ax-discuss-body" }, /* @__PURE__ */ react.default.createElement("label", {
+		className: "ax-caption",
+		htmlFor: "ax-discuss-topic"
+	}, "Topic"), /* @__PURE__ */ react.default.createElement("textarea", {
+		id: "ax-discuss-topic",
+		className: "ax-discuss-input",
+		rows: 2,
+		placeholder: draft.trim() ? `Use composer text: ${draft.trim().slice(0, 80)}` : "What should OpenCode and Claude Code discuss?",
+		value: topic,
+		onChange: (event) => setTopic(event.target.value)
+	}), /* @__PURE__ */ react.default.createElement("div", { className: "ax-discuss-row" }, /* @__PURE__ */ react.default.createElement("label", {
+		className: "ax-caption",
+		htmlFor: "ax-discuss-rounds"
+	}, "Rounds (1-3)"), /* @__PURE__ */ react.default.createElement("select", {
+		id: "ax-discuss-rounds",
+		className: "ax-discuss-select",
+		value: rounds,
+		onChange: (event) => setRounds(Number(event.target.value))
+	}, [
+		1,
+		2,
+		3
+	].map((value) => /* @__PURE__ */ react.default.createElement("option", {
+		key: value,
+		value
+	}, value))), draft.trim() ? /* @__PURE__ */ react.default.createElement(AxButton, {
+		label: "Use draft",
+		size: "sm",
+		onClick: () => setTopic(draft.trim())
+	}) : null, /* @__PURE__ */ react.default.createElement(AxButton, {
+		label: busy ? "Starting." : "Start discussion",
+		size: "sm",
+		variant: "primary",
+		disabled: busy || !topic.trim(),
+		onClick: () => {
+			start();
+		}
+	})), error ? /* @__PURE__ */ react.default.createElement("div", {
+		className: "ax-discuss-error",
+		role: "alert"
+	}, error) : null, latest ? /* @__PURE__ */ react.default.createElement("div", {
+		className: "ax-discuss-card",
+		"data-discuss-id": latest.discussId
+	}, /* @__PURE__ */ react.default.createElement("div", { className: "ax-discuss-row" }, /* @__PURE__ */ react.default.createElement("strong", null, latest.topic), /* @__PURE__ */ react.default.createElement("span", {
+		className: "ax-pill",
+		"data-tone": latest.status === "closed" ? "done" : latest.status === "running" ? "accent" : latest.status === "interrupted" || latest.status === "stopped" ? "warning" : "idle"
+	}, latest.status), latest.approvedAt ? /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption" }, "approved by ", latest.approvedBy ?? "supervisor") : null, /* @__PURE__ */ react.default.createElement("span", { style: { flex: 1 } }), latest.status === "running" ? /* @__PURE__ */ react.default.createElement(AxButton, {
+		label: "Stop",
+		size: "sm",
+		disabled: busy,
+		onClick: () => {
+			run("discuss.stop", {
+				discussId: latest.discussId,
+				reason: "stopped by operator"
+			}, "Discussion stopped");
+		}
+	}) : null, latest.status === "closed" && latest.minutes && !latest.approvedAt ? /* @__PURE__ */ react.default.createElement(AxButton, {
+		label: "Approve minutes",
+		size: "sm",
+		variant: "primary",
+		disabled: busy,
+		onClick: () => {
+			run("discuss.approve", { discussId: latest.discussId }, "Minutes approved - create a goal explicitly when ready");
+		}
+	}) : null), /* @__PURE__ */ react.default.createElement("div", { className: "ax-caption" }, `${latest.turns?.length ?? 0} turns - ${latest.tokensUsed ?? 0} tokens${latest.activeTurn ? ` - ${latest.activeTurn.participant} is answering` : ""}`), latest.turns?.map((turn) => /* @__PURE__ */ react.default.createElement("div", {
+		key: turn.turnId,
+		className: "ax-discuss-turn"
+	}, /* @__PURE__ */ react.default.createElement("div", { className: "ax-caption" }, `${turn.participant}${turn.truncated ? " (truncated)" : ""}`), /* @__PURE__ */ react.default.createElement("div", { className: "ax-discuss-text" }, turn.text))), latest.rejections?.length ? latest.rejections.map((entry, index) => /* @__PURE__ */ react.default.createElement("div", {
+		key: `${latest.discussId}-rej-${index}`,
+		className: "ax-discuss-error",
+		role: "status"
+	}, `${entry.participant ?? "participant"}: ${entry.reason ?? "failed"}`)) : null, latest.error ? /* @__PURE__ */ react.default.createElement("div", {
+		className: "ax-discuss-error",
+		role: "alert"
+	}, latest.error) : null, latest.minutes ? /* @__PURE__ */ react.default.createElement("div", { className: "ax-discuss-minutes" }, /* @__PURE__ */ react.default.createElement("div", { className: "ax-caption" }, "Minutes - needs your approval"), latest.minutes.unparsed ? /* @__PURE__ */ react.default.createElement("pre", { className: "ax-discuss-text" }, latest.minutes.rawText ?? "") : /* @__PURE__ */ react.default.createElement(react.default.Fragment, null, /* @__PURE__ */ react.default.createElement("div", { className: "ax-discuss-decision" }, latest.minutes.decision), latest.minutes.options?.length ? /* @__PURE__ */ react.default.createElement("ul", null, latest.minutes.options.map((entry, index) => /* @__PURE__ */ react.default.createElement("li", { key: `${latest.discussId}-opt-${index}` }, entry.option, entry.reason ? ` - ${entry.reason}` : ""))) : null, latest.minutes.risks?.length ? /* @__PURE__ */ react.default.createElement("div", { className: "ax-caption" }, `Risks: ${latest.minutes.risks.join("; ")}`) : null, latest.minutes.openQuestions?.length ? /* @__PURE__ */ react.default.createElement("div", { className: "ax-caption" }, `Open questions: ${latest.minutes.openQuestions.join("; ")}`) : null)) : null) : /* @__PURE__ */ react.default.createElement("div", { className: "ax-caption" }, "No discussions yet. Both participants get read/write tools denied."), discussions.length > 1 ? /* @__PURE__ */ react.default.createElement("details", null, /* @__PURE__ */ react.default.createElement("summary", { className: "ax-caption" }, `Earlier discussions (${discussions.length - 1})`), discussions.slice(1).map((entry) => /* @__PURE__ */ react.default.createElement("div", {
+		key: entry.discussId,
+		className: "ax-caption"
+	}, `${entry.topic} - ${entry.status}${entry.approvedAt ? " - approved" : ""}`))) : null)));
+}
+//#endregion
+//#region extensions/jev-hub-bridge/src/client/components/ComposerControls.tsx
 /**
 * Single-Composer Unified Mode Controls (`conversation.input.left`):
 * Sits cleanly inside DSH's native `InputBar` bottom row on ONE single line.
@@ -3598,7 +3775,7 @@ function OrchestrateToolbarControls({ sessionId, useSessions, useInput }) {
 	}), /* @__PURE__ */ react.default.createElement("span", null, "Swarm"), activeCount > 0 ? /* @__PURE__ */ react.default.createElement("span", {
 		className: "ax-pill",
 		"data-tone": "accent"
-	}, String(activeCount)) : null)), isOn ? /* @__PURE__ */ react.default.createElement(react.default.Fragment, null, /* @__PURE__ */ react.default.createElement("button", {
+	}, String(activeCount)) : null), /* @__PURE__ */ react.default.createElement(DiscussControls, { draft })), isOn ? /* @__PURE__ */ react.default.createElement(react.default.Fragment, null, /* @__PURE__ */ react.default.createElement("button", {
 		ref: modelAnchorRef,
 		type: "button",
 		className: "ax-pill-btn",
@@ -4195,7 +4372,7 @@ function OrchestratePlaceholder({ sessionId, matched, next }) {
 * @preserve-invariant-messages
 */
 //#endregion
-//#region node_modules/classcat/index.js
+//#region extensions/jev-hub-bridge/node_modules/classcat/index.js
 var import_dist = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var __create = Object.create;
 	var __defProp = Object.defineProperty;
@@ -4413,7 +4590,7 @@ function cc(names) {
 	return out;
 }
 //#endregion
-//#region node_modules/d3-dispatch/dist/d3-dispatch.mjs
+//#region extensions/jev-hub-bridge/node_modules/d3-dispatch/dist/d3-dispatch.mjs
 var noop = { value: () => {} };
 function dispatch() {
 	for (var i = 0, n = arguments.length, _ = {}, t; i < n; ++i) {
@@ -4479,7 +4656,7 @@ function set$1(type, name, callback) {
 	return type;
 }
 //#endregion
-//#region node_modules/d3-selection/dist/d3-selection.mjs
+//#region extensions/jev-hub-bridge/node_modules/d3-selection/dist/d3-selection.mjs
 var xhtml = "http://www.w3.org/1999/xhtml";
 var namespaces = {
 	svg: "http://www.w3.org/2000/svg",
@@ -5160,7 +5337,7 @@ function pointer(event, node) {
 	return [event.pageX, event.pageY];
 }
 //#endregion
-//#region node_modules/d3-drag/dist/d3-drag.mjs
+//#region extensions/jev-hub-bridge/node_modules/d3-drag/dist/d3-drag.mjs
 const nonpassive = { passive: false };
 const nonpassivecapture = {
 	capture: true,
@@ -5389,7 +5566,7 @@ function drag() {
 	return drag;
 }
 //#endregion
-//#region node_modules/d3-color/dist/d3-color.mjs
+//#region extensions/jev-hub-bridge/node_modules/d3-color/dist/d3-color.mjs
 function define(constructor, factory, prototype) {
 	constructor.prototype = factory.prototype = prototype;
 	prototype.constructor = constructor;
@@ -6116,7 +6293,7 @@ function cubehelix(hue) {
 cubehelix(hue$1);
 cubehelix(nogamma);
 //#endregion
-//#region node_modules/d3-timer/dist/d3-timer.mjs
+//#region extensions/jev-hub-bridge/node_modules/d3-timer/dist/d3-timer.mjs
 var frame = 0, timeout$1 = 0, interval$1 = 0, pokeDelay = 1e3, taskHead, taskTail, clockLast = 0, clockNow = 0, clockSkew = 0, clock = typeof performance === "object" && performance.now ? performance : Date, setFrame = typeof window === "object" && window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : function(f) {
 	setTimeout(f, 17);
 };
@@ -6214,7 +6391,7 @@ function timeout(callback, delay, time) {
 	return t;
 }
 //#endregion
-//#region node_modules/d3-ease/dist/d3-ease.mjs
+//#region extensions/jev-hub-bridge/node_modules/d3-ease/dist/d3-ease.mjs
 function cubicInOut(t) {
 	return ((t *= 2) <= 1 ? t * t * t : (t -= 2) * t * t + 2) / 2;
 }
@@ -6315,7 +6492,7 @@ var tau = 2 * Math.PI, amplitude = 1, period = .3;
 	return elasticInOut;
 })(amplitude, period);
 //#endregion
-//#region node_modules/d3-transition/dist/d3-transition.mjs
+//#region extensions/jev-hub-bridge/node_modules/d3-transition/dist/d3-transition.mjs
 var emptyOn = dispatch("start", "end", "cancel", "interrupt");
 var emptyTween = [];
 var CREATED = 0;
@@ -6892,7 +7069,7 @@ function selection_transition(name) {
 selection.prototype.interrupt = selection_interrupt;
 selection.prototype.transition = selection_transition;
 //#endregion
-//#region node_modules/d3-zoom/dist/d3-zoom.mjs
+//#region extensions/jev-hub-bridge/node_modules/d3-zoom/dist/d3-zoom.mjs
 var constant = (x) => () => x;
 function ZoomEvent(type, { sourceEvent, target, transform, dispatch }) {
 	Object.defineProperties(this, {
@@ -7270,7 +7447,7 @@ function zoom() {
 	return zoom;
 }
 //#endregion
-//#region node_modules/@xyflow/system/dist/index.js
+//#region extensions/jev-hub-bridge/node_modules/@xyflow/system/dist/index.js
 const errorMessages = {
 	error001: (lib = "react") => `Seems like you have not used ${lib === "svelte" ? "SvelteFlowProvider" : "ReactFlowProvider"} as an ancestor. Help: https://${lib}flow.dev/error#001`,
 	error002: () => "It looks like you've created a new nodeTypes or edgeTypes object. If this wasn't on purpose please define the nodeTypes/edgeTypes outside of the component or memoize them.",
@@ -10817,7 +10994,7 @@ function getSelectionChanges(items, selectedIds = /* @__PURE__ */ new Set()) {
 	return changes;
 }
 //#endregion
-//#region node_modules/zustand/esm/vanilla.mjs
+//#region extensions/jev-hub-bridge/node_modules/zustand/esm/vanilla.mjs
 const createStoreImpl = (createState) => {
 	let state;
 	const listeners = /* @__PURE__ */ new Set();
@@ -10846,7 +11023,7 @@ const createStoreImpl = (createState) => {
 };
 const createStore = ((createState) => createState ? createStoreImpl(createState) : createStoreImpl);
 //#endregion
-//#region node_modules/zustand/esm/react.mjs
+//#region extensions/jev-hub-bridge/node_modules/zustand/esm/react.mjs
 const identity = (arg) => arg;
 function useStore(api, selector = identity) {
 	const slice = react.default.useSyncExternalStore(api.subscribe, react.default.useCallback(() => selector(api.getState()), [api, selector]), () => selector(api.getInitialState()));
@@ -10854,7 +11031,7 @@ function useStore(api, selector = identity) {
 	return slice;
 }
 //#endregion
-//#region node_modules/react/cjs/react-jsx-runtime.production.js
+//#region extensions/jev-hub-bridge/node_modules/react/cjs/react-jsx-runtime.production.js
 /**
 * @license React
 * react-jsx-runtime.production.js
@@ -10888,12 +11065,12 @@ var require_react_jsx_runtime_production = /* @__PURE__ */ __commonJSMin(((expor
 	exports.jsxs = jsxProd;
 }));
 //#endregion
-//#region node_modules/react/jsx-runtime.js
+//#region extensions/jev-hub-bridge/node_modules/react/jsx-runtime.js
 var require_jsx_runtime = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	module.exports = require_react_jsx_runtime_production();
 }));
 //#endregion
-//#region node_modules/zustand/esm/vanilla/shallow.mjs
+//#region extensions/jev-hub-bridge/node_modules/zustand/esm/vanilla/shallow.mjs
 const isIterable = (obj) => Symbol.iterator in obj;
 const hasIterableEntries = (value) => "entries" in value;
 const compareEntries = (valueA, valueB) => {
@@ -10926,7 +11103,7 @@ function shallow(valueA, valueB) {
 	return compareEntries({ entries: () => Object.entries(valueA) }, { entries: () => Object.entries(valueB) });
 }
 //#endregion
-//#region node_modules/@xyflow/react/dist/index.js
+//#region extensions/jev-hub-bridge/node_modules/@xyflow/react/dist/index.js
 var import_jsx_runtime = require_jsx_runtime();
 const vt$1 = (0, react.createContext)(null), yt$1 = vt$1.Provider;
 function bt$1(e, t) {
@@ -15154,7 +15331,7 @@ function To(n) {
 }
 (0, react.memo)(To);
 //#endregion
-//#region node_modules/@dagrejs/dagre/dist/dagre.esm.js
+//#region extensions/jev-hub-bridge/node_modules/@dagrejs/dagre/dist/dagre.esm.js
 var Te = Object.defineProperty;
 var Sn = (e, n, t) => n in e ? Te(e, n, {
 	enumerable: !0,
@@ -17427,7 +17604,7 @@ var $o = {
 };
 /*! For license information please see dagre.esm.js.LEGAL.txt */
 //#endregion
-//#region src/client/components/TopologyFlow.tsx
+//#region extensions/jev-hub-bridge/src/client/components/TopologyFlow.tsx
 const NODE_WIDTH = 232;
 const NODE_HEIGHT = 96;
 const FIT_VIEW_OPTIONS = {
@@ -17984,7 +18161,7 @@ function TopologyFlow({ goal, project, catalog, executors, exchanges, selectedNo
 	})) : null);
 }
 //#endregion
-//#region src/client/components/SwarmAndWorktrees.tsx
+//#region extensions/jev-hub-bridge/src/client/components/SwarmAndWorktrees.tsx
 function SwarmBoardPane({ goalId, exchanges, filterTaskId = null, onPosted }) {
 	const [bodyText, setBodyText] = (0, react.useState)("");
 	const [topic, setTopic] = (0, react.useState)("contract");
@@ -18614,7 +18791,7 @@ function PermissionsPopoverBody({ data, commands, onCommand, busy }) {
 	}, item.status ?? "pending"))) : /* @__PURE__ */ react.default.createElement("div", { className: "ax-caption" }, fmtBytes(0) ? "No pending approval items." : "No pending approval items."));
 }
 //#endregion
-//#region src/client/components/RightSidebarTab.tsx
+//#region extensions/jev-hub-bridge/src/client/components/RightSidebarTab.tsx
 function RightSidebarGraphTab({ sessionId, useSessions }) {
 	(0, react.useEffect)(() => {
 		ensureAxioStyles();
@@ -18780,7 +18957,7 @@ function RightSidebarGraphTab({ sessionId, useSessions }) {
 	}));
 }
 //#endregion
-//#region src/client/components/PaneErrorBoundary.tsx
+//#region extensions/jev-hub-bridge/src/client/components/PaneErrorBoundary.tsx
 const ComponentBase = react.default.Component ?? class {};
 /**
 * Recoverable error boundary modeled after Orca's RecoverableRenderErrorBoundary.
@@ -18827,7 +19004,7 @@ var PaneErrorBoundary = class extends ComponentBase {
 	}
 };
 //#endregion
-//#region src/client/components/UnifiedSidebar.tsx
+//#region extensions/jev-hub-bridge/src/client/components/UnifiedSidebar.tsx
 function fmtRelTime(iso) {
 	if (!iso) return "now";
 	const ts = Date.parse(iso);
@@ -19087,7 +19264,7 @@ const UnifiedSidebar = (0, react.memo)(function UnifiedSidebar({ connectionOk, w
 	}))));
 });
 //#endregion
-//#region src/client/components/ModelPopovers.tsx
+//#region extensions/jev-hub-bridge/src/client/components/ModelPopovers.tsx
 function DynamicLeaderPopover({ value, catalog, onChange }) {
 	const [open, setOpen] = (0, react.useState)(false);
 	const [query, setQuery] = (0, react.useState)("");
@@ -19274,7 +19451,7 @@ function DynamicPoolPopover({ pool, leaderModel, catalog, onChangePool }) {
 	})) : null)));
 }
 //#endregion
-//#region src/client/components/CoordinatorPane.tsx
+//#region extensions/jev-hub-bridge/src/client/components/CoordinatorPane.tsx
 function fmtClock(iso) {
 	if (!iso) return "";
 	const d = new Date(iso);
@@ -19522,7 +19699,7 @@ const CoordinatorPane = (0, react.memo)(function CoordinatorPane({ currentGoal, 
 	}, "↑")))))));
 });
 //#endregion
-//#region src/client/components/WorkerSplitPane.tsx
+//#region extensions/jev-hub-bridge/src/client/components/WorkerSplitPane.tsx
 const WorkerSplitPane = (0, react.memo)(function WorkerSplitPane({ task, goal, exchanges, replaySeq, commands, stoppable, onCommand, busy, onRefresh, headerActions, showFooterReply = true }) {
 	const [reply, setReply] = (0, react.useState)("");
 	const [sending, setSending] = (0, react.useState)(false);
@@ -19711,7 +19888,7 @@ const WorkerSplitPane = (0, react.memo)(function WorkerSplitPane({ task, goal, e
 	}, "↑")))) : null);
 });
 //#endregion
-//#region src/client/components/TelemetryFooter.tsx
+//#region extensions/jev-hub-bridge/src/client/components/TelemetryFooter.tsx
 const TelemetryFooter = (0, react.memo)(function TelemetryFooter({ hasError, activeCount, catalog, totalTokensUsed, replaySeq, headSeq, onRefresh }) {
 	const readyByoa = (catalog.byoaAgents ?? []).filter((a) => a.available).length;
 	return /* @__PURE__ */ react.default.createElement("footer", {
@@ -19749,7 +19926,7 @@ const TelemetryFooter = (0, react.memo)(function TelemetryFooter({ hasError, act
 	}, "↻")));
 });
 //#endregion
-//#region src/client/components/OrcaWorkspaceIde.tsx
+//#region extensions/jev-hub-bridge/src/client/components/OrcaWorkspaceIde.tsx
 function OrcaWorkspaceIde({ openProjectChat, openRightTab }) {
 	(0, react.useEffect)(() => {
 		ensureAxioStyles();
@@ -20248,7 +20425,7 @@ function OrcaWorkspaceIde({ openProjectChat, openRightTab }) {
 	}));
 }
 //#endregion
-//#region src/client/components/ProjectGraphStudio.tsx
+//#region extensions/jev-hub-bridge/src/client/components/ProjectGraphStudio.tsx
 function ProjectGraphStudio({ openProjectChat, openRightTab }) {
 	return /* @__PURE__ */ react.default.createElement(OrcaWorkspaceIde, {
 		openProjectChat,
@@ -20256,7 +20433,7 @@ function ProjectGraphStudio({ openProjectChat, openRightTab }) {
 	});
 }
 //#endregion
-//#region src/client/components/RadialQuickMenu.tsx
+//#region extensions/jev-hub-bridge/src/client/components/RadialQuickMenu.tsx
 const RADIUS_OUTER = 98;
 const RADIUS_INNER = 39;
 const CENTER = 110;
@@ -20453,7 +20630,7 @@ function RadialQuickMenu({ openRightTab, openGraphTab, toggleStudioPanel }) {
 	}, activeItem.label))), document.body);
 }
 //#endregion
-//#region src/client/index.tsx
+//#region extensions/jev-hub-bridge/src/client/index.tsx
 const __v4 = {
 	AxSidebarMark,
 	AxSidebarName,

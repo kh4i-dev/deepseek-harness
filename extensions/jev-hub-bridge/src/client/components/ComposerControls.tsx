@@ -24,6 +24,7 @@ import {
 import { AxButton, PortalPopover } from './Primitives.tsx'
 import { PlanIcon, PoolIcon } from './Icons.tsx'
 import { PlanPartAssignment } from './PlanPartAssignment.tsx'
+import { DiscussControls } from './DiscussPanel.tsx'
 
 type UseSessionsHook = <R>(selector: (state: { byId?: Record<string, { cwd?: string }> }) => R) => R
 type UseInputHook = <R>(selector: (state: { draft?: string } | undefined) => R) => R
@@ -176,6 +177,7 @@ export function OrchestrateToolbarControls({
           <span>Swarm</span>
           {activeCount > 0 ? <span className="ax-pill" data-tone="accent">{String(activeCount)}</span> : null}
         </button>
+        <DiscussControls draft={draft} />
       </div>
 
       {isOn ? (

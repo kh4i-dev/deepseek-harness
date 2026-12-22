@@ -41,7 +41,7 @@ export function foldEvents(rawEvents) {
     .filter((e) => e && typeof e === 'object' && Number.isFinite(e.seq))
     .filter((e) => { const value = JSON.stringify(e); if (seen.has(e.seq)) { if (seen.get(e.seq) !== value) throw journalError(`conflicting event sequence ${e.seq}`); return false }; seen.set(e.seq, value); return true })
     .sort((a, b) => a.seq - b.seq)
-  const state = { version: 1, instanceId: null, startedAt: null, goals: [], tasks: [], eventSeq: 0 }
+  const state = { version: 1, instanceId: null, startedAt: null, goals: [], tasks: [], discussions: [], eventSeq: 0 }
   for (const e of ordered) applyEventToState(state, e)
   return state
 }
@@ -420,6 +420,101 @@ function applyEventToState(state, e) {
       }
       break
     }
+    case 'axio.discuss.started': {
+      if (!Array.isArray(state.discussions)) state.discussions = []
+      if (!p.discussId || state.discussions.some((d) => d.discussId === p.discussId)) break
+      state.discussions.push({
+        discussId: p.discussId,
+        topic: p.topic ?? '',
+        participants: Array.isArray(p.participants) ? [...p.participants] : [],
+        rounds: p.rounds ?? 2,
+        maxRounds: p.maxRounds ?? p.rounds ?? 2,
+        tokenBudget: p.tokenBudget ?? null,
+        status: 'running',
+        phase: 'turns',
+        createdAt: e.at,
+        requestId: p.requestId ?? null,
+        fence: 0,
+        activeTurn: null,
+        turns: [],
+        rejections: [],
+        tokensUsed: 0,
+        minutes: null,
+        error: null,
+        closedAt: null,
+        approvedAt: null,
+        approvedBy: null,
+      })
+      break
+    }
+    case 'axio.discuss.turn.leased': {
+      const disc = state.discussions?.find((d) => d.discussId === p.discussId) ?? null
+      if (disc) {
+        const fence = Number.isInteger(p.fence) ? p.fence : (disc.fence ?? 0) + 1
+        disc.fence = Math.max(disc.fence ?? 0, fence)
+        disc.activeTurn = { turnId: p.turnId ?? null, round: p.round ?? null, participant: p.participant ?? null, agent: p.agent ?? p.participant ?? null, model: p.model ?? null, fence, status: 'leased', leasedAt: e.at }
+        disc.status = 'running'
+      }
+      break
+    }
+    case 'axio.discuss.turn.appended': {
+      const disc = state.discussions?.find((d) => d.discussId === p.discussId) ?? null
+      if (disc && p.turnId && !disc.turns.some((t) => t.turnId === p.turnId)) {
+        disc.turns.push({
+          turnId: p.turnId,
+          round: p.round ?? null,
+          participant: p.participant ?? null,
+          agent: p.agent ?? p.participant ?? null,
+          model: p.model ?? null,
+          fence: p.fence ?? null,
+          text: p.text ?? '',
+          truncated: p.truncated === true,
+          tokens: typeof p.tokens === 'number' ? p.tokens : null,
+          durationMs: typeof p.durationMs === 'number' ? p.durationMs : null,
+          at: e.at,
+        })
+        const add = typeof p.tokensUsed === 'number' ? p.tokensUsed : (typeof p.tokens === 'number' ? p.tokens : 0)
+        disc.tokensUsed = Math.max(disc.tokensUsed ?? 0, add)
+        disc.fence = Math.max(disc.fence ?? 0, Number.isInteger(p.fence) ? p.fence : 0)
+        if (disc.activeTurn?.turnId === p.turnId) disc.activeTurn = null
+      }
+      break
+    }
+    case 'axio.discuss.turn.rejected': {
+      const disc = state.discussions?.find((d) => d.discussId === p.discussId) ?? null
+      if (disc) {
+        disc.rejections = [...(disc.rejections ?? []), { turnId: p.turnId ?? null, round: p.round ?? null, participant: p.participant ?? null, fence: p.fence ?? null, reason: p.reason ?? null, at: e.at }]
+        if (disc.activeTurn?.turnId === p.turnId) disc.activeTurn = null
+      }
+      break
+    }
+    case 'axio.discuss.closed': {
+      const disc = state.discussions?.find((d) => d.discussId === p.discussId) ?? null
+      if (disc) {
+        disc.status = p.status ?? 'closed'
+        disc.minutes = p.minutes ?? null
+        disc.error = p.error ?? null
+        disc.tokensUsed = typeof p.tokensUsed === 'number' ? p.tokensUsed : (disc.tokensUsed ?? 0)
+        disc.closedAt = e.at
+        disc.activeTurn = null
+      }
+      break
+    }
+    case 'axio.discuss.approved': {
+      const disc = state.discussions?.find((d) => d.discussId === p.discussId) ?? null
+      if (disc) {
+        disc.approvedAt = e.at
+        disc.approvedBy = p.approvedBy ?? null
+      }
+      break
+    }
+    case 'axio.task.model.fallback': {
+      if (task && typeof p.to === 'string') {
+        task.modelFallback = { current: p.to, tried: Array.isArray(p.tried) ? [...p.tried] : [] }
+        task.byoa = { ...(task.byoa ?? {}), model: p.to }
+      }
+      break
+    }
     case 'axio.task.review': {
       // GATE 2.1 P1: review độc lập — fold lịch sử (REJECT → repair → APPROVED).
       if (task) {
@@ -550,7 +645,7 @@ export class BridgeStore {
     this.homeDir = homeDir
     this.eventsPath = path.join(homeDir, 'events.jsonl')
     this.statePath = path.join(homeDir, 'state.json')
-    this.state = { version: 1, instanceId: null, startedAt: null, goals: [], tasks: [], eventSeq: 0 }
+    this.state = { version: 1, instanceId: null, startedAt: null, goals: [], tasks: [], discussions: [], eventSeq: 0 }
     this.listeners = new Set()
     // Committed journal lines and the file they were read from; `#journal()` re-reads when the file differs.
     this.journalCache = null

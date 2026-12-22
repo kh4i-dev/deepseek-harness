@@ -713,6 +713,16 @@ button.ax-dock-worker-row:focus-visible { outline: 2px solid var(--dsw-alias-bra
   border-color: var(--dsw-alias-border-l3, rgba(255,255,255,0.14));
 }
 .ax-pop-sub { font-size: 11px; color: var(--dsw-alias-label-secondary, #a1a1aa); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ax-discuss-body { display: flex; flex-direction: column; gap: 8px; max-height: 520px; }
+.ax-discuss-input { width: 100%; box-sizing: border-box; resize: vertical; padding: 6px 8px; font: inherit; color: inherit; background: transparent; border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.14)); border-radius: 6px; }
+.ax-discuss-select { padding: 4px 6px; font: inherit; color: inherit; background: transparent; border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.14)); border-radius: 6px; }
+.ax-discuss-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ax-discuss-card { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.12)); border-radius: 8px; }
+.ax-discuss-turn { padding-left: 8px; border-left: 2px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.14)); }
+.ax-discuss-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 180px; overflow-y: auto; margin: 0; }
+.ax-discuss-minutes { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.12)); }
+.ax-discuss-decision { font-weight: 600; white-space: pre-wrap; }
+.ax-discuss-error { color: var(--dsw-alias-label-danger, #f87171); font-size: 12px; }
 
 /* Right Sidebar & Orca Pill Tabs */
 .ax-sidebar-tab { display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: 13px; color: var(--dsw-alias-label-primary, #f0f0f0); background: var(--dsw-alias-bg-base, #0a0a0a); }

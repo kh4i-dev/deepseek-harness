@@ -49,6 +49,13 @@ if (prompt.includes('MODELERR')) {
 }
 if (/REFUSED|WAITS/.test(prompt)) {
   const wait = prompt.includes('REFUSED') ? 600_000 : 1000
+  const modelIndex = args.indexOf('--model')
+  const chosenModel = modelIndex >= 0 ? args[modelIndex + 1] : ''
+  if (wait > 1000 && prompt.includes('REFUSEDONCE') && chosenModel === 'vendor/second') {
+    const file = /FILE=(\\S+)/.exec(prompt)?.[1] ?? 'g1.txt'
+    fs.writeFileSync(file, 'OK')
+    process.exit(0)
+  }
   console.log(JSON.stringify({ type: 'retry', attempt: 2, nextRetryAt: Date.now() + wait, error: { type: 'provider.go-active', message: 'Go is active. Switch to a Go model.', status: 429 } }))
   if (wait > 1000) setInterval(() => {}, 1000)
 }
@@ -76,7 +83,7 @@ if (prompt.includes('LEAVE')) {
   fs.writeFileSync('left.txt', 'OK')
   process.exit(0)
 }
-if (!firstRun) fs.writeFileSync('argv.json', JSON.stringify(args))
+if (!firstRun && !prompt.includes('REFUSEDONCE')) fs.writeFileSync('argv.json', JSON.stringify(args))
 if (firstRun) {
   setInterval(() => {}, 1000)
 } else if (prompt.includes('REFUSED')) {
@@ -210,6 +217,30 @@ test('a short model refusal leaves the CLI to retry by itself', async (t) => {
   assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true)
   assert.equal(task.status, 'done', task.statusReason)
   assert.match(host.journalText(), /"type":"retry"/)
+})
+
+test('a refused model falls back to the next allowed model without using another attempt', async (t) => {
+  const host = makeHost(t, 'model-fallback', { env: { AXIO_OPENCODE_FALLBACK_MODELS: 'vendor/second' } })
+  const base = part('g1', 'REFUSEDONCE FILE=g1.txt')
+  const res = await host.post('/goal', { goalId: 'g1', text: 'g1', cwd: host.repo, parts: [{ ...base, spec: { ...base.spec, model: 'vendor/first' } }] })
+  const task = host.store.getTask(res.body.tasks[0].taskId)
+  assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true)
+  assert.equal(task.status, 'done', task.statusReason)
+  assert.equal(task.attempts, 1)
+  assert.equal(task.modelFallback.current, 'vendor/second')
+  assert.match(host.journalText(), /"type":"axio\.task\.model\.fallback"/)
+  assert.match(host.journalText(), /"to":"vendor\/second"/)
+})
+
+test('a paid fallback model is not used unless the operator opts in', async (t) => {
+  const host = makeHost(t, 'model-fallback-paid', { env: { AXIO_OPENCODE_FALLBACK_MODELS: 'paid:vendor/paid' } })
+  const base = part('g1', 'REFUSEDONCE FILE=g1.txt')
+  const res = await host.post('/goal', { goalId: 'g1', text: 'g1', cwd: host.repo, parts: [{ ...base, spec: { ...base.spec, model: 'vendor/first' } }] })
+  const task = host.store.getTask(res.body.tasks[0].taskId)
+  assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true)
+  assert.equal(task.status, 'blocked')
+  assert.match(task.statusReason, /refused by its model/)
+  assert.doesNotMatch(host.journalText(), /"type":"axio\.task\.model\.fallback"/)
 })
 
 const selfTestPart = (extra = {}) => ({

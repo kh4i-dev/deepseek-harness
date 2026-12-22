@@ -160,6 +160,14 @@ export function createBridgeEnginePorts({ engine, store, maxEvents = 1000000, by
       ...(typeof engine.setFullAccessMode === 'function'
         ? { setFullAccessMode: (opts) => engine.setFullAccessMode(opts) }
         : {}),
+      ...(typeof engine.startDiscuss === 'function'
+        ? {
+            startDiscuss: (opts) => engine.startDiscuss(opts),
+            appendDiscussTurn: (opts) => engine.appendDiscussTurn(opts),
+            stopDiscuss: (opts) => engine.stopDiscuss(opts),
+            approveDiscuss: (opts) => engine.approveDiscuss(opts),
+          }
+        : {}),
     },
   }
 }

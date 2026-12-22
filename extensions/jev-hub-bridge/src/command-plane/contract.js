@@ -36,6 +36,10 @@ const SPECS = Object.freeze({
   'adapter.test': { allowed: [...COMMON, 'adapterId'], required: ['adapterId'] },
   'adapter.disable': { allowed: [...COMMON, 'adapterId', 'reason'], required: ['adapterId'] },
   'adapter.enable': { allowed: [...COMMON, 'adapterId', 'reason'], required: ['adapterId'] },
+  'discuss.start': { allowed: [...COMMON, 'topic', 'participants', 'rounds', 'tokenBudget'], required: ['topic'] },
+  'discuss.stop': { allowed: [...COMMON, 'discussId', 'reason'], required: ['discussId'] },
+  'discuss.turn.append': { allowed: [...COMMON, 'discussId', 'turnId', 'participant', 'fence', 'text', 'tokens', 'durationMs'], required: ['discussId', 'turnId', 'participant', 'fence', 'text'] },
+  'discuss.approve': { allowed: [...COMMON, 'discussId', 'approvedBy'], required: ['discussId'] },
 })
 
 /** Commands implemented by this plane. Everything else is UNSUPPORTED. */
@@ -212,6 +216,62 @@ export function validateCommand(command, raw) {
     const reason = readString(raw, 'reason', { min: 1, max: 200 })
     if (!reason.ok) return invalid(reason.reason)
     payload.reason = reason.value
+  }
+  if (raw.discussId !== undefined) {
+    if (typeof raw.discussId !== 'string' || !TASK_ID.test(raw.discussId)) return invalid('discussId must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')
+    payload.discussId = raw.discussId
+  }
+  if (raw.turnId !== undefined) {
+    if (typeof raw.turnId !== 'string' || !TASK_ID.test(raw.turnId)) return invalid('turnId must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')
+    payload.turnId = raw.turnId
+  }
+  if (raw.topic !== undefined) {
+    const topic = readString(raw, 'topic', { min: 1, max: 2000 })
+    if (!topic.ok) return invalid(topic.reason)
+    payload.topic = topic.value
+  }
+  if (raw.participants !== undefined) {
+    const valid = Array.isArray(raw.participants) && raw.participants.length === 2 && raw.participants.every((id) => typeof id === 'string' && (id === 'opencode' || id === 'claude-code')) && new Set(raw.participants).size === 2
+    if (!valid) return invalid('participants must be exactly opencode and claude-code')
+    payload.participants = [...raw.participants]
+  }
+  if (raw.rounds !== undefined) {
+    const rounds = readInteger(raw, 'rounds', { min: 1, max: 3 })
+    if (!rounds.ok) return invalid(rounds.reason)
+    payload.rounds = rounds.value
+  }
+  if (raw.tokenBudget !== undefined) {
+    const budget = readInteger(raw, 'tokenBudget', { min: 1000, max: 2000000 })
+    if (!budget.ok) return invalid(budget.reason)
+    payload.tokenBudget = budget.value
+  }
+  if (raw.participant !== undefined) {
+    if (raw.participant !== 'opencode' && raw.participant !== 'claude-code') return invalid('participant must be opencode or claude-code')
+    payload.participant = raw.participant
+  }
+  if (raw.fence !== undefined) {
+    const fence = readInteger(raw, 'fence', { min: 1, max: Number.MAX_SAFE_INTEGER })
+    if (!fence.ok) return invalid(fence.reason)
+    payload.fence = fence.value
+  }
+  if (raw.text !== undefined) {
+    if (typeof raw.text !== 'string' || raw.text.length > 50000) return invalid('text must be a string up to 50000 characters')
+    payload.text = raw.text
+  }
+  if (raw.tokens !== undefined) {
+    const tokens = readInteger(raw, 'tokens', { min: 0, max: 1000000000 })
+    if (!tokens.ok) return invalid(tokens.reason)
+    payload.tokens = tokens.value
+  }
+  if (raw.durationMs !== undefined) {
+    const duration = readInteger(raw, 'durationMs', { min: 0, max: 1000000000 })
+    if (!duration.ok) return invalid(duration.reason)
+    payload.durationMs = duration.value
+  }
+  if (raw.approvedBy !== undefined) {
+    const approvedBy = readString(raw, 'approvedBy', { min: 1, max: 100 })
+    if (!approvedBy.ok) return invalid(approvedBy.reason)
+    payload.approvedBy = approvedBy.value
   }
   if (command === 'runtime.emergencyStop') {
     if (raw.confirm !== true) return invalid('runtime.emergencyStop requires confirm: true')

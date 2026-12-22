@@ -2,6 +2,10 @@
 
 const CLI_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/@#+~[\]-]{0,199}$/
 const BYOA_PREFIX = 'byoa:'
+/** Free fallbacks that do not bill the operator when a model refuses a run. */
+const DEFAULT_FALLBACK_MODELS = {
+  opencode: ['opencode/hy4-flash-free', 'opencode/mimo-v2.6-flash-free'],
+}
 
 /**
  * Whether a model id may be placed in a CLI argument vector. A leading dash would be read as a
@@ -26,4 +30,31 @@ export function parseByoaRef(ref) {
   if (!agent) return null
   const model = split < 0 ? '' : body.slice(split + 1).trim()
   return { agent, model: model || null }
+}
+
+/**
+ * Ordered fallback models an operator allows for one CLI. The env name is
+ * `AXIO_<AGENT>_FALLBACK_MODELS` (comma separated); prefix an entry with `paid:` when it may
+ * bill the operator, which is used only with `AXIO_MODEL_FALLBACK_ALLOW_PAID=1`.
+ * @param {string} agentId
+ * @param {Record<string, string | undefined>} [env]
+ * @param {unknown} [requested] Optional per-task subset, returned only when the operator allows it.
+ * @returns {string[]}
+ */
+export function fallbackModelsFor(agentId, env = process.env, requested = null) {
+  const key = `AXIO_${String(agentId).toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_FALLBACK_MODELS`
+  const raw = env?.[key]
+  const allowPaid = env?.AXIO_MODEL_FALLBACK_ALLOW_PAID === '1'
+  const entries = raw !== undefined
+    ? String(raw).split(',').map((item) => item.trim()).filter(Boolean).map((item) => {
+        const paid = /^paid:/i.test(item)
+        const model = paid ? item.slice('paid:'.length).trim() : item.replace(/^free:/i, '').trim()
+        return { model, paid }
+      })
+    : (DEFAULT_FALLBACK_MODELS[agentId] ?? []).map((model) => ({ model, paid: false }))
+  const allowed = [...new Set(entries
+    .filter((entry) => entry.model && isValidCliModel(entry.model) && !entry.model.startsWith(BYOA_PREFIX) && (!entry.paid || allowPaid))
+    .map((entry) => entry.model))]
+  if (!Array.isArray(requested)) return allowed
+  return [...new Set(requested.filter((model) => typeof model === 'string' && allowed.includes(model)))]
 }
