@@ -4,18 +4,24 @@ import { toLongPath, withinDir } from './policy.js'
 import {
   cleanupTaskWorktree,
   createTaskWorktree,
+  createTaskWorktreeAsync,
   isGitRepository,
+  isGitRepositoryAsync,
   listRegisteredWorktrees,
   removeWorktreeDir,
   resolveGitHead,
+  resolveGitHeadAsync,
 } from './saas/worktree-isolation.js'
 
 export {
   cleanupTaskWorktree,
   createTaskWorktree,
+  createTaskWorktreeAsync,
   isGitRepository,
+  isGitRepositoryAsync,
   listRegisteredWorktrees,
   resolveGitHead,
+  resolveGitHeadAsync,
 }
 
 export const WORKSPACE_MODES = ['shared', 'worktree']
@@ -93,7 +99,11 @@ export class WorkspaceAllocator {
       : (this.repoDir ? path.join(this.repoDir, '.axio-worktrees') : null)
     this.baseRef = baseRef
     this.log = log
+    this.#allocateQueue = Promise.resolve()
   }
+
+  /** Serializes worktree allocations: concurrent `git worktree add` on one repository fails. */
+  #allocateQueue
 
   /**
    * Fail loud with `WORKSPACE_NOT_GIT` if `worktree` mode targets a non-git directory.
@@ -149,6 +159,72 @@ export class WorkspaceAllocator {
       })
     }
     const wt = createTaskWorktree({
+      repoDir: this.repoDir,
+      worktreesRoot: this.worktreesRoot,
+      taskId,
+      baseRef: resolvedRef,
+    })
+    return {
+      mode: 'worktree',
+      dir: wt.worktreePath,
+      branch: wt.branch,
+      baseRef: resolvedRef,
+      baseSha,
+      repoDir: wt.repoDir,
+      allocated: true,
+    }
+  }
+
+  /**
+   * Async allocation for the bridge dispatch path: the Git subprocesses run through
+   * `execFile` so worktree creation does not block the event loop.
+   * @param {object} options Same shape as {@link WorkspaceAllocator#allocate}.
+   * @returns {Promise<{ mode: 'shared' | 'worktree', dir: string, branch: string | null, baseRef: string | null, baseSha: string | null, repoDir: string, allocated: boolean }>}
+   */
+  allocateAsync(options = {}) {
+    const run = this.#allocateQueue.then(() => this.#allocateWorktree(options))
+    this.#allocateQueue = run.then(() => undefined, () => undefined)
+    return run
+  }
+
+  async #allocateWorktree({ taskId, baseRef } = {}) {
+    if (this.mode === 'shared') {
+      if (!this.repoDir) {
+        throw new WorkspaceError({
+          code: WORKSPACE_ERROR_CODES.ALLOCATE_FAILED,
+          message: 'shared workspace allocation requires repoDir',
+          detail: { taskId },
+        })
+      }
+      await fs.promises.mkdir(this.repoDir, { recursive: true })
+      return {
+        mode: 'shared',
+        dir: path.resolve(this.repoDir),
+        branch: null,
+        baseRef: null,
+        baseSha: null,
+        repoDir: path.resolve(this.repoDir),
+        allocated: false,
+      }
+    }
+
+    if (!this.repoDir || !(await isGitRepositoryAsync(this.repoDir))) {
+      throw new WorkspaceError({
+        code: WORKSPACE_ERROR_CODES.NOT_GIT,
+        message: `worktree mode requires a git repository, got: ${String(this.repoDir ?? 'unset')}`,
+        detail: { repoDir: this.repoDir ?? null, mode: this.mode },
+      })
+    }
+    const resolvedRef = baseRef ?? this.baseRef ?? 'HEAD'
+    const baseSha = await resolveGitHeadAsync(this.repoDir, resolvedRef)
+    if (!baseSha) {
+      throw new WorkspaceError({
+        code: WORKSPACE_ERROR_CODES.NOT_GIT,
+        message: `git repository at ${this.repoDir} has no resolvable ref "${resolvedRef}"`,
+        detail: { repoDir: this.repoDir, baseRef: resolvedRef, mode: this.mode },
+      })
+    }
+    const wt = await createTaskWorktreeAsync({
       repoDir: this.repoDir,
       worktreesRoot: this.worktreesRoot,
       taskId,

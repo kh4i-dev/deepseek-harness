@@ -12,13 +12,13 @@
 
 `POST /goal` 接收 `text`、可选 `goalId` 和 `parts[]`。每个 part 有唯一 `name`、`complexity`、`spec` 和可选 `dependsOn`。在事件或进程之前验证定义、重复名称、缺失依赖和循环；无效请求返回 HTTP 422。已有 goalId 返回 HTTP 409，不重新执行任务。
 
-所有前置任务必须为 `done` 且 verdict 为 `verified`，任务才能调度。失败、阻止或取消的前置任务会阻止下游。`AXIO_MAX_WORKERS` 是正整数，默认 2（设 `AXIO_WORKSPACE_MODE=worktree` 后默认 4）。在 `AXIO_WORKSPACE_MODE=worktree` 下，独立的 `dsh-agent-loop`、`axio-dispatcher` 与 BYOA 任务可在每任务隔离的 Git worktree 中并发执行，并支持 checkpoint、rollback、diff、merge 与 PR；共用工作区的 DSH 任务串行执行，确保清单能够归属变更。依赖任务的 worktree 在启动时已合并其前置任务经过验证的提交，其 diff 只显示自身的修改。发生冲突时任务以 `WORKSPACE_DEPENDENCY_CONFLICT` 变为 `blocked`；前置任务的 worktree 已被丢弃时则为 `WORKSPACE_DEPENDENCY_UNAVAILABLE`。
+所有前置任务必须为 `done` 且 verdict 为 `verified`，任务才能调度。失败、阻止或取消的前置任务会阻止下游。`AXIO_MAX_WORKERS` 是正整数，默认 2；切换到 worktree 模式的项目时会提高到 4，除非你已设置该变量。在 `AXIO_WORKSPACE_MODE=worktree` 下，独立的 `dsh-agent-loop`、`axio-dispatcher` 与 BYOA 任务可在每任务隔离的 Git worktree 中并发执行，并支持 checkpoint、rollback、diff、merge 与 PR；共用工作区的 DSH 任务串行执行，确保清单能够归属变更。依赖任务的 worktree 在启动时已合并其前置任务经过验证的提交，其 diff 只显示自身的修改。发生冲突时任务以 `WORKSPACE_DEPENDENCY_CONFLICT` 变为 `blocked`；前置任务的 worktree 已被丢弃时则为 `WORKSPACE_DEPENDENCY_UNAVAILABLE`。
 
 调用方提供 parts；引擎通过确定性规则路由至 `dsh-agent-loop`（聚焦单文件）、`axio-dispatcher`（进程内多步骤 NIM 工具循环，支持按任务覆盖 `spec.dispatcher.model`）与首选 BYOA 适配器（`R-preferred-agent`：`claude-code`、`codex`、`opencode`、`gemini-cli`）。每个 part 可用 `preferredAgent` 选择自己的 CLI，并用 `spec.model` 选择该 CLI 的模型（以 `--model` 传入）；未设置 `spec.model` 时使用 CLI 的默认模型。对 `dsh-agent-loop`，`spec.dispatcher.model` 或 `spec.model` 会通过在 bridge home 中的临时单次 patch overlay 为该次运行选择 NIM 模型（worker 退出时删除）；未指定时使用启动器生成的 `dsh-worker.patch.yml` 中的默认模型。无头 worker 的提示包含任务描述、允许写入的路径与修复反馈；只有当写入未标记 `unpinned` 且任务没有描述时才要求精确文件内容。worker JSONL 输出中每一步的 usage 会汇总进任务预算。计划预览可按任务编辑这些选项，`GET /cli-models?agent=<id>` 提供候选模型。`antigravity` 没有模型选项，为其设置模型的 part 会失败，而不会改用其他模型运行。所有验证与确定性/二层 LLM 审查（`AXIO_REVIEWER_MODE=deterministic|deterministic+llm`）均在桥接器内 fail-closed 执行。 规划出的 part 获得 150,000 token，每多一个文件再加 50,000，上限 400,000。dispatcher 运行的回答被截断，或在声明的文件仍缺失时停止或即将用完轮次，会被提示写出这些文件；`fs_read` 对长文件分页返回。重启会保留已停止、超时或失败任务的 worktree，直到被丢弃。
 
 同一时间只打开一个项目。有任务处于活动状态时，切换项目或工作区模式会返回 HTTP 409 `PROJECT_BUSY`，面向其他项目的 goal 同样如此。排队中的任务会等到自己的项目重新打开。合并、pull request 与 discard 始终使用任务运行所在的仓库。
 
-`worker.stop`、`task.cancel` 和 `runtime.emergencyStop` 会结束正在运行的 BYOA CLI 或 `dsh-agent-loop` worker，在 Windows 上还会结束它启动的所有进程。只有进程退出后才报告成功，任务变为 `blocked` 且不重试。运行时间超过 `AXIO_BYOA_TIMEOUT_MS` 时以同样方式结束；`dsh-agent-loop` 运行超过 `AXIO_DSH_TIMEOUT_MS`（默认沿用 BYOA 限制）时会连同进程树一起停止，任务变为 `blocked` 并给出超时原因。`worker.stop` 和 `runtime.emergencyStop` 也会结束 `axio-dispatcher` 或 `axio-core` 循环，并放弃正在等待的模型调用；`task.cancel` 会先等该调用完成。CLI 任务未得到已验证结果而结束时，其状态原因会包含 CLI 自身的错误，可识别的凭据会被遮盖。
+`worker.stop`、`task.cancel` 和 `runtime.emergencyStop` 会结束正在运行的 BYOA CLI 或 `dsh-agent-loop` worker，在 Windows 上还会结束它启动的所有进程。只有进程退出后才报告成功，任务变为 `blocked` 且不重试。运行时间超过 `AXIO_BYOA_TIMEOUT_MS` 时以同样方式结束；`dsh-agent-loop` 运行超过 `AXIO_DSH_TIMEOUT_MS`（默认沿用 BYOA 限制）时会连同进程树一起停止，任务变为 `blocked` 并给出超时原因。当 OpenCode 报告模型拒绝了调用，且要等待超过 5 分钟才重试时，bridge 会停止它，任务变为 `blocked` 并附上模型给出的信息。`worker.stop` 和 `runtime.emergencyStop` 也会结束 `axio-dispatcher` 或 `axio-core` 循环，并放弃正在等待的模型调用；`task.cancel` 会先等该调用完成。CLI 任务未得到已验证结果而结束时，其状态原因会包含 CLI 自身的错误，可识别的凭据会被遮盖。
 
 ## 事件日志与恢复
 
@@ -36,7 +36,7 @@
 
 缺少基线的旧任务不能以执行后的文件系统替换原始基线。运行期间，共享工作区不得有外部写入者。清单只观察文件，不是 OS 沙箱。工作区之外及后代进程的未观察副作用保持 UNKNOWN。
 
-默认 reviewer 是 `deterministic-diff-v1`。设置 `AXIO_REVIEWER_MODE=deterministic+llm` 时会在确定性检查之上叠加 fail-closed LLM 二层审查，但不会覆盖范围外变更或缺少清单阻塞。已声明文件内容错误可触发有上限的修复；缺失清单或范围外变更不能。模型声明不是验证证据。手动验证不能批准仍存活的工作进程，也不能对同一任务并发执行两次。 已声明且使用 `node:test` 的 `*.test.js`、`.mjs` 或 `.cjs` 文件也会在 Node 权限模型和最小环境下运行：只能读取 worktree，只能写入临时目录，不能启动进程，但网络访问不受限制。测试失败会携带测试输出进入修复；缺少依赖包或权限被拒绝记录为未知（`conclusive: false`），不会使任务失败。其他测试框架不会运行。
+默认 reviewer 是 `deterministic-diff-v1`。设置 `AXIO_REVIEWER_MODE=deterministic+llm` 时会在确定性检查之上叠加 fail-closed LLM 二层审查，但不会覆盖范围外变更或缺少清单阻塞。已声明文件内容错误可触发有上限的修复；缺失清单或范围外变更不能。模型声明不是验证证据。手动验证不能批准仍存活的工作进程，也不能对同一任务并发执行两次。 已声明且使用 `node:test` 的 `*.test.js`、`.mjs` 或 `.cjs` 文件也会在 Node 权限模型和最小环境下运行：只能读取 worktree，只能写入临时目录，不能启动进程，但网络访问不受限制。测试失败会携带测试输出进入修复；缺少依赖包或权限被拒绝记录为未知（`conclusive: false`），不会使任务失败。任务在 `spec.env` 中声明的变量会传入其测试；bridge 自身的设置和父进程中的其他环境变量不会传入。准入会拒绝由 bridge 或 worker CLI 掌管、可执行文件查找或进程启动相关的变量名，且模型生成的计划不能设置 `spec.env`。设置 `AXIO_VERIFY_VITEST=1` 后，已声明且导入 `vitest` 的 `*.test.*` 或 `*.spec.*` 文件也会运行：使用项目根目录 `node_modules` 中安装的 Vitest，在不含 Git 忽略文件的 worktree 临时副本上执行；失败同样进入修复。Vitest 需要原生插件和子进程，因此该模式只限制普通文件访问，不能隔离恶意代码：仅在允许模型编写的代码以你的权限运行时才开启。其他测试框架不会运行。设置 `AXIO_VERIFY_TYPES=1` 后，会在同样的临时副本上，用项目自己的 `typescript` 和根目录 `tsconfig.json` 对任务声明的 TypeScript 文件做类型检查。已声明文件中的错误进入修复；仅其他文件有错误、缺少编译器或检查未完成都记录为未知。该检查不运行 worker 的代码。
 
 ## CLI 执行权限
 
@@ -60,13 +60,15 @@ OpenCode worker 只能在自己的目录中读取、搜索和编辑文件。shel
 | `AXIO_SIDECAR` | 设为 `1` 时启用 Rust sidecar IPC 运行时（`native/sidecar`） |
 | `AXIO_WORKSPACE_MODE` | `shared`（默认）或 `worktree`（每任务 Git worktree 并发隔离） |
 | `AXIO_REVIEWER_MODE` | `deterministic`（默认）或 `deterministic+llm`（二层 fail-closed LLM 审查） |
+| `AXIO_VERIFY_VITEST` | `1` 时在验证阶段运行 worker 声明的 Vitest 文件；默认关闭，因为这些代码以你的权限运行 |
+| `AXIO_VERIFY_TYPES` | `1` 时在验证阶段对 worker 声明的 TypeScript 文件做类型检查；默认关闭，因为每个任务会多运行一次完整的 `tsc` |
 | `AXIO_DISPATCHER_MODEL` | `axio-dispatcher` 默认 NIM 模型（可通过 `spec.dispatcher.model` 按任务覆盖） |
 | `AXIO_CORE_API_KEY` | `axio-dispatcher`、`axio-core` executor 与 LLM reviewer 的 NIM 模型 key；未设置时回退到 `NENE_KEY_NVIDIA` |
 | `AXIO_WORK_ROOT`, `AXIO_DSH_WORK` | 运行目录和工作区 |
 | `AXIO_SCRATCH_ROOT` | 授予的 scratch 根目录，不是通用平台 TEMP |
 | `AXIO_DSH_HOME`, `AXIO_AGENTS_HOME` | 隔离的 worker homes；启动器把 DSH worker 放在 `<bridge home>/dsh-worker`，而 web shell 保留自己的 `DSH_HOME`；无效或缺失时在启动前阻止 |
 | `AXIO_CLI_ENTRY`, `AXIO_PATCH_FILE` | 已构建 CLI 和 worker profile overlay；解析到 NIM 密钥时启动器写入 `<bridge home>/dsh-worker.patch.yml` 并把 `AXIO_PATCH_FILE` 指向它（无密钥时为空，因此 `dsh-agent-loop` 探测为 OFFLINE） |
-| `AXIO_MAX_WORKERS` | 正整数 worker 上限，默认 2 |
+| `AXIO_MAX_WORKERS` | 正整数 worker 上限，默认 2；你设置的值不会被提高 |
 | `AXIO_BYOA_TIMEOUT_MS` | 单次 BYOA CLI 运行的时长上限（ms），默认 1800000（30 分钟） |
 | `AXIO_OPENCODE_MODEL` | 未指定模型的 OpenCode 任务所用模型，默认 `opencode/deepseek-v4.1-flash-free`；设为空则由 OpenCode 自身设置决定 |
 | `AXIO_OPENCODE_SHELL` | 设为 `1` 时为 OpenCode worker 开启 shell，它可以访问 worktree 之外的文件；默认关闭 |

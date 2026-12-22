@@ -149,6 +149,17 @@ export class OpenCodeAdapter extends CliAgentAdapter {
       return { type: 'done', reason: obj.reason ?? 'completed', text: obj.text ?? null, raw: obj }
     }
 
+    // The model refused the call (quota, rate limit, plan) and OpenCode waits before it asks again.
+    if (obj.type === 'retry') {
+      const status = Number.isFinite(obj.error?.status) ? obj.error.status : null
+      return {
+        type: 'retry',
+        message: `${status === null ? '' : `HTTP ${status}: `}${String(obj.error?.message ?? 'the model did not answer')}`,
+        code: obj.error?.type ?? 'OPENCODE_RETRY',
+        retryAt: Number.isFinite(obj.nextRetryAt) ? obj.nextRetryAt : null,
+      }
+    }
+
     if (obj.type === 'error') {
       const msg = obj.error?.data?.message ?? obj.error?.message ?? obj.message ?? 'OpenCode error'
       return {

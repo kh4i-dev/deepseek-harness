@@ -190,8 +190,9 @@ export class DshExecutor {
     // task (không có node_modules) — `--import tsx/esm` bare sẽ ERR_MODULE_NOT_FOUND
     // (observed 15/11, log dsh-b-*.stderr.log). cliEntry = <repo>/apps/cli/src/bin.ts
     // ⇒ src → cli → apps → <repo> (3 cấp "..") nơi tsx nằm ở root node_modules.
+    // Without a CLI entry the bridge still runs other workers; the adapter registry reports this one as unavailable.
     this.tsxEsm = tsxEsm ?? process.env.AXIO_TSX_ESM
-      ?? pathToFileURL(path.resolve(path.dirname(cliEntry), '..', '..', '..', 'node_modules', 'tsx', 'dist', 'esm', 'index.mjs')).href
+      ?? (cliEntry ? pathToFileURL(path.resolve(path.dirname(cliEntry), '..', '..', '..', 'node_modules', 'tsx', 'dist', 'esm', 'index.mjs')).href : null)
     this.log = log
   }
 

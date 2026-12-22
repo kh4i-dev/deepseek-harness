@@ -10,7 +10,7 @@
 
 import { validateGoal, AdmissionError } from './admission.js'
 import { inventoryWorkspace, reviewWorkspace } from './workspace-inventory.js'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -18,14 +18,16 @@ import { stripVTControlCharacters } from 'node:util'
 import { canTransition, goalVerdict, resolveDefaultExecutor, routeGoal, writeIdOf, projectTaskWorkspace } from './contract.js'
 import { inspectWrite, sha256 } from './store.js'
 import { resolvePolicyConfig, checkTaskWrites, ROOT_KINDS, toLongPath } from './policy.js'
-import { WorkspaceAllocator, WorkspaceError, WORKSPACE_ERROR_CODES, resolveGitHead, resolveWorkspaceMode, isGitRepository } from './workspace-allocator.js'
+import { WorkspaceAllocator, WorkspaceError, WORKSPACE_ERROR_CODES, resolveGitHead, resolveGitHeadAsync, resolveWorkspaceMode, isGitRepository } from './workspace-allocator.js'
 import {
   createCheckpoint,
+  createCheckpointAsync,
   listCheckpoints,
   rollbackToCheckpoint,
   diffWorktree,
   mergeWorktree,
   mergeIntoWorktree,
+  mergeIntoWorktreeAsync,
   createPullRequest,
   WorktreeGitError,
   GIT_OP_CODES,
@@ -36,6 +38,8 @@ import { reviewTaskBDiff, parseReviewerVerdict } from './reviewer.js'
 import { runLayer2LlmReview } from './reviewer-llm.js'
 import { verifyHtmlRuntime } from './verify-html-runtime.js'
 import { isNodeTestFile, verifyNodeTest } from './verify-node-tests.js'
+import { verifyTypes } from './verify-types.js'
+import { isVitestFile, verifyVitest } from './verify-vitest.js'
 import { buildRepairLines } from './prompt-sections.js'
 import { createDefaultRegistry } from './executors/registry.js'
 import { newRunId } from './dispatcher/agent-execution-adapter.js'
@@ -100,6 +104,7 @@ export class BridgeEngine {
     // `activeByoaHandles` giữ handle process con sống (chết theo process, boot
     // reconcile tái lập trạng thái task từ events.jsonl qua recovery chain).
     this.operations = new Set()
+    this.allocatingTasks = new Set()
     this.activeByoaHandles = new Map()
     this.activeLoopRuns = new Map() // taskId → in-process loop (axio-dispatcher, axio-core) that has not ended
     // R7 checkpoint-per-step: mốc journal lúc boot — claim durable có seq > bootSeq
@@ -287,16 +292,54 @@ export class BridgeEngine {
     return `${name}: ${detail}`
   }
 
-  #maybeAutoCheckpoint(task, message) {
+  async #maybeAutoCheckpoint(task, message) {
     if (this.#taskMode(task) !== 'worktree') return null
     if (this.autoCheckpoint !== true && task?.spec?.autoCheckpoint !== true) return null
     if (!task?.workspace?.dir || task.workspace.status === 'released' || !fs.existsSync(task.workspace.dir)) return null
     try {
-      return this.checkpointTask(task.taskId, { message })
+      return await this.checkpointTaskAsync(task.taskId, { message })
     } catch (error) {
       this.log(`autoCheckpoint failed for ${task.taskId}: ${String(error?.message ?? error)}`)
       return null
     }
+  }
+
+  #checkpointEntry(task, cp, message) {
+    const existing = Array.isArray(task.checkpoints) ? task.checkpoints : []
+    const entry = {
+      turn: cp.turn,
+      ref: cp.ref,
+      sha: cp.sha,
+      changed: cp.changed,
+      message: typeof message === 'string' && message.trim() !== '' ? message.trim() : `axio checkpoint ${task.taskId} turn ${cp.turn}`,
+      at: new Date().toISOString(),
+    }
+    task.checkpoints = [...existing, entry]
+    this.ev('axio.task.checkpoint', {
+      goalId: task.goalId,
+      taskId: task.taskId,
+      payload: { ...entry, branch: task.workspace.branch ?? null },
+    })
+    this.store.upsertTask(task)
+    return entry
+  }
+
+  /** Async checkpoint used by automatic checkpoints so Git calls do not block the event loop. */
+  async checkpointTaskAsync(taskId, { message } = {}) {
+    const task = this.#requireTask(taskId)
+    if (!task.workspace?.dir || task.workspace.status === 'released' || !fs.existsSync(task.workspace.dir)) {
+      throw new WorktreeGitError({
+        code: GIT_OP_CODES.INVALID_ARGUMENT,
+        message: `task ${taskId} has no active worktree to checkpoint`,
+        detail: { taskId, workspace: task.workspace ?? null },
+      })
+    }
+    const existing = Array.isArray(task.checkpoints) ? task.checkpoints : []
+    const maxTurn = existing.reduce((max, c) => (typeof c.turn === 'number' && c.turn > max ? c.turn : max), 0)
+    const turn = Math.max(existing.length, maxTurn) + 1
+    const cp = await createCheckpointAsync({ worktreePath: task.workspace.dir, taskId: task.taskId, turn, message })
+    const entry = this.#checkpointEntry(task, cp, message)
+    return { ok: true, taskId: task.taskId, ...entry }
   }
 
   /**
@@ -318,21 +361,7 @@ export class BridgeEngine {
     const maxTurn = existing.reduce((max, c) => (typeof c.turn === 'number' && c.turn > max ? c.turn : max), 0)
     const turn = Math.max(existing.length, maxTurn) + 1
     const cp = createCheckpoint({ worktreePath: task.workspace.dir, taskId: task.taskId, turn, message })
-    const entry = {
-      turn: cp.turn,
-      ref: cp.ref,
-      sha: cp.sha,
-      changed: cp.changed,
-      message: typeof message === 'string' && message.trim() !== '' ? message.trim() : `axio checkpoint ${task.taskId} turn ${cp.turn}`,
-      at: new Date().toISOString(),
-    }
-    task.checkpoints = [...existing, entry]
-    this.ev('axio.task.checkpoint', {
-      goalId: task.goalId,
-      taskId: task.taskId,
-      payload: { ...entry, branch: task.workspace.branch ?? null },
-    })
-    this.store.upsertTask(task)
+    const entry = this.#checkpointEntry(task, cp, message)
     return { ok: true, taskId: task.taskId, ...entry }
   }
 
@@ -449,6 +478,20 @@ export class BridgeEngine {
     }
   }
 
+  /** Async form of #commitPendingWork for the async dispatch path. */
+  async #commitPendingWorkAsync(task, detail) {
+    if (!task.workspace?.dir || task.workspace.status === 'released' || !fs.existsSync(task.workspace.dir)) return
+    const dirty = await new Promise((resolve, reject) => {
+      execFile('git', ['status', '--porcelain'], { cwd: task.workspace.dir, encoding: 'utf8', windowsHide: true }, (error, stdout) => {
+        if (error) reject(error)
+        else resolve(String(stdout ?? ''))
+      })
+    })
+    if (dirty.trim() !== '') {
+      await this.checkpointTaskAsync(task.taskId, { message: this.#autoCheckpointMessage(task, detail) })
+    }
+  }
+
   /** Tasks of the same goal that `task` depends on directly. */
   #dependenciesOf(task) {
     const names = new Set(task.dependencies ?? [])
@@ -487,6 +530,31 @@ export class BridgeEngine {
           ? dep.merge.sha
           : this.shouldRetainWorktree(dep) ? null : dep.checkpoints?.at(-1)?.sha
       const sha = ref ? resolveGitHead(this.#projectDirOf(dep), ref) : null
+      if (!sha) {
+        throw new WorkspaceError({
+          code: WORKSPACE_ERROR_CODES.DEPENDENCY_UNAVAILABLE,
+          message: `the work of prerequisite "${dep.name}" is no longer available: its worktree was removed without a merge`,
+          detail: { taskId: task.taskId, dependency: dep.taskId },
+        })
+      }
+      commits.push({ name: dep.name, sha })
+    }
+    return commits
+  }
+
+  /** Async form of #dependencyCommits for the async dispatch path. */
+  async #dependencyCommitsAsync(task) {
+    const commits = []
+    for (const dep of this.#dependenciesOf(task)) {
+      if (this.#taskMode(dep) !== 'worktree' || !dep.workspace?.branch) continue
+      await this.#commitPendingWorkAsync(dep, 'checkpoint for dependent tasks')
+      const released = dep.workspace.status === 'released'
+      const ref = !released
+        ? dep.workspace.branch
+        : dep.merge?.status === 'merged'
+          ? dep.merge.sha
+          : this.shouldRetainWorktree(dep) ? null : dep.checkpoints?.at(-1)?.sha
+      const sha = ref ? await resolveGitHeadAsync(this.#projectDirOf(dep), ref) : null
       if (!sha) {
         throw new WorkspaceError({
           code: WORKSPACE_ERROR_CODES.DEPENDENCY_UNAVAILABLE,
@@ -708,6 +776,59 @@ export class BridgeEngine {
           })
         }
         // The diff of this task starts after the work it builds on.
+        alloc.baseSha = merged.sha
+      }
+    } catch (error) {
+      this.allocator.release(alloc)
+      throw error
+    }
+    task.workspace = {
+      mode: alloc.mode,
+      dir: alloc.dir,
+      branch: alloc.branch,
+      baseRef: alloc.baseRef,
+      baseSha: alloc.baseSha ?? null,
+      repoDir: alloc.repoDir,
+      status: 'allocated',
+      quarantined: false,
+      allocatedAt: new Date().toISOString(),
+      releasedAt: null,
+    }
+    this.ev('axio.task.workspace.allocated', {
+      goalId: task.goalId,
+      taskId: task.taskId,
+      payload: { dir: alloc.dir, branch: alloc.branch, baseRef: alloc.baseRef, baseSha: alloc.baseSha ?? null, repoDir: alloc.repoDir, mode: alloc.mode, ...(dependencies.length > 0 ? { dependencies } : {}) },
+    })
+    this.store.upsertTask(task)
+    return alloc.dir
+  }
+
+  /**
+   * Async form of {@link BridgeEngine#ensureTaskWorkspace} for dispatch: Git worktree
+   * allocation and dependency merges run through `execFile`, not `execFileSync`.
+   * @param {object} task Task to allocate.
+   * @returns {Promise<string>} Workspace directory.
+   */
+  async ensureTaskWorkspaceAsync(task) {
+    this.log(`ensureTaskWorkspaceAsync: mode=${this.workspaceMode} executor=${task.executor} uses=${this.#usesTaskWorkspace(task.executor)}`)
+    if (this.#taskMode(task) !== 'worktree' || !this.#usesTaskWorkspace(task.executor)) {
+      return this.dirs.dshWork
+    }
+    if (task.workspace?.dir && task.workspace.status !== 'released' && fs.existsSync(task.workspace.dir)) {
+      return task.workspace.dir
+    }
+    const dependencies = await this.#dependencyCommitsAsync(task)
+    const alloc = await this.allocator.allocateAsync({ taskId: task.taskId })
+    try {
+      for (const dep of dependencies) {
+        const merged = await mergeIntoWorktreeAsync({ worktreePath: alloc.dir, sha: dep.sha })
+        if (merged.ok === false) {
+          throw new WorkspaceError({
+            code: WORKSPACE_ERROR_CODES.DEPENDENCY_CONFLICT,
+            message: `the work of prerequisite "${dep.name}" conflicts with the project or another prerequisite in ${merged.conflicts.join(', ')}`,
+            detail: { taskId: task.taskId, dependency: dep.name, conflicts: merged.conflicts },
+          })
+        }
         alloc.baseSha = merged.sha
       }
     } catch (error) {
@@ -1009,7 +1130,7 @@ export class BridgeEngine {
     this.scheduling = true
     try {
       for (const task of this.store.state.tasks) {
-        if (task.status !== 'accepted') continue
+        if (task.status !== 'accepted' || this.allocatingTasks.has(task.taskId)) continue
         const siblings = this.store.state.tasks.filter(t => t.goalId === task.goalId)
         const deps = (task.dependencies ?? []).map(name => siblings.find(t => t.name === name))
         if (deps.some(t => !t || ['failed', 'blocked', 'cancelled'].includes(t.status) || (t.status === 'done' && t.verdict !== 'verified'))) {
@@ -1018,7 +1139,7 @@ export class BridgeEngine {
           continue
         }
         if (deps.some(t => t.status !== 'done' || t.verdict !== 'verified')) continue
-        const active = this.store.state.tasks.filter(t => ['running', 'verifying', 'recovering', 'interrupted'].includes(t.status))
+        const active = this.store.state.tasks.filter(t => ['running', 'verifying', 'recovering', 'interrupted'].includes(t.status) || (t.status === 'accepted' && this.allocatingTasks.has(t.taskId)))
         if (active.length >= this.maxWorkers) continue
         if (this.#boundToOtherProject(task)) {
           task.statusReason = this.#otherProjectReason(task)
@@ -1081,6 +1202,11 @@ export class BridgeEngine {
   }
 
   async dispatchTask(task) {
+    if (this.allocatingTasks.has(task.taskId)) return
+    return await this.#dispatchTaskUnlocked(task)
+  }
+
+  async #dispatchTaskUnlocked(task) {
     this.log(`dispatchTask enter: task=${task.taskId} executor=${task.executor} mode=${this.workspaceMode} dshWork=${this.dirs?.dshWork} pid=${process.pid} engine=${this.engineTag}`)
     // `recovering` is a legal dispatch entry: a task whose previous worker is gone
     // and whose ownership was handed to a new writer is restarted from here.
@@ -1145,7 +1271,11 @@ export class BridgeEngine {
     if (this.#taskMode(task) === 'worktree' && this.#usesTaskWorkspace(task.executor) && !axioDirect) {
       try {
         this.log(`dispatchTask: allocating workspace for ${task.taskId} (mode=${this.workspaceMode})`)
-        this.ensureTaskWorkspace(task)
+        // A task that already owns a live worktree needs no Git call; dispatch starts without yielding.
+        if (!task.workspace?.dir || task.workspace.status === 'released' || !fs.existsSync(task.workspace.dir)) {
+          this.allocatingTasks.add(task.taskId)
+          try { await this.ensureTaskWorkspaceAsync(task) } finally { this.allocatingTasks.delete(task.taskId) }
+        }
       } catch (error) {
         const code = error instanceof WorkspaceError ? error.code : 'WORKSPACE_ALLOCATE_FAILED'
         const message = String(error?.message ?? error)
@@ -1511,7 +1641,7 @@ export class BridgeEngine {
     // worker exit 0; verify/review đọc CÙNG workspace.
     this.setTask(task, 'verifying', 'dispatcher loop finished')
     await this.ackWritesFromDisk(task, 'dispatcher-exit')
-    this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts}`))
+    await this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts}`))
     this.store.upsertTask(task)
     await this.verifyTask(task)
   }
@@ -1687,7 +1817,7 @@ export class BridgeEngine {
     if (!finished) return
     this.setTask(task, 'verifying', 'axio-core loop finished')
     await this.ackWritesFromDisk(task, 'axio-core-exit')
-    this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts}`))
+    await this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts}`))
     this.store.upsertTask(task)
     await this.verifyTask(task)
   }
@@ -1795,7 +1925,7 @@ export class BridgeEngine {
             if (total !== null) runMeta.usedTokens = (runMeta.usedTokens ?? 0) + total
           }
           // An unreadable output line is the adapter's problem, not why the agent failed.
-          if (ev?.type === 'error' && ev.code !== 'PARSE_ERROR') runMeta.lastError = ev.message
+          if ((ev?.type === 'error' && ev.code !== 'PARSE_ERROR') || ev?.type === 'retry') runMeta.lastError = ev.message
           if (typeof ev?.model === 'string' && ev.model.trim() !== '') {
             runMeta.model = ev.model
           }
@@ -1864,7 +1994,7 @@ export class BridgeEngine {
     task.workerExited = true
     const cancelled = exit?.cancelled === true || task.supervisedStop === true
     const timedOut = !cancelled && exit?.timedOut === true
-    const stoppedBy = cancelled ? 'cancelled' : timedOut ? 'timeout' : exit?.ok === true ? 'final' : `byoa-exit-${exit?.code ?? 'null'}`
+    const stoppedBy = cancelled ? 'cancelled' : timedOut ? 'timeout' : exit?.modelRefused === true ? 'model-refused' : exit?.ok === true ? 'final' : `byoa-exit-${exit?.code ?? 'null'}`
     if (task.loopOwner?.open === true) {
       task.loopOwner = {
         ...task.loopOwner,
@@ -1910,10 +2040,15 @@ export class BridgeEngine {
       this.finishTask(task)
       return
     }
+    if (exit?.modelRefused === true) {
+      this.setTask(task, 'blocked', `${task.executor} was refused by its model and would wait more than 5 minutes: ${task.byoa.reportedError}; no automatic retry (choose another model or wait for the quota)`)
+      this.finishTask(task)
+      return
+    }
     if (exit?.ok === true) {
       this.setTask(task, 'verifying', `${task.executor} exit 0`)
       await this.ackWritesFromDisk(task, 'byoa-exit')
-      this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts}`))
+      await this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts}`))
       this.store.upsertTask(task)
       if (this.#gateSiblingConflict(task)) return
       await this.verifyTask(task)
@@ -2009,7 +2144,7 @@ export class BridgeEngine {
       // Xong bình thường — ack journal theo đĩa rồi sang verifying.
       this.setTask(task, 'verifying', 'worker exit 0')
       await this.ackWritesFromDisk(task, 'worker-exit')
-      this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts}`))
+      await this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts}`))
       this.store.upsertTask(task)
       await this.verifyTask(task)
     } else if (task.supervisedStop === true) {
@@ -2098,7 +2233,7 @@ export class BridgeEngine {
       // Side-effect đã đủ → KHÔNG chạy lại worker (không double-write) → verify.
       // (GATE 2.1: verifyTask ASYNC — await để caller thấy verdict chốt, không treo verifying.)
       this.setTask(task, 'verifying', 'reconcile: side effects already on disk — resuming with verify, not re-running the worker')
-      this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts}`))
+      await this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts}`))
       await this.verifyTask(task)
       return
     }
@@ -2332,10 +2467,21 @@ export class BridgeEngine {
       if (!rt.ok) passed = false
     }
     for (const testPath of new Set((task.spec?.writes ?? []).map((w) => w?.path))) {
-      if (typeof testPath !== 'string' || !isNodeTestFile(path.resolve(workDir, testPath))) continue
-      const run = await verifyNodeTest({ workDir, testPath })
-      results.push({ type: 'node-test', path: testPath, ok: run.ok, detail: run.detail, ...(run.conclusive ? {} : { conclusive: false }) })
+      if (typeof testPath !== 'string') continue
+      const full = path.resolve(workDir, testPath)
+      const type = isNodeTestFile(full) ? 'node-test' : this.env?.AXIO_VERIFY_VITEST === '1' && isVitestFile(full) ? 'vitest' : null
+      if (type === null) continue
+      const run = type === 'vitest'
+        ? await verifyVitest({ workDir, projectDir: this.#projectDirOf(task), testPath, env: task.spec?.env })
+        : await verifyNodeTest({ workDir, testPath, env: task.spec?.env })
+      results.push({ type, path: testPath, ok: run.ok, detail: run.detail, ...(run.conclusive ? {} : { conclusive: false }) })
       if (!run.ok) passed = false
+    }
+    if (this.env?.AXIO_VERIFY_TYPES === '1') {
+      const files = (task.spec?.writes ?? []).map((w) => w?.path).filter((file) => typeof file === 'string')
+      const run = await verifyTypes({ workDir, projectDir: this.#projectDirOf(task), files })
+      if (run) results.push({ type: 'types', path: 'tsconfig.json', ok: run.ok, detail: run.detail, ...(run.conclusive ? {} : { conclusive: false }) })
+      if (run?.ok === false) passed = false
     }
     task.verify.passed = passed
     task.verify.results = results
@@ -2348,7 +2494,7 @@ export class BridgeEngine {
     await this.captureArtifactDiff(task)
     // R7 checkpoint-per-step: node verify hoàn tất — chốt git+journal checkpoint
     // để replay/resume roll-forward từ đây, không re-run node thành công.
-    this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts ?? '?'}`))
+    await this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts ?? '?'}`))
     if (this.stopped) return
 
     // INDEPENDENT REVIEWER (G2.1 P1 + P5): deterministic first; when
@@ -2392,7 +2538,7 @@ export class BridgeEngine {
     })
     // R7 checkpoint-per-step: node review chốt verdict — checkpoint trước khi
     // bước vào merge/release/done để rollback được về đúng trạng thái đã chấm.
-    this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts ?? '?'}`))
+    await this.#maybeAutoCheckpoint(task, this.#autoCheckpointMessage(task, `checkpoint after attempt ${task.attempts ?? '?'}`))
 
     if (passed && review.verdict === 'approved') {
       task.verdict = 'verified'
@@ -2885,7 +3031,8 @@ export class BridgeEngine {
       this.dispatcher.policy = this.policy
     }
     this.workspaceMode = nextMode
-    if (nextMode === 'worktree' && this.maxWorkers < 4) this.maxWorkers = 4
+    // Isolated tasks can run side by side, but a limit the user set stays.
+    if (nextMode === 'worktree' && this.maxWorkers < 4 && this.env?.AXIO_MAX_WORKERS === undefined) this.maxWorkers = 4
     const initialWorkRoot = this.dirs?.workRoot ? path.resolve(this.dirs.workRoot).toLowerCase() : ''
     const nextWorktreesRoot = initialWorkRoot && resolved.toLowerCase() !== initialWorkRoot
       ? path.join(os.tmpdir(), 'axio-worktrees', sha256(resolved).slice(0, 10))
@@ -2935,7 +3082,9 @@ const CLI_WORKER_SCOPE = 'Work only inside the current directory. Finished work 
 /** Prompt of a CLI worker; a repair attempt also gets what the last one failed on. */
 function externalWorkerPrompt(task) {
   if (task.spec?.prompt !== undefined || task.spec?.description !== undefined) {
-    return [task.spec.prompt ?? task.spec.description, ...buildRepairLines(task), '', CLI_WORKER_SCOPE].join('\n')
+    const files = (task.spec.writes ?? []).map((write) => write?.path).filter((file) => typeof file === 'string' && file !== '')
+    const allowed = files.length > 0 ? ['', `Create or change only these files; a change to any other file is rejected: ${files.join(', ')}`] : []
+    return [task.spec.prompt ?? task.spec.description, ...allowed, ...buildRepairLines(task), '', CLI_WORKER_SCOPE].join('\n')
   }
   return buildDshPrompt(task)
 }

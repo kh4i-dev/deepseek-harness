@@ -1,3 +1,4 @@
+import { isAllowedTaskEnvKey } from './executors/cli-env.js'
 import { isValidCliModel } from './executors/cli-model.js'
 
 /** Validate the complete caller-supplied task graph before durable admission. */
@@ -30,6 +31,7 @@ export function validateGoal(input) {
     if (spec.model !== undefined && spec.model !== null && !isValidCliModel(spec.model)) fail(`invalid spec.model: ${p.name}`)
     if (spec.pool !== undefined && (!Array.isArray(spec.pool) || spec.pool.some(n => typeof n !== 'string' || !n))) fail('pool must contain model identifiers')
     if (spec.verifyPlan !== undefined && !object(spec.verifyPlan)) fail('verifyPlan must be an object')
+    if (spec.env !== undefined && (!object(spec.env) || Object.entries(spec.env).some(([key, value]) => !isAllowedTaskEnvKey(key) || typeof value !== 'string'))) fail(`invalid spec.env: ${p.name}`)
     if (spec.writes !== undefined && (!Array.isArray(spec.writes) || spec.writes.some(w => !object(w) || typeof w.path !== 'string' || !w.path || typeof w.content !== 'string'))) fail(`invalid writes: ${p.name}`)
     if (spec.prompt !== undefined && typeof spec.prompt !== 'string') fail('prompt must be a string')
     for (const checks of [p.verifyChecks, spec.verifyChecks, spec.verifyPlan?.checks]) {

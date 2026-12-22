@@ -146,6 +146,13 @@ test('Project Picker: engine.setProject & HTTP /projects, /fs/browse, /projects/
     assert.equal(inheritWorktreeRes.body.active.path, path.resolve(newRepoDir))
     assert.equal(inheritWorktreeRes.body.active.workspaceMode, 'worktree', "R2: 'auto' kế thừa mode hiện hành (worktree)")
     assert.ok(inheritWorktreeRes.body.active.maxWorkers >= 4)
+
+    // 9. A worker limit the user set is not raised.
+    engine.env = { ...engine.env, AXIO_MAX_WORKERS: '2' }
+    engine.maxWorkers = 2
+    const limitedRes = await handler({ method: 'POST', pathname: '/projects/select', query: new URLSearchParams(), body: { path: secondRepoDir, workspaceMode: 'worktree' } })
+    assert.equal(limitedRes.body.active.workspaceMode, 'worktree')
+    assert.equal(limitedRes.body.active.maxWorkers, 2)
   } finally {
     await engine.stop()
     store.close()

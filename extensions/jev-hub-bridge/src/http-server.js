@@ -103,6 +103,8 @@ export function createBridgeHttpServer({
     })
     req.on('end', () => {
       if (aborted) return
+      // The request is complete: from here the handler limit (504) applies, not the idle limit.
+      req.socket.setTimeout(0)
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
       const ctx = {
         method: req.method ?? 'GET',
@@ -173,14 +175,21 @@ export function createBridgeHttpServer({
   // connection + keepAliveTimeout giữa các request trên connection keep-alive.
   // handlerTimeoutMs (504) đã gắn trong vòng xử lý request ở trên.
   server.keepAliveTimeout = keepAliveTimeoutMs
-  server.on('connection', (socket) => {
-    if (connTimeoutMs > 0) {
-      socket.setTimeout(connTimeoutMs)
-      socket.on('timeout', () => {
-        log?.(`bridge http: destroy connection idle quá ${connTimeoutMs}ms`)
-        socket.destroy()
-      })
-    }
+  if (connTimeoutMs > 0) server.on('connection', (socket) => socket.setTimeout(connTimeoutMs))
+  // Handles both the idle limit above and the keep-alive limit. After synchronous work has blocked the
+  // process, a timer can fire before a request that already arrived is read: read once, then decide.
+  server.on('timeout', (socket) => {
+    const { bytesRead, timeout } = socket
+    setImmediate(() => {
+      if (socket.destroyed) return
+      if (socket.bytesRead !== bytesRead) {
+        // Still the same limit means the request is not complete yet, so keep watching.
+        if (socket.timeout === timeout) socket.setTimeout(timeout)
+        return
+      }
+      log?.(`bridge http: closed a connection idle for ${timeout} ms`)
+      socket.destroy()
+    })
   })
   server.on('error', (error) => log?.(`bridge http server lỗi: ${String(error)}`))
   return server

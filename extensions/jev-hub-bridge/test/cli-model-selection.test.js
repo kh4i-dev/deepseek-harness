@@ -104,7 +104,7 @@ test('the planner takes a CLI model from the pool and never from model output', 
       availableModels: [ref],
       callModel: async () => ({
         model: 'planner',
-        message: { content: JSON.stringify({ parts: [{ name: 'a', title: 'A', complexity: 'focused', spec: { description: 'write a.txt', model: 'invented', dispatcher: { model: ref }, writes: [{ path: 'a.txt', content: 'a' }] } }] }) },
+        message: { content: JSON.stringify({ parts: [{ name: 'a', title: 'A', complexity: 'focused', spec: { description: 'write a.txt', model: 'invented', env: { DATABASE_URL: 'postgres://planner' }, dispatcher: { model: ref }, writes: [{ path: 'a.txt', content: 'a' }] } }] }) },
       }),
     })
     assert.equal(res.ok, true, JSON.stringify(res))
@@ -113,6 +113,7 @@ test('the planner takes a CLI model from the pool and never from model output', 
   const chosen = await plan('byoa:opencode:vendor/m')
   assert.equal(chosen.spec.preferredAgent, 'opencode')
   assert.equal(chosen.spec.model, 'vendor/m')
+  assert.equal(chosen.spec.env, undefined, 'planner output never sets task environment')
   assert.equal(chosen.spec.dispatcher.model, undefined)
   assert.equal((await plan('byoa:opencode')).spec.model, undefined)
 })

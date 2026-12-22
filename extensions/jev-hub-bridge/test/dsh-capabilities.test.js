@@ -7,7 +7,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DshExecutor } from '../src/dsh-executor.js'
+import { dshAgentLoopAvailability } from '../src/adapter-registry.js'
 import { AGENT_CAPABILITIES } from '../src/dispatcher/agent-execution-adapter.js'
+
+test('a bridge without a CLI entry starts and reports the DSH worker as not configured', () => {
+  const dsh = new DshExecutor({ isolation: null })
+  const status = dshAgentLoopAvailability({ dsh, isolation: { ok: true } })
+  assert.deepEqual([status.available, status.reason], [false, 'dsh executor is not configured'])
+})
 
 test('G1.2 — DshExecutor.describeCapabilities: đủ 8 mục theo danh mục đóng, trung thực về ranh giới native', () => {
   const dsh = new DshExecutor({ cliEntry: '/x/bin.ts', isolation: null })

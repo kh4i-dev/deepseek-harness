@@ -7,6 +7,8 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { forceKillChild } from './executors/cli-agent-adapter.js'
+import { allowedTaskEnv } from './executors/cli-env.js'
 
 const NODE_TEST_FILE = /\.test\.[cm]?js$/i
 const NODE_TEST_IMPORT = /(?:from\s*|import\s*|require\(\s*)['"]node:test['"]/
@@ -30,36 +32,68 @@ function failureDetail(output) {
 }
 
 /**
+ * Environment of a test run: enough to start, the explicitly declared task env,
+ * and no secret of the bridge. Task-declared env is the only caller-provided input;
+ * parent process variables are never inherited.
+ * @param {string} tempDir Temporary directory for TMP variables.
+ * @param {Record<string, unknown>} [extraEnv] Explicit task env values (strings only).
+ * @returns {Record<string, string>}
+ */
+export function testProcessEnv(tempDir, extraEnv = {}) {
+  const env = {
+    PATH: process.env.PATH ?? '', TEMP: tempDir, TMP: tempDir, TMPDIR: tempDir, NO_COLOR: '1',
+    ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+  }
+  const extra = allowedTaskEnv(extraEnv)
+  const protectedKeys = new Set(['PATH', 'TEMP', 'TMP', 'TMPDIR', 'SYSTEMROOT', 'NO_COLOR', 'NODE_OPTIONS'])
+  for (const key of Object.keys(extra)) {
+    if (protectedKeys.has(key.toUpperCase())) delete extra[key]
+  }
+  return { ...env, ...extra }
+}
+
+/**
+ * Run Node with `args` and collect its output, killing the process tree after `timeoutMs`.
+ * @returns {Promise<{ code: number|null, output: string, timedOut: boolean, spawnError?: Error }>}
+ */
+export function runTestProcess(args, { cwd, env, timeoutMs }) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    let output = ''
+    let timedOut = false
+    let drainTimer = null
+    const collect = (chunk) => { if (output.length < MAX_OUTPUT_CHARS) output += chunk }
+    child.stdout.setEncoding('utf8').on('data', collect)
+    child.stderr.setEncoding('utf8').on('data', collect)
+    const timer = setTimeout(() => { timedOut = true; forceKillChild(child) }, timeoutMs)
+    // A process the test leaves behind keeps the pipes open; do not wait for it.
+    child.once('exit', () => { drainTimer = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy() }, 1000) })
+    const finish = (result) => { clearTimeout(timer); clearTimeout(drainTimer); resolve({ output, timedOut, ...result }) }
+    child.once('error', (error) => finish({ code: null, spawnError: error }))
+    child.once('close', (code) => finish({ code }))
+  })
+}
+
+/**
  * Run one test file.
  * @param {object} options
  * @param {string} options.workDir Worktree of the task.
  * @param {string} options.testPath Test file, relative to the worktree.
  * @param {number} [options.timeoutMs] Time after which the run is killed and counts as failed.
+ * @param {Record<string, unknown>} [options.env] Explicit task-declared environment for the test.
  * @returns {Promise<{ ok: boolean, conclusive: boolean, detail: string|null }>}
  */
-export async function verifyNodeTest({ workDir, testPath, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+export async function verifyNodeTest({ workDir, testPath, timeoutMs = DEFAULT_TIMEOUT_MS, env }) {
   // The permission model compares real paths; a Windows 8.3 alias would be refused.
   const root = fs.realpathSync.native(workDir)
   const scratch = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'axio-node-test-')))
-  const env = { PATH: process.env.PATH ?? '', TEMP: scratch, TMP: scratch, TMPDIR: scratch, NO_COLOR: '1' }
-  if (process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot
   try {
-    const run = await new Promise((resolve) => {
-      const child = spawn(process.execPath, [
-        '--permission', `--allow-fs-read=${root}`, `--allow-fs-read=${scratch}`, `--allow-fs-write=${scratch}`,
-        '--test', '--test-isolation=none', '--test-force-exit', '--test-reporter=spec',
-        // Node reads this argument as a glob, where a backslash is an escape: pass it relative, with slashes.
-        path.relative(root, path.resolve(root, testPath)).replaceAll('\\', '/'),
-      ], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
-      let output = ''
-      let timedOut = false
-      const collect = (chunk) => { if (output.length < MAX_OUTPUT_CHARS) output += chunk.toString('utf8') }
-      child.stdout.on('data', collect)
-      child.stderr.on('data', collect)
-      const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL') }, timeoutMs)
-      child.once('error', (error) => { clearTimeout(timer); resolve({ code: null, spawnError: error, output, timedOut }) })
-      child.once('close', (code) => { clearTimeout(timer); resolve({ code, output, timedOut }) })
-    })
+    const run = await runTestProcess([
+      '--permission', `--allow-fs-read=${root}`, `--allow-fs-read=${scratch}`, `--allow-fs-write=${scratch}`,
+      '--test', '--test-isolation=none', '--test-force-exit', '--test-reporter=spec',
+      // Node reads this argument as a glob, where a backslash is an escape: pass it relative, with slashes.
+      path.relative(root, path.resolve(root, testPath)).replaceAll('\\', '/'),
+    ], { cwd: root, env: testProcessEnv(scratch, env), timeoutMs })
     if (run.spawnError) return { ok: true, conclusive: false, detail: `test not run: ${run.spawnError.message}` }
     if (run.timedOut) return { ok: false, conclusive: true, detail: `the test did not finish within ${timeoutMs} ms` }
     if (run.code === 0) return { ok: true, conclusive: true, detail: null }

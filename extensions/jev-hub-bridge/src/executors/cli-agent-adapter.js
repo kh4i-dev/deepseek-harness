@@ -1,4 +1,4 @@
-import { cliWorkerEnv } from './cli-env.js'
+import { workerEnv } from './cli-env.js'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -7,6 +7,8 @@ import { isValidCliModel } from './cli-model.js'
 const MAX_TAIL_CHARS = 16384
 const DEFAULT_DETECT_TIMEOUT_MS = 5000
 const DEFAULT_CANCEL_GRACE_MS = 1000
+/** A CLI that waits longer than this for its model is stopped instead of holding a worker slot. */
+const MAX_MODEL_WAIT_MS = 300_000
 const KILL_COMMAND_TIMEOUT_MS = 10_000
 const LIST_MODELS_TIMEOUT_MS = 20_000
 const LIST_MODELS_CACHE_MS = 300_000
@@ -546,7 +548,7 @@ export class CliAgentAdapter {
 
     const cliArgs = this.buildArgs({ prompt, budget, cwd, model })
     const { executable, args } = this.resolveLaunch(cliArgs)
-    const mergedEnv = { ...cliWorkerEnv(process.env, this.credentialEnv), ...this.env, ...(env && typeof env === 'object' ? env : {}) }
+    const mergedEnv = workerEnv(process.env, this.env, env, this.credentialEnv)
     delete mergedEnv.ELECTRON_RUN_AS_NODE
 
     const events = []
@@ -557,6 +559,7 @@ export class CliAgentAdapter {
     let sawDone = false
     let sawError = false
     let timedOut = false
+    let modelRefusal = null
     let stopping = false
     let graceTimer = null
     let drainTimer = null
@@ -574,6 +577,10 @@ export class CliAgentAdapter {
       if (normalized.type === 'error') sawError = true
       events.push(normalized)
       safeEmit(onEvent, normalized)
+      if (normalized.type === 'retry' && normalized.retryAt - Date.now() > MAX_MODEL_WAIT_MS && !cancelled && !timedOut) {
+        modelRefusal = normalized.message
+        terminate()
+      }
     }
 
     const consumeLine = (line) => {
@@ -692,6 +699,22 @@ export class CliAgentAdapter {
             stdoutTail,
             stderrTail,
             error: null,
+          })
+          return
+        }
+
+        if (modelRefusal !== null) {
+          emitNormalized({ type: 'error', message: modelRefusal, code: 'MODEL_REFUSED', exitCode: code })
+          resolve({
+            ok: false,
+            code,
+            signal: signal ?? null,
+            cancelled: false,
+            modelRefused: true,
+            events,
+            stdoutTail,
+            stderrTail,
+            error: modelRefusal,
           })
           return
         }

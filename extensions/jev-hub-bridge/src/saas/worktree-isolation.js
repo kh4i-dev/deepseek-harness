@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -180,4 +180,67 @@ export function cleanupTaskWorktree({ repoDir, worktreePath, branch = null }) {
     }
   }
   return { removed, branchDeleted }
+}
+
+const GIT_ASYNC_TIMEOUT_MS = 120_000
+const GIT_ASYNC_MAX_BUFFER = 16 * 1024 * 1024
+
+function runGitAsync(args, options = {}) {
+  return new Promise((resolve, reject) => {
+    execFile('git', args, {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: GIT_ASYNC_TIMEOUT_MS,
+      maxBuffer: GIT_ASYNC_MAX_BUFFER,
+      ...options,
+    }, (error, stdout, stderr) => {
+      if (error) {
+        if (error.stderr === undefined || error.stderr === '') error.stderr = String(stderr ?? '')
+        reject(error)
+        return
+      }
+      resolve(String(stdout ?? ''))
+    })
+  })
+}
+
+/** Async form of {@link isGitRepository} for bridge hot paths that must not block the event loop. */
+export async function isGitRepositoryAsync(repoDir) {
+  if (!repoDir || typeof repoDir !== 'string') return false
+  const resolved = path.resolve(repoDir)
+  if (!fs.existsSync(resolved)) return false
+  try {
+    const out = await runGitAsync(['-C', resolved, 'rev-parse', '--is-inside-work-tree'], { stdio: ['ignore', 'pipe', 'pipe'] })
+    return out.trim() === 'true'
+  } catch {
+    return false
+  }
+}
+
+/** Async form of {@link resolveGitHead} for bridge hot paths that must not block the event loop. */
+export async function resolveGitHeadAsync(repoDir, ref = 'HEAD') {
+  if (!repoDir) return null
+  const resolved = path.resolve(repoDir)
+  try {
+    const sha = (await runGitAsync(['-C', resolved, 'rev-parse', '--verify', ref], { stdio: ['ignore', 'pipe', 'pipe'] })).trim()
+    return sha || null
+  } catch {
+    return null
+  }
+}
+
+/** Async form of {@link createTaskWorktree} for bridge hot paths that must not block the event loop. */
+export async function createTaskWorktreeAsync({ repoDir, worktreesRoot, taskId, baseRef = 'HEAD' }) {
+  const resolvedRepo = path.resolve(repoDir)
+  const resolvedRoot = path.resolve(worktreesRoot)
+  await fs.promises.mkdir(resolvedRoot, { recursive: true })
+  const nonce = crypto.randomBytes(4).toString('hex')
+  const safeName = `${sanitizeSegment(taskId)}-${nonce}`
+  const targetPath = path.resolve(resolvedRoot, safeName)
+  if (!targetPath.startsWith(resolvedRoot + path.sep)) {
+    throw new Error('worktree target escaped worktreesRoot')
+  }
+  const branch = `axio-wt-${safeName}`
+  await runGitAsync(['-C', resolvedRepo, 'worktree', 'add', '-b', branch, targetPath, baseRef], { stdio: ['ignore', 'pipe', 'pipe'] })
+  return { taskId, worktreePath: targetPath, branch, repoDir: resolvedRepo, baseRef }
 }

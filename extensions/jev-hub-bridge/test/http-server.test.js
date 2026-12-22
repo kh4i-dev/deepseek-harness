@@ -113,6 +113,36 @@ test('server-side timeout: client stall giữa headers ⇒ server destroy connec
   } finally { server.close() }
 })
 
+test('a handler that runs longer than the idle limit still answers', async () => {
+  const port = await freePort()
+  const server = createBridgeHttpServer({
+    auth: null, port, log: () => {}, connTimeoutMs: 200,
+    handler: async () => { await new Promise((r) => setTimeout(r, 700)); return { status: 200, body: { ok: true } } },
+  })
+  await listen(server, port)
+  try { assert.equal((await httpPost(port, '/goal', '{}')).status, 200) } finally { server.close() }
+})
+
+test('a request that arrived while the process was blocked is answered, and an idle connection is still closed', async () => {
+  const port = await freePort()
+  const server = createBridgeHttpServer({ auth: null, port, log: () => {}, keepAliveTimeoutMs: 100, handler: async () => ({ status: 200, body: { ok: true } }) })
+  await listen(server, port)
+  const socket = net.connect(port, '127.0.0.1')
+  try {
+    let received = ''
+    const closed = new Promise((resolve) => { socket.on('close', () => resolve(true)); socket.on('error', () => {}) })
+    socket.on('data', (chunk) => { received += chunk })
+    const answers = async (count) => { for (let i = 0; i < 100 && received.split('200 OK').length - 1 < count; i++) await new Promise((r) => setTimeout(r, 10)); return received.split('200 OK').length - 1 }
+    const ask = () => socket.write('GET /x HTTP/1.1\r\nHost: x\r\n\r\n')
+    ask()
+    assert.equal(await answers(1), 1)
+    // Node adds one second to the keep-alive limit; block for longer than both, right after the request is sent.
+    await new Promise((resolve) => setImmediate(() => { ask(); const end = Date.now() + 1300; while (Date.now() < end); resolve() }))
+    assert.equal(await answers(2), 2)
+    assert.equal(await Promise.race([closed, new Promise((r) => setTimeout(() => r(false), 3000))]), true)
+  } finally { socket.destroy(); server.close() }
+})
+
 test('error handling: handler throw ⇒ 500 + body JSON lỗi; request khác vẫn phục vụ bình thường', async () => {
   const port = await freePort()
   const server = createBridgeHttpServer({

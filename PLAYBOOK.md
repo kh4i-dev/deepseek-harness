@@ -22,3 +22,5 @@
 - Task bị Stop phải giữ status `blocked` (UI hiện "Stopped" qua `displayStatus`): đổi sang `cancelled` thì engine xoá worktree và mất file dở.
 - NIM trả 429 thì `axio-dispatcher` tự chuyển sang `nemotron-3.5-lightning`, model này hay bỏ dòng `import` (6/6 lần, 22/12): task trượt verify kiểu đó thì xem `axio.dispatcher.run.payload.model` trước khi nghi engine.
 - OpenCode: `opencode.json` trong dự án đè được policy ở `OPENCODE_CONFIG_CONTENT`, và service nền bỏ qua env của lần gọi: worker phải có `OPENCODE_DISABLE_PROJECT_CONFIG=1` + `--standalone`.
+- OpenCode luôn dùng tài khoản đã đăng nhập, bỏ qua key trong env; tài khoản có Go thì model `-free` bị từ chối 429 và CLI chờ 10 phút: đặt `AXIO_OPENCODE_MODEL=opencode-go/...`. Goal gửi qua API cần `writes[].unpinned: true` nếu không ghim nội dung.
+- git worktree add chạy song song trên cùng repo (Windows) hay fail ailed to read .git/worktrees/.../commondir; WorkspaceAllocator.allocateAsync xếp hàng bằng #allocateQueue. spec.env của task bị admission chặn khóa OPENCODE_*/AXIO_*/PATH/NODE_OPTIONS/...; planner không đặt spec.env.

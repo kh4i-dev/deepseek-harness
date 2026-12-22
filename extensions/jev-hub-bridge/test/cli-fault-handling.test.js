@@ -26,6 +26,8 @@ const windowsOnly = { skip: process.platform !== 'win32' }
 // FILE=<name> writes that file; HANG starts a grandchild that shares the pipes, then never exits.
 // ONCE=<id> hangs on its first run only; STDERR exits 1 with a message; MODELERR reports an error but exits 0.
 // LEAVE finishes its work but leaves a background process that shares the pipes.
+// VITEST does the same with a Vitest file. REFUSED reports that the model refused and the next try is 10 minutes away; WAITS the same for 1 second, then works.
+// PROMPT writes the prompt it was given.
 // SELFTEST writes a test file whose assertion only holds once the prompt carries repair feedback.
 const fakeCli = path.join(root, 'fake-cli.mjs')
 fs.writeFileSync(fakeCli, `
@@ -45,9 +47,27 @@ if (prompt.includes('MODELERR')) {
   console.log(JSON.stringify({ type: 'error', error: { name: 'APIError', data: { message: 'model not found' } } }))
   process.exit(0)
 }
+if (/REFUSED|WAITS/.test(prompt)) {
+  const wait = prompt.includes('REFUSED') ? 600_000 : 1000
+  console.log(JSON.stringify({ type: 'retry', attempt: 2, nextRetryAt: Date.now() + wait, error: { type: 'provider.go-active', message: 'Go is active. Switch to a Go model.', status: 429 } }))
+  if (wait > 1000) setInterval(() => {}, 1000)
+}
+if (prompt.includes('PROMPT')) {
+  fs.writeFileSync('prompt.txt', prompt)
+  process.exit(0)
+}
+if (prompt.includes('ENVCHECK')) {
+  fs.writeFileSync('own.test.mjs', "import test from 'node:test'\\nimport assert from 'node:assert'\\ntest('task env', () => { assert.equal(process.env.DATABASE_URL, 'postgres://verify:verify@localhost:5432/verify'); assert.equal(process.env.AXIO_TEST_SECRET_KEY, undefined) })\\n")
+  process.exit(0)
+}
 if (prompt.includes('SELFTEST')) {
   const value = /REPAIR FEEDBACK[\\s\\S]*broken on purpose/.test(prompt) ? 1 : 2
   fs.writeFileSync('own.test.mjs', "import test from 'node:test'\\nimport assert from 'node:assert'\\ntest('broken on purpose', () => { assert.equal(" + value + ", 1) })\\n")
+  process.exit(0)
+}
+if (prompt.includes('VITEST')) {
+  const value = /REPAIR FEEDBACK[\\s\\S]*broken on purpose/.test(prompt) ? 1 : 2
+  fs.writeFileSync('own.test.ts', "import { expect, test } from 'vitest'\\ntest('broken on purpose', () => { expect(" + value + ").toBe(1) })\\n")
   process.exit(0)
 }
 if (prompt.includes('LEAVE')) {
@@ -59,6 +79,8 @@ if (prompt.includes('LEAVE')) {
 if (!firstRun) fs.writeFileSync('argv.json', JSON.stringify(args))
 if (firstRun) {
   setInterval(() => {}, 1000)
+} else if (prompt.includes('REFUSED')) {
+  // Stays alive until it is stopped.
 } else if (prompt.includes('HANG')) {
   const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' })
   fs.writeFileSync('grandchild.pid', String(child.pid))
@@ -169,6 +191,27 @@ for (const [type, payload] of [
   })
 }
 
+test('a worker whose model refuses it for a long time is stopped and says why', windowsOnly, async (t) => {
+  const host = makeHost(t, 'model-refused')
+  const res = await host.goal('g1', 'REFUSED', host.repo)
+  const task = host.store.getTask(res.body.tasks[0].taskId)
+  assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true, 'the worker kept its slot')
+  assert.equal(task.status, 'blocked')
+  assert.match(task.statusReason, /HTTP 429: Go is active\. Switch to a Go model\./)
+  assert.equal(task.attempts, 1)
+  assert.equal(await until(() => !isAlive(task.byoa.pid), 5000), true, 'the CLI survived')
+  assert.match(host.journalText(), /"type":"retry"/)
+})
+
+test('a short model refusal leaves the CLI to retry by itself', async (t) => {
+  const host = makeHost(t, 'model-waits')
+  const res = await host.goal('g1', 'WAITS FILE=g1.txt', host.repo)
+  const task = host.store.getTask(res.body.tasks[0].taskId)
+  assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true)
+  assert.equal(task.status, 'done', task.statusReason)
+  assert.match(host.journalText(), /"type":"retry"/)
+})
+
 const selfTestPart = (extra = {}) => ({
   name: 'own', kind: 'single-file-write', complexity: 'focused', preferredAgent: 'opencode',
   spec: { description: 'SELFTEST', writes: [{ path: 'own.test.mjs', content: '', unpinned: true }], verifyChecks: [{ type: 'file-exists', path: 'own.test.mjs' }], ...extra },
@@ -184,6 +227,28 @@ test('a CLI worker whose own test fails is told why and repairs it once', async 
   assert.deepEqual(task.verify.results.map((r) => [r.type, r.ok]), [['file-exists', true], ['node-test', true]])
 })
 
+test('a CLI worker is told which files it may write', async (t) => {
+  const host = makeHost(t, 'allowed-files')
+  const writes = ['prompt.txt', 'other.txt'].map((file) => ({ path: file, content: '', unpinned: true }))
+  const res = await host.post('/goal', { goalId: 'g1', text: 'g1', cwd: host.repo, parts: [{ ...part('g1', 'PROMPT'), spec: { description: 'PROMPT', writes, verifyChecks: [{ type: 'file-exists', path: 'prompt.txt' }] } }] })
+  const task = host.store.getTask(res.body.tasks[0].taskId)
+  assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true)
+  const prompt = fs.readFileSync(path.join(task.workspace.dir, 'prompt.txt'), 'utf8')
+  assert.match(prompt, /Create or change only these files; [^\n]*: prompt\.txt, other\.txt\n/)
+})
+
+test('a task-declared env reaches its verification test without bridge secrets', async (t) => {
+  process.env.AXIO_TEST_SECRET_KEY = 'hidden'
+  t.after(() => { delete process.env.AXIO_TEST_SECRET_KEY })
+  const host = makeHost(t, 'verify-env')
+  const envPart = { name: 'own', kind: 'single-file-write', complexity: 'focused', preferredAgent: 'opencode', spec: { description: 'ENVCHECK', env: { DATABASE_URL: 'postgres://verify:verify@localhost:5432/verify' }, writes: [{ path: 'own.test.mjs', content: '', unpinned: true }], verifyChecks: [{ type: 'file-exists', path: 'own.test.mjs' }] } }
+  const res = await host.post('/goal', { goalId: 'g1', text: 'g1', cwd: host.repo, parts: [envPart] })
+  const task = host.store.getTask(res.body.tasks[0].taskId)
+  assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true)
+  assert.equal(task.status, 'done', task.statusReason)
+  assert.deepEqual(task.verify.results.map((r) => [r.type, r.ok]), [['file-exists', true], ['node-test', true]])
+})
+
 test('a worker whose own test still fails is not reported as done', async (t) => {
   const host = makeHost(t, 'selftest-reject')
   const res = await host.post('/goal', { goalId: 'g1', text: 'g1', cwd: host.repo, parts: [selfTestPart({ maxReviewerRepairs: 0 })] })
@@ -192,6 +257,57 @@ test('a worker whose own test still fails is not reported as done', async (t) =>
   assert.equal(task.status, 'failed')
   assert.equal(task.verdict, 'rejected')
 })
+
+// Stands in for the Vitest of the project: fails when the file holds the wrong value.
+function makeVitestRepo(name) {
+  const repo = makeRepo(name)
+  fs.writeFileSync(path.join(repo, '.gitignore'), 'node_modules/\n')
+  git(repo, 'add', '-A')
+  git(repo, 'commit', '-m', 'ignore packages')
+  fs.mkdirSync(path.join(repo, 'node_modules/vitest'), { recursive: true })
+  fs.writeFileSync(path.join(repo, 'node_modules/vitest/vitest.mjs'), "import fs from 'node:fs'\nif (fs.readFileSync(process.argv.at(-1), 'utf8').includes('expect(2)')) { console.log('Failed Tests 1\\nFAIL broken on purpose'); process.exit(1) }\n")
+  return repo
+}
+const vitestPart = { name: 'own', kind: 'single-file-write', complexity: 'focused', preferredAgent: 'opencode', spec: { description: 'VITEST', writes: [{ path: 'own.test.ts', content: '', unpinned: true }], verifyChecks: [{ type: 'file-exists', path: 'own.test.ts' }] } }
+
+for (const [enabled, attempts, types] of [['1', 2, ['file-exists', 'vitest']], [undefined, 1, ['file-exists']]]) {
+  test(`a worker's Vitest file ${enabled ? 'is run and repaired once with AXIO_VERIFY_VITEST=1' : 'is not run by default'}`, async (t) => {
+    const name = `vitest-${enabled ? 'on' : 'off'}`
+    const host = makeHost(t, name, { repo: makeVitestRepo(`${name}-a`), env: enabled ? { AXIO_VERIFY_VITEST: enabled } : {} })
+    const res = await host.post('/goal', { goalId: 'g1', text: 'g1', cwd: host.repo, parts: [vitestPart] })
+    const task = host.store.getTask(res.body.tasks[0].taskId)
+    assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true)
+    assert.equal(task.status, 'done', task.statusReason)
+    assert.equal(task.attempts, attempts)
+    assert.deepEqual(task.verify.results.map((r) => r.type), types)
+    assert.equal(task.verify.results.every((r) => r.ok && r.conclusive !== false), true, JSON.stringify(task.verify.results))
+    assert.equal(fs.existsSync(path.join(host.repo, 'node_modules/vitest/vitest.mjs')), true)
+  })
+}
+
+// Stands in for the project's compiler: reports an error in own.ts while it holds the wrong value.
+function makeTypesRepo(name) {
+  const repo = makeRepo(name)
+  fs.writeFileSync(path.join(repo, '.gitignore'), 'node_modules/\n')
+  fs.writeFileSync(path.join(repo, 'tsconfig.json'), '{}\n')
+  git(repo, 'add', '-A')
+  git(repo, 'commit', '-m', 'types')
+  fs.mkdirSync(path.join(repo, 'node_modules/typescript/bin'), { recursive: true })
+  fs.writeFileSync(path.join(repo, 'node_modules/typescript/bin/tsc'), "const fs = require('node:fs')\nif (fs.readFileSync('own.test.ts', 'utf8').includes('expect(2)')) { console.log('own.test.ts(1,1): error TS2322: broken on purpose'); process.exit(2) }\n")
+  return repo
+}
+for (const [enabled, attempts, types] of [['1', 2, ['file-exists', 'types']], [undefined, 1, ['file-exists']]]) {
+  test(`a worker's type errors ${enabled ? 'are repaired once with AXIO_VERIFY_TYPES=1' : 'are not checked by default'}`, async (t) => {
+    const name = `types-${enabled ? 'on' : 'off'}`
+    const host = makeHost(t, name, { repo: makeTypesRepo(`${name}-a`), env: enabled ? { AXIO_VERIFY_TYPES: enabled } : {} })
+    const res = await host.post('/goal', { goalId: 'g1', text: 'g1', cwd: host.repo, parts: [vitestPart] })
+    const task = host.store.getTask(res.body.tasks[0].taskId)
+    assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true)
+    assert.equal(task.status, 'done', task.statusReason)
+    assert.equal(task.attempts, attempts)
+    assert.deepEqual(task.verify.results.map((r) => r.type), types)
+  })
+}
 
 const dispatcherPart = (name) => ({ ...part(name, 'write the file'), preferredAgent: 'axio-dispatcher' })
 const writeTurn = (name) => ({

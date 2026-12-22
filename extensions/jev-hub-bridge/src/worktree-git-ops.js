@@ -5,7 +5,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 
 export const GIT_OP_CODES = {
   INVALID_ARGUMENT: 'INVALID_ARGUMENT',
@@ -706,4 +706,194 @@ export function createPullRequest({ repoDir, branch, base, title, body = '' } = 
       cause: error,
     })
   }
+}
+
+const GIT_ASYNC_TIMEOUT_MS = 30_000
+const GIT_ASYNC_MAX_BUFFER = 16 * 1024 * 1024
+
+function runGitAsync(args, { cwd, timeoutMs = GIT_ASYNC_TIMEOUT_MS, maxBuffer = GIT_ASYNC_MAX_BUFFER, errorCode = GIT_OP_CODES.INVALID_ARGUMENT, errorContext = 'git command failed' } = {}) {
+  return new Promise((resolve, reject) => {
+    execFile('git', args, { cwd, encoding: 'utf8', windowsHide: true, timeout: timeoutMs, maxBuffer }, (error, stdout, stderr) => {
+      if (error) {
+        if (error.stderr === undefined || error.stderr === '') error.stderr = String(stderr ?? '')
+        reject(new WorktreeGitError({
+          code: errorCode,
+          message: `${errorContext}: ${extractProcessError(error)}`,
+          detail: { cwd, args, status: Number.isInteger(error.code) ? error.code : (error.status ?? null) },
+          cause: error,
+        }))
+        return
+      }
+      resolve(String(stdout ?? ''))
+    })
+  })
+}
+
+function tryRunGitAsync(args, { cwd, timeoutMs = GIT_ASYNC_TIMEOUT_MS, maxBuffer = GIT_ASYNC_MAX_BUFFER } = {}) {
+  return new Promise((resolve) => {
+    execFile('git', args, { cwd, encoding: 'utf8', windowsHide: true, timeout: timeoutMs, maxBuffer }, (error, stdout, stderr) => {
+      if (error) {
+        resolve({
+          ok: false,
+          stdout: String(stdout ?? ''),
+          stderr: String(stderr ?? ''),
+          status: Number.isInteger(error.code) ? error.code : (error.status ?? 1),
+          error,
+        })
+        return
+      }
+      resolve({ ok: true, stdout: String(stdout ?? ''), stderr: '', status: 0 })
+    })
+  })
+}
+
+async function assertGitWorktreeAsync(dirPath, label = 'worktreePath') {
+  const resolved = assertExistingDirectory(dirPath, label)
+  const check = await tryRunGitAsync(['rev-parse', '--is-inside-work-tree'], { cwd: resolved })
+  if (!check.ok || check.stdout.trim() !== 'true') {
+    throw new WorktreeGitError({
+      code: GIT_OP_CODES.NOT_A_GIT_REPO,
+      message: `${label} is not inside a git worktree: ${resolved}`,
+      detail: { label, path: resolved },
+      cause: check.error,
+    })
+  }
+  return resolved
+}
+
+async function assertSafeTaskIdAsync(taskId, cwd) {
+  const clean = assertSafeRefInput(taskId, 'taskId')
+  if (clean.includes('/') || clean.includes('..') || clean.includes('\\')) {
+    throw new WorktreeGitError({
+      code: GIT_OP_CODES.INVALID_REF,
+      message: `taskId must be a single path segment without '/', '..', or '\\'`,
+      detail: { taskId },
+    })
+  }
+  const probeRef = `${CHECKPOINT_REF_PREFIX}/${clean}/0`
+  const check = await tryRunGitAsync(['check-ref-format', probeRef], { cwd })
+  if (!check.ok) {
+    throw new WorktreeGitError({
+      code: GIT_OP_CODES.INVALID_REF,
+      message: `taskId is not valid in a git ref: ${taskId}`,
+      detail: { taskId },
+      cause: check.error,
+    })
+  }
+  return clean
+}
+
+async function resolveCommitShaAsync(cwd, refOrSha, label = 'ref') {
+  const clean = assertSafeRefInput(refOrSha, label)
+  const res = await tryRunGitAsync(['rev-parse', '--verify', `${clean}^{commit}`], { cwd })
+  if (!res.ok) {
+    throw new WorktreeGitError({
+      code: GIT_OP_CODES.INVALID_REF,
+      message: `${label} does not resolve to a valid commit: ${clean}`,
+      detail: { label, ref: clean },
+      cause: res.error,
+    })
+  }
+  return res.stdout.trim()
+}
+
+async function identityConfigArgsAsync(cwd) {
+  const args = []
+  const nameRes = await tryRunGitAsync(['config', '--get', 'user.name'], { cwd })
+  if (!nameRes.ok || !nameRes.stdout.trim()) args.push('-c', `user.name=${FALLBACK_GIT_NAME}`)
+  const emailRes = await tryRunGitAsync(['config', '--get', 'user.email'], { cwd })
+  if (!emailRes.ok || !emailRes.stdout.trim()) args.push('-c', `user.email=${FALLBACK_GIT_EMAIL}`)
+  return args
+}
+
+async function collectConflictPathsAsync(repoDir) {
+  const paths = new Set()
+  const diffU = await tryRunGitAsync(['-c', 'core.quotePath=false', 'diff', '--name-only', '--diff-filter=U', '-z'], { cwd: repoDir })
+  if (diffU.ok && diffU.stdout) {
+    for (const entry of diffU.stdout.split('\0')) if (entry) paths.add(entry)
+  }
+  const porcelain = await tryRunGitAsync(['-c', 'core.quotePath=false', 'status', '--porcelain', '-z'], { cwd: repoDir })
+  if (porcelain.ok && porcelain.stdout) {
+    for (const entry of porcelain.stdout.split('\0')) {
+      if (entry.length < 4) continue
+      if (UNMERGED_PORCELAIN_CODES.has(entry.slice(0, 2))) {
+        const filePath = entry.slice(3)
+        if (filePath) paths.add(filePath)
+      }
+    }
+  }
+  return [...paths].sort((a, b) => a.localeCompare(b))
+}
+
+/**
+ * Async form of {@link createCheckpoint}: every Git call runs through `execFile` so a
+ * checkpoint at the start of verification does not block the bridge event loop.
+ * @param {object} options Same shape as {@link createCheckpoint}.
+ * @returns {Promise<{ ok: true, sha: string, ref: string, turn: number, changed: boolean }>}
+ */
+export async function createCheckpointAsync({ worktreePath, taskId, turn, message } = {}) {
+  const cwd = await assertGitWorktreeAsync(worktreePath, 'worktreePath')
+  const cleanTaskId = await assertSafeTaskIdAsync(taskId, cwd)
+  const { value: turnValue, segment: turnSegment } = normalizeTurn(turn)
+  const ref = `${CHECKPOINT_REF_PREFIX}/${cleanTaskId}/${turnSegment}`
+
+  await runGitAsync(['add', '-A'], { cwd, errorCode: GIT_OP_CODES.CHECKPOINT_FAILED, errorContext: 'Failed to stage worktree changes for checkpoint' })
+  const headRes = await tryRunGitAsync(['rev-parse', '--verify', 'HEAD'], { cwd })
+  const headExists = headRes.ok
+  let hasStagedChanges = false
+  if (headExists) {
+    const diffRes = await tryRunGitAsync(['diff', '--cached', '--quiet'], { cwd })
+    if (diffRes.status === 1) hasStagedChanges = true
+    else if (!diffRes.ok) {
+      throw new WorktreeGitError({
+        code: GIT_OP_CODES.CHECKPOINT_FAILED,
+        message: `Failed to inspect staged changes: ${extractProcessError(diffRes.error)}`,
+        detail: { worktreePath: cwd, taskId: cleanTaskId, turn: turnValue },
+        cause: diffRes.error,
+      })
+    }
+  } else {
+    const status = await runGitAsync(['status', '--porcelain'], { cwd, errorCode: GIT_OP_CODES.CHECKPOINT_FAILED, errorContext: 'Failed to inspect worktree status for initial checkpoint' })
+    hasStagedChanges = status.trim().length > 0
+  }
+
+  let changed = false
+  if (hasStagedChanges) {
+    const commitMsg = typeof message === 'string' && message.trim() !== '' ? message.trim() : `axio checkpoint ${cleanTaskId} turn ${turnValue}`
+    const configArgs = await identityConfigArgsAsync(cwd)
+    await runGitAsync([...configArgs, 'commit', '--no-verify', '-m', commitMsg], { cwd, errorCode: GIT_OP_CODES.CHECKPOINT_FAILED, errorContext: 'Failed to commit checkpoint' })
+    changed = true
+  } else if (!headExists) {
+    throw new WorktreeGitError({
+      code: GIT_OP_CODES.CHECKPOINT_FAILED,
+      message: 'Cannot create checkpoint on an empty repository with no commits and no changes',
+      detail: { worktreePath: cwd, taskId: cleanTaskId, turn: turnValue },
+    })
+  }
+
+  const sha = (await runGitAsync(['rev-parse', '--verify', 'HEAD'], { cwd, errorCode: GIT_OP_CODES.CHECKPOINT_FAILED, errorContext: 'Failed to resolve HEAD commit SHA for checkpoint' })).trim()
+  await runGitAsync(['update-ref', ref, sha], { cwd, errorCode: GIT_OP_CODES.CHECKPOINT_FAILED, errorContext: `Failed to update checkpoint ref ${ref}` })
+  return { ok: true, sha, ref, turn: turnValue, changed }
+}
+
+/**
+ * Async form of {@link mergeIntoWorktree}: Git runs through `execFile` so merging a
+ * prerequisite's verified commit into a new worktree does not block the event loop.
+ * @param {object} options Same shape as {@link mergeIntoWorktree}.
+ * @returns {Promise<{ ok: true, sha: string } | { ok: false, code: 'MERGE_CONFLICT', conflicts: string[] }>}
+ */
+export async function mergeIntoWorktreeAsync({ worktreePath, sha } = {}) {
+  const cwd = await assertGitWorktreeAsync(worktreePath, 'worktreePath')
+  const source = await resolveCommitShaAsync(cwd, sha, 'sha')
+  const res = await tryRunGitAsync([...(await identityConfigArgsAsync(cwd)), 'merge', '--no-edit', source], { cwd })
+  if (res.ok) return { ok: true, sha: await resolveCommitShaAsync(cwd, 'HEAD', 'HEAD') }
+  const conflicts = await collectConflictPathsAsync(cwd)
+  await tryRunGitAsync(['merge', '--abort'], { cwd })
+  if (conflicts.length > 0) return { ok: false, code: GIT_OP_CODES.MERGE_CONFLICT, conflicts }
+  throw new WorktreeGitError({
+    code: GIT_OP_CODES.MERGE_FAILED,
+    message: `Failed to merge ${source} into the task worktree: ${extractProcessError(res.error)}`,
+    detail: { worktreePath: cwd, sha: source },
+    cause: res.error,
+  })
 }

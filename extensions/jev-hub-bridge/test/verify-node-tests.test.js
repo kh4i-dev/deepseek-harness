@@ -61,3 +61,13 @@ test('worker code cannot read outside its worktree or see secrets of the bridge'
   assert.deepEqual(await run(dir), { ok: true, conclusive: true, detail: null })
   assert.equal(fs.existsSync(path.join(dir, 'changed.txt')), false)
 })
+
+test('an explicitly declared task env reaches the test without parent secrets or protected overrides', async (t) => {
+  process.env.AXIO_TEST_SECRET_KEY = 'hidden'
+  t.after(() => { delete process.env.AXIO_TEST_SECRET_KEY })
+  const dummyUrl = 'postgres://test:test@localhost:5432/testdb'
+  const dir = write(t, {
+    'a.test.mjs': `${HEAD}test('explicit env', () => {\n  assert.equal(process.env.DATABASE_URL, ${JSON.stringify(dummyUrl)})\n  assert.equal(process.env.AXIO_TEST_SECRET_KEY, undefined)\n  assert.equal(process.env.OPENCODE_CONFIG_CONTENT, undefined)\n  assert.equal(process.env.NODE_OPTIONS, undefined)\n  assert.notEqual(process.env.PATH, 'fake-path')\n})\n`,
+  })
+  assert.deepEqual(await run(dir, { env: { DATABASE_URL: dummyUrl, PATH: 'fake-path', OPENCODE_CONFIG_CONTENT: '{}', NODE_OPTIONS: '--require x' } }), { ok: true, conclusive: true, detail: null })
+})

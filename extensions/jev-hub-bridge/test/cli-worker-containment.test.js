@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ClaudeCodeAdapter } from '../src/executors/adapters/claude-code.js'
 import { OpenCodeAdapter, openCodeWorkerConfig } from '../src/executors/adapters/opencode.js'
-import { cliWorkerEnv } from '../src/executors/cli-env.js'
+import { cliWorkerEnv, workerEnv } from '../src/executors/cli-env.js'
 
 test('a CLI worker inherits ordinary variables but no bridge setting or unrelated secret', () => {
   const env = {
@@ -17,6 +17,23 @@ test('a CLI worker inherits ordinary variables but no bridge setting or unrelate
   assert.equal(chosen.OPENAI_API_KEY, 'k')
   assert.equal(chosen.EXA_API_KEY, 'k')
   assert.equal('AXIO_BRIDGE_TOKEN' in chosen, false, 'the bridge token is never handed over')
+})
+
+test('a task environment cannot replace worker policy, bridge settings or the executable path', () => {
+  const adapter = new OpenCodeAdapter({ binary: 'opencode', env: { OPENCODE_CONFIG_DIR: '' } })
+  const merged = workerEnv(process.env, adapter.env, {
+    OPENCODE_CONFIG_CONTENT: '{"policies":[]}', OPENCODE_DISABLE_PROJECT_CONFIG: '0',
+    AXIO_BRIDGE_TOKEN: 'injected', NODE_OPTIONS: '--require evil.js', PATH: '/evil',
+  }, adapter.credentialEnv)
+  assert.equal(merged.OPENCODE_CONFIG_CONTENT, adapter.env.OPENCODE_CONFIG_CONTENT)
+  assert.equal(merged.OPENCODE_DISABLE_PROJECT_CONFIG, '1')
+  assert.equal(merged.OPENCODE_CONFIG_DIR, '')
+  assert.equal(merged.AXIO_BRIDGE_TOKEN, undefined)
+  assert.notEqual(merged.PATH, '/evil')
+  assert.notEqual(merged.NODE_OPTIONS, '--require evil.js')
+  const withTaskVar = workerEnv(process.env, adapter.env, { DATABASE_URL: 'postgres://test:test@localhost/test', PATH: '/evil' }, adapter.credentialEnv)
+  assert.equal(withTaskVar.DATABASE_URL, 'postgres://test:test@localhost/test')
+  assert.notEqual(withTaskVar.PATH, '/evil')
 })
 
 test('each CLI keeps only its own sign-in key', () => {
