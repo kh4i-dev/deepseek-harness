@@ -33,6 +33,8 @@ node scripts/start-axioren.mjs
 
 启动器会打印带本次启动 token 的本地 URL（例如 `http://127.0.0.1:3081/?token=...`），在浏览器中打开即可。请勿分享 token。默认端口为 `3081`，可用 `--port 3091` 修改。
 
+在 Windows 上也可以双击 `scripts/axioren.cmd` 或指向它的快捷方式。它会启动应用并在默认浏览器中打开；如果应用已在运行，则只重新打开浏览器。使用期间请保持其窗口打开，关闭窗口即停止应用。
+
 首次启动会在 DSH home 中生成 `jev` profile，并将状态保存在 `%USERPROFILE%\.dsh`（`AXIO_DSH_HOME`）、`%USERPROFILE%\.axioren-bridge`（`AXIO_HOME`）以及 `%USERPROFILE%\Documents\deepseek-harness`（`AXIO_WORK_ROOT`，默认工作区根目录）。
 
 `pnpm run build` 会构建 Web 前端（`apps/web/dist`）和宿主库（`apps/cli/lib` 及各 package）。如果修改了 `extensions/axioren-orchestrator/src/client/` 下的客户端源码，请使用 `npm run build:client --prefix extensions/axioren-orchestrator` 重新构建受版本控制的客户端 bundle。完整开发环境说明见 [docs/development.zh.md](docs/development.zh.md)，在真实项目上运行任务前请阅读 [SAFETY.zh.md](SAFETY.zh.md)。

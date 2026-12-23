@@ -33,6 +33,8 @@ node scripts/start-axioren.mjs
 
 The launcher prints a local URL with a per-launch token (for example `http://127.0.0.1:3081/?token=...`); open it in a browser. Do not share the token. The default port is `3081`; pass `--port 3091` to change it.
 
+On Windows you can double-click `scripts/axioren.cmd` instead, or a shortcut to it. It starts the app, opens it in the default browser, and only reopens the browser when the app is already running. Keep its window open while you use the app; closing it stops the app.
+
 The first boot materializes the `jev` profile inside the DSH home and stores state under `%USERPROFILE%\.dsh` (`AXIO_DSH_HOME`), `%USERPROFILE%\.axioren-bridge` (`AXIO_HOME`), and `%USERPROFILE%\Documents\deepseek-harness` (`AXIO_WORK_ROOT`, the default workspace root).
 
 `pnpm run build` builds the web frontend (`apps/web/dist`) and host libraries (`apps/cli/lib` and packages). If you edit client source under `extensions/axioren-orchestrator/src/client/`, rebuild the tracked bundle with `npm run build:client --prefix extensions/axioren-orchestrator`. See [docs/development.md](docs/development.md) for the full contributor setup and [SAFETY.md](SAFETY.md) before running tasks on real projects.

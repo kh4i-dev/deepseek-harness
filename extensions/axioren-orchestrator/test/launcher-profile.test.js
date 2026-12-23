@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bridgeWorkerPaths, removeFormerBridgeLink, withBridgeBundle } from '../../../scripts/axioren-profile.mjs'
 import { buildNimProviderYamlLines, buildWorkerModelPatchYaml, resolveNimKey } from '../../../scripts/nim-provider.mjs'
+import { runningAxiorenUrl } from '../../../scripts/axioren-open.mjs'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -76,4 +78,23 @@ test('resolveNimKey reads only the launching environment and the given repo .env
   fs.writeFileSync(path.join(root, '.env'), 'NENE_KEY_NVIDIA=fixture-key-from-env\n', 'utf8')
   assert.deepEqual(resolveNimKey({}, root), { name: 'NENE_KEY_NVIDIA', value: 'fixture-key-from-env' })
   assert.deepEqual(resolveNimKey({ NENE_KEY_NVIDIA: 'fixture-env-key' }, root), { name: 'NENE_KEY_NVIDIA', value: 'fixture-env-key' })
+})
+
+test('a second launch recognises only a running AXIOREN on the port', async (t) => {
+  let body = JSON.stringify({ name: 'Axioren' })
+  const server = http.createServer((request, response) => {
+    response.statusCode = request.url === '/manifest.webmanifest' ? 200 : 404
+    response.end(body)
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const { port } = server.address()
+  assert.equal(await runningAxiorenUrl(port), `http://127.0.0.1:${port}/`)
+  body = JSON.stringify({ name: 'Another app' })
+  assert.equal(await runningAxiorenUrl(port), null)
+  body = '<html></html>'
+  assert.equal(await runningAxiorenUrl(port), null)
+  server.closeAllConnections()
+  await new Promise((resolve) => server.close(resolve))
+  assert.equal(await runningAxiorenUrl(port), null)
 })

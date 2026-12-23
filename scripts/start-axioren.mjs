@@ -10,6 +10,8 @@
  * state), bridge home `%USERPROFILE%\.axioren-bridge` (journal, sidecar state,
  * work trees), work root `%USERPROFILE%\Documents\deepseek-harness` (the
  * workspace tree tasks run in). Port fixed at 3081 unless `--port`.
+ * `--open` (used by `scripts/axioren.cmd`) opens the app in the default browser;
+ * when AXIOREN already serves the port, it opens that one and starts nothing.
  *
  * The web frontend dist is a build input: a missing dist fails loud with the
  * build command instead of serving an empty shell.
@@ -20,6 +22,7 @@ import os from 'node:os'
 import net from 'node:net'
 import { execFileSync, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { openInBrowser, runningAxiorenUrl } from './axioren-open.mjs'
 import { removeFormerBridgeLink, withBridgeBundle, bridgeWorkerPaths } from './axioren-profile.mjs'
 import { resolveNimKey, buildNimProviderYamlLinesAsync, buildNimProviderYamlLines, buildWorkerModelPatchYaml } from './nim-provider.mjs'
 
@@ -43,6 +46,16 @@ const workRoot = process.env.AXIO_WORK_ROOT ?? path.join(os.homedir(), 'Document
 const argv = process.argv.slice(2)
 const portIndex = argv.indexOf('--port')
 const port = portIndex >= 0 && argv[portIndex + 1] !== undefined ? Number(argv[portIndex + 1]) : 3081
+const openApp = argv.includes('--open')
+
+if (openApp) {
+  const running = await runningAxiorenUrl(port)
+  if (running !== null) {
+    console.log(`AXIOREN is already running on ${running}`)
+    await openInBrowser(running)
+    process.exit(0)
+  }
+}
 
 const jevProfile = path.join(dshHome, 'profiles', 'jev')
 const workerPaths = bridgeWorkerPaths({ bridgeHome })
@@ -133,7 +146,8 @@ const env = {
   ...(nim !== null ? { NENE_KEY_NVIDIA: nim.value } : {}),
 }
 const webArgs = ['--import', 'tsx/esm', path.join(repo, 'apps', 'cli', 'src', 'bin.ts'),
-  '--profile', 'jev', '--host', '127.0.0.1', '--port', String(port), '--no-open']
+  '--profile', 'jev', '--host', '127.0.0.1', '--port', String(port), ...(openApp ? [] : ['--no-open'])]
 console.log(`axioren product launcher: DSH web shell (jev) on http://127.0.0.1:${port}, home ${dshHome}`)
+if (openApp) console.log('Keep this window open while you use AXIOREN. Close it to stop the app.')
 const child = spawn(process.execPath, webArgs, { cwd: repo, env, stdio: 'inherit', windowsHide: true })
 child.on('exit', (code) => process.exit(code ?? 0))
