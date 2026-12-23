@@ -262,7 +262,7 @@ test('codex adapter parses exec --json events including file_change and usage', 
 
 test('opencode adapter supports both JSON format and plain-text fallback', async () => {
   const workDir = fs.mkdtempSync(path.join(tempRoot, 'wt-opencode-'))
-  const adapter = new OpenCodeAdapter({ binary: fakeOpenCode })
+  const adapter = new OpenCodeAdapter({ binary: fakeOpenCode, allowedModels: null })
 
   const jsonEvents = []
   const r1 = await adapter.start({ cwd: workDir, prompt: 'Patch mod.js', onEvent: (e) => jsonEvents.push(e) }).exitPromise

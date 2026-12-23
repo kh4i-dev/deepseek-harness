@@ -1884,7 +1884,7 @@ export class BridgeEngine {
     const cooling = (model) => isCoolingDown(this.store.state.modelCooldowns, task.executor, model)
     if (adapter.supportsModel === false || !cooling(wanted)) return wanted
     const next = [primary, ...fallbackModelsFor(task.executor, this.env, task.spec?.fallbackModels)]
-      .find((model) => typeof model === 'string' && model && !cooling(model))
+      .find((model) => typeof model === 'string' && model && adapter.allowsModel?.(model) !== false && !cooling(model))
     if (!next) return wanted
     this.#switchByoaModel(task, { from: wanted, to: next, reason: 'the model is cooling down after an earlier refusal', tried: task.modelFallback?.tried ?? [] })
     return next
@@ -2079,7 +2079,7 @@ export class BridgeEngine {
         })
       }
       const next = adapter?.supportsModel === false ? null : fallbackModelsFor(task.executor, this.env, task.spec?.fallbackModels)
-        .find((candidate) => !tried.includes(candidate) && !isCoolingDown(this.store.state.modelCooldowns, task.executor, candidate))
+        .find((candidate) => !tried.includes(candidate) && adapter?.allowsModel?.(candidate) !== false && !isCoolingDown(this.store.state.modelCooldowns, task.executor, candidate))
       if (next) {
         this.#switchByoaModel(task, { from: refusedModel, to: next, reason: task.byoa.reportedError ?? 'model refused', tried })
         this.dispatchByoa(task)

@@ -64,6 +64,21 @@ export function cooldownFor({ agentId, model, code = null, retryAt = null, now =
 }
 
 /**
+ * Cooldowns that have not ended, in the form the UI shows.
+ * @param {Record<string, { until: string, code?: string | null }> | null | undefined} cooldowns Entries by key, as kept in the store.
+ * @param {number} [now]
+ * @returns {Array<{ agent: string, models: string, until: string, code: string | null }>} `models` is one model id, `provider/*` or `provider/*-free`.
+ */
+export function openCooldowns(cooldowns, now = Date.now()) {
+  return Object.entries(cooldowns ?? {})
+    .filter(([, entry]) => Date.parse(entry.until) > now)
+    .map(([key, entry]) => {
+      const split = key.indexOf(':')
+      return { agent: key.slice(0, split), models: key.slice(split + 1), until: entry.until, code: entry.code ?? null }
+    })
+}
+
+/**
  * Whether a model, or a group it belongs to, is cooling down.
  * @param {Record<string, { until: string }> | null | undefined} cooldowns Entries by key, as kept in the store.
  * @param {string} agentId

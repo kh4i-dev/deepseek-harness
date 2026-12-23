@@ -13,7 +13,7 @@ import { ClaudeCodeAdapter } from '../src/executors/adapters/claude-code.js'
 import { CodexAdapter } from '../src/executors/adapters/codex.js'
 import { GeminiCliAdapter } from '../src/executors/adapters/gemini-cli.js'
 import { DEFAULT_OPENCODE_MODEL, OpenCodeAdapter } from '../src/executors/adapters/opencode.js'
-import { fallbackModelsFor, isValidCliModel, parseByoaRef } from '../src/executors/cli-model.js'
+import { allowedModelsFor, fallbackModelsFor, isValidCliModel, matchesAllowedModel, parseByoaRef } from '../src/executors/cli-model.js'
 import { ExecutorRegistry } from '../src/executors/registry.js'
 import { planGoalWithModel } from '../src/goal-planner.js'
 import { isolationEvidence, resolveDshIsolation } from '../src/isolation.js'
@@ -118,6 +118,22 @@ test('the planner takes a CLI model from the pool and never from model output', 
   assert.equal((await plan('byoa:opencode')).spec.model, undefined)
 })
 
+test('OpenCode may only run Go and free models until the operator says otherwise', () => {
+  const allows = (env, model) => matchesAllowedModel(allowedModelsFor('opencode', env), model)
+  for (const env of [{}, { AXIO_OPENCODE_ALLOWED_MODELS: '' }, { AXIO_OPENCODE_ALLOWED_MODELS: ' , ' }]) {
+    for (const model of [DEFAULT_OPENCODE_MODEL, ...fallbackModelsFor('opencode', {}), 'opencode-go/deepseek-v4.1-flash']) assert.equal(allows(env, model), true, model)
+    for (const model of ['opencode/paid', 'openrouter/x-free', 'opencode-go', 'x/opencode-go/a', 'opencode/a-free#x', null]) assert.equal(allows(env, model), false, String(model))
+  }
+  const custom = { AXIO_OPENCODE_ALLOWED_MODELS: 'vendor/a.b, other/*' }
+  assert.equal(allows(custom, 'vendor/a.b'), true)
+  assert.equal(allows(custom, 'vendor/aXb'), false)
+  assert.equal(allows(custom, 'other/x/y'), true)
+  assert.equal(allows(custom, 'opencode-go/a'), false)
+  assert.equal(allowedModelsFor('opencode', { AXIO_OPENCODE_ALLOWED_MODELS: '*' }), null)
+  assert.equal(allowedModelsFor('claude-code', {}), null)
+  assert.throws(() => new OpenCodeAdapter({ allowedModels: ['opencode-go/*'] }).start({ cwd: root, prompt: 'x' }), { code: 'BYOA_MODEL_NOT_ALLOWED' })
+})
+
 test('fallback models come from operator config, with paid entries only on opt-in', () => {
   const env = { AXIO_OPENCODE_FALLBACK_MODELS: 'opencode/free-a, paid:vendor/paid' }
   assert.deepEqual(fallbackModelsFor('opencode', env), ['opencode/free-a'])
@@ -152,11 +168,11 @@ test('GET /cli-models lists, caches and reports CLI failures', async () => {
 import fs from 'node:fs'
 if (process.argv[2] !== 'models') process.exit(9)
 fs.appendFileSync(${JSON.stringify(counter)}, 'x')
-console.log('vendor/a\\nnot a model line\\nvendor/b\\nvendor/a')
+console.log('vendor/a\\nnot a model line\\nvendor/b\\nvendor/a\\nelsewhere/c')
 `)
   const handlerFor = (binary) => {
     const registry = new ExecutorRegistry()
-    registry.register(new OpenCodeAdapter({ binary }))
+    registry.register(new OpenCodeAdapter({ binary, allowedModels: ['vendor/*'] }))
     const handle = createBridgeHandler({ store: {}, engine: { executors: registry }, commandPlane: null, instanceId: 't' })
     return (agent) => handle({ method: 'GET', pathname: '/cli-models', query: new URLSearchParams({ agent }), body: {} })
   }
@@ -205,7 +221,7 @@ fs.writeFileSync('${id}.txt', '${id}:' + args[args.indexOf('--model') + 1])
 `)
   const registry = new ExecutorRegistry()
   registry.register(new ClaudeCodeAdapter({ binary: fake('claude-code') }))
-  registry.register(new OpenCodeAdapter({ binary: fake('opencode'), defaultModel: 'vendor/m' }))
+  registry.register(new OpenCodeAdapter({ binary: fake('opencode'), defaultModel: 'vendor/m', allowedModels: ['vendor/*'] }))
   const home = path.join(root, 'home')
   const store = new BridgeStore(home)
   store.load()

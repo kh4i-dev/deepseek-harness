@@ -6,6 +6,13 @@ const BYOA_PREFIX = 'byoa:'
 const DEFAULT_FALLBACK_MODELS = {
   opencode: ['opencode/hy4-flash-free', 'opencode/mimo-v2.6-flash-free'],
 }
+/** OpenCode reaches every provider the operator signed in to, pay-per-use ones included. */
+const DEFAULT_ALLOWED_MODELS = {
+  opencode: ['opencode-go/*', 'opencode/*-free'],
+}
+
+/** Name of one CLI's own setting, such as `AXIO_OPENCODE_ALLOWED_MODELS`. */
+export const agentEnvKey = (agentId, suffix) => `AXIO_${String(agentId).toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_${suffix}`
 
 /**
  * Whether a model id may be placed in a CLI argument vector. A leading dash would be read as a
@@ -33,6 +40,31 @@ export function parseByoaRef(ref) {
 }
 
 /**
+ * Models the bridge may run on one CLI, from `AXIO_<AGENT>_ALLOWED_MODELS` (comma separated, where
+ * `*` matches any characters). An empty value keeps the default, so it cannot lift the limit by accident.
+ * @param {string} agentId
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {readonly string[] | null} Null when any model may run.
+ */
+export function allowedModelsFor(agentId, env = process.env) {
+  const listed = String(env?.[agentEnvKey(agentId, 'ALLOWED_MODELS')] ?? '').split(',').map((item) => item.trim()).filter(Boolean)
+  const patterns = listed.length > 0 ? listed : (DEFAULT_ALLOWED_MODELS[agentId] ?? null)
+  return patterns === null || patterns.includes('*') ? null : Object.freeze([...patterns])
+}
+
+/**
+ * Whether a model matches one of the allowed patterns.
+ * @param {readonly string[] | null} patterns From `allowedModelsFor`.
+ * @param {unknown} model
+ * @returns {boolean}
+ */
+export function matchesAllowedModel(patterns, model) {
+  if (patterns === null) return true
+  if (typeof model !== 'string') return false
+  return patterns.some((pattern) => new RegExp(`^${pattern.split('*').map((text) => text.replace(/[\\^$.+?()[\]{}|]/g, '\\$&')).join('.*')}$`).test(model))
+}
+
+/**
  * Ordered fallback models an operator allows for one CLI. The env name is
  * `AXIO_<AGENT>_FALLBACK_MODELS` (comma separated); prefix an entry with `paid:` when it may
  * bill the operator, which is used only with `AXIO_MODEL_FALLBACK_ALLOW_PAID=1`.
@@ -42,8 +74,7 @@ export function parseByoaRef(ref) {
  * @returns {string[]}
  */
 export function fallbackModelsFor(agentId, env = process.env, requested = null) {
-  const key = `AXIO_${String(agentId).toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_FALLBACK_MODELS`
-  const raw = env?.[key]
+  const raw = env?.[agentEnvKey(agentId, 'FALLBACK_MODELS')]
   const allowPaid = env?.AXIO_MODEL_FALLBACK_ALLOW_PAID === '1'
   const entries = raw !== undefined
     ? String(raw).split(',').map((item) => item.trim()).filter(Boolean).map((item) => {

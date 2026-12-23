@@ -23,6 +23,7 @@ import {
 } from '../state/session-mode-store.ts'
 import { AxButton, PortalPopover } from './Primitives.tsx'
 import { PlanIcon, PoolIcon } from './Icons.tsx'
+import { ModelCooldowns } from './ModelCooldowns.tsx'
 import { PlanPartAssignment } from './PlanPartAssignment.tsx'
 import { DiscussControls } from './DiscussPanel.tsx'
 
@@ -334,6 +335,8 @@ export function OrchestrateToolbarControls({
                   </div>
                 </div>
 
+                <ModelCooldowns />
+
                 <div className="ax-caption" style={{ display: 'flex', alignItems: 'center', gap: 6, paddingTop: 2 }}>
                   <PlanIcon size={12} />
                   <span>{draft.trim() ? 'Press Enter to dispatch Swarm, or Preview Plan first.' : 'Type a task in composer to unlock Preview Plan.'}</span>
@@ -572,6 +575,7 @@ export function HeaderMissionPill({
             </div>
           ) : null}
           <MissionTaskRows tasks={tasks} />
+          <ModelCooldowns />
         </div>
       </PortalPopover>
     </>
@@ -733,6 +737,7 @@ export function ActiveMissionStrip({
             </div>
           </div>
           <MissionTaskRows tasks={missionTasks} />
+          <ModelCooldowns />
         </section>
       ) : null}
 

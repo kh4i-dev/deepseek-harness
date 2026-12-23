@@ -48,9 +48,11 @@ BYOA CLI 适配器（`claude-code`、`codex`、`opencode`、`gemini-cli`）通�
 
 OpenCode worker 只能在自己的目录中读取、搜索和编辑文件。shell、MCP 服务器、网络访问和自动化均被禁止；项目自带的 OpenCode 配置也不会加载，因为它可以解除这些限制。worker 使用 bridge 自己的配置目录（`AXIO_OPENCODE_CONFIG_DIR`，默认 `<AXIO_HOME>/opencode-worker`），因此不会加载用户的全局配置、插件和 MCP 服务器；设为空则使用用户自己的 OpenCode 配置。worker 结束后仍会运行 verify plan。`AXIO_OPENCODE_SHELL=1` 会开启 shell；其中的命令拥有你的全部文件访问权限，因此只应用于你信任的目标和仓库。其他 CLI 的限制由它们自己决定。CLI worker 不会收到 `AXIO_*` 变量或疑似密钥的变量，但用于自身登录的密钥除外。
 
-当 CLI 模型拒绝一次运行（`MODEL_REFUSED`）时，任务会按 operator 配置的有序备用列表 `AXIO_<AGENT>_FALLBACK_MODELS`（逗号分隔；OpenCode 默认使用其他免费模型；设为空则禁用备用）依次换下一个模型重试。在条目前加 `paid:` 并设置 `AXIO_MODEL_FALLBACK_ALLOW_PAID=1` 才允许付费模型；否则跳过付费条目。`spec.fallbackModels` 可以缩小列表，模型生成的计划不能设置它。每次切换都写入 journal（`axio.task.model.fallback`），且不消耗新的任务 attempt。
+OpenCode 可以访问你登录过的所有提供方，包括按量付费的提供方，因此 bridge 在其上只运行 OpenCode Go 和 OpenCode 自己的 `-free` 模型（`opencode-go/*`、`opencode/*-free`）。该限制覆盖 worker、规划、Discuss 和备用模型。指定其他模型的任务会在 CLI 启动前以 `BYOA_MODEL_NOT_ALLOWED` 阻塞，Web UI 的模型建议也不会列出这些模型。`AXIO_<AGENT>_ALLOWED_MODELS` 可替换某个 CLI 的列表；其他 CLI 在你设置之前没有限制。
 
-当 OpenCode 报告配额错误（`provider.go-limit`、`provider.go-active`、`provider.free-limit` 等），或模型需要等待超过 5 分钟时，该次运行视为被拒绝。此后 bridge 会优先使用其他模型，直到提供方给出的时间；没有给出时间则为 30 分钟（速率限制为 1 分钟），最长不超过 6 小时。套餐用尽时覆盖该提供方的所有模型，`provider.go-active` 覆盖所有 `-free` 模型，其他拒绝只覆盖单个模型。冷却状态由所有任务共享，重启后仍然有效（`axio.model.cooldown`）。如果所有允许的模型都在冷却，任务仍会尝试一次自己的模型。
+当 CLI 模型拒绝一次运行（`MODEL_REFUSED`）时，任务会按 operator 配置的有序备用列表 `AXIO_<AGENT>_FALLBACK_MODELS`（逗号分隔；OpenCode 默认使用其他免费模型；设为空则禁用备用）依次换下一个模型重试。在条目前加 `paid:` 并设置 `AXIO_MODEL_FALLBACK_ALLOW_PAID=1` 才允许付费模型；否则跳过付费条目。备用模型也必须是允许的模型。`spec.fallbackModels` 可以缩小列表，模型生成的计划不能设置它。每次切换都写入 journal（`axio.task.model.fallback`），且不消耗新的任务 attempt。
+
+当 OpenCode 报告配额错误（`provider.go-limit`、`provider.go-active`、`provider.free-limit` 等），或模型需要等待超过 5 分钟时，该次运行视为被拒绝。此后 bridge 会优先使用其他模型，直到提供方给出的时间；没有给出时间则为 30 分钟（速率限制为 1 分钟），最长不超过 6 小时。套餐用尽时覆盖该提供方的所有模型，`provider.go-active` 覆盖所有 `-free` 模型，其他拒绝只覆盖单个模型。冷却状态由所有任务共享，重启后仍然有效（`axio.model.cooldown`）。如果所有允许的模型都在冷却，任务仍会尝试一次自己的模型。Web UI 会在 Swarm 设置和任务的 worker 列表下方显示配额用尽的模型及下次尝试的时间。
 
 在 Web UI 中，Swarm 默认把任务交给 OpenCode，除非你选择其他目标 CLI；OpenCode 不可用时使用原生 worker。目标先由 NIM 规划；NIM 缺失或失败时，由目标 CLI 在项目之外的空目录中规划。未指定 `preferredAgent` 的 API 调用仍按上文路由。
 
@@ -74,7 +76,8 @@ OpenCode worker 只能在自己的目录中读取、搜索和编辑文件。shel
 | `AXIO_CLI_ENTRY`, `AXIO_PATCH_FILE` | 已构建 CLI 和 worker profile overlay；解析到 NIM 密钥时启动器写入 `<bridge home>/dsh-worker.patch.yml` 并把 `AXIO_PATCH_FILE` 指向它（无密钥时为空，因此 `dsh-agent-loop` 探测为 OFFLINE） |
 | `AXIO_MAX_WORKERS` | 正整数 worker 上限，默认 2；你设置的值不会被提高 |
 | `AXIO_BYOA_TIMEOUT_MS` | 单次 BYOA CLI 运行的时长上限（ms），默认 1800000（30 分钟） |
-| `AXIO_OPENCODE_MODEL` | 未指定模型的 OpenCode 任务所用模型，默认 `opencode/deepseek-v4.1-flash-free`；设为空则由 OpenCode 自身设置决定 |
+| `AXIO_OPENCODE_MODEL` | 未指定模型的 OpenCode 任务所用模型，默认 `opencode/deepseek-v4.1-flash-free`；设为空则由 OpenCode 自身设置决定，此时还需设置 `AXIO_OPENCODE_ALLOWED_MODELS=*` |
+| `AXIO_<AGENT>_ALLOWED_MODELS` | 该 CLI 可以运行的模型（逗号分隔），`*` 匹配任意字符；OpenCode 默认为 `opencode-go/*,opencode/*-free`，其他 CLI 默认无限制；单独的 `*` 允许所有模型，设为空则保持默认 |
 | `AXIO_OPENCODE_SHELL` | 设为 `1` 时为 OpenCode worker 开启 shell，它可以访问 worktree 之外的文件；默认关闭 |
 | `AXIO_OPENCODE_CONFIG_DIR` | OpenCode worker 的配置目录，默认 `<AXIO_HOME>/opencode-worker`；设为空则使用用户自己的 OpenCode 配置 |
 | `AXIO_<AGENT>_FALLBACK_MODELS` | `MODEL_REFUSED` 时按顺序尝试的备用模型（逗号分隔）；`paid:` 前缀表示付费模型；OpenCode 默认使用其他免费模型；设为空则禁用 |

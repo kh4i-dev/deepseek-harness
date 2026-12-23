@@ -7,7 +7,7 @@ import {
   parseJsonLine,
 } from '../cli-agent-adapter.js'
 
-/** Free on OpenCode, with zero data retention. `AXIO_OPENCODE_MODEL` replaces it; empty means OpenCode's own default. */
+/** Free on OpenCode, with zero data retention. `AXIO_OPENCODE_MODEL` replaces it; empty means OpenCode's own default, which needs `AXIO_OPENCODE_ALLOWED_MODELS=*`. */
 export const DEFAULT_OPENCODE_MODEL = 'opencode/deepseek-v4.1-flash-free'
 
 /**
@@ -64,6 +64,7 @@ export class OpenCodeAdapter extends CliAgentAdapter {
       supportsModel: true,
       listModelsArgs: ['models'],
       defaultModel: options.defaultModel ?? process.env.AXIO_OPENCODE_MODEL ?? DEFAULT_OPENCODE_MODEL,
+      allowedModels: options.allowedModels,
       command: options.command ?? null,
       baseArgs: options.baseArgs ?? [],
       env: {

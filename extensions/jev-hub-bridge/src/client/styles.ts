@@ -620,6 +620,8 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 /* The name keeps room for about 12 characters; a longer model label then moves to its own line. */
 .ax-mission-name { display: inline-flex; align-items: center; gap: 7px; min-width: 0; flex: 1 1 110px; }
 .ax-mission-name > span:last-child, .ax-worker-meta > .ax-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-cooldowns { list-style: none; margin: 0; padding: 4px 0 0; display: flex; flex-direction: column; gap: 4px; }
+.ax-cooldowns li { display: flex; align-items: baseline; gap: 6px; overflow-wrap: anywhere; }
 .ax-mission-reason { flex: 1 0 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .ax-dock-worker-row {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px;

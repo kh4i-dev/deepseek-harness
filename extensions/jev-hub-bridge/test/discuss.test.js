@@ -119,6 +119,7 @@ test('Discuss runs two rounds of OpenCode + Claude Code, writes minutes, and nee
     assert.equal(path.resolve(call.cwd).startsWith(path.resolve(host.repo) + path.sep), false)
     assert.equal(fs.existsSync(call.cwd), false, 'temporary discussion directory is removed')
   }
+  assert.deepEqual(host.opencode.calls.map((call) => call.model), ['opencode/model', 'opencode/model'], 'the CLI never picks a model itself')
   const policy = JSON.parse(host.opencode.calls[0].trustedEnv.OPENCODE_CONFIG_CONTENT)
   assert.equal(policy.policies.some((rule) => rule.action === 'tool.use' && rule.effect === 'allow'), false)
   assert.ok(policy.policies.some((rule) => rule.action === 'tool.use' && rule.effect === 'deny'))

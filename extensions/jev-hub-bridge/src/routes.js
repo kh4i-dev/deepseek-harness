@@ -12,6 +12,7 @@ import { ADAPTER_IDS, UnknownAdapterError, adapterDisabledState, describeAdapter
 import { buildUnifiedPermissionDock, deriveFullAccessState } from './permission-dock.js'
 import { planGoalWithModel } from './goal-planner.js'
 import { cliPlannerCall } from './executors/cli-planner.js'
+import { openCooldowns } from './executors/model-quota.js'
 import { NimClient } from './nim-client.js'
 import { isGitRepository } from './workspace-allocator.js'
 
@@ -595,6 +596,8 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
         timeline: events.map((e) => ({ seq: e.seq, at: e.at, type: e.type, goalId: e.goalId ?? null, taskId: e.taskId ?? null })),
         projection,
         views,
+        // Cooldowns describe now, so a replay of an earlier moment has none.
+        modelCooldowns: replayValid ? [] : openCooldowns(store.state.modelCooldowns),
         // Graph V2: two-level model từ CÙNG tập events (live hoặc replay) —
         // cùng builder nên replay tại seq=N là tập con đúng của live (C04).
         graphV2: buildGraphV2(usedEvents),
@@ -759,6 +762,7 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
           detail: a.probe?.detail ?? null,
           supportsModel: engine?.executors?.get?.(a.id)?.supportsModel === true,
           defaultModel: engine?.executors?.get?.(a.id)?.defaultModel ?? null,
+          allowedModels: engine?.executors?.get?.(a.id)?.allowedModels ?? null,
         }))
       return json(200, {
         ok: true,

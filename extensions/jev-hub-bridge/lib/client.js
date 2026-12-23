@@ -655,6 +655,8 @@ html[data-axio-mode="swarm"] button[aria-label*="Select model" i] {
 /* The name keeps room for about 12 characters; a longer model label then moves to its own line. */
 .ax-mission-name { display: inline-flex; align-items: center; gap: 7px; min-width: 0; flex: 1 1 110px; }
 .ax-mission-name > span:last-child, .ax-worker-meta > .ax-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-cooldowns { list-style: none; margin: 0; padding: 4px 0 0; display: flex; flex-direction: column; gap: 4px; }
+.ax-cooldowns li { display: flex; align-items: baseline; gap: 6px; overflow-wrap: anywhere; }
 .ax-mission-reason { flex: 1 0 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .ax-dock-worker-row {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px;
@@ -3436,6 +3438,43 @@ function AxCrystalIcon({ size = 24 }) {
 	}));
 }
 //#endregion
+//#region extensions/jev-hub-bridge/src/client/components/ModelCooldowns.tsx
+const NONE = [];
+function modelsLabel(models) {
+	if (models.endsWith("/*")) return `all ${models.slice(0, -2)} models`;
+	if (models.endsWith("/*-free")) return `free ${models.slice(0, -7)} models`;
+	return models;
+}
+/** Lists the models that are out of quota and when each is tried again; renders nothing when there are none. */
+function ModelCooldowns() {
+	const cooldowns = useStoreValue(orchestration, (s) => s.data?.modelCooldowns ?? NONE);
+	const [now, setNow] = (0, react.useState)(() => Date.now());
+	const open = cooldowns.filter((entry) => Date.parse(entry.until) > now);
+	const nextEnd = open.length > 0 ? Math.min(...open.map((entry) => Date.parse(entry.until))) : null;
+	(0, react.useEffect)(() => {
+		if (nextEnd === null) return void 0;
+		const timer = setTimeout(() => setNow(Date.now()), Math.max(0, nextEnd - Date.now()) + 50);
+		return () => clearTimeout(timer);
+	}, [nextEnd]);
+	if (open.length === 0) return null;
+	return /* @__PURE__ */ react.default.createElement("ul", {
+		className: "ax-cooldowns",
+		"aria-label": "Models out of quota",
+		"data-axio-cooldowns": "true"
+	}, open.map((entry) => /* @__PURE__ */ react.default.createElement("li", {
+		key: `${entry.agent}:${entry.models}`,
+		className: "ax-caption",
+		title: entry.code ?? void 0
+	}, /* @__PURE__ */ react.default.createElement("span", {
+		className: "ax-dot",
+		"data-kind": "warning",
+		"aria-hidden": "true"
+	}), /* @__PURE__ */ react.default.createElement("span", null, `${EX_SHORT_NAME[entry.agent] ?? entry.agent}: ${modelsLabel(entry.models)} out of quota, next try `, /* @__PURE__ */ react.default.createElement("time", { dateTime: entry.until }, new Date(entry.until).toLocaleTimeString([], {
+		hour: "2-digit",
+		minute: "2-digit"
+	}))))));
+}
+//#endregion
 //#region extensions/jev-hub-bridge/src/client/components/PlanPartAssignment.tsx
 const NATIVE = "native";
 /** Worker and model pickers for one part of the plan preview. */
@@ -3950,7 +3989,7 @@ function OrchestrateToolbarControls({ sessionId, useSessions, useInput }) {
 		active: state.targetApp === a.id,
 		disabled: !a.available,
 		onClick: () => setOrchestratePrefs({ targetApp: a.id })
-	})))), /* @__PURE__ */ react.default.createElement("div", {
+	})))), /* @__PURE__ */ react.default.createElement(ModelCooldowns, null), /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-caption",
 		style: {
 			display: "flex",
@@ -4159,7 +4198,7 @@ function HeaderMissionPill({ sessionId, openGraphTab, onOpenIde }) {
 	}) : null, blockedTasks.length > 0 ? /* @__PURE__ */ react.default.createElement("span", {
 		"data-kind": "bad",
 		style: { width: `${blockedTasks.length / tasks.length * 100}%` }
-	}) : null) : null, /* @__PURE__ */ react.default.createElement(MissionTaskRows, { tasks }))));
+	}) : null) : null, /* @__PURE__ */ react.default.createElement(MissionTaskRows, { tasks }), /* @__PURE__ */ react.default.createElement(ModelCooldowns, null))));
 }
 /**
 * Compact Mode & Preset switcher in Session header (`conversation.session.header.actions`).
@@ -4272,7 +4311,7 @@ function ActiveMissionStrip({ sessionId, useSessions, useInput, inputActions, op
 		label: "Inspector",
 		size: "sm",
 		onClick: () => openGraphTab?.(sessionId)
-	}))), /* @__PURE__ */ react.default.createElement(MissionTaskRows, { tasks: missionTasks })) : null, planned?.parts?.length ? /* @__PURE__ */ react.default.createElement("div", {
+	}))), /* @__PURE__ */ react.default.createElement(MissionTaskRows, { tasks: missionTasks }), /* @__PURE__ */ react.default.createElement(ModelCooldowns, null)) : null, planned?.parts?.length ? /* @__PURE__ */ react.default.createElement("div", {
 		className: "ax-dock-card",
 		"data-axio-plan-card": "true"
 	}, /* @__PURE__ */ react.default.createElement("div", { className: "ax-dock-head" }, /* @__PURE__ */ react.default.createElement("span", { className: "ax-caption" }, `DAG Preview (${planned.parts.length} steps · ${shortModelName(planned.plannerModel)}) — press Enter or ↑ in chat to run`), /* @__PURE__ */ react.default.createElement("div", { className: "ax-dock-actions" }, /* @__PURE__ */ react.default.createElement(AxButton, {

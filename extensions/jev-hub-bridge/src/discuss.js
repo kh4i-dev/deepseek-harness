@@ -163,7 +163,7 @@ export class DiscussManager {
       handle = adapter.start({
         cwd,
         prompt,
-        model,
+        model: model ?? adapter.defaultModel ?? null,
         timeoutMs: this.turnTimeoutMs,
         mode: 'discuss',
         trustedEnv: participant === 'opencode'

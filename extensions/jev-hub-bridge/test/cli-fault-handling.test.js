@@ -133,10 +133,10 @@ function makeRepo(name) {
   return dir
 }
 
-function makeHost(t, name, { workspaceMode = 'worktree', env = {}, callModel = null, repo = makeRepo(`${name}-a`), journal = null } = {}) {
+function makeHost(t, name, { workspaceMode = 'worktree', env = {}, callModel = null, repo = makeRepo(`${name}-a`), journal = null, allowedModels = undefined } = {}) {
   const home = path.join(root, `${name}-home`)
   const registry = new ExecutorRegistry()
-  registry.register(new OpenCodeAdapter({ binary: fakeCli }))
+  registry.register(new OpenCodeAdapter({ binary: fakeCli, allowedModels }))
   if (journal) {
     fs.mkdirSync(home)
     fs.writeFileSync(path.join(home, 'events.jsonl'), journal)
@@ -182,7 +182,8 @@ function makeHost(t, name, { workspaceMode = 'worktree', env = {}, callModel = n
     return { task, pids: [task.byoa.pid, readPid(task.workspace.dir)] }
   }
   const journalText = () => fs.readFileSync(path.join(home, 'events.jsonl'), 'utf8')
-  return { repo, store, engine, post, command, goal, startHanging, journalText }
+  const orchestration = async (query = {}) => (await handler({ method: 'GET', pathname: '/orchestration', query: new URLSearchParams(query), body: {} })).body
+  return { repo, store, engine, post, orchestration, command, goal, startHanging, journalText }
 }
 
 const part = (name, description) => ({
@@ -234,7 +235,7 @@ test('a short model refusal leaves the CLI to retry by itself', async (t) => {
 })
 
 test('a refused model falls back to the next allowed model without using another attempt', async (t) => {
-  const host = makeHost(t, 'model-fallback', { env: { AXIO_OPENCODE_FALLBACK_MODELS: 'vendor/second' } })
+  const host = makeHost(t, 'model-fallback', { allowedModels: null, env: { AXIO_OPENCODE_FALLBACK_MODELS: 'vendor/second' } })
   const base = part('g1', 'REFUSEDONCE FILE=g1.txt')
   const res = await host.post('/goal', { goalId: 'g1', text: 'g1', cwd: host.repo, parts: [{ ...base, spec: { ...base.spec, model: 'vendor/first' } }] })
   const task = host.store.getTask(res.body.tasks[0].taskId)
@@ -247,7 +248,7 @@ test('a refused model falls back to the next allowed model without using another
 })
 
 test('a paid fallback model is not used unless the operator opts in', async (t) => {
-  const host = makeHost(t, 'model-fallback-paid', { env: { AXIO_OPENCODE_FALLBACK_MODELS: 'paid:vendor/paid' } })
+  const host = makeHost(t, 'model-fallback-paid', { allowedModels: null, env: { AXIO_OPENCODE_FALLBACK_MODELS: 'paid:vendor/paid' } })
   const base = part('g1', 'REFUSEDONCE FILE=g1.txt')
   const res = await host.post('/goal', { goalId: 'g1', text: 'g1', cwd: host.repo, parts: [{ ...base, spec: { ...base.spec, model: 'vendor/first' } }] })
   const task = host.store.getTask(res.body.tasks[0].taskId)
@@ -298,6 +299,30 @@ test('when every allowed model is out of quota the task says so and a new goal s
   assert.equal(second.status, 'blocked')
   assert.match(second.statusReason, /try again at \d{4}-.*weekly usage limit reached/)
   assert.deepEqual(askedModels('none'), ['opencode-go/first', 'opencode/one-free', 'opencode-go/first'])
+})
+
+test('a model outside the allowed list never runs, as the task model or as a fallback', async (t) => {
+  const env = { AXIO_OPENCODE_FALLBACK_MODELS: 'openrouter/pay-per-use,opencode/one-free' }
+  const host = makeHost(t, 'allowed-models', { env })
+  const refused = await quotaGoal(host, 'g1', 'outside-freeok', 'openrouter/pay-per-use')
+  assert.equal(refused.status, 'blocked')
+  assert.match(refused.statusReason, /BYOA_MODEL_NOT_ALLOWED: openrouter\/pay-per-use .*AXIO_OPENCODE_ALLOWED_MODELS/)
+  assert.equal(fs.existsSync(path.join(root, 'asked-outside-freeok')), false)
+
+  const moved = await quotaGoal(host, 'g2', 'skip-freeok', 'opencode-go/first')
+  assert.equal(moved.status, 'done', moved.statusReason)
+  assert.deepEqual(askedModels('skip-freeok'), ['opencode-go/first', 'opencode/one-free'])
+})
+
+test('the orchestration view lists open cooldowns, but not in a replay', async (t) => {
+  const host = makeHost(t, 'cooldown-view')
+  assert.deepEqual((await host.orchestration()).modelCooldowns, [])
+  await quotaGoal(host, 'g1', 'view-freeok', 'opencode-go/first')
+  const [entry, ...rest] = (await host.orchestration()).modelCooldowns
+  assert.deepEqual(rest, [])
+  assert.deepEqual({ ...entry, until: null }, { agent: 'opencode', models: 'opencode-go/*', until: null, code: 'provider.go-limit' })
+  assert.ok(Date.parse(entry.until) > Date.now())
+  assert.deepEqual((await host.orchestration({ seq: '1' })).modelCooldowns, [])
 })
 
 const selfTestPart = (extra = {}) => ({
@@ -459,7 +484,7 @@ test('a restart keeps the unfinished files of a stopped task', async (t) => {
 })
 
 test('a CLI that leaves a background process behind still finishes when it exits', async (t) => {
-  const adapter = new OpenCodeAdapter({ binary: fakeCli, cancelGraceMs: 100 })
+  const adapter = new OpenCodeAdapter({ binary: fakeCli, allowedModels: null, cancelGraceMs: 100 })
   const cwd = makeRepo('leave')
   const run = await adapter.start({ prompt: 'LEAVE', cwd, timeoutMs: 8000 })
   t.after(() => { try { process.kill(Number(fs.readFileSync(path.join(root, 'left.pid'), 'utf8'))) } catch { /* already gone */ } })
@@ -778,7 +803,7 @@ test('prompt text never reaches cmd.exe through a batch shim', windowsOnly, asyn
   const runWith = (name, body) => {
     const shim = path.join(dir, name)
     fs.writeFileSync(shim, body)
-    return new OpenCodeAdapter({ binary: shim })
+    return new OpenCodeAdapter({ binary: shim, allowedModels: null })
   }
 
   const simple = runWith('simple.cmd', '@echo off\r\nnode "%~dp0\\cli.mjs" %*\r\n')

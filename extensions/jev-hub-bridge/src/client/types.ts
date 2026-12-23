@@ -125,7 +125,17 @@ export interface ExecutorInfo {
   readonly probe?: { readonly ok?: boolean; readonly state?: string; readonly detail?: string | null; readonly version?: string | null }
 }
 
+/** Models that a CLI turned away for lack of quota; the bridge prefers others until `until`. */
+export interface ModelCooldown {
+  readonly agent: string
+  /** One model id, `provider/*` or `provider/*-free`. */
+  readonly models: string
+  readonly until: string
+  readonly code: string | null
+}
+
 export interface OrchestrationSnapshotData {
+  readonly modelCooldowns?: readonly ModelCooldown[]
   readonly ok?: boolean
   readonly live?: boolean
   readonly headSeq?: number

@@ -2,7 +2,7 @@ import { workerEnv } from './cli-env.js'
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { isValidCliModel } from './cli-model.js'
+import { agentEnvKey, allowedModelsFor, isValidCliModel, matchesAllowedModel } from './cli-model.js'
 import { isQuotaRefusal } from './model-quota.js'
 
 const MAX_TAIL_CHARS = 16384
@@ -320,6 +320,7 @@ export class CliAgentAdapter {
    * @param {string[]} [options.knownModels] - Fixed model suggestions for CLIs without a listing command.
    * @param {string[]} [options.credentialEnv] - Secret variables this CLI signs in with; all others are withheld.
    * @param {string | null} [options.defaultModel] - Model for tasks that name none.
+   * @param {readonly string[] | null} [options.allowedModels] - Patterns of the models this CLI may run; null allows all. Defaults to `AXIO_<AGENT>_ALLOWED_MODELS`.
    * @param {string[]} [options.listModelsArgs] - Arguments that make the CLI print one model id per line.
    */
   constructor({
@@ -336,6 +337,7 @@ export class CliAgentAdapter {
     knownModels = [],
     listModelsArgs = null,
     defaultModel = null,
+    allowedModels = undefined,
     credentialEnv = [],
   } = {}) {
     if (typeof id !== 'string' || id.trim().length === 0) {
@@ -347,6 +349,7 @@ export class CliAgentAdapter {
     this.credentialEnv = Object.freeze([...credentialEnv])
     // Model for a task that names none; null leaves the choice to the CLI's own settings.
     this.defaultModel = this.supportsModel && typeof defaultModel === 'string' && defaultModel.trim() !== '' ? defaultModel.trim() : null
+    this.allowedModels = allowedModels === undefined ? allowedModelsFor(id) : allowedModels
     this.knownModels = Object.freeze([...knownModels])
     this.listModelsArgs = listModelsArgs
     this.modelListCache = null
@@ -429,23 +432,40 @@ export class CliAgentAdapter {
     return { type: 'message', role: 'assistant', text: trimmed }
   }
 
-  /** Refuse a model this CLI cannot honor instead of silently running its default. */
+  /**
+   * Whether the operator lets this CLI run a model. A CLI that picks its own model is outside any limit.
+   * @param {string | null | undefined} model
+   * @returns {boolean}
+   */
+  allowsModel(model) {
+    return matchesAllowedModel(this.allowedModels, model)
+  }
+
+  /** Refuse a model this CLI cannot honor, or may not use, instead of silently running its default. */
   #assertModel(model) {
-    if (model === null || model === undefined) return
+    if (model === null || model === undefined) {
+      if (this.allowsModel(null)) return
+      throw this.#modelNotAllowed('no model is set, so the CLI would choose one itself')
+    }
     if (!isValidCliModel(model)) {
       throw Object.assign(new Error(`invalid model id for ${this.id}: ${JSON.stringify(model)}`), { code: 'BYOA_MODEL_INVALID' })
     }
     if (!this.supportsModel) {
       throw Object.assign(new Error(`${this.id} has no per-run model option; clear the model or pick another CLI`), { code: 'BYOA_MODEL_UNSUPPORTED' })
     }
+    if (!this.allowsModel(model)) throw this.#modelNotAllowed(`${model} is not an allowed model`)
+  }
+
+  #modelNotAllowed(problem) {
+    return Object.assign(new Error(`${problem} for ${this.id} (allowed: ${this.allowedModels.join(', ')}; change it with ${agentEnvKey(this.id, 'ALLOWED_MODELS')})`), { code: 'BYOA_MODEL_NOT_ALLOWED' })
   }
 
   /**
-   * Suggest model ids for this CLI: the fixed list, or the CLI's own listing (cached for five minutes).
+   * Suggest the allowed model ids for this CLI: from the fixed list, or the CLI's own listing (cached for five minutes).
    * @returns {Promise<string[]>} Rejects when the listing command fails or times out.
    */
   async listModels() {
-    if (!Array.isArray(this.listModelsArgs)) return [...this.knownModels]
+    if (!Array.isArray(this.listModelsArgs)) return this.knownModels.filter((model) => this.allowsModel(model))
     if (this.modelListCache !== null && Date.now() - this.modelListCache.at < LIST_MODELS_CACHE_MS) return [...this.modelListCache.models]
     const { executable, args } = this.resolveLaunch(this.listModelsArgs)
     const stdout = await new Promise((resolve, reject) => {
@@ -456,7 +476,7 @@ export class CliAgentAdapter {
         env: { ...process.env, ...this.env },
       }, (error, out) => { if (error) reject(error); else resolve(String(out)) })
     })
-    const models = [...new Set(stdout.split(/\r?\n/).map((line) => line.trim()).filter(isValidCliModel))]
+    const models = [...new Set(stdout.split(/\r?\n/).map((line) => line.trim()).filter((line) => isValidCliModel(line) && this.allowsModel(line)))]
     this.modelListCache = { at: Date.now(), models }
     return [...models]
   }
