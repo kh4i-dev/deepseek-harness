@@ -374,6 +374,46 @@
 
     - id: compaction-basic
       name: '@deepseek-ai/dsh-compaction-basic'
+      config:
+        # NIM routes publish a 131,072-token window and 16,384 default output cap.
+        # A 16,384 headroom reserves room for the summary while letting 128k routes
+        # start at 98,304 rather than the generic 65,536-headroom trigger (49,152).
+        modelPolicies:
+          - provider: nvidia-nim
+            model: z-ai/glm-5.3-flash
+            thresholdRatio: 0.8
+            headroomTokens: 16384
+            retainRatio: 0.16
+          - provider: nvidia-nim
+            model: nvidia/nemotron-3.5-lightning-30b-a3b
+            thresholdRatio: 0.8
+            headroomTokens: 16384
+            retainRatio: 0.16
+          - provider: nvidia-nim
+            model: minimaxai/minimax-m3.1-flash
+            thresholdRatio: 0.8
+            headroomTokens: 16384
+            retainRatio: 0.16
+          - provider: nvidia-nim
+            model: nvidia/nemotron-3-ultra-550b-a55b
+            thresholdRatio: 0.8
+            headroomTokens: 16384
+            retainRatio: 0.16
+          - provider: nvidia-nim
+            model: mistralai/mistral-large-4-1t-a52b
+            thresholdRatio: 0.8
+            headroomTokens: 16384
+            retainRatio: 0.16
+          - provider: nvidia-nim
+            model: moonshotai/kimi-k3.1-pro
+            thresholdRatio: 0.8
+            headroomTokens: 16384
+            retainRatio: 0.16
+          - provider: nvidia-nim
+            model: stepfun-ai/step-5-preview
+            thresholdRatio: 0.8
+            headroomTokens: 16384
+            retainRatio: 0.16
 
     # Human `/compact`: one useful reduction below the automatic threshold. Backend
     # independent, so it follows whichever compaction service this leaf mounts.

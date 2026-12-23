@@ -1,6 +1,6 @@
 # AXIOREN Rust Sidecar IPC Protocol v1.0
 
-Tài liệu đặc tả giao thức IPC giữa Control Plane (`extensions/jev-hub-bridge`) và Rust Sidecar (`native/sidecar`) theo kiến trúc Hybrid (ADR-001).
+Tài liệu đặc tả giao thức IPC giữa Control Plane (`extensions/axioren-orchestrator`) và Rust Sidecar (`native/sidecar`) theo kiến trúc Hybrid (ADR-001).
 
 ## 1. Kiến trúc truyền tải
 

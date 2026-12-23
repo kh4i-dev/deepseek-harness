@@ -119,8 +119,18 @@ export function buildNimProviderYamlLines() {
 export function buildWorkerModelPatchYaml(nimProviderLines) {
   return [
     '# Installed by scripts/start-axioren.mjs (worker model patch for dsh-agent-loop).',
-    '- id: jev-hub-bridge',
+    '- id: axioren-orchestrator',
     '  disabled: true',
+    '# Opt-in automation tools stay off the default worker; overlay disabled: false when requested.',
+    '- id: workflow-ptc',
+    '  disabled: true',
+    '- id: tool-workflow',
+    '  disabled: true',
+    '- id: tool-plugin-manager',
+    '  disabled: true',
+    '- id: tool-skill',
+    '  config:',
+    '    catalogDescriptionMaxLength: 200',
     ...nimProviderLines,
     '',
   ].join('\n')

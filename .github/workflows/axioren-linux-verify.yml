@@ -1,0 +1,122 @@
+name: AXIOREN Linux verify (fork)
+
+on:
+  pull_request:
+    branches:
+      - feat/axioren-web-ui
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PRIMARY_NODE_VERSION: '^24.22.3'
+  DSH_TELEMETRY_DISABLED: '1'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-verify:
+    name: Ubuntu Linux verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: ${{ env.PRIMARY_NODE_VERSION }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build native system addon
+        run: pnpm run build:native-system
+
+      - name: Generate Host Typert
+        run: node --import tsx scripts/generate-typert.ts
+
+      - name: Host compiler gate
+        run: node --import tsx scripts/compile-referenced-projects.ts host
+
+      - name: Optional bundles test
+        run: pnpm exec vitest run --maxWorkers=1 --fileParallelism=false scripts/optional-bundles.spec.ts
+
+      - name: Snapshot replay (text-turn)
+        env:
+          DSH_SNAPSHOT: replay
+        run: pnpm exec vitest run --config vitest.snapshot.config.ts snapshots/session/headless.snapshot.ts -t text-turn
+
+      # Out of scope for this fork-only lane: no web build and no test:web.
+      - name: Full snapshot replay
+        env:
+          DSH_SNAPSHOT: replay
+        run: pnpm run test:snapshot
+
+  # Windows is where the bridge runs today; part of its suite uses Windows paths.
+  bridge-verify:
+    name: Bridge and axio-core tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: ${{ env.PRIMARY_NODE_VERSION }}
+
+      - name: Build the Rust journal writer
+        shell: bash
+        run: |
+          cargo build --release --locked --manifest-path native/sidecar/Cargo.toml
+          node native/sidecar/scripts/build-native.mjs
+
+      # The restricted CLI runs through this sandbox. Its tests load the built package.
+      - name: Install the Windows sandbox and its bundler
+        run: pnpm install --frozen-lockfile --filter . --filter "@deepseek-ai/dsh-typert-generator..." --filter "@deepseek-ai/dsh-sandbox-windows-acl..."
+
+      - name: Build the Windows sandbox
+        shell: bash
+        run: |
+          pnpm exec tsc -b packages/typert/generator packages/sandbox/sandbox-windows-acl
+          # The sandbox and every workspace package it loads at runtime.
+          pnpm exec tsdown --config-loader native \
+            -F @deepseek-ai/cordis \
+            -F @deepseek-ai/cosmokit \
+            -F @deepseek-ai/schemastery \
+            -F @deepseek-ai/dsh-error \
+            -F @deepseek-ai/dsh-http-proxy \
+            -F @deepseek-ai/dsh-lazy-require \
+            -F @deepseek-ai/dsh-sandbox-windows-acl \
+            -F @deepseek-ai/dsh-scope \
+            -F @deepseek-ai/dsh-skill \
+            -F @deepseek-ai/dsh-subprocess \
+            -F @deepseek-ai/dsh-util-values \
+            -F @deepseek-ai/dsh-win32-process
+          node -e "import('./packages/sandbox/sandbox-windows-acl/lib/index.js')"
+
+      - name: Install bridge dependencies
+        run: npm ci --prefix extensions/axioren-orchestrator --ignore-scripts --no-audit --no-fund
+
+      - name: Bridge tests
+        working-directory: extensions/axioren-orchestrator
+        run: node --test --test-force-exit --test-concurrency=2 "test/*.test.js" "src/**/test/*.test.js"
+
+      - name: axio-core tests
+        working-directory: axio-core
+        run: node --test --test-force-exit "test/*.test.js"

@@ -1709,7 +1709,7 @@ function listenerPackages(listeners: Set<string>, pkgsByShort: Map<string, Pkg>)
  * exemption stays reviewable and never hides dead vocabulary silently.
  */
 const EVENT_DISPATCH_EXEMPTIONS: Readonly<Record<string, string>> = {
-  'axio:journal-event': 'the dispatcher is the application extension extensions/jev-hub-bridge; the declaration is owned by packages/experimental/axioren-observability',
+  'axio:journal-event': 'the dispatcher is the application extension extensions/axioren-orchestrator; the declaration is owned by packages/experimental/axioren-observability',
 }
 
 function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): string {

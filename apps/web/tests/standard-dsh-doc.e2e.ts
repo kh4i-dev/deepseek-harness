@@ -38,7 +38,7 @@ it('lists dsh-doc once without loading instructions or calling tools for an ordi
       expect(events.filter(event => event.type === 'user/message'
         && event.data.source.kind === 'skill-invocation')).toEqual([])
       const names = scaffold.ctx.tools.getAll(agent).map(tool => tool.name)
-      expect(names).toContain('cordis_inspect')
+      expect(names).not.toContain('cordis_inspect')
       await page.getByText('READY', { exact: true }).waitFor()
       await assertFixtureInventory(dirname(FIXTURE), ['session.v4.jsonl'])
     } finally {

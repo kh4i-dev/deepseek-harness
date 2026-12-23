@@ -1,0 +1,19 @@
+# Patch overlay cho process con Task B: dsh --profile headless --patch axio-headless.patch.yml
+#
+# - TẮT host bridge row trong headless process (chỉ 1 bridge service duy nhất —
+#   trong web process; tránh 2 instance cùng port).
+# - BẬT faux-nim adapter (provider "faux-nim" — intelligence giả, 0 model thật).
+# - agent-default-model: task B chạy model faux-nim/sim (JEV-R-003 Q2: không
+#   tuyên bố NIM thật; NIM-chạy-thật = unknown).
+
+- id: axioren-orchestrator
+  disabled: true
+
+- insert:
+    - id: faux-nim-adapter
+      name: 'axioren-orchestrator/faux-llm'
+
+- id: agent-default-model
+  config:
+    provider: faux-nim
+    model: sim

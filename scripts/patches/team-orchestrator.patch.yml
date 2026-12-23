@@ -1,5 +1,5 @@
 # Opt-in Agent Teams orchestration for any base-backed profile, without
-# touching extensions/jev-hub-bridge. Mounts the GĐ2 dispatch ledger, decision
+# touching extensions/axioren-orchestrator. Mounts the GĐ2 dispatch ledger, decision
 # gate (first-resolution-wins), and the durable Team journal on top of the
 # normal single-agent loop, so a model can dispatch and settle shared tasks
 # with `team/dispatch`, `team/gate`, and `settle_attempt` events.

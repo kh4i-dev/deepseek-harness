@@ -30,7 +30,7 @@ const STEPS = [
 // Đo static prefix THẬT của harness: spawn child node import động prompt-sections.js của bridge
 // (test file này KHÔNG import extensions/ — boundary gate vẫn sạch; đường dẫn truyền qua argv).
 function measureHarnessPrefixTokens() {
-  const bridgeUrl = new URL('../../extensions/jev-hub-bridge/src/prompt-sections.js', import.meta.url).href
+  const bridgeUrl = new URL('../../extensions/axioren-orchestrator/src/prompt-sections.js', import.meta.url).href
   const childCode = [
     'const m = await import(process.argv.at(-1))',
     'const r = m.buildDispatcherSections({ task: { spec: { writes: [{ path: "demo.ts" }] } }, swarm: null })',

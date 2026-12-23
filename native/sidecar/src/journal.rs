@@ -1,5 +1,5 @@
 //! Canonical event journal — byte-compatible with the Node `BridgeStore`
-//! (extensions/jev-hub-bridge/src/store.js @ HEAD).
+//! (extensions/axioren-orchestrator/src/store.js @ HEAD).
 //!
 //! File format (must stay identical so Node and Rust can share a bridge home):
 //!   - `events.jsonl`: append-only, one JSON object per line

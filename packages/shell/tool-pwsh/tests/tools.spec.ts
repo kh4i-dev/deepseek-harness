@@ -392,7 +392,7 @@ describe('registration', () => {
     expect(schema?.parameters.required).toEqual(['description', 'command'])
     const prompt = renderPrompt(await ctx.systemPrompt.assemble())
     expect(prompt).toContain('Non-zero exits are reported as `[exit code: N]` markers')
-    expect(prompt).toContain('without a signal marker')
+    expect(schema?.description).toContain('without a signal marker')
   })
 
   it('registers a foreground-only schema without a job registry', async () => {

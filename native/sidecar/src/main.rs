@@ -215,7 +215,11 @@ fn serve(home: PathBuf, port: u16, ready_file: Option<PathBuf>) {
     });
     eprintln!("{ready}");
     if let Some(path) = ready_file {
-        std::fs::write(&path, format!("{ready}\n")).expect("write ready file");
+        // Readers poll for this file, so it must never be visible half written.
+        let mut partial = path.clone().into_os_string();
+        partial.push(".tmp");
+        std::fs::write(&partial, format!("{ready}\n")).expect("write ready file");
+        std::fs::rename(&partial, &path).expect("publish ready file");
     }
     let app = Arc::new(Mutex::new(app));
     let metrics = Arc::new(ServeMetrics {

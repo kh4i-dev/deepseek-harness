@@ -9,14 +9,17 @@
   en: 0ebb943ed52d569c
   zh: e759804e3ddddcfc
 /axioren/quick-start:
-  en: 2c42274339bc3842
-  zh: 9a489f1ca5213958
+  en: fc19a4a7bf10559e
+  zh: b1200252279ba572
 /axioren/use:
-  en: 05de7d1edff93880
-  zh: 9a76c6aa29fd0ff5
+  en: 5f3c4478f4b9ce1c
+  zh: 449e3baed5863f86
 /axioren/configuration:
   en: ac5f820ad1940bcc
   zh: 10a69e6c247a8ae4
+/axioren/configuration/prompt-and-tool-defaults:
+  en: aed46276f932a114
+  zh: d96ccbdcc35f08bb
 /axioren/tests:
   en: 11c56bb568ad581f
   zh: 2539566d103980c2

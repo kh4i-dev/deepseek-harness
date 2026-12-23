@@ -262,6 +262,31 @@ describe('harness-dev-context', () => {
     expect(current).not.toContain('/old/')
   })
 
+  it('omits checkout guidance outside the Axioren checkout and keeps it inside', async () => {
+    const { fileURLToPath } = await import('node:url')
+    const { dirname } = await import('node:path')
+    const h = await promptLoop(undefined)
+    const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url))
+    for (const [cwd, expected] of [[dirname(repoRoot), false], [repoRoot, true]] as const) {
+      const handle = await h.ctx.agents.create({
+        sessionId: brandString<SessionId>(`workspace-${expected ? 'inside' : 'outside'}`),
+        agentOptions: ROUTE,
+        meta: { cwd },
+      })
+      onTestFinished(() => handle.dispose())
+      await send(handle.agent, 'check context')
+      const prompt = requestSystemPrompts(h.adapter.requests.at(-1))[0] ?? ''
+      if (expected) {
+        expect(prompt).toContain(SOURCE_PROMPT)
+        expect(prompt).toContain(WEB_PROMPT)
+      } else {
+        expect(prompt).not.toContain(SOURCE_PROMPT)
+        expect(prompt).not.toContain(WEB_PROMPT)
+      }
+      expect(latestRuntimeContext(handle.agent.session)).toContain('Current Axioren Web GUI URL: "http://127.0.0.1:4567".')
+    }
+  })
+
   it('keeps a new Session system prompt free of process values across ports', async () => {
     const h = await promptLoop(undefined)
     const agent = await h.harness.create(brandString<SessionId>('fresh'), ROUTE)

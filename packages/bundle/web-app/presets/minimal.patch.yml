@@ -29,6 +29,43 @@
             config:
               - id: compaction-basic
                 name: '@deepseek-ai/dsh-compaction-basic'
+                config:
+                  modelPolicies:
+                    - provider: nvidia-nim
+                      model: z-ai/glm-5.3-flash
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
+                    - provider: nvidia-nim
+                      model: nvidia/nemotron-3.5-lightning-30b-a3b
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
+                    - provider: nvidia-nim
+                      model: minimaxai/minimax-m3.1-flash
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
+                    - provider: nvidia-nim
+                      model: nvidia/nemotron-3-ultra-550b-a55b
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
+                    - provider: nvidia-nim
+                      model: mistralai/mistral-large-4-1t-a52b
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
+                    - provider: nvidia-nim
+                      model: moonshotai/kimi-k3.1-pro
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
+                    - provider: nvidia-nim
+                      model: stepfun-ai/step-5-preview
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
           - id: persistent-shell

@@ -1,9 +1,0 @@
-# Bundle patch của jev-hub-bridge (out-of-tree, mount qua dsh plugin add hoặc --patch).
-#
-# Row chính dùng BARE package name — client-modules gắn browser half vào đúng row
-# có specifier là tên package (packages/client/modules README §"Live plugin composition").
-# Config qua ENV (AXIO_*) — đọc trong src/index.js; KHÔNG thêm dependency schemastery cho PoC.
-
-- insert:
-    - id: jev-hub-bridge
-      name: 'jev-hub-bridge'

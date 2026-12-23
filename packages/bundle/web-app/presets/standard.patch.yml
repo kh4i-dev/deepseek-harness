@@ -12,6 +12,9 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: You are a coding agent powered by the {{model}} model.
+              suffix: >-
+                Disabled: schedule_*, workflow, plugin_manager, cordis_inspect.
+                Refuse immediately; no tools; tell user switch to cordis/ptc preset. No fake.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -34,6 +37,8 @@
             name: '@deepseek-ai/dsh-tool-jobs'
           - id: tool-schedule
             name: '@deepseek-ai/dsh-tool-schedule'
+            # Opt-in: use the cordis preset when the task explicitly needs scheduling.
+            disabled: true
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:
@@ -41,6 +46,9 @@
                 - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
+            config:
+              catalogDescriptionMaxLength: 400
+              excludedSkills: [personalized-pages]
           - id: command-goal
             name: '@deepseek-ai/dsh-command-goal'
           - id: tool-goal
@@ -75,6 +83,43 @@
             config:
               - id: compaction-basic
                 name: '@deepseek-ai/dsh-compaction-basic'
+                config:
+                  modelPolicies:
+                    - provider: nvidia-nim
+                      model: z-ai/glm-5.3-flash
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
+                    - provider: nvidia-nim
+                      model: nvidia/nemotron-3.5-lightning-30b-a3b
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
+                    - provider: nvidia-nim
+                      model: minimaxai/minimax-m3.1-flash
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
+                    - provider: nvidia-nim
+                      model: nvidia/nemotron-3-ultra-550b-a55b
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
+                    - provider: nvidia-nim
+                      model: mistralai/mistral-large-4-1t-a52b
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
+                    - provider: nvidia-nim
+                      model: moonshotai/kimi-k3.1-pro
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
+                    - provider: nvidia-nim
+                      model: stepfun-ai/step-5-preview
+                      thresholdRatio: 0.8
+                      headroomTokens: 16384
+                      retainRatio: 0.16
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
               - id: tool-result-pruner
@@ -109,8 +154,10 @@
                 name: '@deepseek-ai/dsh-workflow-ptc'
                 config:
                   provider: spawn
+                disabled: true
               - id: tool-workflow
                 name: '@deepseek-ai/dsh-tool-workflow'
+                disabled: true
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
@@ -124,13 +171,16 @@
               searchTimeoutMs: 60000
           - id: tool-cordis
             name: '@deepseek-ai/dsh-tool-cordis'
+            # Opt-in: use the cordis preset to inspect or extend the running harness.
+            disabled: true
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
           - id: tool-document
             name: '@deepseek-ai/dsh-tool-document'
           - id: tool-plugin-manager
             name: '@deepseek-ai/dsh-plugin-manager/tools'
-            disabled: !!js "!ctx.get('profileContext')"
+            # Opt-in: plugins are managed from the cordis preset.
+            disabled: true
           - id: tool-plugin-market
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true

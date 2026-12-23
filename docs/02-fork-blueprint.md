@@ -90,7 +90,7 @@ Single-agent: không có thành phần subagent/swarm nào trong blueprint này.
 
 ## 9. Các điểm mở cần user chốt trước khi chạy Pha 3
 
-1. **Vị trí plugin**: (A — khuyến nghị) in-repo `extensions/verified-hindsight-loop/` trên nhánh `feat/verified-hindsight-loop` (precedent `extensions/jev-hub-bridge`; test dùng vitest của repo; cần 1 exclusion translation-pairing cho README plugin — đã có precedent 22 entries) vs (B) out-of-tree (zero footprint repo, cài qua `dsh plugin install <path>` — audit §5.3).
+1. **Vị trí plugin**: (A — khuyến nghị) in-repo `extensions/verified-hindsight-loop/` trên nhánh `feat/verified-hindsight-loop` (precedent `extensions/axioren-orchestrator`; test dùng vitest của repo; cần 1 exclusion translation-pairing cho README plugin — đã có precedent 22 entries) vs (B) out-of-tree (zero footprint repo, cài qua `dsh plugin install <path>` — audit §5.3).
 2. **Verify command mặc định cho sandbox**: nhẹ-nhanh (`pnpm vitest related {files}` theo package thay đổi — khuyến nghị) vs đầy đủ (`pnpm run typecheck`). Config-driven; mặc định sandbox = targeted theo package thay đổi.
 3. **Tần suất recall injection**: first-prompt + sau-compaction (khuyến nghị — tiết kiệm token, đủ ngữ cảnh) vs mỗi prompt (có dedup).
 4. **Tên sandbox bank**: `coding-agent::sandbox-test` — xác nhận?

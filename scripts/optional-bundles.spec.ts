@@ -265,7 +265,7 @@ describe('optional bundles', () => {
     expect(composed.some(entry => entry.id === 'time-context')).toBe(false)
   })
 
-  it('keeps the clock and the reminder tools on the presets that declare them', () => {
+  it('keeps the clock enabled and the reminder tool opt-in on the presets that declare them', () => {
     const composed = composeEntries(shipped)
     type PresetRow = { id?: string; name?: string; disabled?: boolean; config?: unknown }
     const presetPlugins = (id: string): PresetRow[] => {
@@ -290,7 +290,12 @@ describe('optional bundles', () => {
       ]) {
         const matches = plugins.filter(row => row.id === plugin.id && row.name === plugin.name)
         expect(matches).toHaveLength(1)
-        expect(matches[0]?.disabled).not.toBe(true)
+        // The standard preset hides the model-facing schedule controls; the host schedule service stays active.
+        if (plugin.id === 'tool-schedule' && id === 'preset-standard') {
+          expect(matches[0]?.disabled).toBe(true)
+        } else {
+          expect(matches[0]?.disabled).not.toBe(true)
+        }
       }
     }
     for (const id of ['preset-standard', 'preset-cordis', 'preset-ptc']) {

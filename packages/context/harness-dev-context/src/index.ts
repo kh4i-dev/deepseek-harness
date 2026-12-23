@@ -10,6 +10,7 @@
  */
 
 import { fileURLToPath } from 'node:url'
+import { isAbsolute, relative, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { z as zod } from 'zod'
 import type {} from '@deepseek-ai/dsh-agent'
@@ -27,6 +28,14 @@ export const inject = ['systemPrompt', 'sessionProjections', 'webApp']
 
 /** This installation's root, four directories above this package's source or built entry. */
 const SOURCE_ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
+
+/** Whether this assembly belongs to the Axioren checkout; agentless assemblies keep the sections. */
+function inCheckout(context: AssembleContext): boolean {
+  const cwd = context.agent?.session.header.cwd
+  if (cwd === undefined) return true
+  const rel = relative(resolve(SOURCE_ROOT), resolve(cwd))
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
 
 /** Prompt-section and runtime-context name for the implementation checkout. */
 const HARNESS_SOURCE = 'harness:source'
@@ -148,7 +157,7 @@ export async function apply(ctx: Context): Promise<void> {
     name: HARNESS_SOURCE,
     order: ctx.systemPrompt.getSectionOrder('HARNESS_SOURCE'),
     interpolate: false,
-    text: context => admitted(context).source ?? HARNESS_SOURCE_PROMPT,
+    text: context => admitted(context).source || (inCheckout(context) ? HARNESS_SOURCE_PROMPT : ''),
     retirement: 'The harness-development instructions no longer apply.',
   })
   ctx.systemPrompt.context({
@@ -161,7 +170,7 @@ export async function apply(ctx: Context): Promise<void> {
     name: WEB_SURFACE,
     order: ctx.systemPrompt.getSectionOrder('WEB_SURFACE'),
     interpolate: false,
-    text: context => admitted(context).web ?? WEB_SURFACE_PROMPT,
+    text: context => admitted(context).web || (inCheckout(context) ? WEB_SURFACE_PROMPT : ''),
     retirement: 'The Web-client development instructions no longer apply.',
   })
   ctx.systemPrompt.context({
