@@ -24,7 +24,7 @@ AXIOREN 是构建在 DeepSeek Harness（`dsh`）Cordis 插件运行时之上的�
 git clone -b feat/axioren-web-ui https://github.com/kh4i-dev/deepseek-harness.git axioren
 cd axioren
 pnpm install
-npm ci --prefix extensions/jev-hub-bridge --ignore-scripts
+npm ci --prefix extensions/axioren-orchestrator --ignore-scripts
 cp .env.example .env
 # edit .env and set NENE_KEY_NVIDIA to your NVIDIA NIM API key
 pnpm run build
@@ -35,7 +35,7 @@ node scripts/start-axioren.mjs
 
 首次启动会在 DSH home 中生成 `jev` profile，并将状态保存在 `%USERPROFILE%\.dsh`（`AXIO_DSH_HOME`）、`%USERPROFILE%\.axioren-bridge`（`AXIO_HOME`）以及 `%USERPROFILE%\Documents\deepseek-harness`（`AXIO_WORK_ROOT`，默认工作区根目录）。
 
-`pnpm run build` 会构建 Web 前端（`apps/web/dist`）和宿主库（`apps/cli/lib` 及各 package）。如果修改了 `extensions/jev-hub-bridge/src/client/` 下的客户端源码，请使用 `npm run build:client --prefix extensions/jev-hub-bridge` 重新构建受版本控制的客户端 bundle。完整开发环境说明见 [docs/development.zh.md](docs/development.zh.md)，在真实项目上运行任务前请阅读 [SAFETY.zh.md](SAFETY.zh.md)。
+`pnpm run build` 会构建 Web 前端（`apps/web/dist`）和宿主库（`apps/cli/lib` 及各 package）。如果修改了 `extensions/axioren-orchestrator/src/client/` 下的客户端源码，请使用 `npm run build:client --prefix extensions/axioren-orchestrator` 重新构建受版本控制的客户端 bundle。完整开发环境说明见 [docs/development.zh.md](docs/development.zh.md)，在真实项目上运行任务前请阅读 [SAFETY.zh.md](SAFETY.zh.md)。
 
 ## 使用方法
 
@@ -84,7 +84,7 @@ Direct 会话默认使用 `standard` preset，禁用较重的自动化工具（`
 运行 bridge 测试套件（覆盖规划器、DSH worker patch 隔离、dispatcher、验证与审查、worktree 合并、command plane、恢复与投影）：
 
 ```sh
-cd extensions/jev-hub-bridge
+cd extensions/axioren-orchestrator
 npm test
 npx vitest run --config vitest.config.mts --root .
 ```

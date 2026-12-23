@@ -455,7 +455,7 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
     const json = (code, obj) => ({ status: code, body: obj })
     if (method === 'OPTIONS') return json(204, { ok: true })
     if (method === 'GET' && pathname === '/health') {
-      return json(200, { ok: true, bridge: 'jev-hub-bridge', instanceId, pid: process.pid, startedAt: store.state.startedAt, eventSeq: store.eventSeq })
+      return json(200, { ok: true, bridge: 'axioren-orchestrator', instanceId, pid: process.pid, startedAt: store.state.startedAt, eventSeq: store.eventSeq })
     }
     if (method === 'GET' && pathname === '/metrics') {
       const dispatcherStats = engine?.dispatcher?.getNimCacheStats?.() ?? { hits: 0, misses: 0, totalRequests: 0, hitRate: 0, cachedModels: [] }
@@ -463,7 +463,7 @@ export function createBridgeHandler({ store, engine, commandPlane, instanceId, s
       return json(200, {
         ok: true,
         timestamp: Date.now(),
-        bridge: 'jev-hub-bridge',
+        bridge: 'axioren-orchestrator',
         instanceId,
         pid: process.pid,
         nimClientCache: dispatcherStats,

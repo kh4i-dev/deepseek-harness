@@ -1,5 +1,5 @@
 /**
- * Pha 2 axio-core — adapter 1 chiều jev-hub-bridge → axio-core + parity & fail-closed.
+ * Pha 2 axio-core — adapter 1 chiều axioren-orchestrator → axio-core + parity & fail-closed.
  * 6 kịch bản bắt buộc:
  *  1. direct fast-path: không worktree/lease thừa; biên timeoutMs fail-closed TRƯỚC spawn + TRƯỚC grant.
  *  2. orchestrated happy path + R5 heartbeat: lease ngắn vẫn giữ running, done với skippedLlmCalls=3.

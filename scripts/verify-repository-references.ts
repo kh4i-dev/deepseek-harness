@@ -29,9 +29,9 @@ const excludedFiles = new Set([
   'ORIGIN.md',
   'ROADMAP.md',
   'docs/retire-app-serve-decision.md',
-  'extensions/jev-hub-bridge/src/contract.js',
-  'extensions/jev-hub-bridge/src/http-server.js',
-  'extensions/jev-hub-bridge/tests/accept-goal-replay.spec.js',
+  'extensions/axioren-orchestrator/src/contract.js',
+  'extensions/axioren-orchestrator/src/http-server.js',
+  'extensions/axioren-orchestrator/tests/accept-goal-replay.spec.js',
 ])
 const gitOutputLimit = 64 * 1024 * 1024
 // One 41-byte line per object; 1.2 million objects produce about 49 MiB.

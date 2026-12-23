@@ -111,10 +111,10 @@ jobs:
           node -e "import('./packages/sandbox/sandbox-windows-acl/lib/index.js')"
 
       - name: Install bridge dependencies
-        run: npm ci --prefix extensions/jev-hub-bridge --ignore-scripts --no-audit --no-fund
+        run: npm ci --prefix extensions/axioren-orchestrator --ignore-scripts --no-audit --no-fund
 
       - name: Bridge tests
-        working-directory: extensions/jev-hub-bridge
+        working-directory: extensions/axioren-orchestrator
         run: node --test --test-force-exit --test-concurrency=2 "test/*.test.js" "src/**/test/*.test.js"
 
       - name: axio-core tests

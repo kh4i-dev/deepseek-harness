@@ -22,7 +22,7 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const bridgeDir = path.join(repoRoot, 'extensions', 'jev-hub-bridge')
+const bridgeDir = path.join(repoRoot, 'extensions', 'axioren-orchestrator')
 
 const reportArgIdx = process.argv.indexOf('--report')
 const reportPath = reportArgIdx >= 0
@@ -34,7 +34,7 @@ const scenarios = [
   {
     id: 'T1',
     name: 'Swarm conflict → decision gate (answer_conflict) → worktree thật → replanned → reviewer fail-closed',
-    suite: 'extensions/jev-hub-bridge tests/ (vitest)',
+    suite: 'extensions/axioren-orchestrator tests/ (vitest)',
     cmd: ['npx', 'vitest', 'run', '--config', 'vitest.config.mts', '--root', '.'],
     cwd: bridgeDir,
   },

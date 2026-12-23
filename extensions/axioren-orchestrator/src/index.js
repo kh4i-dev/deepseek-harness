@@ -1,4 +1,4 @@
-// index.js — jev-hub-bridge host plugin (out-of-tree cordis, KHÔNG sửa core DSH).
+// index.js — axioren-orchestrator host plugin (out-of-tree cordis, KHÔNG sửa core DSH).
 //
 // The plugin is a thin Cordis wrapper over `createBridgeCore` (src/core.js —
 // the single source of the bridge boot sequence, shared with the standalone
@@ -12,22 +12,22 @@
 
 import { createBridgeCore, BridgeConfigError } from './core.js'
 
-export const name = 'jev-hub-bridge'
+export const name = 'axioren-orchestrator'
 
 export const inject = []
 
 export function apply(ctx) {
   const env = process.env
   if (env.AXIO_ORCHESTRATOR === '0') {
-    ctx.logger?.info?.('jev-hub-bridge: AXIO_ORCHESTRATOR=0 — chạy thuần Mode 1 Agent')
+    ctx.logger?.info?.('axioren-orchestrator: AXIO_ORCHESTRATOR=0 — chạy thuần Mode 1 Agent')
     return
   }
   let core
   try {
     core = createBridgeCore({
       env,
-      log: (...a) => { try { ctx.logger?.info?.(`[jev-hub-bridge] ${a.join(' ')}`) } catch { /* im */ } },
-      warn: (message) => { try { ctx.logger?.warn?.(`[jev-hub-bridge] ${message}`) } catch { /* im */ } },
+      log: (...a) => { try { ctx.logger?.info?.(`[axioren-orchestrator] ${a.join(' ')}`) } catch { /* im */ } },
+      warn: (message) => { try { ctx.logger?.warn?.(`[axioren-orchestrator] ${message}`) } catch { /* im */ } },
       onJournalEvent: (event) => { try { ctx.emit('axio:journal-event', event) } catch { /* observer hỏng không chặn journal */ } },
       getWebOrigin: () => {
         try { return ctx.get('webServer')?.getOrigin?.() ?? null } catch { return null }
@@ -91,7 +91,7 @@ export function apply(ctx) {
     // Misconfiguration must fail loud per repo rules — but a plugin boot must
     // not take the whole host down: log structured and stay inert.
     if (error instanceof BridgeConfigError) {
-      ctx.logger?.warn?.(`jev-hub-bridge: ${error.message} — orchestrator KHÔNG khởi động`)
+      ctx.logger?.warn?.(`axioren-orchestrator: ${error.message} — orchestrator KHÔNG khởi động`)
     } else {
       throw error
     }
@@ -101,7 +101,7 @@ export function apply(ctx) {
   // ctx.effect(fn) gọi fn NGAY để LẤY disposer (hợp đồng cordis — observed
   // 15/11: disposer chạy ngay nếu viết nhầm () => {cleanup}; đúng cách = factory
   // TRẢ VỀ hàm disposer).
-  ctx.effect(() => core.close, 'jev-hub-bridge: owned runtime')
+  ctx.effect(() => core.close, 'axioren-orchestrator: owned runtime')
 
   // GATE 3.5 — host/plugin contract chính thức: route same-origin
   // `/axio-bridge/*` trên webServer, auth 'required' ⇒ host tự làm Host-fence +
@@ -120,13 +120,13 @@ export function apply(ctx) {
           })
         },
       })
-      webCtx.effect(() => dispose, 'jev-hub-bridge: /axio-bridge route')
+      webCtx.effect(() => dispose, 'axioren-orchestrator: /axio-bridge route')
     } catch (error) {
-      ctx.logger?.warn?.(`jev-hub-bridge: đăng ký /axio-bridge thất bại: ${String(error)} — panel same-origin sẽ 404`)
+      ctx.logger?.warn?.(`axioren-orchestrator: đăng ký /axio-bridge thất bại: ${String(error)} — panel same-origin sẽ 404`)
     }
   })
 
   void core.listen().catch((error) => {
-    ctx.logger?.error?.(`jev-hub-bridge: bridge HTTP không listen được: ${String(error)}`)
+    ctx.logger?.error?.(`axioren-orchestrator: bridge HTTP không listen được: ${String(error)}`)
   })
 }

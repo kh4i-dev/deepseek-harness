@@ -33,7 +33,7 @@ function tmpDirs() {
 function outsidePath() {
   // Dùng chính thư mục test của plugin (đọc-thuần) làm đường "ngoài": tuyệt đối,
   // khác ổ/phân đoạn với scratch — policy phải từ chối. Không tạo file nào tại đây.
-  return 'E:\\Workspace\\Projects\\Axioren\\extensions\\jev-hub-bridge\\deny-probe-khong-ton-tai.txt'
+  return 'E:\\Workspace\\Projects\\Axioren\\extensions\\axioren-orchestrator\\deny-probe-khong-ton-tai.txt'
 }
 
 test('resolvePolicyConfig: mặc định deny + 3 workspace root + RUN-SCRATCH (KHÔNG còn platform-TEMP generic — P0.2)', () => {

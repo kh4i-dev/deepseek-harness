@@ -3,7 +3,7 @@
 POC chứng minh một process Rust nhỏ có thể nhận làm **canonical event journal**
 (`events.jsonl`), **single-writer lock** (`writer.sqlite`) và **ConPTY/Job worker
 supervision** của bridge — tương thích 100% với `BridgeStore` Node ở
-`extensions/jev-hub-bridge/src/store.js` (HEAD).
+`extensions/axioren-orchestrator/src/store.js` (HEAD).
 
 Xem số liệu đo thật ở [../../audit/rust-sidecar-poc/REPORT.md](../../audit/rust-sidecar-poc/REPORT.md).
 

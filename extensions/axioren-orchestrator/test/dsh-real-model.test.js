@@ -40,7 +40,7 @@ function makeDirs(root) {
 function writeBasePatch(bridgeHome) {
   const file = path.join(bridgeHome, 'dsh-worker.patch.yml')
   fs.writeFileSync(file, [
-    '- id: jev-hub-bridge',
+    '- id: axioren-orchestrator',
     '  disabled: true',
     '- id: llm-pi-ai',
     '  config:',
@@ -152,7 +152,7 @@ test('dsh worker: invalid model ids are rejected before any patch YAML or spawn'
   assert.equal(isValidDshWorkerModel('nvidia/custom-model'), true)
   assert.equal(isValidDshWorkerModel('z-ai/glm-5.3-flash'), true)
   assert.equal(isValidDshWorkerModel('bad model'), false)
-  assert.equal(isValidDshWorkerModel('z-ai/glm\n- id: jev-hub-bridge'), false)
+  assert.equal(isValidDshWorkerModel('z-ai/glm\n- id: axioren-orchestrator'), false)
   assert.equal(isValidDshWorkerModel('byoa:claude:opus'), false)
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axio-dsh-invalid-'))
@@ -161,7 +161,7 @@ test('dsh worker: invalid model ids are rejected before any patch YAML or spawn'
     const basePatch = writeBasePatch(bridgeHome)
     const dsh = new DshExecutor({ cliEntry: path.join(root, 'missing-cli.mjs'), patchFile: basePatch, patchDir: bridgeHome, isolation, log: () => {} })
     assert.throws(
-      () => dsh.spawn({ prompt: 'x', cwd: work, workRoot, model: 'z-ai/glm\n- id: jev-hub-bridge' }),
+      () => dsh.spawn({ prompt: 'x', cwd: work, workRoot, model: 'z-ai/glm\n- id: axioren-orchestrator' }),
       (error) => error?.code === 'DSH_MODEL_INVALID',
     )
     assert.equal(fs.readdirSync(bridgeHome).filter((name) => name.startsWith('dsh-worker-run-')).length, 0)
@@ -185,7 +185,7 @@ test('dsh worker: invalid model ids are rejected before any patch YAML or spawn'
           spec: {
             description: 'write note',
             writes: [{ path: 'note.md', content: 'ok' }],
-            dispatcher: { model: 'z-ai/glm\n- id: jev-hub-bridge\n  disabled: false' },
+            dispatcher: { model: 'z-ai/glm\n- id: axioren-orchestrator\n  disabled: false' },
           },
         }],
       })

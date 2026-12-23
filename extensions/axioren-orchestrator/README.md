@@ -1,4 +1,4 @@
-# jev-hub-bridge — experimental AXIOREN orchestration
+# axioren-orchestrator — experimental AXIOREN orchestration
 
 English | [中文](README.zh.md)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * AXIOREN product launcher — boots the DSH web shell (the `jev` profile: the
- * web-app composition plus the jev-hub-bridge bundle) on a persistent DSH
+ * web-app composition plus the axioren-orchestrator bundle) on a persistent DSH
  * home, so sessions and settings survive restarts. The jev profile is
  * materialized once from the shipped `web` template (bridge junction + patch
  * layer spliced the way the launcher composes them); later boots reuse it.
@@ -20,7 +20,7 @@ import os from 'node:os'
 import net from 'node:net'
 import { execFileSync, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { withBridgeBundle, bridgeWorkerPaths } from './axioren-profile.mjs'
+import { removeFormerBridgeLink, withBridgeBundle, bridgeWorkerPaths } from './axioren-profile.mjs'
 import { resolveNimKey, buildNimProviderYamlLinesAsync, buildNimProviderYamlLines, buildWorkerModelPatchYaml } from './nim-provider.mjs'
 
 /** One ephemeral loopback port, released before the bridge claims it. */
@@ -70,11 +70,12 @@ if (!fs.existsSync(path.join(jevProfile, 'cordis.yml'))) {
 // The bridge joins the profile the way the launcher installs a bundle: a
 // `file:` dependency, a junction under the profile node_modules, and the
 // bundle patch spliced into the patch layer.
-const bridgePackage = path.join(repo, 'extensions', 'jev-hub-bridge')
+const bridgePackage = path.join(repo, 'extensions', 'axioren-orchestrator')
 const manifestPath = path.join(jevProfile, 'package.json')
 const manifest = withBridgeBundle(JSON.parse(fs.readFileSync(manifestPath, 'utf8')), bridgePackage)
 fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
-const bridgeLink = path.join(jevProfile, 'node_modules', 'jev-hub-bridge')
+removeFormerBridgeLink(jevProfile)
+const bridgeLink = path.join(jevProfile, 'node_modules', 'axioren-orchestrator')
 if (!fs.existsSync(bridgeLink)) {
   fs.mkdirSync(path.join(jevProfile, 'node_modules'), { recursive: true })
   fs.symlinkSync(bridgePackage, bridgeLink, 'junction')
@@ -95,8 +96,8 @@ if (nim !== null) {
 fs.writeFileSync(path.join(jevProfile, 'cordis.patch.yml'), [
   '# Installed by scripts/start-axioren.mjs (product launcher).',
   '- insert:',
-  "    - id: jev-hub-bridge",
-  "      name: 'jev-hub-bridge'",
+  "    - id: axioren-orchestrator",
+  "      name: 'axioren-orchestrator'",
   '- id: ui-settings-general',
   '  config:',
   '    welcomeNoticeVersion: 2026-09-28.1',

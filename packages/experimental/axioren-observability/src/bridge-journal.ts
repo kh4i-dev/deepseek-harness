@@ -1,6 +1,6 @@
 /**
  * Bridge journal poller (P4 E02-A) — reads the canonical AXIOREN journal that
- * `jev-hub-bridge` writes and feeds each new traceable event to the span
+ * `axioren-orchestrator` writes and feeds each new traceable event to the span
  * mapper. The journal is the authoritative record; this poller only DERIVES
  * telemetry from it and never writes. File tailing by sequence: each poll
  * re-reads the file, dispatches events with `seq > lastSeq`, and tolerates a

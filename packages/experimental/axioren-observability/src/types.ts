@@ -274,7 +274,7 @@ export interface AxiorenSpan {
 // ── SessionEventMap merge ──────────────────────────────────────────────────────
 
 /**
- * Bridge journal events broadcast by `jev-hub-bridge` (P4 E02-A). The bridge is
+ * Bridge journal events broadcast by `axioren-orchestrator` (P4 E02-A). The bridge is
  * the single writer of the canonical AXIOREN journal; this event carries each
  * traceable journal event to derived consumers without a second transport.
  */

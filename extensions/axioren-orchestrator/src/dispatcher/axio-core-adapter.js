@@ -1,4 +1,4 @@
-// axio-core-adapter.js — Pha 2: adapter MỘT CHIỀU jev-hub-bridge → axio-core.
+// axio-core-adapter.js — Pha 2: adapter MỘT CHIỀU axioren-orchestrator → axio-core.
 // Bridge gọi vào axio-core/index.js; axio-core KHÔNG BAO GIỜ import ngược lại
 // (gate: axio-core/test/boundary.test.js cấm mọi import ra ngoài axio-core).
 // 4 file lõi axio-core/src KHÔNG bị sửa ở pha này — toàn bộ wiring/ánh xạ event nằm ở đây.

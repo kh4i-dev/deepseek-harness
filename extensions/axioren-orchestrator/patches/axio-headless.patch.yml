@@ -6,12 +6,12 @@
 # - agent-default-model: task B chạy model faux-nim/sim (JEV-R-003 Q2: không
 #   tuyên bố NIM thật; NIM-chạy-thật = unknown).
 
-- id: jev-hub-bridge
+- id: axioren-orchestrator
   disabled: true
 
 - insert:
     - id: faux-nim-adapter
-      name: 'jev-hub-bridge/faux-llm'
+      name: 'axioren-orchestrator/faux-llm'
 
 - id: agent-default-model
   config:

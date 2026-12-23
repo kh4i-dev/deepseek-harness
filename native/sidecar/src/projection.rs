@@ -1,5 +1,5 @@
 //! JSON state projection compatible with `foldEvents`/`applyEventToState` in
-//! `extensions/jev-hub-bridge/src/store.js`.
+//! `extensions/axioren-orchestrator/src/store.js`.
 
 use crate::journal::{Event, JournalError};
 use serde_json::{json, Map, Number, Value};

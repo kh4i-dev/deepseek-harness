@@ -38,18 +38,18 @@ const chunk = output.find((o) => o.type === 'chunk')
 if (!chunk) throw new Error('Rolldown produced no client output chunk')
 
 const wrapped = `/**
- * jev-hub-bridge client bundle — AXIOREN UI v4 (DSH Web).
- * Built deterministically from extensions/jev-hub-bridge/src/client/index.ts via
+ * axioren-orchestrator client bundle — AXIOREN UI v4 (DSH Web).
+ * Built deterministically from extensions/axioren-orchestrator/src/client/index.ts via
  * \`node scripts/build-client.mjs\`. Do not edit this bundle by hand.
  */
 ;(function (global) {
   'use strict'
   var target = global.__ModuleLoader__
   if (!target || typeof target.load !== 'function') {
-    throw new Error('jev-hub-bridge client: window.__ModuleLoader__.load unavailable')
+    throw new Error('axioren-orchestrator client: window.__ModuleLoader__.load unavailable')
   }
   target.load({
-    id: 'jev-hub-bridge',
+    id: 'axioren-orchestrator',
     factory: function (require) {
       var module = { exports: {} }
       var exports = module.exports

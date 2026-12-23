@@ -1,4 +1,4 @@
-// store.js — PROJECTION RIENG cua plugin jev-hub-bridge (quyet dinh JEV-R-003 Q1).
+// store.js — PROJECTION RIENG cua plugin axioren-orchestrator (quyet dinh JEV-R-003 Q1).
 //
 // Nguon su that cua bridge state = 2 file trong home cua plugin:
 //   - events.jsonl : append-only, moi dong {seq, at, type, goalId, taskId, payload}

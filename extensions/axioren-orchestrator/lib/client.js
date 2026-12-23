@@ -1,16 +1,16 @@
 /**
- * jev-hub-bridge client bundle — AXIOREN UI v4 (DSH Web).
- * Built deterministically from extensions/jev-hub-bridge/src/client/index.ts via
+ * axioren-orchestrator client bundle — AXIOREN UI v4 (DSH Web).
+ * Built deterministically from extensions/axioren-orchestrator/src/client/index.ts via
  * `node scripts/build-client.mjs`. Do not edit this bundle by hand.
  */
 ;(function (global) {
   'use strict'
   var target = global.__ModuleLoader__
   if (!target || typeof target.load !== 'function') {
-    throw new Error('jev-hub-bridge client: window.__ModuleLoader__.load unavailable')
+    throw new Error('axioren-orchestrator client: window.__ModuleLoader__.load unavailable')
   }
   target.load({
-    id: 'jev-hub-bridge',
+    id: 'axioren-orchestrator',
     factory: function (require) {
       var module = { exports: {} }
       var exports = module.exports
@@ -43,7 +43,7 @@ react = __toESM(react, 1);
 let _deepseek_ai_dsh_client_store = require("@deepseek-ai/dsh-client-store");
 let react_dom = require("react-dom");
 react_dom = __toESM(react_dom, 1);
-//#region extensions/jev-hub-bridge/src/client/styles.ts
+//#region extensions/axioren-orchestrator/src/client/styles.ts
 const AXIO_CONSTANTS = {
 	UNKNOWN: "UNKNOWN",
 	BORDER: "var(--dsw-alias-border-l2, rgba(255,255,255,0.12))",
@@ -2134,7 +2134,7 @@ svg.react-flow__connectionline {
 	document.head.appendChild(style);
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/state/swarm-store.ts
+//#region extensions/axioren-orchestrator/src/client/state/swarm-store.ts
 function shortModelName(id) {
 	if (!id || typeof id !== "string") return "Auto";
 	return (id.includes("/") ? id.split("/").pop() ?? id : id).replace(/-instruct$/i, "").replace(/-30b-a3b$/i, "").replace(/-1t-a52b$/i, "").replace(/-480b-a35b$/i, "");
@@ -2679,7 +2679,7 @@ function readModelsCatalogSnapshot() {
 	return catalogStore.getSnapshot();
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/state/plan-assignment.ts
+//#region extensions/axioren-orchestrator/src/client/state/plan-assignment.ts
 /** Worker for tasks the user has not assigned: OpenCode, or the native worker where OpenCode cannot run. */
 function defaultTargetApp(agents) {
 	const entry = agents.find((a) => a.id === "opencode");
@@ -2758,7 +2758,7 @@ function partsForDispatch(parts, targetApp) {
 	});
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/state/session-mode-store.ts
+//#region extensions/axioren-orchestrator/src/client/state/session-mode-store.ts
 let initialPrefs = {
 	leaderModel: null,
 	workerPool: [],
@@ -3076,7 +3076,7 @@ async function dispatchGoalFromSession({ sessionId, text, cwdOverride, openGraph
 	}
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/Primitives.tsx
+//#region extensions/axioren-orchestrator/src/client/components/Primitives.tsx
 function AxButton({ label, icon, onClick, variant = "outline", size, disabled, title, type = "button", active, attributes }) {
 	const cls = [
 		"ax-btn",
@@ -3268,7 +3268,7 @@ function ToastBanner() {
 	}, "✕"));
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/Icons.tsx
+//#region extensions/axioren-orchestrator/src/client/components/Icons.tsx
 function Svg({ size = 14, children }) {
 	return /* @__PURE__ */ react.default.createElement("svg", {
 		width: size,
@@ -3445,7 +3445,7 @@ function AxCrystalIcon({ size = 24 }) {
 	}));
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/ModelCooldowns.tsx
+//#region extensions/axioren-orchestrator/src/client/components/ModelCooldowns.tsx
 const NONE = [];
 function modelsLabel(models) {
 	if (models.endsWith("/*")) return `all ${models.slice(0, -2)} models`;
@@ -3482,7 +3482,7 @@ function ModelCooldowns() {
 	}))))));
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/PlanPartAssignment.tsx
+//#region extensions/axioren-orchestrator/src/client/components/PlanPartAssignment.tsx
 const NATIVE = "native";
 /** Worker and model pickers for one part of the plan preview. */
 function PlanPartAssignment({ part, listId, targetApp, catalog, disabled, onAssign }) {
@@ -3531,7 +3531,7 @@ function PlanPartAssignment({ part, listId, targetApp, catalog, disabled, onAssi
 	}))));
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/DiscussPanel.tsx
+//#region extensions/axioren-orchestrator/src/client/components/DiscussPanel.tsx
 async function listDiscussions() {
 	try {
 		const res = await fetch("/axio-bridge/discussions", {
@@ -3698,7 +3698,7 @@ function DiscussControls({ draft = "" }) {
 	}, `${entry.topic} - ${entry.status}${entry.approvedAt ? " - approved" : ""}`))) : null)));
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/ComposerControls.tsx
+//#region extensions/axioren-orchestrator/src/client/components/ComposerControls.tsx
 /**
 * Single-Composer Unified Mode Controls (`conversation.input.left`):
 * Sits cleanly inside DSH's native `InputBar` bottom row on ONE single line.
@@ -4419,7 +4419,7 @@ function OrchestratePlaceholder({ sessionId, matched, next }) {
 * @preserve-invariant-messages
 */
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/classcat/index.js
+//#region extensions/axioren-orchestrator/node_modules/classcat/index.js
 var import_dist = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var __create = Object.create;
 	var __defProp = Object.defineProperty;
@@ -4637,7 +4637,7 @@ function cc(names) {
 	return out;
 }
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/d3-dispatch/dist/d3-dispatch.mjs
+//#region extensions/axioren-orchestrator/node_modules/d3-dispatch/dist/d3-dispatch.mjs
 var noop = { value: () => {} };
 function dispatch() {
 	for (var i = 0, n = arguments.length, _ = {}, t; i < n; ++i) {
@@ -4703,7 +4703,7 @@ function set$1(type, name, callback) {
 	return type;
 }
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/d3-selection/dist/d3-selection.mjs
+//#region extensions/axioren-orchestrator/node_modules/d3-selection/dist/d3-selection.mjs
 var xhtml = "http://www.w3.org/1999/xhtml";
 var namespaces = {
 	svg: "http://www.w3.org/2000/svg",
@@ -5384,7 +5384,7 @@ function pointer(event, node) {
 	return [event.pageX, event.pageY];
 }
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/d3-drag/dist/d3-drag.mjs
+//#region extensions/axioren-orchestrator/node_modules/d3-drag/dist/d3-drag.mjs
 const nonpassive = { passive: false };
 const nonpassivecapture = {
 	capture: true,
@@ -5613,7 +5613,7 @@ function drag() {
 	return drag;
 }
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/d3-color/dist/d3-color.mjs
+//#region extensions/axioren-orchestrator/node_modules/d3-color/dist/d3-color.mjs
 function define(constructor, factory, prototype) {
 	constructor.prototype = factory.prototype = prototype;
 	prototype.constructor = constructor;
@@ -6340,7 +6340,7 @@ function cubehelix(hue) {
 cubehelix(hue$1);
 cubehelix(nogamma);
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/d3-timer/dist/d3-timer.mjs
+//#region extensions/axioren-orchestrator/node_modules/d3-timer/dist/d3-timer.mjs
 var frame = 0, timeout$1 = 0, interval$1 = 0, pokeDelay = 1e3, taskHead, taskTail, clockLast = 0, clockNow = 0, clockSkew = 0, clock = typeof performance === "object" && performance.now ? performance : Date, setFrame = typeof window === "object" && window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : function(f) {
 	setTimeout(f, 17);
 };
@@ -6438,7 +6438,7 @@ function timeout(callback, delay, time) {
 	return t;
 }
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/d3-ease/dist/d3-ease.mjs
+//#region extensions/axioren-orchestrator/node_modules/d3-ease/dist/d3-ease.mjs
 function cubicInOut(t) {
 	return ((t *= 2) <= 1 ? t * t * t : (t -= 2) * t * t + 2) / 2;
 }
@@ -6539,7 +6539,7 @@ var tau = 2 * Math.PI, amplitude = 1, period = .3;
 	return elasticInOut;
 })(amplitude, period);
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/d3-transition/dist/d3-transition.mjs
+//#region extensions/axioren-orchestrator/node_modules/d3-transition/dist/d3-transition.mjs
 var emptyOn = dispatch("start", "end", "cancel", "interrupt");
 var emptyTween = [];
 var CREATED = 0;
@@ -7116,7 +7116,7 @@ function selection_transition(name) {
 selection.prototype.interrupt = selection_interrupt;
 selection.prototype.transition = selection_transition;
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/d3-zoom/dist/d3-zoom.mjs
+//#region extensions/axioren-orchestrator/node_modules/d3-zoom/dist/d3-zoom.mjs
 var constant = (x) => () => x;
 function ZoomEvent(type, { sourceEvent, target, transform, dispatch }) {
 	Object.defineProperties(this, {
@@ -7494,7 +7494,7 @@ function zoom() {
 	return zoom;
 }
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/@xyflow/system/dist/index.js
+//#region extensions/axioren-orchestrator/node_modules/@xyflow/system/dist/index.js
 const errorMessages = {
 	error001: (lib = "react") => `Seems like you have not used ${lib === "svelte" ? "SvelteFlowProvider" : "ReactFlowProvider"} as an ancestor. Help: https://${lib}flow.dev/error#001`,
 	error002: () => "It looks like you've created a new nodeTypes or edgeTypes object. If this wasn't on purpose please define the nodeTypes/edgeTypes outside of the component or memoize them.",
@@ -11041,7 +11041,7 @@ function getSelectionChanges(items, selectedIds = /* @__PURE__ */ new Set()) {
 	return changes;
 }
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/zustand/esm/vanilla.mjs
+//#region extensions/axioren-orchestrator/node_modules/zustand/esm/vanilla.mjs
 const createStoreImpl = (createState) => {
 	let state;
 	const listeners = /* @__PURE__ */ new Set();
@@ -11070,7 +11070,7 @@ const createStoreImpl = (createState) => {
 };
 const createStore = ((createState) => createState ? createStoreImpl(createState) : createStoreImpl);
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/zustand/esm/react.mjs
+//#region extensions/axioren-orchestrator/node_modules/zustand/esm/react.mjs
 const identity = (arg) => arg;
 function useStore(api, selector = identity) {
 	const slice = react.default.useSyncExternalStore(api.subscribe, react.default.useCallback(() => selector(api.getState()), [api, selector]), () => selector(api.getInitialState()));
@@ -11078,7 +11078,7 @@ function useStore(api, selector = identity) {
 	return slice;
 }
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/react/cjs/react-jsx-runtime.production.js
+//#region extensions/axioren-orchestrator/node_modules/react/cjs/react-jsx-runtime.production.js
 /**
 * @license React
 * react-jsx-runtime.production.js
@@ -11112,12 +11112,12 @@ var require_react_jsx_runtime_production = /* @__PURE__ */ __commonJSMin(((expor
 	exports.jsxs = jsxProd;
 }));
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/react/jsx-runtime.js
+//#region extensions/axioren-orchestrator/node_modules/react/jsx-runtime.js
 var require_jsx_runtime = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	module.exports = require_react_jsx_runtime_production();
 }));
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/zustand/esm/vanilla/shallow.mjs
+//#region extensions/axioren-orchestrator/node_modules/zustand/esm/vanilla/shallow.mjs
 const isIterable = (obj) => Symbol.iterator in obj;
 const hasIterableEntries = (value) => "entries" in value;
 const compareEntries = (valueA, valueB) => {
@@ -11150,7 +11150,7 @@ function shallow(valueA, valueB) {
 	return compareEntries({ entries: () => Object.entries(valueA) }, { entries: () => Object.entries(valueB) });
 }
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/@xyflow/react/dist/index.js
+//#region extensions/axioren-orchestrator/node_modules/@xyflow/react/dist/index.js
 var import_jsx_runtime = require_jsx_runtime();
 const vt$1 = (0, react.createContext)(null), yt$1 = vt$1.Provider;
 function bt$1(e, t) {
@@ -15378,7 +15378,7 @@ function To(n) {
 }
 (0, react.memo)(To);
 //#endregion
-//#region extensions/jev-hub-bridge/node_modules/@dagrejs/dagre/dist/dagre.esm.js
+//#region extensions/axioren-orchestrator/node_modules/@dagrejs/dagre/dist/dagre.esm.js
 var Te = Object.defineProperty;
 var Sn = (e, n, t) => n in e ? Te(e, n, {
 	enumerable: !0,
@@ -17651,7 +17651,7 @@ var $o = {
 };
 /*! For license information please see dagre.esm.js.LEGAL.txt */
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/TopologyFlow.tsx
+//#region extensions/axioren-orchestrator/src/client/components/TopologyFlow.tsx
 const NODE_WIDTH = 232;
 const NODE_HEIGHT = 96;
 const FIT_VIEW_OPTIONS = {
@@ -18208,7 +18208,7 @@ function TopologyFlow({ goal, project, catalog, executors, exchanges, selectedNo
 	})) : null);
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/SwarmAndWorktrees.tsx
+//#region extensions/axioren-orchestrator/src/client/components/SwarmAndWorktrees.tsx
 function SwarmBoardPane({ goalId, exchanges, filterTaskId = null, onPosted }) {
 	const [bodyText, setBodyText] = (0, react.useState)("");
 	const [topic, setTopic] = (0, react.useState)("contract");
@@ -18838,7 +18838,7 @@ function PermissionsPopoverBody({ data, commands, onCommand, busy }) {
 	}, item.status ?? "pending"))) : /* @__PURE__ */ react.default.createElement("div", { className: "ax-caption" }, fmtBytes(0) ? "No pending approval items." : "No pending approval items."));
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/RightSidebarTab.tsx
+//#region extensions/axioren-orchestrator/src/client/components/RightSidebarTab.tsx
 function RightSidebarGraphTab({ sessionId, useSessions }) {
 	(0, react.useEffect)(() => {
 		ensureAxioStyles();
@@ -19004,7 +19004,7 @@ function RightSidebarGraphTab({ sessionId, useSessions }) {
 	}));
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/PaneErrorBoundary.tsx
+//#region extensions/axioren-orchestrator/src/client/components/PaneErrorBoundary.tsx
 const ComponentBase = react.default.Component ?? class {};
 /**
 * Recoverable error boundary modeled after Orca's RecoverableRenderErrorBoundary.
@@ -19051,7 +19051,7 @@ var PaneErrorBoundary = class extends ComponentBase {
 	}
 };
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/UnifiedSidebar.tsx
+//#region extensions/axioren-orchestrator/src/client/components/UnifiedSidebar.tsx
 function fmtRelTime(iso) {
 	if (!iso) return "now";
 	const ts = Date.parse(iso);
@@ -19311,7 +19311,7 @@ const UnifiedSidebar = (0, react.memo)(function UnifiedSidebar({ connectionOk, w
 	}))));
 });
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/ModelPopovers.tsx
+//#region extensions/axioren-orchestrator/src/client/components/ModelPopovers.tsx
 function DynamicLeaderPopover({ value, catalog, onChange }) {
 	const [open, setOpen] = (0, react.useState)(false);
 	const [query, setQuery] = (0, react.useState)("");
@@ -19498,7 +19498,7 @@ function DynamicPoolPopover({ pool, leaderModel, catalog, onChangePool }) {
 	})) : null)));
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/CoordinatorPane.tsx
+//#region extensions/axioren-orchestrator/src/client/components/CoordinatorPane.tsx
 function fmtClock(iso) {
 	if (!iso) return "";
 	const d = new Date(iso);
@@ -19746,7 +19746,7 @@ const CoordinatorPane = (0, react.memo)(function CoordinatorPane({ currentGoal, 
 	}, "↑")))))));
 });
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/WorkerSplitPane.tsx
+//#region extensions/axioren-orchestrator/src/client/components/WorkerSplitPane.tsx
 const WorkerSplitPane = (0, react.memo)(function WorkerSplitPane({ task, goal, exchanges, replaySeq, commands, stoppable, onCommand, busy, onRefresh, headerActions, showFooterReply = true }) {
 	const [reply, setReply] = (0, react.useState)("");
 	const [sending, setSending] = (0, react.useState)(false);
@@ -19935,7 +19935,7 @@ const WorkerSplitPane = (0, react.memo)(function WorkerSplitPane({ task, goal, e
 	}, "↑")))) : null);
 });
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/TelemetryFooter.tsx
+//#region extensions/axioren-orchestrator/src/client/components/TelemetryFooter.tsx
 const TelemetryFooter = (0, react.memo)(function TelemetryFooter({ hasError, activeCount, catalog, totalTokensUsed, replaySeq, headSeq, onRefresh }) {
 	const readyByoa = (catalog.byoaAgents ?? []).filter((a) => a.available).length;
 	return /* @__PURE__ */ react.default.createElement("footer", {
@@ -19973,7 +19973,7 @@ const TelemetryFooter = (0, react.memo)(function TelemetryFooter({ hasError, act
 	}, "↻")));
 });
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/OrcaWorkspaceIde.tsx
+//#region extensions/axioren-orchestrator/src/client/components/OrcaWorkspaceIde.tsx
 function OrcaWorkspaceIde({ openProjectChat, openRightTab }) {
 	(0, react.useEffect)(() => {
 		ensureAxioStyles();
@@ -20473,7 +20473,7 @@ function OrcaWorkspaceIde({ openProjectChat, openRightTab }) {
 	}));
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/ProjectGraphStudio.tsx
+//#region extensions/axioren-orchestrator/src/client/components/ProjectGraphStudio.tsx
 function ProjectGraphStudio({ openProjectChat, openRightTab }) {
 	return /* @__PURE__ */ react.default.createElement(OrcaWorkspaceIde, {
 		openProjectChat,
@@ -20481,7 +20481,7 @@ function ProjectGraphStudio({ openProjectChat, openRightTab }) {
 	});
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/components/RadialQuickMenu.tsx
+//#region extensions/axioren-orchestrator/src/client/components/RadialQuickMenu.tsx
 const RADIUS_OUTER = 98;
 const RADIUS_INNER = 39;
 const CENTER = 110;
@@ -20678,7 +20678,7 @@ function RadialQuickMenu({ openRightTab, openGraphTab, toggleStudioPanel }) {
 	}, activeItem.label))), document.body);
 }
 //#endregion
-//#region extensions/jev-hub-bridge/src/client/index.tsx
+//#region extensions/axioren-orchestrator/src/client/index.tsx
 const __v4 = {
 	AxSidebarMark,
 	AxSidebarName,
@@ -20932,7 +20932,7 @@ function apply(ctx) {
 		return () => {
 			if (document.title === "AXIOREN" && prevTitle) document.title = prevTitle;
 		};
-	}, "jev-hub-bridge: document title");
+	}, "axioren-orchestrator: document title");
 	const layout = ctx.get("layout");
 	if (layout === void 0) throw new Error("AXIOREN requires the layout service");
 	const openRightTab = (tabId) => {
@@ -21000,7 +21000,7 @@ function apply(ctx) {
 				kind: "error",
 				text: res.error
 			};
-		})), "jev-hub-bridge: single-composer orchestrate interceptor");
+		})), "axioren-orchestrator: single-composer orchestrate interceptor");
 	});
 	ctx.slots.inject("sidebar.footer.action", () => ctx.slots.register({
 		name: "sidebar.footer.action",
@@ -21032,7 +21032,7 @@ function apply(ctx) {
 			if ((info === void 0 ? void 0 : info.getSnapshot().activePanelId) === AXIO_WORKSPACE_PANEL_ID || attempts >= 25) clearInterval(timer);
 		}, 200);
 		return () => clearInterval(timer);
-	}, "jev-hub-bridge: auto-open workspace");
+	}, "axioren-orchestrator: auto-open workspace");
 	ctx.slots.inject("conversation.input.left", () => ctx.slots.register({
 		name: "conversation.input.left",
 		id: "axio-orchestrate-controls",
@@ -21108,8 +21108,8 @@ function apply(ctx) {
 				description: () => "Live Leader-Worker DAG, Swarm Board & Worktree Diffs"
 			}]
 		});
-		if (typeof sEffect === "function") sEffect(reg, "jev-hub-bridge: sidebar-right graph tab");
-		else ctx.effect(reg, "jev-hub-bridge: sidebar-right graph tab");
+		if (typeof sEffect === "function") sEffect(reg, "axioren-orchestrator: sidebar-right graph tab");
+		else ctx.effect(reg, "axioren-orchestrator: sidebar-right graph tab");
 	});
 	ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({
 		name: "sidebar.right.pane.tab",

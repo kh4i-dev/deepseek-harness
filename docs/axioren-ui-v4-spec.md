@@ -88,9 +88,9 @@
 
 ## 5. Cấu trúc File Mục tiêu & 10 Tiêu chí Kiểm chứng Chống Lệch UI
 
-### A. Cấu trúc thư mục (`extensions/jev-hub-bridge/src/client/`)
+### A. Cấu trúc thư mục (`extensions/axioren-orchestrator/src/client/`)
 ```text
-extensions/jev-hub-bridge/src/client/
+extensions/axioren-orchestrator/src/client/
 ├── index.ts                          # Plugin apply(ctx): đăng ký slots & sidebarRightTabs
 ├── styles/
 │   ├── tokens.css                    # Ánh xạ biến --dsw-* / --dsh-*, font-weight <= 500

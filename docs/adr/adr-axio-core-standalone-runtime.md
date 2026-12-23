@@ -6,7 +6,7 @@
 
 ## 1. Bối cảnh
 
-`axio-core` là lõi agent-loop thuần (4 file `axio-core/src/`, ≤ 450 LOC, 0 import ra ngoài repo) được tách theo kiến trúc Strangler-Fig để từng bước thay thế đường dispatch cũ của bridge. Đến Pha 3a, `axio-core` đã là executor mặc định của `extensions/jev-hub-bridge` (R2) với 2 lớp rollback. Pha 3b hoàn tất bước "tự chủ": axio-core chạy được **độc lập hoàn toàn** — không cần `dsh` profile, không cần bridge, không cần GUI — phục vụ mọi UI/TUI mỏng qua một HTTP/SSE daemon cục bộ.
+`axio-core` là lõi agent-loop thuần (4 file `axio-core/src/`, ≤ 450 LOC, 0 import ra ngoài repo) được tách theo kiến trúc Strangler-Fig để từng bước thay thế đường dispatch cũ của bridge. Đến Pha 3a, `axio-core` đã là executor mặc định của `extensions/axioren-orchestrator` (R2) với 2 lớp rollback. Pha 3b hoàn tất bước "tự chủ": axio-core chạy được **độc lập hoàn toàn** — không cần `dsh` profile, không cần bridge, không cần GUI — phục vụ mọi UI/TUI mỏng qua một HTTP/SSE daemon cục bộ.
 
 ## 2. Hợp đồng launch hợp lệ (tuân thủ AGENTS.md:13)
 
@@ -41,6 +41,6 @@ Daemon bind **`127.0.0.1`** (chỉ loopback). **Auth fail-closed**: mọi reques
 
 - 4 file lõi `axio-core/src/` khóa ≤ 450 LOC (`boundary.test.js`), `runtime/` đúng 2 file `server.js` + `cli.js`.
 - `axio-core` 0 import ngược (1 chiều) — daemon chỉ là caller như bridge.
-- Bridge đọc model key NIM theo cùng thứ tự ưu tiên (`AXIO_CORE_API_KEY` → `NENE_KEY_NVIDIA`); nguồn duy nhất trong bridge là `extensions/jev-hub-bridge/src/model-key.js`.
+- Bridge đọc model key NIM theo cùng thứ tự ưu tiên (`AXIO_CORE_API_KEY` → `NENE_KEY_NVIDIA`); nguồn duy nhất trong bridge là `extensions/axioren-orchestrator/src/model-key.js`.
 - Chuyển đổi: UI/TUI mỏng talk trực tiếp `POST /runs` + SSE; bridge vẫn là đường chính sản phẩm.
 - **Rollback executor mặc định**: `AXIO_DEFAULT_EXECUTOR=dsh-agent-loop` (Pha 3a, 2 lớp — xem ADR Pha 3a trong HANDOFF mốc 48); rollback daemon: không khởi chạy — daemon là add-on, không nằm trong bất kỳ profile nào.

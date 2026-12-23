@@ -355,7 +355,7 @@ export function apply(ctx: CordisClientLike): void {
       return () => {
         if (document.title === 'AXIOREN' && prevTitle) document.title = prevTitle
       }
-    }, 'jev-hub-bridge: document title')
+    }, 'axioren-orchestrator: document title')
   }
   const layout = ctx.get('layout') as { selectPanel(key: string | null): void } | undefined
   if (layout === undefined) throw new Error('AXIOREN requires the layout service')
@@ -443,7 +443,7 @@ export function apply(ctx: CordisClientLike): void {
         const res = await dispatchGoalFromSession({ sessionId, text, openGraphTab })
         if (res.ok) return { kind: 'success' }
         return { kind: 'error', text: res.error }
-      })), 'jev-hub-bridge: single-composer orchestrate interceptor')
+      })), 'axioren-orchestrator: single-composer orchestrate interceptor')
     })
   }
 
@@ -482,7 +482,7 @@ export function apply(ctx: CordisClientLike): void {
       if (active === AXIO_WORKSPACE_PANEL_ID || attempts >= 25) clearInterval(timer)
     }, 200)
     return () => clearInterval(timer)
-  }, 'jev-hub-bridge: auto-open workspace')
+  }, 'axioren-orchestrator: auto-open workspace')
 
   // Unified Single Composer controls & ambient run progress
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register(
@@ -558,8 +558,8 @@ export function apply(ctx: CordisClientLike): void {
           description: () => 'Live Leader-Worker DAG, Swarm Board & Worktree Diffs',
         }],
       })
-      if (typeof sEffect === 'function') sEffect(reg, 'jev-hub-bridge: sidebar-right graph tab')
-      else ctx.effect(reg, 'jev-hub-bridge: sidebar-right graph tab')
+      if (typeof sEffect === 'function') sEffect(reg, 'axioren-orchestrator: sidebar-right graph tab')
+      else ctx.effect(reg, 'axioren-orchestrator: sidebar-right graph tab')
     })
   }
 

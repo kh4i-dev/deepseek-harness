@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write extensions/axioren-orchestrator/README.md
+/axioren-orchestrator-experimental-axioren-orchestration:
+  en: a63f5373d0da39bc
+  zh: 53f51357fdf8966b
+/axioren-orchestrator-experimental-axioren-orchestration/orchestrate-workspace:
+  en: 26bc5210ebb20f73
+  zh: 08818712832641ad
+/axioren-orchestrator-experimental-axioren-orchestration/admission-and-scheduling:
+  en: 501b7f3d858c67b8
+  zh: c6ab18be0330bcc7
+/axioren-orchestrator-experimental-axioren-orchestration/event-log-and-recovery:
+  en: 0f2cba10001efe15
+  zh: 3bb9d5457cbb3538
+/axioren-orchestrator-experimental-axioren-orchestration/workspace-review:
+  en: d9b9f8482c1b5753
+  zh: b9f0d551017b033b
+/axioren-orchestrator-experimental-axioren-orchestration/cli-execution-authority:
+  en: 3a35ef9e40073b03
+  zh: bf5ff515d49e52df
+/axioren-orchestrator-experimental-axioren-orchestration/configuration-and-transport:
+  en: 0efbd2583d1930d6
+  zh: 4d6e65bc90e08faf
+/axioren-orchestrator-experimental-axioren-orchestration/tests-and-evidence-scope:
+  en: f97d9f10764dbb94
+  zh: 192474b2b58ebc40
+/axioren-orchestrator-experimental-axioren-orchestration/dispatcher-run-identity:
+  en: 57ea71554372a533
+  zh: 72af40834237b3d9
+/axioren-orchestrator-experimental-axioren-orchestration/execution-loop-ownership-scope-limitation:
+  en: a832a79ec4356db4
+  zh: 76a3474922ba7c0c
+/axioren-orchestrator-experimental-axioren-orchestration/orchestration-hardening-v1-0-0-rc1-and-later:
+  en: a61ea5693165b9bd
+  zh: ab131a835e587377

@@ -57,7 +57,7 @@ export function resolveBridgeToken({ authHome, envToken } = {}) {
   const token = randomBytes(32).toString('base64url')
   fs.mkdirSync(authHome, { recursive: true })
   const tmp = `${file}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify({ token, createdAt: new Date().toISOString(), note: 'jev-hub-bridge command token (per profile/AXIO_HOME)' }, null, 2), 'utf8')
+  fs.writeFileSync(tmp, JSON.stringify({ token, createdAt: new Date().toISOString(), note: 'axioren-orchestrator command token (per profile/AXIO_HOME)' }, null, 2), 'utf8')
   fs.renameSync(tmp, file)
   return { token, source: 'created', path: file, fingerprint: fingerprint(token) }
 }

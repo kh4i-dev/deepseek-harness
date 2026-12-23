@@ -1,7 +1,7 @@
 {
-  "name": "jev-hub-bridge",
+  "name": "axioren-orchestrator",
   "version": "0.1.0-gate1",
-  "description": "AXIOREN GATE 1 vertical slice — out-of-tree cordis plugin: bridge AXIOREN goal -> Hub orchestrator (Task A) + DSH agent-loop (Task B) qua MOT task/routing contract, projection rieng, crash recovery co kiem soat",
+  "description": "AXIOREN orchestrator and Swarm: a DSH plugin that plans a goal, runs its tasks on native or CLI workers, verifies the results and serves the mission views",
   "type": "module",
   "main": "./src/index.js",
   "exports": {

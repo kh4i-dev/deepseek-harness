@@ -8,7 +8,7 @@
 
 ## Trạng thái nghiệm thu hiện hành
 
-JEV-R-008 (`C:/Users/My PC/.codex/outputs/axioren-r008-20261115-170013/REPORT.md`) là đối chiếu current implementation với audit P1. Bridge admission/DAG, canonical journal, complete workspace inventory và CLI authority được triển khai trong `extensions/jev-hub-bridge`; [README của bridge](extensions/jev-hub-bridge/README.md) sở hữu semantics, cấu hình và giới hạn. Các bảng baseline bên dưới mô tả phạm vi migration; không dùng dòng trạng thái cũ làm bằng chứng rằng dispatcher/NIM reviewer đã nối vào host, hoặc GUI/remote đã hoạt động. Modeled execution, real executor effects, MODEL-LIVE và DESKTOP-LIVE là các mức khác nhau.
+JEV-R-008 (`C:/Users/My PC/.codex/outputs/axioren-r008-20261115-170013/REPORT.md`) là đối chiếu current implementation với audit P1. Bridge admission/DAG, canonical journal, complete workspace inventory và CLI authority được triển khai trong `extensions/axioren-orchestrator`; [README của bridge](extensions/axioren-orchestrator/README.md) sở hữu semantics, cấu hình và giới hạn. Các bảng baseline bên dưới mô tả phạm vi migration; không dùng dòng trạng thái cũ làm bằng chứng rằng dispatcher/NIM reviewer đã nối vào host, hoặc GUI/remote đã hoạt động. Modeled execution, real executor effects, MODEL-LIVE và DESKTOP-LIVE là các mức khác nhau.
 
 
 ## 1. Từ vựng trạng thái và quy ước bằng chứng
@@ -39,9 +39,9 @@ JEV-R-008 (`C:/Users/My PC/.codex/outputs/axioren-r008-20261115-170013/REPORT.md
 | Nhóm | Số lượng | Status |
 | --- | --- | --- |
 | KEEP DSH (§2) | 10 | KEPT-AS-IS (runtime: đã đo ở mức slice GATE 0-2) |
-| ADAPT FROM HUB (§3) | 10 | 7 PLANNED + **3 PROTOTYPE** (A4/A5/A7 nối trong slice `jev-hub-bridge` — GATE 2, runtime PASS R1/R2/R3) |
+| ADAPT FROM HUB (§3) | 10 | 7 PLANNED + **3 PROTOTYPE** (A4/A5/A7 nối trong slice `axioren-orchestrator` — GATE 2, runtime PASS R1/R2/R3) |
 | Seams (§4) | 3 | S1 PROTOTYPE (dùng ở GATE 1-2) · S2/S3 PLANNED (S3 PLANNED-DEFERRED) |
-| VERIFIED / PROTOTYPE | 3 PROTOTYPE | A4/A5/A7 — VERIFIED ở mức slice GATE 2 (evidence `extensions/jev-hub-bridge/evidence/`); gate full-capability theo ROADMAP chưa chạy ⇒ chưa VERIFIED |
+| VERIFIED / PROTOTYPE | 3 PROTOTYPE | A4/A5/A7 — VERIFIED ở mức slice GATE 2 (evidence `extensions/axioren-orchestrator/evidence/`); gate full-capability theo ROADMAP chưa chạy ⇒ chưa VERIFIED |
 
 ---
 
@@ -87,7 +87,7 @@ JEV-R-008 (`C:/Users/My PC/.codex/outputs/axioren-r008-20261115-170013/REPORT.md
 
 ## 4. Seams — hợp đồng điểm nối
 
-### 4.1 S1 — bridge plugin out-of-tree "jev-hub-bridge" (REST + event projection)
+### 4.1 S1 — bridge plugin out-of-tree "axioren-orchestrator" (REST + event projection)
 
 - **Cơ chế**: host plugin cordis khai qua patch layer (`apps/cli/reference/README.md:13-15` ✓ đã soát; `--patch` overlay — `reference/README.md:13` ✓ đã soát "each `--patch <path>` overlay in argv order. Later layers win per row"); plugin gọi REST của Hub service ngoài: `POST /v1/orchestrator/run` (`HUB:hub/src/server.js:693`) hoặc `POST /v1/tasks` (`:1659`), theo dõi qua `GET /v1/events` (`:967`) hoặc `/v1/stream` (`:2044`) — matrix/research; phát event vào session log DSH với marker `ignorable`; UI panel nhỏ đọc projection (slot mẫu `ui-cordis` — research §4.a).
 - **Ưu**: không sửa 1 dòng DSH core; owner tách rành theo 5 cấm; rollback = gỡ row patch.
@@ -138,7 +138,7 @@ JEV-R-008 (`C:/Users/My PC/.codex/outputs/axioren-r008-20261115-170013/REPORT.md
 
 ## 7. Trạng thái tổng hợp và câu hỏi mở thuộc phạm vi này
 
-- Tại commit GATE 2: **3 capability ở PROTOTYPE** (A4/A5/A7 — nối trong slice `jev-hub-bridge`, runtime PASS R1/R2/R3, evidence `extensions/jev-hub-bridge/evidence/`), 10 KEPT-AS-IS (nền DSH), 7 PLANNED (ADAPT FROM HUB), S1 PROTOTYPE (dùng ở GATE 1-2), S2/S3 PLANNED.
+- Tại commit GATE 2: **3 capability ở PROTOTYPE** (A4/A5/A7 — nối trong slice `axioren-orchestrator`, runtime PASS R1/R2/R3, evidence `extensions/axioren-orchestrator/evidence/`), 10 KEPT-AS-IS (nền DSH), 7 PLANNED (ADAPT FROM HUB), S1 PROTOTYPE (dùng ở GATE 1-2), S2/S3 PLANNED.
 - Nâng status chỉ làm qua gate nghiệm thu có bằng chứng (`ROADMAP.md`) và cập nhật tại đây — bảng này là sổ trạng thái duy nhất. "PROTOTYPE (GATE 2)" = bản dựng chạy được + đã qua vòng nghiệm thu runtime của lát GATE 2 trong plugin slice; gate full-capability theo ROADMAP chưa chạy ⇒ chưa VERIFIED.
 - Câu hỏi mở OQ-2 (event namespace) ĐÃ CHỐT ở GATE 1: prefix `axio.*` (projection riêng của plugin, KHÔNG ghi session log DSH — README plugin §1).
 

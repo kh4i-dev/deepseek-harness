@@ -24,7 +24,7 @@ The launcher wires an NVIDIA NIM model provider (`nvidia-nim`) for Direct chat, 
 git clone -b feat/axioren-web-ui https://github.com/kh4i-dev/deepseek-harness.git axioren
 cd axioren
 pnpm install
-npm ci --prefix extensions/jev-hub-bridge --ignore-scripts
+npm ci --prefix extensions/axioren-orchestrator --ignore-scripts
 cp .env.example .env
 # edit .env and set NENE_KEY_NVIDIA to your NVIDIA NIM API key
 pnpm run build
@@ -35,7 +35,7 @@ The launcher prints a local URL with a per-launch token (for example `http://127
 
 The first boot materializes the `jev` profile inside the DSH home and stores state under `%USERPROFILE%\.dsh` (`AXIO_DSH_HOME`), `%USERPROFILE%\.axioren-bridge` (`AXIO_HOME`), and `%USERPROFILE%\Documents\deepseek-harness` (`AXIO_WORK_ROOT`, the default workspace root).
 
-`pnpm run build` builds the web frontend (`apps/web/dist`) and host libraries (`apps/cli/lib` and packages). If you edit client source under `extensions/jev-hub-bridge/src/client/`, rebuild the tracked bundle with `npm run build:client --prefix extensions/jev-hub-bridge`. See [docs/development.md](docs/development.md) for the full contributor setup and [SAFETY.md](SAFETY.md) before running tasks on real projects.
+`pnpm run build` builds the web frontend (`apps/web/dist`) and host libraries (`apps/cli/lib` and packages). If you edit client source under `extensions/axioren-orchestrator/src/client/`, rebuild the tracked bundle with `npm run build:client --prefix extensions/axioren-orchestrator`. See [docs/development.md](docs/development.md) for the full contributor setup and [SAFETY.md](SAFETY.md) before running tasks on real projects.
 
 ## Use
 
@@ -84,7 +84,7 @@ Compaction is configured per `nvidia-nim` model route (`headroomTokens: 16384`, 
 Run the bridge suite (planner, DSH worker patch isolation, dispatcher, verify and review, worktree merge, command plane, recovery, projection):
 
 ```sh
-cd extensions/jev-hub-bridge
+cd extensions/axioren-orchestrator
 npm test
 npx vitest run --config vitest.config.mts --root .
 ```

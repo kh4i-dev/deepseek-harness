@@ -1,4 +1,4 @@
-// contract.js — AXIOREN task/routing contract: MOT NGUON cho jev-hub-bridge.
+// contract.js — AXIOREN task/routing contract: MOT NGUON cho axioren-orchestrator.
 //
 // Nguồn hợp đồng (bộ docs canonical AXIOREN, commit 2e11bb42):
 //   - ADAPTIVE_ROUTING.md  §2 (8 tiêu chí) + §3 (quy tắc ràng buộc) + §4 (phân loại lỗi)
