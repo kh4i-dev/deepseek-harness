@@ -56,7 +56,7 @@ OpenCode 可以访问你登录过的所有提供方，包括按量付费的提�
 
 在 Web UI 中，Swarm 默认把任务交给 OpenCode，除非你选择其他目标 CLI；OpenCode 不可用时使用原生 worker。目标先由 Leader 模型规划；Leader 缺失或失败时，由目标 CLI 在项目之外的空目录中规划。worker 在 worker pool 上运行，未选择 pool 时在目标 CLI 上运行。未指定 `preferredAgent` 的 API 调用仍按上文路由。
 
-设置 `AXIO_JEV_ROUTER=1` 后，规划器会请 Jev（OpenCode Go 的 System One 端点，默认 `jev-1.14`）为每个 part 从计划模型池中选择一个模型；简单 part 可交给免费模型，复杂 part 交给更强的 Go 模型。密钥依次读取 `AXIO_JEV_API_KEY`、`OPENCODE_API_KEY`、`OPENCODE_GO_KEY`。Jev 是决策模型：只返回选择，不写代码也不做审查；`opencode models` 和聊天选择器不列出 Jev。任何 429、超时、HTTP 错误或无效回答都保留规划器的确定性分配，显式 `parts[]` 的 goal 不会被重路由。
+设置 `AXIO_JEV_ROUTER=1` 后，规划器会请 Jev 为每个 part 从计划模型池中选择一个模型；简单 part 可交给免费模型，复杂 part 交给更强的 Go 模型。默认使用 System One 端点上 OpenCode 的免费 `jev-1.13-free`；如需 Go 计费版本（`billing_source: go`，需为工作区启用模型访问），设置 `AXIO_JEV_URL=https://opencode.ai/inference/go/systemone/v1/systemone`，并将 `AXIO_JEV_MODEL` 设为 Go 模型（如 `jev-1.16`）。密钥依次读取 `AXIO_JEV_API_KEY`、`OPENCODE_API_KEY`、`OPENCODE_GO_KEY`。Jev 是决策模型：只返回选择，不写代码也不做审查；`opencode models` 和聊天选择器不列出 Jev。任何 429、超时、HTTP 错误或无效回答都保留规划器的确定性分配，显式 `parts[]` 的 goal 不会被重路由。
 
 ## 配置与传输
 
@@ -70,8 +70,8 @@ OpenCode 可以访问你登录过的所有提供方，包括按量付费的提�
 | `AXIO_REVIEWER_MODE` | `deterministic`（默认）或 `deterministic+llm`（二层 fail-closed LLM 审查） |
 | `AXIO_REVIEWER_MODEL` | 二层 LLM 审查器模型；默认 `z-ai/glm-5.3-flash`；必须与任务模型不同 |
 | `AXIO_JEV_ROUTER` | `1` 时由 Jev 为每个规划 part 从池中选择模型；默认关闭；失败时保留规划器分配 |
-| `AXIO_JEV_URL` | Jev 路由的 System One 端点；默认 `https://opencode.ai/inference/go/systemone/v1/systemone` |
-| `AXIO_JEV_MODEL` | Jev 路由使用的模型；默认 `jev-1.14` |
+| `AXIO_JEV_URL` | Jev 路由的 System One 端点；默认 `https://opencode.ai/inference/systemone/v1/systemone`；Go 计费用 `https://opencode.ai/inference/go/systemone/v1/systemone` |
+| `AXIO_JEV_MODEL` | Jev 路由使用的模型；默认 `jev-1.13-free`（免费）；Go 模型（如 `jev-1.16`）需要 Go 端点并开启工作区模型访问 |
 | `AXIO_JEV_API_KEY` | Jev 路由密钥；回退依次为 `OPENCODE_API_KEY`、`OPENCODE_GO_KEY` |
 | `AXIO_JEV_TIMEOUT_MS` | Jev 路由单次请求超时；默认 8000 |
 | `AXIO_VERIFY_VITEST` | `1` 时在验证阶段运行 worker 声明的 Vitest 文件；part 的 `spec.verify.vitest` 可覆盖；默认关闭，因为这些代码以你的权限运行 |

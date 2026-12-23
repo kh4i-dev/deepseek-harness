@@ -4,8 +4,8 @@
 
 import { parseByoaRef } from './executors/cli-model.js'
 
-export const DEFAULT_JEV_URL = 'https://opencode.ai/inference/go/systemone/v1/systemone'
-export const DEFAULT_JEV_MODEL = 'jev-1.14'
+export const DEFAULT_JEV_URL = 'https://opencode.ai/inference/systemone/v1/systemone'
+export const DEFAULT_JEV_MODEL = 'jev-1.13-free'
 const DEFAULT_JEV_TIMEOUT_MS = 8_000
 const MAX_QUESTIONS = 20
 const MAX_STATE_CHARS = 12_000

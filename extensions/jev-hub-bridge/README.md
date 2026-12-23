@@ -56,7 +56,7 @@ A run counts as refused when OpenCode reports a quota error (`provider.go-limit`
 
 In the web UI, Swarm sends tasks to OpenCode unless you pick another target CLI, and to the native worker when OpenCode is not available. The Leader model plans the goal first; if it is missing or fails, the target CLI plans it in an empty directory outside the project. Workers run on the worker pool, or on the target CLI when no pool was chosen. API callers that name no `preferredAgent` keep the routing above.
 
-With `AXIO_JEV_ROUTER=1`, the planner asks Jev (OpenCode Go's System One endpoint, `jev-1.14` by default) to choose one model from the planned pool for each part; simple parts can go to free models and complex ones to stronger Go models. The key comes from `AXIO_JEV_API_KEY`, then `OPENCODE_API_KEY`, then `OPENCODE_GO_KEY`. Jev is a decision model: it returns only the choice and never writes code or reviews; `opencode models` and the chat picker omit Jev. Any 429, timeout, HTTP error or unusable answer keeps the planner's deterministic assignment, and explicit `parts[]` goals are never rerouted.
+With `AXIO_JEV_ROUTER=1`, the planner asks Jev to choose one model from the planned pool for each part; simple parts can go to free models and complex ones to stronger Go models. The default is OpenCode's free `jev-1.13-free` on the System One endpoint; for the Go-billed build (`billing_source: go`, model access must be enabled for the workspace) set `AXIO_JEV_URL=https://opencode.ai/inference/go/systemone/v1/systemone` and `AXIO_JEV_MODEL` to a Go model such as `jev-1.16`. The key comes from `AXIO_JEV_API_KEY`, then `OPENCODE_API_KEY`, then `OPENCODE_GO_KEY`. Jev is a decision model: it returns only the choice and never writes code or reviews; `opencode models` and the chat picker omit Jev. Any 429, timeout, HTTP error or unusable answer keeps the planner's deterministic assignment, and explicit `parts[]` goals are never rerouted.
 
 ## Configuration and transport
 
@@ -70,8 +70,8 @@ With `AXIO_JEV_ROUTER=1`, the planner asks Jev (OpenCode Go's System One endpoin
 | `AXIO_REVIEWER_MODE` | `deterministic` (default) or `deterministic+llm` for layer-2 fail-closed review |
 | `AXIO_REVIEWER_MODEL` | Model for the layer-2 LLM reviewer; default `z-ai/glm-5.3-flash`; must differ from the task model |
 | `AXIO_JEV_ROUTER` | `1` lets Jev choose each planned part's model from the pool; off by default; failures keep the planner assignment |
-| `AXIO_JEV_URL` | System One endpoint for Jev routing; default `https://opencode.ai/inference/go/systemone/v1/systemone` |
-| `AXIO_JEV_MODEL` | Jev model for routing; default `jev-1.14` |
+| `AXIO_JEV_URL` | System One endpoint for Jev routing; default `https://opencode.ai/inference/systemone/v1/systemone`; Go-billed: `https://opencode.ai/inference/go/systemone/v1/systemone` |
+| `AXIO_JEV_MODEL` | Jev model for routing; default `jev-1.13-free` (free); a Go model such as `jev-1.16` needs the Go endpoint and workspace model access |
 | `AXIO_JEV_API_KEY` | Key for Jev routing; falls back to `OPENCODE_API_KEY`, then `OPENCODE_GO_KEY` |
 | `AXIO_JEV_TIMEOUT_MS` | Per-request timeout for Jev routing; default 8000 |
 | `AXIO_VERIFY_VITEST` | `1` runs the Vitest files a worker declares during verification; a part's `spec.verify.vitest` overrides it; off by default because the code runs with your rights |

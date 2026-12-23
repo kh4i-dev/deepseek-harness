@@ -19,6 +19,8 @@ function response(body, status = 200) {
 }
 
 test('Jev router is off without explicit enable and key', () => {
+  assert.equal(DEFAULT_JEV_URL, 'https://opencode.ai/inference/systemone/v1/systemone')
+  assert.equal(DEFAULT_JEV_MODEL, 'jev-1.13-free')
   assert.equal(jevRouterConfig({}).enabled, false)
   assert.equal(jevRouterConfig({ AXIO_JEV_ROUTER: '1' }).enabled, false)
   assert.equal(jevRouterConfig({ AXIO_JEV_ROUTER: '1', OPENCODE_GO_KEY: 'k' }).enabled, true)
@@ -30,7 +32,7 @@ test('Jev router is off without explicit enable and key', () => {
   assert.equal(jevRouterConfig({ AXIO_JEV_ROUTER: '1', AXIO_JEV_API_KEY: 'k', AXIO_JEV_URL: 'file:///x' }).enabled, false)
 })
 
-test('Jev chooses a model per part from the pool over the Go System One endpoint', async () => {
+test('Jev chooses a model per part from the pool over the System One endpoint', async () => {
   const calls = []
   const fetchImpl = async (url, init) => {
     calls.push({ url, init, body: JSON.parse(init.body) })
@@ -55,7 +57,7 @@ test('Jev chooses a model per part from the pool over the Go System One endpoint
   assert.equal(routed.parts[0].spec.model, 'opencode-go/deepseek-v4.1-flash')
   assert.equal(routed.parts[0].preferredAgent, 'opencode')
   assert.equal(routed.parts[1].spec.model, 'opencode-go/glm-5.3-flash')
-  assert.match(logs.at(-1), /jev-1\.14 chose models for 2\/2/)
+  assert.match(logs.at(-1), /jev-1\.13-free chose models for 2\/2/)
 })
 
 test('Jev picks a native dispatcher model when the part has no CLI agent', async () => {
