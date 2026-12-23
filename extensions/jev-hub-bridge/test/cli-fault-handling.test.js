@@ -422,6 +422,42 @@ for (const [enabled, attempts, types] of [['1', 2, ['file-exists', 'types']], [u
   })
 }
 
+test('a worker whose type errors are requested by the task are repaired without environment flags', async (t) => {
+  const name = 'types-task-on'
+  const host = makeHost(t, name, { repo: makeTypesRepo(`${name}-a`) })
+  const flagged = { ...vitestPart, spec: { ...vitestPart.spec, verify: { types: true } } }
+  const res = await host.post('/goal', { goalId: 'g1', text: 'g1', cwd: host.repo, parts: [flagged] })
+  const task = host.store.getTask(res.body.tasks[0].taskId)
+  assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true)
+  assert.equal(task.status, 'done', task.statusReason)
+  assert.equal(task.attempts, 2)
+  assert.deepEqual(task.verify.results.map((r) => r.type), ['file-exists', 'types'])
+})
+
+test('a worker whose Vitest file is requested by the task is repaired without environment flags', async (t) => {
+  const name = 'vitest-task-on'
+  const host = makeHost(t, name, { repo: makeVitestRepo(`${name}-a`) })
+  const flagged = { ...vitestPart, spec: { ...vitestPart.spec, verify: { vitest: true } } }
+  const res = await host.post('/goal', { goalId: 'g1', text: 'g1', cwd: host.repo, parts: [flagged] })
+  const task = host.store.getTask(res.body.tasks[0].taskId)
+  assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true)
+  assert.equal(task.status, 'done', task.statusReason)
+  assert.equal(task.attempts, 2)
+  assert.deepEqual(task.verify.results.map((r) => r.type), ['file-exists', 'vitest'])
+})
+
+test('a task can opt out of an environment-enabled check', async (t) => {
+  const name = 'types-task-off'
+  const host = makeHost(t, name, { repo: makeTypesRepo(`${name}-a`), env: { AXIO_VERIFY_TYPES: '1' } })
+  const flagged = { ...vitestPart, spec: { ...vitestPart.spec, verify: { types: false } } }
+  const res = await host.post('/goal', { goalId: 'g1', text: 'g1', cwd: host.repo, parts: [flagged] })
+  const task = host.store.getTask(res.body.tasks[0].taskId)
+  assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true)
+  assert.equal(task.status, 'done', task.statusReason)
+  assert.equal(task.attempts, 1)
+  assert.deepEqual(task.verify.results.map((r) => r.type), ['file-exists'])
+})
+
 const dispatcherPart = (name) => ({ ...part(name, 'write the file'), preferredAgent: 'axio-dispatcher' })
 const writeTurn = (name) => ({
   httpStatus: 200, id: 'call', usage: { total_tokens: 5 }, elapsedMs: 1,

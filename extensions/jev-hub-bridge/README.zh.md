@@ -36,7 +36,7 @@
 
 缺少基线的旧任务不能以执行后的文件系统替换原始基线。运行期间，共享工作区不得有外部写入者。清单只观察文件，不是 OS 沙箱。工作区之外及后代进程的未观察副作用保持 UNKNOWN。
 
-默认 reviewer 是 `deterministic-diff-v1`。设置 `AXIO_REVIEWER_MODE=deterministic+llm` 时会在确定性检查之上叠加 fail-closed LLM 二层审查，但不会覆盖范围外变更或缺少清单阻塞。已声明文件内容错误可触发有上限的修复；缺失清单或范围外变更不能。模型声明不是验证证据。手动验证不能批准仍存活的工作进程，也不能对同一任务并发执行两次。 已声明且使用 `node:test` 的 `*.test.js`、`.mjs` 或 `.cjs` 文件也会在 Node 权限模型和最小环境下运行：只能读取 worktree，只能写入临时目录，不能启动进程，但网络访问不受限制。测试失败会携带测试输出进入修复；缺少依赖包或权限被拒绝记录为未知（`conclusive: false`），不会使任务失败。任务在 `spec.env` 中声明的变量会传入其测试；bridge 自身的设置和父进程中的其他环境变量不会传入。准入会拒绝由 bridge 或 worker CLI 掌管、可执行文件查找或进程启动相关的变量名，且模型生成的计划不能设置 `spec.env`。设置 `AXIO_VERIFY_VITEST=1` 后，已声明且导入 `vitest` 的 `*.test.*` 或 `*.spec.*` 文件也会运行：使用项目根目录 `node_modules` 中安装的 Vitest，在不含 Git 忽略文件的 worktree 临时副本上执行；失败同样进入修复。Vitest 需要原生插件和子进程，因此该模式只限制普通文件访问，不能隔离恶意代码：仅在允许模型编写的代码以你的权限运行时才开启。其他测试框架不会运行。设置 `AXIO_VERIFY_TYPES=1` 后，会在同样的临时副本上，用项目自己的 `typescript` 和根目录 `tsconfig.json` 对任务声明的 TypeScript 文件做类型检查。已声明文件中的错误进入修复；仅其他文件有错误、缺少编译器或检查未完成都记录为未知。该检查不运行 worker 的代码。
+默认 reviewer 是 `deterministic-diff-v1`。设置 `AXIO_REVIEWER_MODE=deterministic+llm` 时会在确定性检查之上叠加 fail-closed LLM 二层审查，但不会覆盖范围外变更或缺少清单阻塞；`AXIO_REVIEWER_MODEL` 选择该审查器模型（默认 `z-ai/glm-5.3-flash`），它必须与任务模型不同。已声明文件内容错误可触发有上限的修复；缺失清单或范围外变更不能。模型声明不是验证证据。手动验证不能批准仍存活的工作进程，也不能对同一任务并发执行两次。 已声明且使用 `node:test` 的 `*.test.js`、`.mjs` 或 `.cjs` 文件也会在 Node 权限模型和最小环境下运行：只能读取 worktree，只能写入临时目录，不能启动进程，但网络访问不受限制。测试失败会携带测试输出进入修复；缺少依赖包或权限被拒绝记录为未知（`conclusive: false`），不会使任务失败。任务在 `spec.env` 中声明的变量会传入其测试；bridge 自身的设置和父进程中的其他环境变量不会传入。准入会拒绝由 bridge 或 worker CLI 掌管、可执行文件查找或进程启动相关的变量名，且模型生成的计划不能设置 `spec.env`。设置 `AXIO_VERIFY_VITEST=1` 或 part 设置 `spec.verify.vitest: true` 后，已声明且导入 `vitest` 的 `*.test.*` 或 `*.spec.*` 文件也会运行：使用项目根目录 `node_modules` 中安装的 Vitest，在不含 Git 忽略文件的 worktree 临时副本上执行；失败同样进入修复；`spec.verify.vitest: false` 让该 part 退出检查。Vitest 需要原生插件和子进程，因此该模式只限制普通文件访问，不能隔离恶意代码：仅在允许模型编写的代码以你的权限运行时才开启。其他测试框架不会运行。设置 `AXIO_VERIFY_TYPES=1` 或 part 设置 `spec.verify.types: true` 后，会在同样的临时副本上，用项目自己的 `typescript` 和根目录 `tsconfig.json` 对任务声明的 TypeScript 文件做类型检查；`spec.verify.types: false` 让该 part 退出检查。已声明文件中的错误进入修复；仅其他文件有错误、缺少编译器或检查未完成都记录为未知。该检查不运行 worker 的代码。
 
 ## CLI 执行权限
 
@@ -54,7 +54,7 @@ OpenCode 可以访问你登录过的所有提供方，包括按量付费的提�
 
 当 OpenCode 报告配额错误（`provider.go-limit`、`provider.go-active`、`provider.free-limit` 等），或模型需要等待超过 5 分钟时，该次运行视为被拒绝。此后 bridge 会优先使用其他模型，直到提供方给出的时间；没有给出时间则为 30 分钟（速率限制为 1 分钟），最长不超过 6 小时。套餐用尽时覆盖该提供方的所有模型，`provider.go-active` 覆盖所有 `-free` 模型，其他拒绝只覆盖单个模型。冷却状态由所有任务共享，重启后仍然有效（`axio.model.cooldown`）。如果所有允许的模型都在冷却，任务仍会尝试一次自己的模型。Web UI 会在 Swarm 设置和任务的 worker 列表下方显示配额用尽的模型及下次尝试的时间。
 
-在 Web UI 中，Swarm 默认把任务交给 OpenCode，除非你选择其他目标 CLI；OpenCode 不可用时使用原生 worker。目标先由 NIM 规划；NIM 缺失或失败时，由目标 CLI 在项目之外的空目录中规划。未指定 `preferredAgent` 的 API 调用仍按上文路由。
+在 Web UI 中，Swarm 默认把任务交给 OpenCode，除非你选择其他目标 CLI；OpenCode 不可用时使用原生 worker。目标先由 Leader 模型规划；Leader 缺失或失败时，由目标 CLI 在项目之外的空目录中规划。worker 在 worker pool 上运行，未选择 pool 时在目标 CLI 上运行。未指定 `preferredAgent` 的 API 调用仍按上文路由。
 
 ## 配置与传输
 
@@ -66,8 +66,9 @@ OpenCode 可以访问你登录过的所有提供方，包括按量付费的提�
 | `AXIO_SIDECAR` | 设为 `1` 时启用 Rust sidecar IPC 运行时（`native/sidecar`） |
 | `AXIO_WORKSPACE_MODE` | `shared`（默认）或 `worktree`（每任务 Git worktree 并发隔离） |
 | `AXIO_REVIEWER_MODE` | `deterministic`（默认）或 `deterministic+llm`（二层 fail-closed LLM 审查） |
-| `AXIO_VERIFY_VITEST` | `1` 时在验证阶段运行 worker 声明的 Vitest 文件；默认关闭，因为这些代码以你的权限运行 |
-| `AXIO_VERIFY_TYPES` | `1` 时在验证阶段对 worker 声明的 TypeScript 文件做类型检查；默认关闭，因为每个任务会多运行一次完整的 `tsc` |
+| `AXIO_REVIEWER_MODEL` | 二层 LLM 审查器模型；默认 `z-ai/glm-5.3-flash`；必须与任务模型不同 |
+| `AXIO_VERIFY_VITEST` | `1` 时在验证阶段运行 worker 声明的 Vitest 文件；part 的 `spec.verify.vitest` 可覆盖；默认关闭，因为这些代码以你的权限运行 |
+| `AXIO_VERIFY_TYPES` | `1` 时在验证阶段对 worker 声明的 TypeScript 文件做类型检查；part 的 `spec.verify.types` 可覆盖；默认关闭，因为每个任务会多运行一次完整的 `tsc` |
 | `AXIO_DISPATCHER_MODEL` | `axio-dispatcher` 默认 NIM 模型（可通过 `spec.dispatcher.model` 按任务覆盖） |
 | `AXIO_CORE_API_KEY` | `axio-dispatcher`、`axio-core` executor 与 LLM reviewer 的 NIM 模型 key；未设置时回退到 `NENE_KEY_NVIDIA` |
 | `AXIO_WORK_ROOT`, `AXIO_DSH_WORK` | 运行目录和工作区 |

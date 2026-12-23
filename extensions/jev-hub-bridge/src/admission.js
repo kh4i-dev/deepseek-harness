@@ -32,6 +32,12 @@ export function validateGoal(input) {
     if (spec.fallbackModels !== undefined && (!Array.isArray(spec.fallbackModels) || spec.fallbackModels.length > 10 || spec.fallbackModels.some((m) => !isValidCliModel(m) || m.startsWith('byoa:')))) fail(`invalid spec.fallbackModels: ${p.name}`)
     if (spec.pool !== undefined && (!Array.isArray(spec.pool) || spec.pool.some(n => typeof n !== 'string' || !n))) fail('pool must contain model identifiers')
     if (spec.verifyPlan !== undefined && !object(spec.verifyPlan)) fail('verifyPlan must be an object')
+    if (spec.verify !== undefined) {
+      if (!object(spec.verify)) fail(`invalid spec.verify: ${p.name}`)
+      for (const [key, value] of Object.entries(spec.verify)) {
+        if ((key !== 'types' && key !== 'vitest') || typeof value !== 'boolean') fail(`invalid spec.verify.${key}: ${p.name}`)
+      }
+    }
     if (spec.env !== undefined && (!object(spec.env) || Object.entries(spec.env).some(([key, value]) => !isAllowedTaskEnvKey(key) || typeof value !== 'string'))) fail(`invalid spec.env: ${p.name}`)
     if (spec.writes !== undefined && (!Array.isArray(spec.writes) || spec.writes.some(w => !object(w) || typeof w.path !== 'string' || !w.path || typeof w.content !== 'string'))) fail(`invalid writes: ${p.name}`)
     if (spec.prompt !== undefined && typeof spec.prompt !== 'string') fail('prompt must be a string')

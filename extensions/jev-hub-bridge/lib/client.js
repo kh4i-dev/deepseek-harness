@@ -2734,6 +2734,19 @@ function assignPart(part, { agent, model }) {
 		}
 	};
 }
+/**
+* Worker models for one auto-planned goal: the operator's pool, else the target CLI, else the leader model.
+* The leader model still plans the goal; it is not the worker model unless nothing else was chosen.
+* @param {readonly string[]} workerPool Operator-selected worker models.
+* @param {string | null} leaderModel Leader/planner model id.
+* @param {string | null} targetApp Target CLI id, or 'native'/null for the native worker.
+* @returns {string[]}
+*/
+function workerPoolForDispatch(workerPool, leaderModel, targetApp) {
+	if (workerPool.length > 0) return [...workerPool];
+	if (targetApp && targetApp !== "native") return [`byoa:${targetApp}`];
+	return leaderModel ? [leaderModel] : [];
+}
 /** Resolve every part for `POST /goal`: apply the session-wide target CLI and drop the explicit-native marker. */
 function partsForDispatch(parts, targetApp) {
 	return parts.map((part) => {
@@ -2976,7 +2989,9 @@ async function dispatchGoalFromSession({ sessionId, text, cwdOverride, openGraph
 	try {
 		const catalog = readModelsCatalogSnapshot();
 		const effectiveLeader = s.leaderModel ?? catalog.defaultModel ?? catalog.models[0]?.id ?? null;
-		const pool = s.workerPool.length > 0 ? s.workerPool : effectiveLeader ? [effectiveLeader] : [];
+		const targetApp = s.targetApp && s.targetApp !== "native" ? s.targetApp : null;
+		const plannerFallback = targetApp ? `byoa:${targetApp}` : null;
+		const pool = workerPoolForDispatch(s.workerPool, effectiveLeader, targetApp);
 		const cwd = cwdOverride ?? s.cwdBySession[sessionId] ?? catalog.project?.path ?? null;
 		const normPath = (p) => (p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 		let cwdIsGit = cwd && normPath(cwd) === normPath(catalog.project?.path) ? typeof catalog.project?.isGit === "boolean" ? catalog.project.isGit : null : null;
@@ -2998,7 +3013,6 @@ async function dispatchGoalFromSession({ sessionId, text, cwdOverride, openGraph
 		} catch {}
 		const effectiveWorkspaceMode = s.workspaceMode === "auto" ? cwdIsGit === false ? "shared" : cwdIsGit === true ? "worktree" : "auto" : s.workspaceMode;
 		const existingPlan = s.planBySession[sessionId] ?? null;
-		const targetApp = s.targetApp && s.targetApp !== "native" ? s.targetApp : null;
 		const cleanText = text.trim();
 		const payload = existingPlan?.parts?.length ? {
 			text: cleanText,
@@ -3007,20 +3021,13 @@ async function dispatchGoalFromSession({ sessionId, text, cwdOverride, openGraph
 			sessionId,
 			plannerModel: existingPlan.plannerModel ?? effectiveLeader,
 			workspaceMode: effectiveWorkspaceMode
-		} : targetApp ? {
-			text: cleanText,
-			autoPlan: true,
-			cwd,
-			sessionId,
-			plannerModel: `byoa:${targetApp}`,
-			models: [`byoa:${targetApp}`],
-			workspaceMode: effectiveWorkspaceMode
 		} : {
 			text: cleanText,
 			autoPlan: true,
 			cwd,
 			sessionId,
 			plannerModel: effectiveLeader,
+			...plannerFallback ? { plannerFallback } : {},
 			models: pool,
 			workspaceMode: effectiveWorkspaceMode
 		};
@@ -3733,7 +3740,8 @@ function OrchestrateToolbarControls({ sessionId, useSessions, useInput }) {
 		setPlanning(true);
 		setSessionInlineError(sessionId, null);
 		try {
-			const pool = state.workerPool.length > 0 ? state.workerPool : effectiveLeader ? [effectiveLeader] : [];
+			const targetApp = state.targetApp === "native" ? null : state.targetApp;
+			const pool = workerPoolForDispatch(state.workerPool, effectiveLeader, targetApp);
 			const res = await fetch("/axio-bridge/plan", {
 				method: "POST",
 				cache: "no-store",
@@ -3743,7 +3751,7 @@ function OrchestrateToolbarControls({ sessionId, useSessions, useInput }) {
 					text: draft.trim(),
 					cwd: sessionCwd,
 					plannerModel: effectiveLeader,
-					plannerFallback: state.targetApp === "native" ? null : `byoa:${state.targetApp}`,
+					plannerFallback: targetApp ? `byoa:${targetApp}` : null,
 					models: pool,
 					maxParts: Math.max(4, pool.length + 1)
 				})
@@ -20067,7 +20075,8 @@ function OrcaWorkspaceIde({ openProjectChat, openRightTab }) {
 		setPlanning(true);
 		setSessionInlineError(studioSessionId, null);
 		try {
-			const pool = workerPool.length > 0 ? workerPool : effectiveLeader ? [effectiveLeader] : [];
+			const plannerFallback = targetApp === "native" ? null : targetApp;
+			const pool = workerPoolForDispatch(workerPool, effectiveLeader, plannerFallback);
 			const res = await fetch("/axio-bridge/plan", {
 				method: "POST",
 				cache: "no-store",
@@ -20077,7 +20086,7 @@ function OrcaWorkspaceIde({ openProjectChat, openRightTab }) {
 					text: draft.trim(),
 					cwd: activeWorkspace?.path ?? null,
 					plannerModel: effectiveLeader,
-					plannerFallback: targetApp === "native" ? null : `byoa:${targetApp}`,
+					plannerFallback: plannerFallback ? `byoa:${plannerFallback}` : null,
 					models: pool,
 					maxParts: Math.max(4, pool.length + 1)
 				})

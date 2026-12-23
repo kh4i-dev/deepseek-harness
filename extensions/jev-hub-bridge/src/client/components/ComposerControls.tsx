@@ -25,6 +25,7 @@ import { AxButton, PortalPopover } from './Primitives.tsx'
 import { PlanIcon, PoolIcon } from './Icons.tsx'
 import { ModelCooldowns } from './ModelCooldowns.tsx'
 import { PlanPartAssignment } from './PlanPartAssignment.tsx'
+import { workerPoolForDispatch } from '../state/plan-assignment.ts'
 import { DiscussControls } from './DiscussPanel.tsx'
 
 type UseSessionsHook = <R>(selector: (state: { byId?: Record<string, { cwd?: string }> }) => R) => R
@@ -91,7 +92,8 @@ export function OrchestrateToolbarControls({
     setPlanning(true)
     setSessionInlineError(sessionId, null)
     try {
-      const pool = state.workerPool.length > 0 ? state.workerPool : (effectiveLeader ? [effectiveLeader] : [])
+      const targetApp = state.targetApp === 'native' ? null : state.targetApp
+      const pool = workerPoolForDispatch(state.workerPool, effectiveLeader, targetApp)
       const res = await fetch('/axio-bridge/plan', {
         method: 'POST',
         cache: 'no-store',
@@ -101,7 +103,7 @@ export function OrchestrateToolbarControls({
           text: draft.trim(),
           cwd: sessionCwd,
           plannerModel: effectiveLeader,
-          plannerFallback: state.targetApp === 'native' ? null : `byoa:${state.targetApp}`,
+          plannerFallback: targetApp ? `byoa:${targetApp}` : null,
           models: pool,
           maxParts: Math.max(4, pool.length + 1),
         }),

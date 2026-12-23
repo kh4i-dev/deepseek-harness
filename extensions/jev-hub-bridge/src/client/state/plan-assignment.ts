@@ -52,6 +52,20 @@ export function assignPart(part: PlannedPart, { agent, model }: PartAssignment):
   }
 }
 
+/**
+ * Worker models for one auto-planned goal: the operator's pool, else the target CLI, else the leader model.
+ * The leader model still plans the goal; it is not the worker model unless nothing else was chosen.
+ * @param {readonly string[]} workerPool Operator-selected worker models.
+ * @param {string | null} leaderModel Leader/planner model id.
+ * @param {string | null} targetApp Target CLI id, or 'native'/null for the native worker.
+ * @returns {string[]}
+ */
+export function workerPoolForDispatch(workerPool: readonly string[], leaderModel: string | null, targetApp: string | null): string[] {
+  if (workerPool.length > 0) return [...workerPool]
+  if (targetApp && targetApp !== 'native') return [`byoa:${targetApp}`]
+  return leaderModel ? [leaderModel] : []
+}
+
 /** Resolve every part for `POST /goal`: apply the session-wide target CLI and drop the explicit-native marker. */
 export function partsForDispatch(parts: readonly PlannedPart[], targetApp: string | null): PlannedPart[] {
   return parts.map((part) => {

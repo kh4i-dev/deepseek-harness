@@ -1,6 +1,6 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { PlanPreview, ToastMessage } from '../types.ts'
-import { assignPart, defaultTargetApp, partsForDispatch } from './plan-assignment.ts'
+import { assignPart, defaultTargetApp, partsForDispatch, workerPoolForDispatch } from './plan-assignment.ts'
 import type { PartAssignment } from './plan-assignment.ts'
 import { orchestration, readModelsCatalogSnapshot, subscribeModelsCatalog } from './swarm-store.ts'
 
@@ -245,7 +245,9 @@ export async function dispatchGoalFromSession({
   try {
     const catalog = readModelsCatalogSnapshot()
     const effectiveLeader = s.leaderModel ?? catalog.defaultModel ?? catalog.models[0]?.id ?? null
-    const pool = s.workerPool.length > 0 ? s.workerPool : (effectiveLeader ? [effectiveLeader] : [])
+    const targetApp = s.targetApp && s.targetApp !== 'native' ? s.targetApp : null
+    const plannerFallback = targetApp ? `byoa:${targetApp}` : null
+    const pool = workerPoolForDispatch(s.workerPool, effectiveLeader, targetApp)
     const cwd = cwdOverride ?? s.cwdBySession[sessionId] ?? catalog.project?.path ?? null
     const normPath = (p: string | null | undefined) => (p ?? '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
     let cwdIsGit: boolean | null = cwd && normPath(cwd) === normPath(catalog.project?.path)
@@ -275,7 +277,6 @@ export async function dispatchGoalFromSession({
       : s.workspaceMode
 
     const existingPlan = s.planBySession[sessionId] ?? null
-    const targetApp = s.targetApp && s.targetApp !== 'native' ? s.targetApp : null
     const cleanText = text.trim()
     const payload = existingPlan?.parts?.length
       ? {
@@ -286,25 +287,16 @@ export async function dispatchGoalFromSession({
           plannerModel: existingPlan.plannerModel ?? effectiveLeader,
           workspaceMode: effectiveWorkspaceMode,
         }
-      : targetApp
-        ? {
-            text: cleanText,
-            autoPlan: true,
-            cwd,
-            sessionId,
-            plannerModel: `byoa:${targetApp}`,
-            models: [`byoa:${targetApp}`],
-            workspaceMode: effectiveWorkspaceMode,
-          }
-        : {
-            text: cleanText,
-            autoPlan: true,
-            cwd,
-            sessionId,
-            plannerModel: effectiveLeader,
-            models: pool,
-            workspaceMode: effectiveWorkspaceMode,
-          }
+      : {
+          text: cleanText,
+          autoPlan: true,
+          cwd,
+          sessionId,
+          plannerModel: effectiveLeader,
+          ...(plannerFallback ? { plannerFallback } : {}),
+          models: pool,
+          workspaceMode: effectiveWorkspaceMode,
+        }
 
     const res = await fetch('/axio-bridge/goal', {
       method: 'POST',

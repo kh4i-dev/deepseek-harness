@@ -40,6 +40,7 @@ import { verifyHtmlRuntime } from './verify-html-runtime.js'
 import { isNodeTestFile, verifyNodeTest } from './verify-node-tests.js'
 import { verifyTypes } from './verify-types.js'
 import { isVitestFile, verifyVitest } from './verify-vitest.js'
+import { taskVerifyEnabled } from './verify-flags.js'
 import { buildRepairLines } from './prompt-sections.js'
 import { createDefaultRegistry } from './executors/registry.js'
 import { fallbackModelsFor } from './executors/cli-model.js'
@@ -2532,10 +2533,12 @@ export class BridgeEngine {
       results.push({ type: 'html-runtime-smoke', path: w.path, ok: rt.ok, detail: rt.detail })
       if (!rt.ok) passed = false
     }
+    const runVitest = taskVerifyEnabled(task, 'vitest', this.env)
+    const runTypes = taskVerifyEnabled(task, 'types', this.env)
     for (const testPath of new Set((task.spec?.writes ?? []).map((w) => w?.path))) {
       if (typeof testPath !== 'string') continue
       const full = path.resolve(workDir, testPath)
-      const type = isNodeTestFile(full) ? 'node-test' : this.env?.AXIO_VERIFY_VITEST === '1' && isVitestFile(full) ? 'vitest' : null
+      const type = isNodeTestFile(full) ? 'node-test' : runVitest && isVitestFile(full) ? 'vitest' : null
       if (type === null) continue
       const run = type === 'vitest'
         ? await verifyVitest({ workDir, projectDir: this.#projectDirOf(task), testPath, env: task.spec?.env })
@@ -2543,7 +2546,7 @@ export class BridgeEngine {
       results.push({ type, path: testPath, ok: run.ok, detail: run.detail, ...(run.conclusive ? {} : { conclusive: false }) })
       if (!run.ok) passed = false
     }
-    if (this.env?.AXIO_VERIFY_TYPES === '1') {
+    if (runTypes) {
       const files = (task.spec?.writes ?? []).map((w) => w?.path).filter((file) => typeof file === 'string')
       const run = await verifyTypes({ workDir, projectDir: this.#projectDirOf(task), files })
       if (run) results.push({ type: 'types', path: 'tsconfig.json', ok: run.ok, detail: run.detail, ...(run.conclusive ? {} : { conclusive: false }) })

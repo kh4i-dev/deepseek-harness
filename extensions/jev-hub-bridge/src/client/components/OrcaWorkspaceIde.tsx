@@ -22,6 +22,7 @@ import {
   showToast,
 } from '../state/session-mode-store.ts'
 import { TimeTravelScrubber } from './Primitives.tsx'
+import { workerPoolForDispatch } from '../state/plan-assignment.ts'
 import { TopologyFlow } from './TopologyFlow.tsx'
 import { SwarmBoardPane, WorktreesPane } from './SwarmAndWorktrees.tsx'
 import { PaneErrorBoundary } from './PaneErrorBoundary.tsx'
@@ -158,7 +159,8 @@ export function OrcaWorkspaceIde({
     setPlanning(true)
     setSessionInlineError(studioSessionId, null)
     try {
-      const pool = workerPool.length > 0 ? workerPool : (effectiveLeader ? [effectiveLeader] : [])
+      const plannerFallback = targetApp === 'native' ? null : targetApp
+      const pool = workerPoolForDispatch(workerPool, effectiveLeader, plannerFallback)
       const res = await fetch('/axio-bridge/plan', {
         method: 'POST',
         cache: 'no-store',
@@ -168,7 +170,7 @@ export function OrcaWorkspaceIde({
           text: draft.trim(),
           cwd: activeWorkspace?.path ?? null,
           plannerModel: effectiveLeader,
-          plannerFallback: targetApp === 'native' ? null : `byoa:${targetApp}`,
+          plannerFallback: plannerFallback ? `byoa:${plannerFallback}` : null,
           models: pool,
           maxParts: Math.max(4, pool.length + 1),
         }),
