@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { OpenCodeAdapter } from '../src/executors/adapters/opencode.js'
+import { ExecutorRegistry } from '../src/executors/registry.js'
 import { planRequestedGoal } from '../src/routes.js'
 import { DEFAULT_JEV_MODEL, DEFAULT_JEV_URL, jevRouterConfig, routePlannedModelsWithJev } from '../src/jev-router.js'
 
@@ -69,6 +71,42 @@ test('Jev picks a native dispatcher model when the part has no CLI agent', async
   })
   assert.equal(routed.parts[0].spec.dispatcher.model, 'model-a')
   assert.deepEqual(routed.parts[0].spec.dispatcher.fallbackModels, ['model-b'])
+})
+
+test('Jev is offered, and may only assign, models that the part can run', async () => {
+  const registry = new ExecutorRegistry()
+  registry.register(new OpenCodeAdapter({ allowedModels: ['opencode-go/*'] }))
+  const engine = { env, executors: registry, dispatcher: { nim: null }, dirs: {}, log: () => {} }
+  const pool = ['z-ai/glm-5.3-flash', ...models, 'byoa:opencode:openrouter/pay-per-use']
+  const parts = () => [...plan().parts, { name: 'native', spec: { dispatcher: { model: pool[0] } } }]
+  let questions
+  let state
+  const route = (choices) => planRequestedGoal(engine, { text: 'goal', models: pool }, {
+    plan: async () => ({ ok: true, parts: parts() }),
+    fetchImpl: async (url, init) => {
+      ;({ questions, state } = JSON.parse(init.body))
+      return response({ answers: Object.fromEntries(choices.map((choice, index) => [`p${index}`, { choice }])) })
+    },
+  })
+
+  const wrong = await route(['m0', 'm3', 'm3'])
+  assert.deepEqual(wrong.parts, parts(), 'a NIM or disallowed model leaves the planner assignment')
+  assert.deepEqual(state.pool, [pool[0], ...models])
+  assert.deepEqual(questions.p0.criteria, { m1: models[0], m2: models[1] })
+  assert.deepEqual(questions.p2.criteria, { m0: pool[0], m1: models[0], m2: models[1] })
+
+  const right = await route(['m2', 'z-ai/glm-5.3-flash', 'm0'])
+  assert.equal(right.parts[0].spec.model, 'opencode-go/deepseek-v4.1-flash')
+  assert.equal(right.parts[1].spec.model, undefined)
+  assert.equal(right.parts[2].spec.dispatcher.model, pool[0])
+})
+
+test('Jev is not asked when no part has a choice', async () => {
+  let called = 0
+  const original = plan()
+  const routed = await routePlannedModelsWithJev(original, { pool: ['z-ai/glm-5.3-flash', models[0]], env, fetchImpl: async () => { called += 1; return response({}) } })
+  assert.equal(called, 0)
+  assert.equal(routed, original)
 })
 
 test('Jev errors, 429, empty answers and missing key keep the planner assignment', async () => {

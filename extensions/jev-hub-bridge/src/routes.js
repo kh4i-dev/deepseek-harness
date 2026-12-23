@@ -80,6 +80,10 @@ export async function planRequestedGoal(engine, body, seams = {}) {
     ? routePlannedModelsWithJev(planned, {
         goalText: body.text,
         pool: resolvePlannerAvailableModels(body),
+        allowsModel: (agent, model) => {
+          const adapter = engine?.executors?.get?.(agent)
+          return adapter?.allowsModel?.(model ?? adapter.defaultModel) !== false
+        },
         env: engine?.env ?? process.env,
         log: (message) => engine?.log?.(message),
         fetchImpl,

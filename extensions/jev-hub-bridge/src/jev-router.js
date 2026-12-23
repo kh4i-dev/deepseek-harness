@@ -49,6 +49,21 @@ export function jevRouterConfig(env = process.env) {
   return { enabled: true, url, model, key, timeoutMs }
 }
 
+const cliAgentOf = (part) => {
+  const agent = trimmed(part.preferredAgent ?? part.spec?.preferredAgent)
+  return agent === 'native' ? '' : agent
+}
+
+/** Pool entries one part can run. A plain id is a native worker's model, so a part that belongs to a CLI only takes `byoa:` entries. */
+function modelsForPart(part, models, allowsModel) {
+  const cliOnly = cliAgentOf(part) !== ''
+  return models.filter((model) => {
+    if (!model.startsWith('byoa:')) return !cliOnly
+    const ref = parseByoaRef(model)
+    return ref !== null && allowsModel(ref.agent, ref.model)
+  })
+}
+
 /** Place one chosen model on a part with the same assignment rules the planner uses. */
 function withPartModel(part, model, pool) {
   const spec = { ...(part.spec ?? {}) }
@@ -64,29 +79,22 @@ function withPartModel(part, model, pool) {
     else delete spec.dispatcher
     return { ...part, preferredAgent: ref.agent, spec }
   }
-  const agent = trimmed(part.preferredAgent ?? spec.preferredAgent)
-  if (agent && agent !== 'native') {
-    spec.model = model
-    delete dispatcher.model
-    if (Object.keys(dispatcher).length > 0) spec.dispatcher = dispatcher
-    else delete spec.dispatcher
-  } else {
-    dispatcher.model = model
-    const fallbacks = pool.filter((candidate) => candidate !== model && !candidate.startsWith('byoa:'))
-    if (fallbacks.length > 0) dispatcher.fallbackModels = fallbacks
-    else delete dispatcher.fallbackModels
-    spec.dispatcher = dispatcher
-  }
+  dispatcher.model = model
+  const fallbacks = pool.filter((candidate) => candidate !== model && !candidate.startsWith('byoa:'))
+  if (fallbacks.length > 0) dispatcher.fallbackModels = fallbacks
+  else delete dispatcher.fallbackModels
+  spec.dispatcher = dispatcher
   return { ...part, spec }
 }
 
-function chosenModel(answer, pool) {
+/** The model an answer names, or null unless it is one of `allowed`. */
+function chosenModel(answer, pool, allowed) {
   if (!answer || typeof answer !== 'object') return null
   const pick = (value) => {
     if (typeof value !== 'string') return null
     const slot = /^m(\d+)$/.exec(value)
-    if (slot) return pool[Number(slot[1])] ?? null
-    return pool.includes(value) ? value : null
+    const model = slot ? pool[Number(slot[1])] : value
+    return allowed.includes(model) ? model : null
   }
   const direct = pick(answer.choice) ?? pick(answer.value)
   if (direct) return direct
@@ -122,18 +130,19 @@ function errorMessage(error) {
 }
 
 /**
- * Ask Jev to choose one model from `pool` for each planned part. Returns a new result with routed
+ * Ask Jev to choose one model from `pool` for each planned part that can run more than one of them. Returns a new result with routed
  * parts, or the original result on any failure (HTTP 429, timeout, bad answer, missing key, off).
  * @param {object} result Plan result with `ok` and `parts`.
  * @param {object} options
  * @param {string} [options.goalText]
  * @param {string[]} [options.pool] Planned model pool.
+ * @param {(agent: string, model: string | null) => boolean} [options.allowsModel] Whether a CLI may run a model; null means its default.
  * @param {Record<string, string | undefined>} [options.env]
  * @param {(message: string) => void} [options.log]
  * @param {typeof fetch} [options.fetchImpl]
  * @returns {Promise<object>}
  */
-export async function routePlannedModelsWithJev(result, { goalText = '', pool = [], env = process.env, log = () => {}, fetchImpl = fetch } = {}) {
+export async function routePlannedModelsWithJev(result, { goalText = '', pool = [], allowsModel = () => true, env = process.env, log = () => {}, fetchImpl = fetch } = {}) {
   if (!result?.ok || !Array.isArray(result.parts) || result.parts.length === 0) return result
   const models = [...new Set(Array.isArray(pool) ? pool.map((model) => trimmed(model)).filter(Boolean) : [])]
   if (models.length <= 1) return result
@@ -143,12 +152,15 @@ export async function routePlannedModelsWithJev(result, { goalText = '', pool = 
     return result
   }
   const parts = result.parts.slice(0, MAX_QUESTIONS)
-  const state = stateFor(goalText, parts, models)
+  const choices = parts.map((part) => modelsForPart(part, models, allowsModel))
+  const asked = parts.flatMap((part, index) => choices[index].length > 1 ? [{ part, index }] : [])
+  if (asked.length === 0) return result
+  const state = stateFor(goalText, parts, models.filter((model) => choices.some((list) => list.includes(model))))
   const instructions = 'Choose the worker model from the pool criteria for this part. Prefer cheaper or free models for simple edits; use a stronger model for multi-file or complex work.'
-  const questions = Object.fromEntries(parts.map((part, index) => [`p${index}`, {
+  const questions = Object.fromEntries(asked.map(({ part, index }) => [`p${index}`, {
     type: 'choice',
     instructions: `${instructions} Part: ${trimmed(part.name) || `p${index}`}.`,
-    criteria: Object.fromEntries(models.map((model, modelIndex) => [`m${modelIndex}`, model])),
+    criteria: Object.fromEntries(choices[index].map((model) => [`m${models.indexOf(model)}`, model])),
   }]))
   let payload
   try {
@@ -174,8 +186,8 @@ export async function routePlannedModelsWithJev(result, { goalText = '', pool = 
   }
   let applied = 0
   const routed = result.parts.map((part, index) => {
-    if (index >= parts.length) return part
-    const model = chosenModel(answers[`p${index}`], models)
+    if (!((choices[index]?.length ?? 0) > 1)) return part
+    const model = chosenModel(answers[`p${index}`], models, choices[index])
     if (!model) return part
     applied += 1
     return withPartModel(part, model, models)
@@ -184,6 +196,6 @@ export async function routePlannedModelsWithJev(result, { goalText = '', pool = 
     log('jev-router: no valid model choice; keeping deterministic model assignment')
     return result
   }
-  log(`jev-router: ${config.model} chose models for ${applied}/${parts.length} part(s)`)
+  log(`jev-router: ${config.model} chose models for ${applied}/${asked.length} part(s)`)
   return { ...result, parts: routed }
 }

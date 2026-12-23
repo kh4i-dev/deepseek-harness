@@ -56,7 +56,7 @@ OpenCode 可以访问你登录过的所有提供方，包括按量付费的提�
 
 在 Web UI 中，Swarm 默认把任务交给 OpenCode，除非你选择其他目标 CLI；OpenCode 不可用时使用原生 worker。目标先由 Leader 模型规划；Leader 缺失或失败时，由目标 CLI 在项目之外的空目录中规划。worker 在 worker pool 上运行，未选择 pool 时在目标 CLI 上运行。未指定 `preferredAgent` 的 API 调用仍按上文路由。
 
-设置 `AXIO_JEV_ROUTER=1` 后，规划器会请 Jev 为每个 part 从计划模型池中选择一个模型；简单 part 可交给免费模型，复杂 part 交给更强的 Go 模型。默认使用 System One 端点上 OpenCode 的免费 `jev-1.13-free`；如需 Go 计费版本（`billing_source: go`，需为工作区启用模型访问），设置 `AXIO_JEV_URL=https://opencode.ai/inference/go/systemone/v1/systemone`，并将 `AXIO_JEV_MODEL` 设为 Go 模型（如 `jev-1.16`）。密钥依次读取 `AXIO_JEV_API_KEY`、`OPENCODE_API_KEY`、`OPENCODE_GO_KEY`。Jev 是决策模型：只返回选择，不写代码也不做审查；`opencode models` 和聊天选择器不列出 Jev。任何 429、超时、HTTP 错误或无效回答都保留规划器的确定性分配，显式 `parts[]` 的 goal 不会被重路由。
+设置 `AXIO_JEV_ROUTER=1` 后，规划器会请 Jev 为每个 part 从计划模型池中选择一个模型；简单 part 可交给免费模型，复杂 part 交给更强的 Go 模型。默认使用 System One 端点上 OpenCode 的免费 `jev-1.13-free`；如需 Go 计费版本（`billing_source: go`，需为工作区启用模型访问），设置 `AXIO_JEV_URL=https://opencode.ai/inference/go/systemone/v1/systemone`，并将 `AXIO_JEV_MODEL` 设为 Go 模型（如 `jev-1.16`）。密钥依次读取 `AXIO_JEV_API_KEY`、`OPENCODE_API_KEY`、`OPENCODE_GO_KEY`。Jev 是决策模型：只返回选择，不写代码也不做审查；`opencode models` 和聊天选择器不列出 Jev。Jev 只会收到该 part 能运行的模型：归 CLI 执行的 part 只能选池中的 `byoa:` 条目，且须在该 CLI 允许的模型范围内，不会分到 NIM 模型；只有一个选项的 part 不会询问。任何 429、超时、HTTP 错误或无效回答都保留规划器的确定性分配，显式 `parts[]` 的 goal 不会被重路由。
 
 ## 配置与传输
 
