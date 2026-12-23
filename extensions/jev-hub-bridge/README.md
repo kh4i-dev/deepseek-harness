@@ -56,6 +56,8 @@ A run counts as refused when OpenCode reports a quota error (`provider.go-limit`
 
 In the web UI, Swarm sends tasks to OpenCode unless you pick another target CLI, and to the native worker when OpenCode is not available. The Leader model plans the goal first; if it is missing or fails, the target CLI plans it in an empty directory outside the project. Workers run on the worker pool, or on the target CLI when no pool was chosen. API callers that name no `preferredAgent` keep the routing above.
 
+With `AXIO_JEV_ROUTER=1`, the planner asks Jev (OpenCode Go's System One endpoint, `jev-1.14` by default) to choose one model from the planned pool for each part; simple parts can go to free models and complex ones to stronger Go models. The key comes from `AXIO_JEV_API_KEY`, then `OPENCODE_API_KEY`, then `OPENCODE_GO_KEY`. Jev is a decision model: it returns only the choice and never writes code or reviews; `opencode models` and the chat picker omit Jev. Any 429, timeout, HTTP error or unusable answer keeps the planner's deterministic assignment, and explicit `parts[]` goals are never rerouted.
+
 ## Configuration and transport
 
 | Variable | Meaning |
@@ -67,6 +69,11 @@ In the web UI, Swarm sends tasks to OpenCode unless you pick another target CLI,
 | `AXIO_WORKSPACE_MODE` | `shared` (default) or `worktree` for parallel per-task Git worktree isolation |
 | `AXIO_REVIEWER_MODE` | `deterministic` (default) or `deterministic+llm` for layer-2 fail-closed review |
 | `AXIO_REVIEWER_MODEL` | Model for the layer-2 LLM reviewer; default `z-ai/glm-5.3-flash`; must differ from the task model |
+| `AXIO_JEV_ROUTER` | `1` lets Jev choose each planned part's model from the pool; off by default; failures keep the planner assignment |
+| `AXIO_JEV_URL` | System One endpoint for Jev routing; default `https://opencode.ai/inference/go/systemone/v1/systemone` |
+| `AXIO_JEV_MODEL` | Jev model for routing; default `jev-1.14` |
+| `AXIO_JEV_API_KEY` | Key for Jev routing; falls back to `OPENCODE_API_KEY`, then `OPENCODE_GO_KEY` |
+| `AXIO_JEV_TIMEOUT_MS` | Per-request timeout for Jev routing; default 8000 |
 | `AXIO_VERIFY_VITEST` | `1` runs the Vitest files a worker declares during verification; a part's `spec.verify.vitest` overrides it; off by default because the code runs with your rights |
 | `AXIO_VERIFY_TYPES` | `1` type-checks the TypeScript files a worker declares during verification; a part's `spec.verify.types` overrides it; off by default because it adds a full `tsc` run per task |
 | `AXIO_DISPATCHER_MODEL` | Default NIM model for `axio-dispatcher` (overridable per task via `spec.dispatcher.model`) |

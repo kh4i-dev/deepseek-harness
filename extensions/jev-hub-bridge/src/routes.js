@@ -13,6 +13,7 @@ import { buildUnifiedPermissionDock, deriveFullAccessState } from './permission-
 import { planGoalWithModel } from './goal-planner.js'
 import { cliPlannerCall } from './executors/cli-planner.js'
 import { openCooldowns } from './executors/model-quota.js'
+import { routePlannedModelsWithJev } from './jev-router.js'
 import { NimClient } from './nim-client.js'
 import { isGitRepository } from './workspace-allocator.js'
 
@@ -63,7 +64,7 @@ export function resolvePlannerNim(engine, requestedModel) {
  * @returns {ReturnType<typeof planGoalWithModel>}
  */
 export async function planRequestedGoal(engine, body, seams = {}) {
-  const { plan = planGoalWithModel, budgetMs = PLANNER_TIMEOUT_MS, now = Date.now } = seams
+  const { plan = planGoalWithModel, budgetMs = PLANNER_TIMEOUT_MS, now = Date.now, fetchImpl = fetch } = seams
   const deadline = now() + budgetMs
   const ref = [body.plannerFallback, body.plannerModel].find((r) => typeof r === 'string' && r.trim().startsWith('byoa:'))?.trim()
   const callModel = ref
@@ -75,11 +76,20 @@ export async function planRequestedGoal(engine, body, seams = {}) {
         timeoutMs: () => deadline - now(),
       })
     : null
+  const finalize = (planned) => planned?.ok && Array.isArray(planned.parts)
+    ? routePlannedModelsWithJev(planned, {
+        goalText: body.text,
+        pool: resolvePlannerAvailableModels(body),
+        env: engine?.env ?? process.env,
+        log: (message) => engine?.log?.(message),
+        fetchImpl,
+      })
+    : planned
   // A CLI starts slower than a NIM call, so it keeps two thirds of the budget.
   const first = await planWithNim(engine, body, { plan, now, budgetMs: callModel ? Math.round(budgetMs / 3) : budgetMs })
-  if (first.ok || !callModel || deadline - now() <= 0) return first
+  if (first.ok || !callModel || deadline - now() <= 0) return finalize(first)
   const second = await plan({ ...plannerRequest(engine, body), callModel })
-  return second.ok ? second : { ...first, error: `${first.error}; ${second.error}` }
+  return finalize(second.ok ? second : { ...first, error: `${first.error}; ${second.error}` })
 }
 
 function plannerRequest(engine, body) {
