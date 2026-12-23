@@ -50,6 +50,8 @@ An OpenCode worker can only read, search and edit files in its own directory. Sh
 
 When a CLI model refuses a run (`MODEL_REFUSED`), the task retries with the next model in the operator's ordered fallback list `AXIO_<AGENT>_FALLBACK_MODELS` (comma separated; OpenCode defaults to other free models; an empty value disables fallback). Prefix an entry with `paid:` and set `AXIO_MODEL_FALLBACK_ALLOW_PAID=1` to allow a paid model; paid entries are skipped otherwise. `spec.fallbackModels` can narrow the list, and a model-generated plan cannot set it. Each switch is journaled (`axio.task.model.fallback`) and does not use another task attempt.
 
+A run counts as refused when OpenCode reports a quota error (`provider.go-limit`, `provider.go-active`, `provider.free-limit` and similar) or when the model would wait more than 5 minutes. The bridge then prefers other models until the time the provider gave, or for 30 minutes (1 minute for a rate limit), and never longer than 6 hours. A used-up plan covers every model of that provider, `provider.go-active` covers all `-free` models, and other refusals cover one model. Cooldowns are shared by all tasks and survive a restart (`axio.model.cooldown`). When every allowed model is cooling down, a task still asks its own model once.
+
 In the web UI, Swarm sends tasks to OpenCode unless you pick another target CLI, and to the native worker when OpenCode is not available. NIM plans the goal first; if it is missing or fails, the target CLI plans it in an empty directory outside the project. API callers that name no `preferredAgent` keep the routing above.
 
 ## Configuration and transport

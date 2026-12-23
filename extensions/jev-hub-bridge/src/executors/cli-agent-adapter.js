@@ -3,6 +3,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { isValidCliModel } from './cli-model.js'
+import { isQuotaRefusal } from './model-quota.js'
 
 const MAX_TAIL_CHARS = 16384
 const DEFAULT_DETECT_TIMEOUT_MS = 5000
@@ -574,11 +575,15 @@ export class CliAgentAdapter {
         timestamp: rawEvent.timestamp ?? new Date().toISOString(),
       }
       if (normalized.type === 'done') sawDone = true
-      if (normalized.type === 'error') sawError = true
+      if (normalized.type === 'error') {
+        sawError = true
+        // OpenCode gives up at once on some quota refusals instead of scheduling a retry.
+        if (isQuotaRefusal(normalized.code)) modelRefusal = normalized
+      }
       events.push(normalized)
       safeEmit(onEvent, normalized)
       if (normalized.type === 'retry' && normalized.retryAt - Date.now() > MAX_MODEL_WAIT_MS && !cancelled && !timedOut) {
-        modelRefusal = normalized.message
+        modelRefusal = normalized
         terminate()
       }
     }
@@ -704,17 +709,19 @@ export class CliAgentAdapter {
         }
 
         if (modelRefusal !== null) {
-          emitNormalized({ type: 'error', message: modelRefusal, code: 'MODEL_REFUSED', exitCode: code })
+          const { message, code: refusalCode = null, retryAt = null } = modelRefusal
+          emitNormalized({ type: 'error', message, code: 'MODEL_REFUSED', exitCode: code })
           resolve({
             ok: false,
             code,
             signal: signal ?? null,
             cancelled: false,
             modelRefused: true,
+            refusal: { code: refusalCode, retryAt },
             events,
             stdoutTail,
             stderrTail,
-            error: modelRefusal,
+            error: message,
           })
           return
         }

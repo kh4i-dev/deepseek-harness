@@ -515,6 +515,13 @@ function applyEventToState(state, e) {
       }
       break
     }
+    case 'axio.model.cooldown': {
+      if (typeof p.key === 'string' && typeof p.until === 'string') {
+        const open = Object.entries(state.modelCooldowns ?? {}).filter(([, entry]) => entry.until > e.at)
+        state.modelCooldowns = { ...Object.fromEntries(open), [p.key]: { until: p.until, code: p.code ?? null } }
+      }
+      break
+    }
     case 'axio.task.review': {
       // GATE 2.1 P1: review độc lập — fold lịch sử (REJECT → repair → APPROVED).
       if (task) {

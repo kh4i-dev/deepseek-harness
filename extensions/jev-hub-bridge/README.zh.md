@@ -50,6 +50,8 @@ OpenCode worker 只能在自己的目录中读取、搜索和编辑文件。shel
 
 当 CLI 模型拒绝一次运行（`MODEL_REFUSED`）时，任务会按 operator 配置的有序备用列表 `AXIO_<AGENT>_FALLBACK_MODELS`（逗号分隔；OpenCode 默认使用其他免费模型；设为空则禁用备用）依次换下一个模型重试。在条目前加 `paid:` 并设置 `AXIO_MODEL_FALLBACK_ALLOW_PAID=1` 才允许付费模型；否则跳过付费条目。`spec.fallbackModels` 可以缩小列表，模型生成的计划不能设置它。每次切换都写入 journal（`axio.task.model.fallback`），且不消耗新的任务 attempt。
 
+当 OpenCode 报告配额错误（`provider.go-limit`、`provider.go-active`、`provider.free-limit` 等），或模型需要等待超过 5 分钟时，该次运行视为被拒绝。此后 bridge 会优先使用其他模型，直到提供方给出的时间；没有给出时间则为 30 分钟（速率限制为 1 分钟），最长不超过 6 小时。套餐用尽时覆盖该提供方的所有模型，`provider.go-active` 覆盖所有 `-free` 模型，其他拒绝只覆盖单个模型。冷却状态由所有任务共享，重启后仍然有效（`axio.model.cooldown`）。如果所有允许的模型都在冷却，任务仍会尝试一次自己的模型。
+
 在 Web UI 中，Swarm 默认把任务交给 OpenCode，除非你选择其他目标 CLI；OpenCode 不可用时使用原生 worker。目标先由 NIM 规划；NIM 缺失或失败时，由目标 CLI 在项目之外的空目录中规划。未指定 `preferredAgent` 的 API 调用仍按上文路由。
 
 ## 配置与传输

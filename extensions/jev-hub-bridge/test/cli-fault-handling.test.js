@@ -17,7 +17,7 @@ import { isolationEvidence, resolveDshIsolation } from '../src/isolation.js'
 import { NimClient } from '../src/nim-client.js'
 import { resolvePolicyConfig } from '../src/policy.js'
 import { createBridgeHandler } from '../src/routes.js'
-import { BridgeStore } from '../src/store.js'
+import { BridgeStore, foldEvents } from '../src/store.js'
 
 const root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'axio-cli-fault-'))
 test.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
@@ -46,6 +46,20 @@ if (prompt.includes('STDERR')) {
 if (prompt.includes('MODELERR')) {
   console.log(JSON.stringify({ type: 'error', error: { name: 'APIError', data: { message: 'model not found' } } }))
   process.exit(0)
+}
+const quota = /QUOTA=(\\S+)/.exec(prompt)?.[1]
+if (quota) {
+  const model = args[args.indexOf('--model') + 1]
+  fs.appendFileSync(new URL('asked-' + quota, import.meta.url), model + '\\n')
+  const refusals = {
+    'opencode-go': { type: 'provider.go-limit', message: 'OpenCode Go weekly usage limit reached.', status: 429, retryAfterMs: 7_200_000 },
+    opencode: { type: 'provider.go-active', message: 'OpenCode Go is active. Switch to an OpenCode Go model to keep going.', status: 429 },
+  }
+  const error = refusals[model.split('/')[0]]
+  if (error && !(quota.includes('freeok') && model.endsWith('-free'))) {
+    console.log(JSON.stringify({ type: 'error', timestamp: Date.now(), error }))
+    process.exit(1)
+  }
 }
 if (/REFUSED|WAITS/.test(prompt)) {
   const wait = prompt.includes('REFUSED') ? 600_000 : 1000
@@ -241,6 +255,49 @@ test('a paid fallback model is not used unless the operator opts in', async (t) 
   assert.equal(task.status, 'blocked')
   assert.match(task.statusReason, /refused by its model/)
   assert.doesNotMatch(host.journalText(), /"type":"axio\.task\.model\.fallback"/)
+})
+
+/** Run one goal whose fake CLI refuses models by quota group, and return the settled task. */
+async function quotaGoal(host, goalId, quota, model) {
+  const base = part(goalId, `QUOTA=${quota} FILE=${goalId}.txt`)
+  const res = await host.post('/goal', { goalId, text: goalId, cwd: host.repo, parts: [{ ...base, spec: { ...base.spec, model } }] })
+  const task = host.store.getTask(res.body.tasks[0].taskId)
+  assert.equal(await until(() => ['done', 'failed', 'blocked'].includes(task.status)), true)
+  return task
+}
+const askedModels = (quota) => fs.readFileSync(path.join(root, `asked-${quota}`), 'utf8').trim().split('\n')
+
+test('a used-up plan falls back without a retry event, and later goals skip the whole plan', async (t) => {
+  const env = { AXIO_OPENCODE_FALLBACK_MODELS: 'paid:opencode-go/second,opencode/one-free', AXIO_MODEL_FALLBACK_ALLOW_PAID: '1' }
+  const host = makeHost(t, 'quota-group', { env })
+  const first = await quotaGoal(host, 'g1', 'group-freeok', 'opencode-go/first')
+  assert.equal(first.status, 'done', first.statusReason)
+  assert.equal(first.attempts, 1)
+  assert.equal(first.modelFallback.current, 'opencode/one-free')
+  assert.deepEqual(askedModels('group-freeok'), ['opencode-go/first', 'opencode/one-free'])
+
+  const second = await quotaGoal(host, 'g2', 'group-freeok', 'opencode-go/third')
+  assert.equal(second.status, 'done', second.statusReason)
+  assert.deepEqual(askedModels('group-freeok'), ['opencode-go/first', 'opencode/one-free', 'opencode/one-free'])
+  assert.match(host.journalText(), /cooling down after an earlier refusal/)
+
+  // A restart rebuilds the same cooldowns from the journal.
+  const events = host.journalText().trim().split('\n').map((line) => JSON.parse(line))
+  assert.deepEqual(foldEvents(events).modelCooldowns, host.store.state.modelCooldowns)
+})
+
+test('when every allowed model is out of quota the task says so and a new goal still asks its own model', async (t) => {
+  const host = makeHost(t, 'quota-none', { env: { AXIO_OPENCODE_FALLBACK_MODELS: 'opencode/one-free,opencode/two-free' } })
+  const first = await quotaGoal(host, 'g1', 'none', 'opencode-go/first')
+  assert.equal(first.status, 'blocked')
+  assert.equal(first.attempts, 1)
+  assert.match(first.statusReason, /refused by its model.*OpenCode Go is active/)
+  assert.deepEqual(askedModels('none'), ['opencode-go/first', 'opencode/one-free'])
+
+  const second = await quotaGoal(host, 'g2', 'none', 'opencode-go/first')
+  assert.equal(second.status, 'blocked')
+  assert.match(second.statusReason, /try again at \d{4}-.*weekly usage limit reached/)
+  assert.deepEqual(askedModels('none'), ['opencode-go/first', 'opencode/one-free', 'opencode-go/first'])
 })
 
 const selfTestPart = (extra = {}) => ({

@@ -43,6 +43,7 @@ import { isVitestFile, verifyVitest } from './verify-vitest.js'
 import { buildRepairLines } from './prompt-sections.js'
 import { createDefaultRegistry } from './executors/registry.js'
 import { fallbackModelsFor } from './executors/cli-model.js'
+import { cooldownFor, isCoolingDown } from './executors/model-quota.js'
 import { newRunId } from './dispatcher/agent-execution-adapter.js'
 import { AXIO_CORE_EXECUTOR_ID, buildAxioCoreProvider, createAxioCoreAdapter } from './dispatcher/axio-core-adapter.js'
 import { ADAPTER_IDS, UnknownAdapterError, adapterDisabledState, describeAdapter, dshAgentLoopAvailability, probeAdapter } from './adapter-registry.js'
@@ -1873,6 +1874,28 @@ export class BridgeEngine {
     return true
   }
 
+  /**
+   * Model for the next CLI run. A model that is cooling down gives way to the first allowed one that is
+   * not. When all of them are, the task's own model is still asked, because its quota may be back early.
+   */
+  #chooseByoaModel(task, adapter) {
+    const primary = task.spec?.model ?? adapter.defaultModel ?? null
+    const wanted = task.modelFallback?.current ?? primary
+    const cooling = (model) => isCoolingDown(this.store.state.modelCooldowns, task.executor, model)
+    if (adapter.supportsModel === false || !cooling(wanted)) return wanted
+    const next = [primary, ...fallbackModelsFor(task.executor, this.env, task.spec?.fallbackModels)]
+      .find((model) => typeof model === 'string' && model && !cooling(model))
+    if (!next) return wanted
+    this.#switchByoaModel(task, { from: wanted, to: next, reason: 'the model is cooling down after an earlier refusal', tried: task.modelFallback?.tried ?? [] })
+    return next
+  }
+
+  #switchByoaModel(task, { from, to, reason, tried }) {
+    task.modelFallback = { current: to, tried }
+    this.ev('axio.task.model.fallback', { goalId: task.goalId, taskId: task.taskId, payload: { from, to, reason, tried } })
+    this.store.upsertTask(task)
+  }
+
   /** P3: dispatch a task to an external BYOA CLI adapter registered in `this.executors`. */
   dispatchByoa(task) {
     const adapter = this.executors?.get(task.executor) ?? null
@@ -1900,7 +1923,7 @@ export class BridgeEngine {
     const prompt = externalWorkerPrompt(task)
     const runId = newRunId()
     const attemptId = task.attempts
-    const model = task.modelFallback?.current ?? task.spec?.model ?? adapter.defaultModel ?? null
+    const model = this.#chooseByoaModel(task, adapter)
     const runMeta = {
       usedTokens: null,
       eventsCount: 0,
@@ -2047,23 +2070,23 @@ export class BridgeEngine {
       const adapter = this.executors?.get(task.executor) ?? null
       const refusedModel = task.byoa?.model ?? runMeta.model ?? task.spec?.model ?? adapter?.defaultModel ?? null
       const tried = [...new Set([...(task.modelFallback?.tried ?? []), ...(typeof refusedModel === 'string' && refusedModel ? [refusedModel] : [])])]
-      const candidates = adapter?.supportsModel !== false
-        ? fallbackModelsFor(task.executor, this.env, task.spec?.fallbackModels).filter((candidate) => !tried.includes(candidate))
-        : []
-      if (candidates.length > 0) {
-        const next = candidates[0]
-        const reason = task.byoa.reportedError ?? 'model refused'
-        task.modelFallback = { current: next, tried }
-        this.ev('axio.task.model.fallback', {
+      const { code = null, retryAt = null } = exit.refusal ?? {}
+      if (typeof refusedModel === 'string' && refusedModel) {
+        this.ev('axio.model.cooldown', {
           goalId: task.goalId,
           taskId: task.taskId,
-          payload: { from: refusedModel, to: next, reason, tried },
+          payload: { ...cooldownFor({ agentId: task.executor, model: refusedModel, code, retryAt }), model: refusedModel, code },
         })
-        this.store.upsertTask(task)
+      }
+      const next = adapter?.supportsModel === false ? null : fallbackModelsFor(task.executor, this.env, task.spec?.fallbackModels)
+        .find((candidate) => !tried.includes(candidate) && !isCoolingDown(this.store.state.modelCooldowns, task.executor, candidate))
+      if (next) {
+        this.#switchByoaModel(task, { from: refusedModel, to: next, reason: task.byoa.reportedError ?? 'model refused', tried })
         this.dispatchByoa(task)
         return
       }
-      this.setTask(task, 'blocked', `${task.executor} was refused by its model and would wait more than 5 minutes: ${task.byoa.reportedError}; no automatic retry (choose another model or wait for the quota)`)
+      const resets = Number.isFinite(retryAt) ? ` (the provider says to try again at ${new Date(retryAt).toISOString()})` : ''
+      this.setTask(task, 'blocked', `${task.executor} was refused by its model${resets}: ${task.byoa.reportedError}; no automatic retry (choose another model or wait for the quota)`)
       this.finishTask(task)
       return
     }

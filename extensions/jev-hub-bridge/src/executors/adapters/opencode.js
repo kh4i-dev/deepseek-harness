@@ -187,7 +187,8 @@ export class OpenCodeAdapter extends CliAgentAdapter {
       return {
         type: 'error',
         message: String(msg),
-        code: obj.error?.name ?? obj.code ?? 'OPENCODE_ERROR',
+        code: obj.error?.name ?? obj.error?.type ?? obj.code ?? 'OPENCODE_ERROR',
+        retryAt: Number.isFinite(obj.error?.retryAfterMs) ? Date.now() + obj.error.retryAfterMs : null,
         raw: obj,
       }
     }
